@@ -1,7 +1,7 @@
-FROM node:22-alpine
+FROM node:26-alpine AS build
 
-ARG VERSION=3.6.0
-LABEL TOWER_VERSION=${VERSION}
+# Node 26 images no longer include yarn
+RUN npm install -g yarn@1.22.22
 
 RUN mkdir -p /home/tower
 
@@ -16,30 +16,36 @@ RUN chown -R tower:tower .
 
 USER tower
 
-RUN ls -lha
-
 WORKDIR /home/tower/ui
-RUN yarn install
+RUN yarn install --frozen-lockfile
+RUN yarn run build
 
 WORKDIR /home/tower/backend
-RUN yarn install
+RUN yarn install --frozen-lockfile
+RUN yarn run build
+
+# Only packages needed to run Tower
+RUN yarn install --frozen-lockfile --production
+
+
+FROM node:26-alpine
+
+ARG VERSION=3.7.0
+LABEL TOWER_VERSION=${VERSION}
+
+RUN addgroup -S tower && adduser -D -G tower tower
+
+WORKDIR /home/tower/backend
+
+# Owned by root, so Tower cannot change its own files
+COPY --from=build --chown=root:root /home/tower/backend/package.json ./
+COPY --from=build --chown=root:root /home/tower/backend/node_modules node_modules
+COPY --from=build --chown=root:root /home/tower/backend/dist dist
+COPY --from=build --chown=root:root /home/tower/ui/dist/spa client
+COPY --chown=root:root backend/.env_template .env
+
+USER tower
 
 ENV NODE_ENV=production
 
-WORKDIR /home/tower/ui
-RUN yarn run build
-
-WORKDIR /home/tower/backend
-RUN yarn run build
-
-
-WORKDIR /home/tower
-
-RUN mv backend/.env_template backend/.env
-RUN mkdir -p backend/client
-RUN cp -R ui/dist/spa/* backend/client/
-
-WORKDIR /home/tower/backend
-
-SHELL ["/bin/sh", "-c"]
 ENTRYPOINT ["/bin/sh", "-c", "npm run start:prod"]

@@ -17,42 +17,54 @@
  */
 
 import { defineStore } from 'pinia';
-import { Cookies } from 'quasar';
+import { TowerAxios } from 'boot/classes/TowerAxios';
 
 export const userStore = defineStore('tower_user', {
 	state: () => ({
-		tokenId: '',
+		loggedIn: false,
 		name: '',
 		nonLocalUser: false,
 		roles: [] as Array<string>,
 	}),
 	getters: {
 		getUsername: (state) => state.name,
-		getTokenId: (state) => state.tokenId,
+		isLoggedIn: (state) => state.loggedIn,
 		getRoles: (state) => state.roles,
 		hasAdminRights: (state) => {
-			return state.name === 'admin' || state.roles.includes('admin');
+			return state.roles.includes('admin');
 		},
 		isNonLocalUser: (state) => {
 			return state.nonLocalUser;
 		},
 	},
 	actions: {
-		setUserDetails(
-			tokenId: string,
-			name: string,
-			roles: string[],
-			nonLocalUser: boolean,
-		) {
-			this.tokenId = tokenId;
+		setUserDetails(name: string, roles: string[], nonLocalUser: boolean) {
+			this.loggedIn = true;
 			this.name = name;
 			this.roles = roles;
 			this.nonLocalUser = nonLocalUser;
 		},
 		logout() {
 			this.$reset();
-			if (Cookies.has('accessToken')) {
-				Cookies.remove('accessToken');
+		},
+		/**
+		 * Reads details of the user from the server. The session is kept in a cookie
+		 * which scripts cannot read.
+		 */
+		async restore(towerAxios: TowerAxios) {
+			const response = await towerAxios.axios.get('/members/getUserData', {
+				// Do not redirect to the login page
+				validateStatus: () => true,
+			});
+
+			if (response.status === 200) {
+				this.setUserDetails(
+					response.data.display
+						? response.data.display
+						: response.data.username,
+					response.data.roles,
+					response.data.type !== 'local',
+				);
 			}
 		},
 	},

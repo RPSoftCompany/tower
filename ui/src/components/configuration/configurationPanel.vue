@@ -244,7 +244,7 @@
 					<div class="tw-grow tw-self-center tw-flex tw-justify-center">
 						<div class="tw-self-center tw-flex tw-mr-3">
 							<q-btn
-								:disable="promoted"
+								:disable="promoted || !userCanModify"
 								flat
 								padding="sm"
 								@click="promoteConfiguration"

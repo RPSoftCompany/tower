@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  HttpStatus,
   Injectable,
   Logger,
   Scope,
@@ -19,14 +20,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Audit } from '../modules/audits/audits.schema';
 import { Model } from 'mongoose';
 import { AuditsModule } from '../modules/audits/audits.module';
-import { stringify } from 'ts-jest';
+import { getSessionToken } from './sessionCookie';
+import { saveAudit } from '../helpers/auditHelper';
 import { JwtPayload } from 'jsonwebtoken';
 
-interface TowerJWTToken {
-  data: {
-    tokenId: string;
-  };
-}
 @Injectable({ scope: Scope.REQUEST })
 export class TowerAuthGuard implements CanActivate {
   private readonly logger = new Logger(TowerAuthGuard.name);
@@ -64,6 +61,12 @@ export class TowerAuthGuard implements CanActivate {
     // Check header
     user = await this.validateTowerHeaders(request);
 
+    // Check session of the UI
+    const sessionToken = user ? null : getSessionToken(request);
+    if (sessionToken) {
+      user = await this.validateToken(request, sessionToken);
+    }
+
     if (user && user.blocked) {
       throw new UnauthorizedException('User blocked');
     }
@@ -77,8 +80,11 @@ export class TowerAuthGuard implements CanActivate {
       return this.validateRoles(request, roles, user);
     }
 
-    // Check query params
-    if (request.query['access_token']) {
+    // Check query params. Off by default, URLs are often saved in logs
+    if (
+      process.env.ALLOW_QUERY_TOKEN === 'true' &&
+      typeof request.query['access_token'] === 'string'
+    ) {
       user = await this.validateToken(request, request.query['access_token']);
 
       if (user && user.blocked) {
@@ -91,25 +97,11 @@ export class TowerAuthGuard implements CanActivate {
       }
     }
 
-    const pathname = request._parsedUrl.pathname;
-    const body =
-      typeof request.body === 'object'
-        ? JSON.stringify(request.body)
-        : request.body;
-
-    const obj: Audit = {
-      entity: pathname.match(/^\/[^\/]+/, '')[0].replace(/^./, ''),
-      method: request.method,
-      query: JSON.stringify(request.query),
+    await saveAudit(this.auditModel, this.logger, request, {
       status: 'ERROR',
-      body: body,
-      url: pathname,
-      userId: null,
       statusCode: 401,
       errorDescription: 'Unauthorized',
-    };
-
-    await this.auditModel.create(obj);
+    });
 
     throw new UnauthorizedException();
   }
@@ -125,34 +117,26 @@ export class TowerAuthGuard implements CanActivate {
     if (token.startsWith('Bearer ')) {
       token = token.replace('Bearer ', '');
     } else if (token.startsWith('Basic ')) {
-      return this.validateBasicAuth(token.replace('Basic ', ''));
+      return this.validateBasicAuth(token.replace('Basic ', ''), req.ip);
     }
 
-    let localJwt = true;
-    let jwtTokenObject: JwtPayload = this.accessTokenService.verifyJWTToken(
-      token,
-    ) as TowerJWTToken;
+    const payload = this.accessTokenService.verifyJWTToken(token) as JwtPayload;
 
-    if (!jwtTokenObject) {
-      localJwt = false;
-      jwtTokenObject = this.accessTokenService.verifyOIDCToken(
-        token,
-      ) as TowerJWTToken;
+    // A token without an id must never be used to search the database
+    if (!payload?.nonce) {
+      return null;
     }
 
-    if (jwtTokenObject) {
-      const user = await this.accessTokenService.validateToken(
-        jwtTokenObject.nonce,
-        !localJwt,
-      );
+    const accessToken = await this.accessTokenService.validateToken(
+      payload.nonce,
+    );
 
-      if (user) {
-        (req as any).__accessToken = user._id;
-        return user.userId;
-      } else {
-        return null;
-      }
+    if (!accessToken) {
+      return null;
     }
+
+    (req as any).__accessToken = accessToken._id;
+    return accessToken.userId;
   }
 
   /**
@@ -167,8 +151,6 @@ export class TowerAuthGuard implements CanActivate {
       let user = null;
 
       if (req.headers) {
-        this.logger.debug(`Request headers: ${stringify(req.headers)}`);
-
         let neededHeaders = JSON.parse(
           process.env.TOKEN_HEADERS,
         ) as Array<string>;
@@ -181,7 +163,10 @@ export class TowerAuthGuard implements CanActivate {
           });
 
           if (index >= 0 && req.rawHeaders[index + 1]) {
-            user = this.validateToken(req, req.rawHeaders[index + 1] as string);
+            user = await this.validateToken(
+              req,
+              req.rawHeaders[index + 1] as string,
+            );
             if (user) {
               return user;
             }
@@ -203,9 +188,10 @@ export class TowerAuthGuard implements CanActivate {
    * and attempting a login action using the extracted credentials.
    *
    * @param {string} token The Basic Authentication token to be validated, typically in the format "username:password" encoded in Base64.
+   * @param {string} ip The IP address of the client.
    * @return {Promise<any>} A Promise that resolves with the login result if validation succeeds, or undefined in case of an error.
    */
-  private async validateBasicAuth(token: string) {
+  private async validateBasicAuth(token: string, ip: string) {
     try {
       const userPass = decode(token);
 
@@ -217,8 +203,14 @@ export class TowerAuthGuard implements CanActivate {
       return await this.membersService.login(
         { username: username[0], password: password },
         false,
+        undefined,
+        ip,
       );
     } catch (e) {
+      if (e.status === HttpStatus.TOO_MANY_REQUESTS) {
+        throw e;
+      }
+
       this.logger.error(e.message);
     }
   }
@@ -237,7 +229,7 @@ export class TowerAuthGuard implements CanActivate {
     requiredRoles: Array<string>,
     user: Member,
   ) {
-    if (user.username === 'admin') {
+    if (user.isAdmin) {
       (req as any).__userData.__roles = ['admin'];
       return true;
     }

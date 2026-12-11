@@ -1,5 +1,7 @@
 import { Statement } from './clauses';
+import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { userRegExp } from './regexHelper';
 
 export interface MongoFilter {
   fields?: Array<any>;
@@ -8,6 +10,21 @@ export interface MongoFilter {
   limit?: number;
   skip?: number;
 }
+
+// They run JavaScript in the database
+const rejectScripts = (value: any) => {
+  if (!value || typeof value !== 'object' || value instanceof Types.ObjectId) {
+    return;
+  }
+
+  for (const key of Object.keys(value)) {
+    if (['$where', '$function', '$accumulator'].includes(key)) {
+      throw new BadRequestException(`${key} is not allowed in filters`);
+    }
+
+    rejectScripts(value[key]);
+  }
+};
 
 export const filterTranslator = (filter: Statement) => {
   const newFilter: MongoFilter = {
@@ -32,6 +49,7 @@ export const filterTranslator = (filter: Statement) => {
   }
 
   if (filter.where) {
+    rejectScripts(filter.where);
     newFilter.where = {};
 
     for (const key in filter.where) {
@@ -43,9 +61,9 @@ export const filterTranslator = (filter: Statement) => {
         newFilter.where.$and = filter.where.and;
       } else if (filter.where[key] && typeof filter.where[key] === 'object') {
         if (filter.where[key].hasOwnProperty('like')) {
-          newFilter.where[key] = new RegExp((filter.where[key] as any)['like']);
+          newFilter.where[key] = userRegExp((filter.where[key] as any)['like']);
         } else if (filter.where[key].hasOwnProperty('ilike')) {
-          newFilter.where[key] = new RegExp(
+          newFilter.where[key] = userRegExp(
             (filter.where[key] as any)['ilike'],
             'i',
           );

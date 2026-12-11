@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   forwardRef,
   HttpException,
   Inject,
@@ -22,6 +23,7 @@ import {
   ConfigurationVariable,
 } from '../configurations/configuration.schema';
 import { Liquid } from 'liquidjs';
+import { escapeRegExp } from '../../helpers/regexHelper';
 import { ConstantVariablesService } from '../constant-variables/constant-variables.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { AWSConnection } from '../connections/AWSConnection.schema';
@@ -67,6 +69,15 @@ export class V1Service {
   ) {
     type ??= 'v1';
 
+    let version: number;
+    if (params?.version) {
+      if (!/^\d+$/.test(`${params.version}`)) {
+        throw new BadRequestException('Version has to be a number');
+      }
+
+      version = Number(params.version);
+    }
+
     const promises = [];
     promises.push(
       this.restConfigurationModel.find(undefined, undefined, {
@@ -84,13 +95,15 @@ export class V1Service {
 
     if (restConfigurations.length > 0) {
       for (const restConfig of restConfigurations) {
-        let modifiedUrl = `/${type}/${restConfig.url}`;
+        let modifiedUrl = escapeRegExp(`/${type}/${restConfig.url}`);
 
         for (const base of allBases) {
-          modifiedUrl = modifiedUrl.replace(`{${base.name}}`, '[^\\/]*');
+          modifiedUrl = modifiedUrl
+            .split(escapeRegExp(`{${base.name}}`))
+            .join('[^\\/]*');
         }
 
-        const regEx = new RegExp(modifiedUrl);
+        const regEx = new RegExp(`^${modifiedUrl}$`);
 
         if (regEx.test(url)) {
           toUse.push(restConfig);
@@ -105,7 +118,7 @@ export class V1Service {
       toUse,
       url,
       allBases,
-      params.version ? params.version : undefined,
+      version,
     );
 
     return await this.compileConfiguration(
@@ -194,7 +207,7 @@ export class V1Service {
    * @param {RestConfiguration[]} restConfigurations - An array of REST configurations to match against.
    * @param {string} url - The URL to match against the REST configurations.
    * @param {BaseConfiguration[]} allBases - An array of base configurations to validate the data models.
-   * @param {string} [version] - Optional version string to fetch a specific configuration version.
+   * @param {number} [version] - Optional version number to fetch a specific configuration version.
    * @return {Promise<{ configuration: Configuration, template: RestConfiguration }>} Returns an object containing
    *         the matching configuration and its related template if found. Otherwise, throws an exception.
    */
@@ -203,7 +216,7 @@ export class V1Service {
     restConfigurations: RestConfiguration[],
     url: string,
     allBases: BaseConfiguration[],
-    version?: string,
+    version?: number,
   ) {
     const type = 'v1';
 
@@ -217,8 +230,7 @@ export class V1Service {
 
       for (let i = 0; i < split.length; i++) {
         if (i === 0) {
-          const regEx = new RegExp(`^${split[0]}`);
-          tempUrl = tempUrl.replace(regEx, '');
+          tempUrl = tempUrl.slice(split[0].length);
         } else {
           const baseModel = split[i].substring(0, split[i].indexOf('}'));
           let afterModel = split[i].substring(
@@ -281,13 +293,13 @@ export class V1Service {
           false,
         )) as Configuration;
       } else {
-        configuration = (await this.configurationService.findLatest(
+        [configuration] = await this.configurationService.find(
           userRoles,
           {
-            where: models,
+            where: { ...models, version },
           },
           false,
-        )) as Configuration;
+        );
       }
 
       if (configuration) {

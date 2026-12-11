@@ -113,16 +113,13 @@ onMounted(async () => {
 //====================================================
 
 /**
- * Initializes the login page by resetting user state, removing access token cookie,
+ * Initializes the login page by resetting user state
  * and checking SSO availability. This method is called when the component is mounted
  * and when the route changes.
  */
 const mounted = async () => {
 	if (userSt) {
 		userSt.$reset();
-	}
-	if ($q.cookies.has('accessToken')) {
-		$q.cookies.remove('accessToken');
 	}
 
 	try {
@@ -153,7 +150,6 @@ const loginMethod = async () => {
 		if (response.status === 200 && response.data) {
 			if (response.data.user.newUser) {
 				userSt.setUserDetails(
-					response.data.id,
 					response.data.user.display
 						? response.data.user.display
 						: response.data.user.username,
@@ -167,14 +163,9 @@ const loginMethod = async () => {
 		}
 
 		if (response.status === 200 && response.data) {
-			const responseUserRoles = await axios.get('/members/getUserRoles', {
-				headers: {
-					Authorization: response.data.id,
-				},
-			});
+			const responseUserRoles = await axios.get('/members/getUserRoles');
 			if (responseUserRoles.status === 200 && responseUserRoles.data) {
 				userSt.setUserDetails(
-					response.data.id,
 					response.data.user.display
 						? response.data.user.display
 						: response.data.user.username,

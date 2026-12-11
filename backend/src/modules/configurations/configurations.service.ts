@@ -8,6 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
+import {
+  getHiddenModels,
+  MODEL_VIEW_ROLE,
+} from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { V1Module } from '../v1/v1.module';
@@ -25,13 +29,12 @@ import {
 } from '../../helpers/filterTranslator';
 import { BaseModelStatement, Statement } from '../../helpers/clauses';
 import { Role } from '../roles/roles.schema';
-import { RolesModule } from '../roles/roles.module';
 import { BaseConfiguration } from '../base-configurations/base-configurations.schema';
-import { BaseConfigurationsModule } from '../base-configurations/base-configurations.module';
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
-import { ConfigurationModelsModule } from '../configuration-models/configuration-models.module';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
+import { runInBackground } from '../../helpers/backgroundHelper';
+import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { V1Service } from '../v1/v1.service';
@@ -46,15 +49,15 @@ export class ConfigurationsService implements OnModuleInit {
 
   constructor(
     @InjectModel(V1.name) private v1Model: Model<V1Module>,
-    @InjectModel(Role.name) private rolesModel: Model<RolesModule>,
+    @InjectModel(Role.name) private rolesModel: Model<Role>,
     @InjectModel(BaseConfiguration.name)
-    private baseConfigurationModel: Model<BaseConfigurationsModule>,
+    private baseConfigurationModel: Model<BaseConfiguration>,
     @InjectModel(Configuration.name)
     private configurationModel: Model<ConfigurationDocument>,
     @InjectModel(Promotion.name)
     private promotionModel: Model<PromotionsModule>,
     @InjectModel(ConfigurationModel.name)
-    private configurationModelModel: Model<ConfigurationModelsModule>,
+    private configurationModelModel: Model<ConfigurationModel>,
     @InjectModel(maxConfiguration.name)
     private maxConfiguration: Model<MaxConfigurationModule>,
     @InjectModel(MaxConstantVariable.name)
@@ -111,6 +114,10 @@ export class ConfigurationsService implements OnModuleInit {
           booted: true,
           encryptionCheck: encryptPassword(process.env.SECRET),
         });
+      } else {
+        this.logger.error('================= ERROR ===================');
+        this.logger.error('  SECRET environment variable is not set   ');
+        this.logger.error('===========================================');
       }
     } else {
       if (
@@ -208,13 +215,17 @@ export class ConfigurationsService implements OnModuleInit {
         });
       }
 
-      await this.configurationModel.updateMany({ __metadata: null }, [
-        {
-          $set: {
-            __metadata: groupId,
+      await this.configurationModel.updateMany(
+        { __metadata: null },
+        [
+          {
+            $set: {
+              __metadata: groupId,
+            },
           },
-        },
-      ]);
+        ],
+        { updatePipeline: true },
+      );
 
       const aggregation = [
         {
@@ -271,6 +282,7 @@ export class ConfigurationsService implements OnModuleInit {
             },
           },
         ],
+        { updatePipeline: true },
       );
     }
   }
@@ -384,10 +396,10 @@ export class ConfigurationsService implements OnModuleInit {
     const session = await this.configurationModel.startSession();
 
     try {
-      return await session.withTransaction(async (transactionSession) => {
+      const out = await session.withTransaction(async (transactionSession) => {
         const allRoles: Array<Role> = await this.rolesModel.find(
           {
-            name: /^configurationModel\.[^.]+\.[^.]+\.view$/,
+            name: MODEL_VIEW_ROLE,
           },
           null,
           { session: transactionSession },
@@ -399,12 +411,15 @@ export class ConfigurationsService implements OnModuleInit {
         });
 
         const allBases: Array<BaseConfiguration> =
-          await this.baseConfigurationModel.find(null, null, {
+          await this.baseConfigurationModel.find({}, null, {
             session: transactionSession,
           });
 
         const newConfigurationObject: CreateConfigurationDto = {
-          variables: createConfigurationDto.variables,
+          // A copy, because saving encrypts the values and a transaction can be retried
+          variables: createConfigurationDto.variables.map((el) => ({
+            ...el,
+          })),
           draft: createConfigurationDto.draft
             ? createConfigurationDto.draft
             : false,
@@ -493,8 +508,10 @@ export class ConfigurationsService implements OnModuleInit {
                       if (!rule.targetRegEx) {
                         return variable[rule.targetType] === rule.targetValue;
                       } else {
-                        const regex = new RegExp(rule.targetValue);
-                        return regex.test(variable[rule.targetType]);
+                        return testUserRegExp(
+                          rule.targetValue,
+                          variable[rule.targetType],
+                        );
                       }
                     });
 
@@ -504,8 +521,10 @@ export class ConfigurationsService implements OnModuleInit {
                       valid =
                         variable[rule.conditionType] === rule.conditionValue;
                     } else {
-                      const regex = new RegExp(rule.conditionValue);
-                      valid = regex.test(variable[rule.conditionType]);
+                      valid = testUserRegExp(
+                        rule.conditionValue,
+                        variable[rule.conditionType],
+                      );
                     }
 
                     if (!valid) {
@@ -574,43 +593,27 @@ export class ConfigurationsService implements OnModuleInit {
           { upsert: true, session: transactionSession },
         );
 
-        setTimeout(() => {
-          this.hooksService
-            .executeHook('afterCreate', 'Configuration', retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-
-          this.connectionsService
-            .executeSCPHook(userRoles, queryObject, retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-
-          this.connectionsService
-            .executeKubernetesHook(queryObject, retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-        }, 100);
-
-        await transactionSession.commitTransaction();
-        await transactionSession.endSession();
-
-        return retValue;
+        return { saved: retValue, bases: queryObject };
       });
-    } catch (e) {
+
+      // Only after the transaction, it can be retried or fail
+      runInBackground(this.logger, () =>
+        this.hooksService.executeHook(
+          'afterCreate',
+          'Configuration',
+          out.saved,
+        ),
+      );
+      runInBackground(this.logger, () =>
+        this.connectionsService.executeSCPHook(userRoles, out.bases, out.saved),
+      );
+      runInBackground(this.logger, () =>
+        this.connectionsService.executeKubernetesHook(out.bases, out.saved),
+      );
+
+      return out.saved;
+    } finally {
       await session.endSession();
-      throw e;
     }
   }
 
@@ -649,24 +652,12 @@ export class ConfigurationsService implements OnModuleInit {
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -738,24 +729,12 @@ export class ConfigurationsService implements OnModuleInit {
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -815,24 +794,12 @@ export class ConfigurationsService implements OnModuleInit {
       });
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -850,8 +817,10 @@ export class ConfigurationsService implements OnModuleInit {
       if (aggregation.length === 0) {
         return await this.configurationModel.countDocuments().exec();
       } else {
-        return (await this.configurationModel.aggregate(aggregation).exec())[0]
-          .count;
+        const [result] = await this.configurationModel
+          .aggregate(aggregation)
+          .exec();
+        return result?.count ?? 0;
       }
     }
   }
@@ -1009,24 +978,12 @@ export class ConfigurationsService implements OnModuleInit {
     }
 
     const allRoles: Array<Role> = await this.rolesModel.find({
-      name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+      name: MODEL_VIEW_ROLE,
     });
 
-    const rolesNin = [];
-    allRoles.forEach((el) => {
-      if (!userRoles.includes(el.name) && !userRoles.includes('admin')) {
-        let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-        name = name.replace(/.view$/, '');
-
-        let base = el.name.replace(/^configurationModel\./, '');
-        base = base.replace(/\.[^.]+\.view$/, '');
-
-        const obj: any = {};
-        obj[base] = name;
-
-        rolesNin.push(obj);
-      }
-    });
+    const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+      ({ base, name }) => ({ [base]: name }),
+    );
 
     const match = {
       $nor: rolesNin,
@@ -1073,7 +1030,7 @@ export class ConfigurationsService implements OnModuleInit {
         ? {
             $regexMatch: {
               input: `$$variable.${valOrName}`,
-              regex: new RegExp(searchText),
+              regex: userRegExp(searchText),
               options: 'i',
             },
           }
@@ -1093,24 +1050,12 @@ export class ConfigurationsService implements OnModuleInit {
 
     if (!userRoles.includes('admin')) {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       matchRole = {
         $nor: rolesNin,
@@ -1190,7 +1135,8 @@ export class ConfigurationsService implements OnModuleInit {
     ];
 
     if (matchRole.$nor.length > 0) {
-      filter.push({ $match: matchRole });
+      // Has to be first, next stages remove fields with names of the models
+      filter.unshift({ $match: matchRole });
     }
 
     const configurationOut = await this.maxConfiguration

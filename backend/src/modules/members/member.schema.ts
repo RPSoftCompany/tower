@@ -4,7 +4,16 @@ import { getRounds, hash } from 'bcrypt';
 import { memberType } from './dto/create-member.dto';
 
 export type MemberDocument = HydratedDocument<Member>;
-@Schema({ collection: 'member' })
+@Schema({
+  collection: 'member',
+  toJSON: {
+    // Never sent to anyone
+    transform: (_, ret: any) => {
+      delete ret.password;
+      return ret;
+    },
+  },
+})
 export class Member {
   @Prop({ required: true, unique: true, index: true, type: String })
   username: string;
@@ -30,6 +39,14 @@ export class Member {
   @Prop()
   blocked: boolean;
 
+  // Full rights. Immutable, so that it cannot be changed with the API
+  @Prop({ default: false, immutable: true })
+  isAdmin?: boolean;
+
+  // Issuer and subject of the SSO account this member belongs to
+  @Prop({ required: false })
+  ssoSubject?: string;
+
   @Prop({ required: false })
   lastInvalidLoginAttemptDate?: Date;
 
@@ -53,7 +70,7 @@ MemberSchema.pre('save', async function () {
   }
 
   // Prevent admin user from any modifications
-  if (this.username === 'admin') {
+  if (this.isAdmin) {
     this.type = memberType.LOCAL;
     this.blocked = false;
     this.technicalUser = false;
