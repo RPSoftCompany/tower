@@ -15,6 +15,8 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  Res,
   Scope,
   UseGuards,
   UseInterceptors,
@@ -29,6 +31,12 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import {
+  clearSessionCookie,
+  isUiRequest,
+  setSessionCookie,
+} from '../../auth/sessionCookie';
 import { Member } from './member.schema';
 import { LoginDto } from './dto/login.dto';
 import { TowerAuthGuard } from '../../auth/towerAuthGuard';
@@ -281,9 +289,25 @@ export class MembersController {
   async login(
     @Body() loginDto: LoginDto,
     @Ip() ip: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
     @Query('include') include?: string,
   ) {
-    return this.membersService.login(loginDto, true, include, ip);
+    const output: any = await this.membersService.login(
+      loginDto,
+      true,
+      include,
+      ip,
+    );
+
+    if (isUiRequest(req)) {
+      // Scripts of the UI have no access to the token
+      const { id, ttl, ...rest } = output;
+      setSessionCookie(res, id, ttl, req.secure);
+      return rest;
+    }
+
+    return output;
   }
 
   /**
@@ -296,7 +320,9 @@ export class MembersController {
   @ApiBasicAuth()
   @ApiResponse({ status: 204, description: 'Logout successful' })
   @HttpCode(204)
-  async logout() {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    clearSessionCookie(res, req.secure);
+
     if (this.request.__accessToken) {
       await this.accessTokenService.logout(
         this.request.__accessToken as string,

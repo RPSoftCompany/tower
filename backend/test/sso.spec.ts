@@ -153,8 +153,8 @@ describe('SSO login', () => {
     expect(response.headers.get('location')).toBe(
       'http://localhost:3000/sso/callback',
     );
-    expect(response.headers.get('set-cookie')).toContain(
-      'accessToken=tower-token; Max-Age=60',
+    expect(response.headers.get('set-cookie')).toMatch(
+      /tower_session=tower-token; Max-Age=600; [^,]*, [^,]*HttpOnly; SameSite=Strict/,
     );
     expect(membersService.findOrCreateSsoMember).toHaveBeenCalledWith(
       `${issuer}|alice-id`,

@@ -158,6 +158,14 @@
 						</div>
 					</div>
 				</div>
+				<q-input
+					v-model="currentConnectionClone.hostKey"
+					color="secondary"
+					class="tw-mt-3"
+					dense
+					hint="Saved during the first transfer. Clear it if the server was replaced"
+					label="Server key fingerprint (SHA256:...)"
+				/>
 				<tower-select
 					v-model="currentConnectionItem"
 					:options="currentConnectionClone.items"
@@ -276,6 +284,7 @@ interface SCPConnection {
 	items: Array<ConnectionItem>;
 	username: string;
 	password: string;
+	hostKey?: string | null;
 	connectionName?: string;
 }
 
@@ -334,6 +343,8 @@ const isDifferent = computed(() => {
 				currentConnectionClone.value?.username ||
 			currentConnection.value?.host !== currentConnectionClone.value?.host ||
 			currentConnection.value?.port !== currentConnectionClone.value?.port ||
+			(currentConnection.value?.hostKey ?? '') !==
+				(currentConnectionClone.value?.hostKey ?? '') ||
 			currentConnection.value?.authType !==
 				currentConnectionClone.value?.authType
 		) {
@@ -494,6 +505,7 @@ const getAllConnections = async () => {
 					key: el.key,
 					port: el.port,
 					password: el.password,
+					hostKey: el.hostKey,
 					system: el.system,
 					username: el.username,
 					connectionName: `${el.username}@${el.host}`,
@@ -681,6 +693,7 @@ const currentConnectionUpdated = () => {
 			key: currentConnection.value?.key,
 			port: currentConnection.value?.port,
 			password: currentConnection.value?.password,
+			hostKey: currentConnection.value?.hostKey,
 			authType: currentConnection.value?.authType,
 			items: items,
 			connectionName: currentConnectionClone.value?.connectionName,

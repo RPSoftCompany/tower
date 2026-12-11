@@ -3,6 +3,7 @@ import { createPublicKey } from 'crypto';
 import { auth, ConfigParams } from 'express-openid-connect';
 import * as fs from 'fs';
 import * as process from 'process';
+import { setSessionCookie } from '../../auth/sessionCookie';
 import { SsoService } from './sso.service';
 
 /**
@@ -74,12 +75,7 @@ export const setupSso = (app: INestApplication) => {
     afterCallback: async (req, res, session) => {
       const { token, ttl } = await app.get(SsoService).login(session.id_token);
 
-      // Read and removed by the UI
-      res.cookie('accessToken', token, {
-        maxAge: Math.min(ttl, 60) * 1000,
-        sameSite: 'lax',
-        secure: baseURL.startsWith('https://'),
-      });
+      setSessionCookie(res as any, token, ttl, baseURL.startsWith('https://'));
 
       // Tower uses its own tokens, the library does not need to keep a session
       return {} as any;

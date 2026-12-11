@@ -8,6 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
+import {
+  getHiddenModels,
+  MODEL_VIEW_ROLE,
+} from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { V1Module } from '../v1/v1.module';
@@ -393,7 +397,7 @@ export class ConfigurationsService implements OnModuleInit {
       const out = await session.withTransaction(async (transactionSession) => {
         const allRoles: Array<Role> = await this.rolesModel.find(
           {
-            name: /^configurationModel\.[^.]+\.[^.]+\.view$/,
+            name: MODEL_VIEW_ROLE,
           },
           null,
           { session: transactionSession },
@@ -646,24 +650,12 @@ export class ConfigurationsService implements OnModuleInit {
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -735,24 +727,12 @@ export class ConfigurationsService implements OnModuleInit {
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -812,24 +792,12 @@ export class ConfigurationsService implements OnModuleInit {
       });
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       const match = {
         $nor: rolesNin,
@@ -847,8 +815,10 @@ export class ConfigurationsService implements OnModuleInit {
       if (aggregation.length === 0) {
         return await this.configurationModel.countDocuments().exec();
       } else {
-        return (await this.configurationModel.aggregate(aggregation).exec())[0]
-          .count;
+        const [result] = await this.configurationModel
+          .aggregate(aggregation)
+          .exec();
+        return result?.count ?? 0;
       }
     }
   }
@@ -1006,24 +976,12 @@ export class ConfigurationsService implements OnModuleInit {
     }
 
     const allRoles: Array<Role> = await this.rolesModel.find({
-      name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+      name: MODEL_VIEW_ROLE,
     });
 
-    const rolesNin = [];
-    allRoles.forEach((el) => {
-      if (!userRoles.includes(el.name) && !userRoles.includes('admin')) {
-        let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-        name = name.replace(/.view$/, '');
-
-        let base = el.name.replace(/^configurationModel\./, '');
-        base = base.replace(/\.[^.]+\.view$/, '');
-
-        const obj: any = {};
-        obj[base] = name;
-
-        rolesNin.push(obj);
-      }
-    });
+    const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+      ({ base, name }) => ({ [base]: name }),
+    );
 
     const match = {
       $nor: rolesNin,
@@ -1090,24 +1048,12 @@ export class ConfigurationsService implements OnModuleInit {
 
     if (!userRoles.includes('admin')) {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          const obj: any = {};
-          obj[base] = name;
-
-          rolesNin.push(obj);
-        }
-      });
+      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
 
       matchRole = {
         $nor: rolesNin,
@@ -1187,7 +1133,8 @@ export class ConfigurationsService implements OnModuleInit {
     ];
 
     if (matchRole.$nor.length > 0) {
-      filter.push({ $match: matchRole });
+      // Has to be first, next stages remove fields with names of the models
+      filter.unshift({ $match: matchRole });
     }
 
     const configurationOut = await this.maxConfiguration

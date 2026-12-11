@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import { CreateConfigurationModelDto } from './dto/create-configuration-model.dto';
 import { UpdateConfigurationModelDto } from './dto/update-configuration-model.dto';
+import {
+  getHiddenModels,
+  MODEL_VIEW_ROLE,
+} from '../../helpers/modelRestrictions';
 import { Statement } from '../../helpers/clauses';
 import {
   filterTranslator,
@@ -104,24 +108,10 @@ export class ConfigurationModelsService {
       );
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          rolesNin.push({
-            name: name,
-            base: base,
-          });
-        }
-      });
+      const rolesNin = getHiddenModels(allRoles, userRoles);
 
       const match = {
         $nor: rolesNin,

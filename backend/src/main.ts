@@ -13,6 +13,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
 import * as fs from 'fs';
+import { securityHeaders } from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
 
 async function bootstrap() {
@@ -29,7 +30,15 @@ async function bootstrap() {
   const sslCert = process.env.SSL_CERT_PATH ? process.env.SSL_CERT_PATH : null;
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    cors: process.env.NODE_ENV === 'development' || process.env.CORS === 'true',
+    cors:
+      process.env.NODE_ENV === 'development' || process.env.CORS === 'true'
+        ? {
+            origin: true,
+            // Needed only by the development server of the UI. Other websites
+            // must not be able to use the session of the UI
+            credentials: process.env.NODE_ENV === 'development',
+          }
+        : false,
     logger: logLevel,
     httpsOptions:
       sslKey && sslCert
@@ -39,6 +48,9 @@ async function bootstrap() {
           }
         : undefined,
   });
+
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
   // Needed to read the IP address of the client when Tower is behind a proxy
   const trustProxy = process.env.TRUST_PROXY;
@@ -90,12 +102,6 @@ async function bootstrap() {
       }),
     );
     app.use('/', express.static(join(__dirname, '..', 'client')));
-  }
-
-  // Enable CORS for a development environment or when explicitly configured
-  if (process.env.NODE_ENV === 'development' || process.env.CORS === 'true') {
-    logger.debug('CORS enabled');
-    app.enableCors({ origin: true, credentials: true });
   }
 
   // Start the server with a configured port and host

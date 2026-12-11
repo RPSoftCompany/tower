@@ -4,7 +4,16 @@ import { getRounds, hash } from 'bcrypt';
 import { memberType } from './dto/create-member.dto';
 
 export type MemberDocument = HydratedDocument<Member>;
-@Schema({ collection: 'member' })
+@Schema({
+  collection: 'member',
+  toJSON: {
+    // Never sent to anyone
+    transform: (_, ret: any) => {
+      delete ret.password;
+      return ret;
+    },
+  },
+})
 export class Member {
   @Prop({ required: true, unique: true, index: true, type: String })
   username: string;

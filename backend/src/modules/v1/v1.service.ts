@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   forwardRef,
   HttpException,
   Inject,
@@ -68,6 +69,15 @@ export class V1Service {
   ) {
     type ??= 'v1';
 
+    let version: number;
+    if (params?.version) {
+      if (!/^\d+$/.test(`${params.version}`)) {
+        throw new BadRequestException('Version has to be a number');
+      }
+
+      version = Number(params.version);
+    }
+
     const promises = [];
     promises.push(
       this.restConfigurationModel.find(undefined, undefined, {
@@ -108,7 +118,7 @@ export class V1Service {
       toUse,
       url,
       allBases,
-      params.version ? params.version : undefined,
+      version,
     );
 
     return await this.compileConfiguration(
@@ -197,7 +207,7 @@ export class V1Service {
    * @param {RestConfiguration[]} restConfigurations - An array of REST configurations to match against.
    * @param {string} url - The URL to match against the REST configurations.
    * @param {BaseConfiguration[]} allBases - An array of base configurations to validate the data models.
-   * @param {string} [version] - Optional version string to fetch a specific configuration version.
+   * @param {number} [version] - Optional version number to fetch a specific configuration version.
    * @return {Promise<{ configuration: Configuration, template: RestConfiguration }>} Returns an object containing
    *         the matching configuration and its related template if found. Otherwise, throws an exception.
    */
@@ -206,7 +216,7 @@ export class V1Service {
     restConfigurations: RestConfiguration[],
     url: string,
     allBases: BaseConfiguration[],
-    version?: string,
+    version?: number,
   ) {
     const type = 'v1';
 
@@ -283,13 +293,13 @@ export class V1Service {
           false,
         )) as Configuration;
       } else {
-        configuration = (await this.configurationService.findLatest(
+        [configuration] = await this.configurationService.find(
           userRoles,
           {
-            where: models,
+            where: { ...models, version },
           },
           false,
-        )) as Configuration;
+        );
       }
 
       if (configuration) {

@@ -87,7 +87,15 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		}
 
 		const store = userStore();
-		if (to.meta.requiresAuth && !store.getTokenId) {
+		if (to.meta.requiresAuth && !store.isLoggedIn) {
+			try {
+				await store.restore(towerAxios);
+			} catch (e) {
+				// No connection
+			}
+		}
+
+		if (to.meta.requiresAuth && !store.isLoggedIn) {
 			navigationSt.setDestination(to.path);
 			return { name: 'Login' };
 		}

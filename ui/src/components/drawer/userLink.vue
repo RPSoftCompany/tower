@@ -84,6 +84,7 @@ import { userStore } from 'stores/user';
 import { useRouter } from 'vue-router';
 import { basesStore } from 'stores/bases';
 import { useQuasar } from 'quasar';
+import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 
 const userSt = userStore();
@@ -99,12 +100,19 @@ const $q = useQuasar();
  */
 const logout = async () => {
 	try {
-		await towerAxios.post('/members/logout', undefined, {
-			headers: { Authorization: userSt.getTokenId },
-			timeout: 5000,
-		});
+		await towerAxios.post('/members/logout', undefined, { timeout: 5000 });
 	} catch (e) {
-		// Log out of the UI anyway
+		// 401: the session has already ended
+		if ((e as AxiosError).response?.status !== 401) {
+			$q.notify({
+				color: 'negative',
+				position: 'top',
+				textColor: 'secondary',
+				icon: 'sym_o_error',
+				message: 'Error logging out',
+			});
+			return;
+		}
 	}
 
 	userSt.logout();

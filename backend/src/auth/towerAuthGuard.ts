@@ -20,6 +20,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Audit } from '../modules/audits/audits.schema';
 import { Model } from 'mongoose';
 import { AuditsModule } from '../modules/audits/audits.module';
+import { getSessionToken } from './sessionCookie';
 import { saveAudit } from '../helpers/auditHelper';
 import { JwtPayload } from 'jsonwebtoken';
 
@@ -59,6 +60,12 @@ export class TowerAuthGuard implements CanActivate {
 
     // Check header
     user = await this.validateTowerHeaders(request);
+
+    // Check session of the UI
+    const sessionToken = user ? null : getSessionToken(request);
+    if (sessionToken) {
+      user = await this.validateToken(request, sessionToken);
+    }
 
     if (user && user.blocked) {
       throw new UnauthorizedException('User blocked');
@@ -156,7 +163,10 @@ export class TowerAuthGuard implements CanActivate {
           });
 
           if (index >= 0 && req.rawHeaders[index + 1]) {
-            user = this.validateToken(req, req.rawHeaders[index + 1] as string);
+            user = await this.validateToken(
+              req,
+              req.rawHeaders[index + 1] as string,
+            );
             if (user) {
               return user;
             }

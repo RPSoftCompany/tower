@@ -34,6 +34,7 @@ import {
   RestConfiguration,
   RestConfigurationDocument,
 } from '../rest-configurations/rest-configurations.schema';
+import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import { Configuration } from '../configurations/configuration.schema';
 import { V1Service } from '../v1/v1.service';
@@ -160,14 +161,16 @@ export class ConnectionsService implements OnModuleInit {
             system: LDAP.name,
           });
 
-        existingConnection.enabled = ldapConnection.enabled;
-        existingConnection.bindCredentials = ldapConnection.bindCredentials;
-        existingConnection.bindDN = ldapConnection.bindDN;
-        existingConnection.defaultGroups = ldapConnection.defaultGroups;
-        existingConnection.url = ldapConnection.url;
-        existingConnection.displayAttribute = ldapConnection.displayAttribute;
-        existingConnection.usernameAttribute = ldapConnection.usernameAttribute;
-        existingConnection.searchBase = ldapConnection.searchBase;
+        this.assignProvided(existingConnection, ldapConnection, [
+          'enabled',
+          'bindCredentials',
+          'bindDN',
+          'defaultGroups',
+          'url',
+          'displayAttribute',
+          'usernameAttribute',
+          'searchBase',
+        ]);
 
         return await existingConnection.save();
       } else if (createConnectionDto.system === Vault.name) {
@@ -178,11 +181,13 @@ export class ConnectionsService implements OnModuleInit {
             system: 'Vault',
           });
 
-        existingConnection.enabled = VaultConnection.enabled;
-        existingConnection.url = VaultConnection.url;
-        existingConnection.globalToken = VaultConnection.globalToken;
-        existingConnection.useGlobalToken = VaultConnection.useGlobalToken;
-        existingConnection.tokens = VaultConnection.tokens;
+        this.assignProvided(existingConnection, VaultConnection, [
+          'enabled',
+          'url',
+          'globalToken',
+          'useGlobalToken',
+          'tokens',
+        ]);
 
         return await existingConnection.save();
       } else if (createConnectionDto.system === SCP.name) {
@@ -197,6 +202,20 @@ export class ConnectionsService implements OnModuleInit {
             if (key !== 'id' && !isEmpty(SCPConnection[key])) {
               existingConnection[key] = SCPConnection[key];
             }
+          }
+
+          this.assignProvided(existingConnection, SCPConnection, [
+            'port',
+            'hostKey',
+          ]);
+
+          // It belonged to a different server
+          if (
+            (existingConnection.isModified('host') ||
+              existingConnection.isModified('port')) &&
+            !existingConnection.isModified('hostKey')
+          ) {
+            existingConnection.set('hostKey', '');
           }
 
           return await existingConnection.save();
@@ -282,6 +301,17 @@ export class ConnectionsService implements OnModuleInit {
     }
 
     throw new BadRequestException('Invalid connection details');
+  }
+
+  /**
+   * Changes only the fields which were provided in the request.
+   */
+  private assignProvided(connection: any, values: any, fields: string[]) {
+    for (const field of fields) {
+      if (values[field] !== undefined) {
+        connection.set(field, values[field]);
+      }
+    }
   }
 
   /**
@@ -379,25 +409,11 @@ export class ConnectionsService implements OnModuleInit {
       const sftpConnection = new sftp();
 
       try {
-        if (scpConnection.authType === 'userpass') {
-          await sftpConnection.connect({
-            port: 22,
-            host: scpConnection.host,
-            username: scpConnection.username,
-            password: scpConnection.password,
-            readyTimeout: 3000,
-          });
-        } else {
-          await sftpConnection.connect({
-            port: 22,
-            host: scpConnection.host,
-            username: scpConnection.username,
-            privateKey: scpConnection.key,
-            readyTimeout: 3000,
-          });
-        }
+        await this.connectSftp(sftpConnection, scpConnection);
       } catch (e) {
         throw new ServiceUnavailableException(e.message);
+      } finally {
+        await sftpConnection.end().catch(() => undefined);
       }
     } else if (type === Vault.name) {
       let vaultConnection: Vault;
@@ -704,6 +720,8 @@ export class ConnectionsService implements OnModuleInit {
       authType: 1,
       key: 1,
       host: 1,
+      port: 1,
+      hostKey: 1,
       username: 1,
       password: 1,
     };
@@ -746,6 +764,51 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
+   * Connects to an SCP server and checks its identity, if it is known.
+   *
+   * @return {Promise<string>} The fingerprint of the key of the server.
+   */
+  private async connectSftp(
+    client: sftp,
+    connection: Pick<SCP, 'host' | 'username' | 'password' | 'key'> &
+      Partial<SCP>,
+  ): Promise<string> {
+    let fingerprint = '';
+
+    try {
+      await client.connect({
+        port: Number(connection.port) || 22,
+        host: connection.host,
+        username: connection.username,
+        ...(connection.authType === 'userpass'
+          ? { password: connection.password }
+          : { privateKey: connection.key }),
+        readyTimeout: 3000,
+        hostVerifier: (key: Buffer) => {
+          const hash = createHash('sha256').update(key).digest('base64');
+          fingerprint = `SHA256:${hash.replace(/=+$/, '')}`;
+
+          return !connection.hostKey || connection.hostKey === fingerprint;
+        },
+      });
+    } catch (e) {
+      if (
+        connection.hostKey &&
+        fingerprint &&
+        connection.hostKey !== fingerprint
+      ) {
+        throw new Error(
+          `Identity of the server ${connection.host} is different than saved (${fingerprint})`,
+        );
+      }
+
+      throw e;
+    }
+
+    return fingerprint;
+  }
+
+  /**
    * Initiates a secure copy protocol (SCP) request based on a given connection configuration, user roles, and templates.
    * Verifies the connection type, handles authentication, compiles configuration data, and uploads it to the remote server.
    *
@@ -771,22 +834,22 @@ export class ConnectionsService implements OnModuleInit {
           const sftpConnection = new sftp();
 
           try {
-            if (connection.authType === 'userpass') {
-              await sftpConnection.connect({
-                port: connection.port,
-                host: connection.host,
-                username: connection.username,
-                password: decryptPassword(connection.password),
-                readyTimeout: 3000,
-              });
-            } else {
-              await sftpConnection.connect({
-                port: connection.port,
-                host: connection.host,
-                username: connection.username,
-                privateKey: decryptPassword(connection.key),
-                readyTimeout: 3000,
-              });
+            const hostKey = await this.connectSftp(sftpConnection, {
+              ...connection,
+              password: decryptPassword(connection.password),
+              key: decryptPassword(connection.key),
+            });
+
+            if (!connection.hostKey) {
+              // Remember the server, so that nobody can pretend to be it later
+              connection.hostKey = hostKey;
+              await this.connectionModel.collection.updateOne(
+                {
+                  _id: (connection as any)._id,
+                  hostKey: { $in: [null, ''] },
+                } as any,
+                { $set: { hostKey } },
+              );
             }
 
             configuration.variables = configuration.variables.map((el) => {
@@ -811,6 +874,8 @@ export class ConnectionsService implements OnModuleInit {
             await sftpConnection.put(stream, connectionItem.path);
           } catch (e) {
             this.logger.error(`Error during the SCP connection: ${e.message}`);
+          } finally {
+            await sftpConnection.end().catch(() => undefined);
           }
         }
       }

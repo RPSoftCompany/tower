@@ -272,7 +272,7 @@ export class ConfigurationsController {
 
   @Post('/:id/promote')
   @UseGuards(TowerAuthGuard)
-  @Roles(['configuration.view'])
+  @Roles(['configuration.view', 'configuration.modify'])
   @ApiBearerAuth()
   @ApiBasicAuth()
   @ApiResponse({ status: 200 })
