@@ -1,7 +1,10 @@
-FROM node:22-alpine
+FROM node:26-alpine
 
 ARG VERSION=3.6.0
 LABEL TOWER_VERSION=${VERSION}
+
+# Node 26 images no longer include yarn
+RUN npm install -g yarn@1.22.22
 
 RUN mkdir -p /home/tower
 

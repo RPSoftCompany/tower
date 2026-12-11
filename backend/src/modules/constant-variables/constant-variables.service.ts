@@ -11,11 +11,8 @@ import { CreateConstantVariableDto } from './dto/create-constant-variable.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { BaseConfiguration } from '../base-configurations/base-configurations.schema';
 import { Model, ProjectionType, Types } from 'mongoose';
-import { BaseConfigurationsModule } from '../base-configurations/base-configurations.module';
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
-import { ConfigurationModelsModule } from '../configuration-models/configuration-models.module';
 import { Role } from '../roles/roles.schema';
-import { RolesModule } from '../roles/roles.module';
 import {
   ConstantVariable,
   ConstantVariableDocument,
@@ -44,10 +41,10 @@ export class ConstantVariablesService implements OnModuleInit {
     @InjectModel(ConstantVariable.name)
     private constantVariableModel: Model<ConstantVariableDocument>,
     @InjectModel(BaseConfiguration.name)
-    private baseConfigurationModel: Model<BaseConfigurationsModule>,
-    @InjectModel(Role.name) private rolesModel: Model<RolesModule>,
+    private baseConfigurationModel: Model<BaseConfiguration>,
+    @InjectModel(Role.name) private rolesModel: Model<Role>,
     @InjectModel(ConfigurationModel.name)
-    private configurationModelModel: Model<ConfigurationModelsModule>,
+    private configurationModelModel: Model<ConfigurationModel>,
     @InjectModel(Configuration.name)
     private configurationModel: Model<ConfigurationsModule>,
     @InjectModel(MaxConstantVariable.name)
@@ -175,13 +172,17 @@ export class ConstantVariablesService implements OnModuleInit {
 
     await this.constantVariableModel.aggregate(aggregation).exec();
 
-    await this.constantVariableModel.updateMany({ __metadata: null }, [
-      {
-        $set: {
-          __metadata: groupId,
+    await this.constantVariableModel.updateMany(
+      { __metadata: null },
+      [
+        {
+          $set: {
+            __metadata: groupId,
+          },
         },
-      },
-    ]);
+      ],
+      { updatePipeline: true },
+    );
   }
 
   /**

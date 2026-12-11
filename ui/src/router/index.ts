@@ -16,7 +16,7 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-import { defineRouter } from '#q-app/wrappers';
+import { defineRouter } from '#q-app';
 import {
 	createMemoryHistory,
 	createRouter,
@@ -42,9 +42,9 @@ import { AxiosError } from 'axios';
  */
 
 export default defineRouter(function (/* { store, ssrContext } */) {
-	const createHistory = process.env.SERVER
+	const createHistory = import.meta.env.QUASAR_SERVER
 		? createMemoryHistory
-		: process.env.VUE_ROUTER_MODE === 'history'
+		: import.meta.env.QUASAR_VUE_ROUTER_MODE === 'history'
 			? createWebHistory
 			: createWebHashHistory;
 
@@ -55,7 +55,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		// Leave this as is and make changes in quasar.conf.js instead!
 		// quasar.conf.js -> build -> vueRouterMode
 		// quasar.conf.js -> build -> publicPath
-		history: createHistory(process.env.VUE_ROUTER_BASE),
+		history: createHistory(import.meta.env.QUASAR_VUE_ROUTER_BASE),
 	});
 
 	Router.beforeEach(async (to) => {

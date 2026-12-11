@@ -25,11 +25,8 @@ import {
 } from '../../helpers/filterTranslator';
 import { BaseModelStatement, Statement } from '../../helpers/clauses';
 import { Role } from '../roles/roles.schema';
-import { RolesModule } from '../roles/roles.module';
 import { BaseConfiguration } from '../base-configurations/base-configurations.schema';
-import { BaseConfigurationsModule } from '../base-configurations/base-configurations.module';
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
-import { ConfigurationModelsModule } from '../configuration-models/configuration-models.module';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
 import { HooksService } from '../hooks/hooks.service';
@@ -46,15 +43,15 @@ export class ConfigurationsService implements OnModuleInit {
 
   constructor(
     @InjectModel(V1.name) private v1Model: Model<V1Module>,
-    @InjectModel(Role.name) private rolesModel: Model<RolesModule>,
+    @InjectModel(Role.name) private rolesModel: Model<Role>,
     @InjectModel(BaseConfiguration.name)
-    private baseConfigurationModel: Model<BaseConfigurationsModule>,
+    private baseConfigurationModel: Model<BaseConfiguration>,
     @InjectModel(Configuration.name)
     private configurationModel: Model<ConfigurationDocument>,
     @InjectModel(Promotion.name)
     private promotionModel: Model<PromotionsModule>,
     @InjectModel(ConfigurationModel.name)
-    private configurationModelModel: Model<ConfigurationModelsModule>,
+    private configurationModelModel: Model<ConfigurationModel>,
     @InjectModel(maxConfiguration.name)
     private maxConfiguration: Model<MaxConfigurationModule>,
     @InjectModel(MaxConstantVariable.name)
@@ -208,13 +205,17 @@ export class ConfigurationsService implements OnModuleInit {
         });
       }
 
-      await this.configurationModel.updateMany({ __metadata: null }, [
-        {
-          $set: {
-            __metadata: groupId,
+      await this.configurationModel.updateMany(
+        { __metadata: null },
+        [
+          {
+            $set: {
+              __metadata: groupId,
+            },
           },
-        },
-      ]);
+        ],
+        { updatePipeline: true },
+      );
 
       const aggregation = [
         {
@@ -271,6 +272,7 @@ export class ConfigurationsService implements OnModuleInit {
             },
           },
         ],
+        { updatePipeline: true },
       );
     }
   }
@@ -399,7 +401,7 @@ export class ConfigurationsService implements OnModuleInit {
         });
 
         const allBases: Array<BaseConfiguration> =
-          await this.baseConfigurationModel.find(null, null, {
+          await this.baseConfigurationModel.find({}, null, {
             session: transactionSession,
           });
 

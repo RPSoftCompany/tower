@@ -76,7 +76,7 @@ export class AccessTokenService {
   async createAccessToken(ttl: number, userId: string): Promise<string> {
     const newToken = await this.accessTokenModel.create({
       ttl: ttl,
-      userId: userId,
+      userId: userId as any,
     });
 
     if (ttl === -1) {
@@ -108,7 +108,7 @@ export class AccessTokenService {
 
     return await this.accessTokenModel.create({
       ttl: ttl,
-      userId: userId,
+      userId: userId as any,
       nonce: jwt.nonce,
     });
   }
@@ -252,7 +252,7 @@ export class AccessTokenService {
 
   async createTechnicalUserToken(id: string, createNewToken: boolean) {
     await this.accessTokenModel.deleteMany({
-      userId: new Types.ObjectId(id),
+      userId: new Types.ObjectId(id) as any,
     });
 
     if (createNewToken) {

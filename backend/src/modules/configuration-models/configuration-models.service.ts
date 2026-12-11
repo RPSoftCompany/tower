@@ -58,7 +58,7 @@ export class ConfigurationModelsService {
 
     if (exists) {
       const created = await this.configurationModel.create(
-        createConfigurationModelDto,
+        createConfigurationModelDto as any,
       );
 
       setTimeout(async () => {

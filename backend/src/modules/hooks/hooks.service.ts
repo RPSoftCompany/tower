@@ -80,7 +80,7 @@ export class HooksService implements OnModuleInit {
       });
 
       if (!exists) {
-        await this.hookModel.create(hook);
+        await this.hookModel.create(hook as any);
       }
     }
 
@@ -233,7 +233,7 @@ export class HooksService implements OnModuleInit {
     const hook = await this.hookModel.findOne({
       model: model,
       method: method,
-    });
+    } as any);
 
     if (hook) {
       const engine = new Liquid();

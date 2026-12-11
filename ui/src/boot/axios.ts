@@ -16,7 +16,7 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-import { defineBoot } from '#q-app/wrappers';
+import { defineBoot } from '#q-app';
 import axios, { AxiosInstance } from 'axios';
 import { TowerAxios } from 'boot/classes/TowerAxios';
 import { userStore } from 'stores/user';

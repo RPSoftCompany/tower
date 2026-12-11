@@ -8,12 +8,10 @@
 // Configuration for your app
 // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js
 
-import { defineConfig } from '#q-app/wrappers';
+import { defineConfig } from '#q-app';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(async (ctx) => {
-	const pluginRewriteAll = await import('vite-plugin-rewrite-all');
-
 	return {
 		eslint: {
 			// fix: true,
@@ -56,7 +54,7 @@ export default defineConfig(async (ctx) => {
 		build: {
 			target: {
 				browser: ['es2019', 'edge88', 'firefox78', 'chrome87', 'safari13.1'],
-				node: 'node22',
+				node: 'node26',
 			},
 
 			typescript: {
@@ -67,6 +65,14 @@ export default defineConfig(async (ctx) => {
 					// For basic use cases, you can still update the usual tsconfig.json file to override some settings
 				},
 			},
+
+			// @quasar/app-vite v3 no longer provides these aliases by default
+			alias: Object.fromEntries(
+				['boot', 'components', 'layouts', 'pages', 'stores'].map((dir) => [
+					dir,
+					ctx.appPaths.resolve.src(dir),
+				]),
+			),
 
 			vueRouterMode: 'history', // available values: 'hash', 'history'
 			// vueRouterBase,
@@ -88,7 +94,6 @@ export default defineConfig(async (ctx) => {
 			// viteVuePluginOptions: {},
 
 			vitePlugins: [
-				[pluginRewriteAll.default(), {}],
 				[tailwindcss, { config: './tailwind.config.js' }],
 			],
 		},

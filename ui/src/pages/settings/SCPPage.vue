@@ -252,7 +252,7 @@ import SavePanel from 'components/basic/savePanel.vue';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
 import { QInput, useQuasar } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { AxiosError } from 'axios/index';
+import { AxiosError } from 'axios';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================

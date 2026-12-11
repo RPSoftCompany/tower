@@ -16,7 +16,7 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-import { defineStore } from '#q-app/wrappers';
+import { defineStore } from '#q-app';
 import { createPinia } from 'pinia';
 import { createPersistedStatePlugin } from 'pinia-plugin-persistedstate-2';
 import { Router } from 'vue-router';
@@ -63,7 +63,7 @@ const parseJwt = (token: string) => {
 export default defineStore((ssrContext) => {
 	const pinia = createPinia();
 
-	const cookies = process.env.SERVER ? Cookies.parseSSR(ssrContext) : Cookies; // otherwise we're on client
+	const cookies = import.meta.env.QUASAR_SERVER ? Cookies.parseSSR(ssrContext) : Cookies; // otherwise we're on client
 
 	// You can add Pinia plugins here
 	pinia.use(
