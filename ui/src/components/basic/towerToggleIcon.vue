@@ -56,7 +56,7 @@ const emits = defineEmits(['update:toggled']);
 //====================================================
 const localToggle = computed({
 	get: () => props.toggled,
-	set: value => emits('update:toggled', value)
+	set: (value) => emits('update:toggled', value),
 });
 </script>
 

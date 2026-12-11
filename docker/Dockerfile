@@ -48,4 +48,8 @@ USER tower
 
 ENV NODE_ENV=production
 
-ENTRYPOINT ["/bin/sh", "-c", "npm run start:prod"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD ["node", "dist/healthcheck"]
+
+# Not through npm, so that Tower is told when the container is being stopped
+ENTRYPOINT ["node", "dist/main"]

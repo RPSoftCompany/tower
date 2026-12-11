@@ -63,7 +63,7 @@ const emit = defineEmits(['update:modelValue']);
 //====================================================
 const localType = computed({
 	get: () => props.modelValue,
-	set: value => emit('update:modelValue', value)
+	set: (value) => emit('update:modelValue', value),
 });
 
 //====================================================
@@ -74,7 +74,7 @@ const localType = computed({
  * @param type
  */
 const getTypeIcon = (type: string) => {
-	const found = typeOptions.find(el => {
+	const found = typeOptions.find((el) => {
 		return el.value === type;
 	});
 

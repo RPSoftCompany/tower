@@ -719,7 +719,7 @@ export class ConstantVariablesService implements OnModuleInit {
         .then(() => {
           // IGNORE
         })
-        .catch((e) => {
+        .catch(() => {
           // IGNORE
         });
 
@@ -728,7 +728,7 @@ export class ConstantVariablesService implements OnModuleInit {
         .then(() => {
           // IGNORE
         })
-        .catch((e) => {
+        .catch(() => {
           // IGNORE
         });
     }

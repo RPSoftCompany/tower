@@ -492,7 +492,6 @@ export class ConnectionsService implements OnModuleInit {
           connection.clientSecret,
         );
 
-        const vaultName = connection.vaultName;
         const url = connection.url;
 
         const client = new SecretClient(url, credentials);
@@ -602,7 +601,7 @@ export class ConnectionsService implements OnModuleInit {
     connections: AWSConnection[],
     configurationBases: any,
     variableName: string,
-    valueKey: string,
+    _valueKey: string,
   ) {
     for (const connection of connections) {
       for (const item of connection.items) {
@@ -681,7 +680,6 @@ export class ConnectionsService implements OnModuleInit {
               connection.clientSecret,
             );
 
-            const vaultName = connection.vaultName;
             const url = connection.url;
 
             const client = new SecretClient(url, credentials);
@@ -1049,7 +1047,7 @@ export class ConnectionsService implements OnModuleInit {
                   template.returnType,
                   configuration,
                 );
-                let stringData = {};
+                const stringData = {};
                 stringData[`${connectionItem.__variableName__}`] = renderedData;
 
                 if (isNew) {

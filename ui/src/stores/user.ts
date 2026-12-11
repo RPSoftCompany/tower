@@ -50,6 +50,8 @@ export const userStore = defineStore('tower_user', {
 		/**
 		 * Reads details of the user from the server. The session is kept in a cookie
 		 * which scripts cannot read.
+		 *
+		 * @return HTTP status of the response.
 		 */
 		async restore(towerAxios: TowerAxios) {
 			const response = await towerAxios.axios.get('/members/getUserData', {
@@ -66,6 +68,8 @@ export const userStore = defineStore('tower_user', {
 					response.data.type !== 'local',
 				);
 			}
+
+			return response.status;
 		},
 	},
 });

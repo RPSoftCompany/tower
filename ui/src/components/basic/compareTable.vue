@@ -163,10 +163,7 @@
 		:class="`tw-grid-cols-${configs ? configs.length * 2 + 1 : 1}`"
 		class="tw-grid tw-max-h-full tw-px-1"
 	>
-		<template
-			v-for="(variableName, index) of filteredVariables"
-			:key="variableName"
-		>
+		<template v-for="variableName of filteredVariables" :key="variableName">
 			<div class="tw-text-center tw-self-center fullWordWrap">
 				{{ variableName }}
 			</div>
@@ -212,7 +209,7 @@
 						<template v-else-if="index > 0">
 							<template v-if="showDiff">
 								<template
-									v-for="diff of diffStrings(
+									v-for="(diff, diffIndex) of diffStrings(
 										valueAsString(
 											getVariableFromConfiguration(
 												variableName,
@@ -228,7 +225,7 @@
 											),
 										),
 									)"
-									:key="Math.random()"
+									:key="diffIndex"
 								>
 									<div class="tw-self-center">
 										<span

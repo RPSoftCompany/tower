@@ -19,7 +19,6 @@ import {
 import { ConfigurationsService } from '../configurations/configurations.service';
 import {
   Configuration,
-  ConfigurationDocument,
   ConfigurationVariable,
 } from '../configurations/configuration.schema';
 import { Liquid } from 'liquidjs';
@@ -508,7 +507,7 @@ export class V1Service {
     const variableIteratorArray: number[] = [];
 
     for (let i = 0; i < configuration.variables.length; i++) {
-      let variable = configuration.variables[i];
+      const variable = configuration.variables[i];
       if (variable.type === 'AWS SM') {
         if (connections.length === 0) {
           const connectionsQuery =
@@ -571,7 +570,7 @@ export class V1Service {
     const variableIteratorArray: number[] = [];
 
     for (let i = 0; i < configuration.variables.length; i++) {
-      let variable = configuration.variables[i];
+      const variable = configuration.variables[i];
 
       if (variable.type === 'AZURE keyVault') {
         if (connections.length === 0) {

@@ -427,7 +427,7 @@ export class ConfigurationsService implements OnModuleInit {
 
         let numberOfModelsUsed = 0;
 
-        let metaData = {};
+        const metaData = {};
         const queryObject = {};
 
         for (const base of allBases) {

@@ -1,12 +1,19 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
 import { decode, JwtPayload } from 'jsonwebtoken';
+import { Model } from 'mongoose';
 import * as process from 'process';
+import { saveAudit } from '../../helpers/auditHelper';
 import { AccessTokenService } from '../access-token/access-token.service';
+import { Audit, AuditDocument } from '../audits/audits.schema';
 import { MembersService } from '../members/members.service';
 
 @Injectable()
 export class SsoService {
+  private readonly logger = new Logger(SsoService.name);
+
   constructor(
+    @InjectModel(Audit.name) private readonly auditModel: Model<AuditDocument>,
     private readonly accessTokenService: AccessTokenService,
     private readonly membersService: MembersService,
   ) {}
@@ -67,6 +74,36 @@ export class SsoService {
       member.id,
     );
 
-    return { token, ttl };
+    return { token, ttl, userId: member.id as string };
+  }
+
+  /**
+   * Saves a login to the audit log. The request itself is not saved, it contains
+   * codes and tokens.
+   *
+   * @param {string} provider - 'sso' or a name of an OAuth provider.
+   * @param {object} result - ID of the member, or the reason of the failure.
+   */
+  async audit(
+    provider: string,
+    result: { userId?: string; username?: string; error?: string },
+  ) {
+    const pathname =
+      provider === 'sso' ? '/sso/callback' : `/sso/${provider}/callback`;
+
+    await saveAudit(
+      this.auditModel,
+      this.logger,
+      {
+        _parsedUrl: { pathname },
+        method: provider === 'sso' ? 'POST' : 'GET',
+        query: {},
+        body: result.username ? { username: result.username } : undefined,
+        __userData: { _id: result.userId },
+      },
+      result.error
+        ? { status: 'ERROR', statusCode: 401, errorDescription: result.error }
+        : { status: 'SUCCESS', statusCode: 302 },
+    );
   }
 }

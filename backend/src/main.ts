@@ -104,6 +104,10 @@ async function bootstrap() {
     app.use('/', express.static(join(__dirname, '..', 'client')));
   }
 
+  // Finish current requests before stopping. Without useProcessExit, Tower would
+  // not stop in a container, where it is the process number 1
+  app.enableShutdownHooks([], { useProcessExit: true });
+
   // Start the server with a configured port and host
   await app.listen(
     process.env.PORT ? process.env.PORT : 3000,

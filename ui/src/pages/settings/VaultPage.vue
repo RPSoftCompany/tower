@@ -274,7 +274,7 @@ const getConfigurationData = async () => {
 
 	try {
 		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`
+			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
 		);
 
 		if (response.status === 200) {
@@ -321,7 +321,7 @@ const getAllModels = async () => {
 	};
 
 	const response = await towerAxios.get(
-		`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`
+		`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
 	);
 
 	if (response.status === 200) {
@@ -340,7 +340,7 @@ const testConnection = async () => {
 	try {
 		const response = await towerAxios.post(
 			'/connections/testConnection?type=Vault',
-			currentConfigurationClone.value
+			currentConfigurationClone.value,
 		);
 
 		if (response.status === 204) {
@@ -408,7 +408,7 @@ watch(
 		} else {
 			navigationSt.allowNavigation();
 		}
-	}
+	},
 );
 </script>
 

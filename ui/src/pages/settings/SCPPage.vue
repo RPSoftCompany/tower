@@ -483,7 +483,7 @@ const getAllConnections = async () => {
 
 	try {
 		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`
+			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
 		);
 		if (response.status === 200) {
 			allConnections.value = [];
@@ -558,7 +558,7 @@ const getAllModels = async () => {
 
 	try {
 		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`
+			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
 		);
 		if (response.status === 200) {
 			response.data.forEach((el: ConfigurationModel) => {
@@ -618,7 +618,7 @@ const onAuthTypeChange = () => {
 const changeCurrentConnectionItemName = () => {
 	if (currentConnectionItem.value) {
 		currentConnectionItem.value.__name__ = extractItemName(
-			currentConnectionItem.value
+			currentConnectionItem.value,
 		);
 	}
 };
@@ -712,7 +712,7 @@ const removeSelectedConnection = async () => {
 	try {
 		if (currentConnection.value?._id) {
 			const response = await towerAxios.delete(
-				`/connections/${currentConnection.value._id}`
+				`/connections/${currentConnection.value._id}`,
 			);
 
 			if (response.status === 204) {
@@ -794,7 +794,7 @@ const saveConnection = async () => {
 		try {
 			const response = await towerAxios.patch(
 				'/connections',
-				currentConnectionClone.value
+				currentConnectionClone.value,
 			);
 			if (response.status === 200) {
 				await getAllConnections();
@@ -841,7 +841,7 @@ const testConnection = async () => {
 
 		const response = await towerAxios.post(
 			'/connections/testConnection?type=SCP',
-			currentConnectionClone.value
+			currentConnectionClone.value,
 		);
 
 		if (response.status === 204) {
@@ -881,7 +881,7 @@ watch(
 		} else {
 			navigationSt.allowNavigation();
 		}
-	}
+	},
 );
 </script>
 

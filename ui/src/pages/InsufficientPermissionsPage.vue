@@ -19,19 +19,30 @@
 <template>
 	<div class="fullscreen bg-darkPage text-center q-pa-md flex flex-center">
 		<div>
-			<div class="text-secondary" style="font-size: min(30vh, 30vw)">403</div>
+			<template v-if="noAccess">
+				<div class="text-secondary text-h4">You have no access yet</div>
 
-			<div
-				class="text-secondary"
-				style="opacity: 0.4; font-size: min(6vh, 6vw)"
-			>
-				You have insufficient permissions to view this page
-			</div>
+				<div class="text-secondary text-h6 q-mt-md" style="opacity: 0.6">
+					You have logged in, but an administrator of Tower has to give you
+					access.<br />
+					Contact them and log in again afterwards.
+				</div>
+			</template>
+			<template v-else>
+				<div class="text-secondary" style="font-size: min(30vh, 30vw)">403</div>
+
+				<div
+					class="text-secondary"
+					style="opacity: 0.4; font-size: min(6vh, 6vw)"
+				>
+					You have insufficient permissions to view this page
+				</div>
+			</template>
 
 			<q-btn
 				class="q-mt-xl"
 				color="secondary"
-				label="Go Home"
+				:label="noAccess ? 'Back to login' : 'Go Home'"
 				no-caps
 				text-color="primary"
 				to="/login"
@@ -41,4 +52,8 @@
 	</div>
 </template>
 
-<script lang="ts" setup></script>
+<script lang="ts" setup>
+import { useRoute } from 'vue-router';
+
+const noAccess = useRoute().query.reason === 'noAccess';
+</script>

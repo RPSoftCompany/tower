@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import axios from 'axios';
 import { createHash } from 'crypto';
 import { sign } from 'jsonwebtoken';
 import { AddressInfo } from 'net';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
+import { Audit } from '../src/modules/audits/audits.schema';
 import { MembersService } from '../src/modules/members/members.service';
 import { setupSso } from '../src/modules/sso/sso.config';
 import { SsoController } from '../src/modules/sso/sso.controller';
@@ -14,6 +16,7 @@ import { SsoService } from '../src/modules/sso/sso.service';
 const originalEnv = { ...process.env };
 const membersService = { findOrCreateSsoMember: jest.fn() };
 const accessTokenService = { createAccessToken: jest.fn() };
+const auditModel = { create: jest.fn() };
 
 const googleClaims = {
   iss: 'https://accounts.google.com',
@@ -63,6 +66,7 @@ const startApp = async (env: Record<string, string> = {}) => {
       SsoService,
       { provide: MembersService, useValue: membersService },
       { provide: AccessTokenService, useValue: accessTokenService },
+      { provide: getModelToken(Audit.name), useValue: auditModel },
     ],
   }).compile();
 
@@ -268,6 +272,51 @@ describe('login flow', () => {
     const response = await login('google');
     expect(response.headers.get('location')).toContain('ssoError=failed');
     expect(accessTokenService.createAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('audit', () => {
+  const entry = () => {
+    expect(auditModel.create).toHaveBeenCalledTimes(1);
+    return auditModel.create.mock.calls[0][0];
+  };
+
+  it('saves a login, without the code', async () => {
+    await startApp();
+    await login('google');
+    expect(entry()).toMatchObject({
+      entity: 'sso',
+      url: '/sso/google/callback',
+      status: 'SUCCESS',
+      userId: 'member-id',
+    });
+    expect(JSON.stringify(entry())).not.toContain('the-code');
+  });
+
+  it('saves who was not allowed to log in', async () => {
+    await startApp();
+    tokenResponse = googleTokens({ hd: 'evil.com' });
+    await login('google');
+    expect(entry()).toMatchObject({
+      status: 'ERROR',
+      body: '{"username":"google:alice@example.com"}',
+    });
+  });
+
+  it('saves a failure', async () => {
+    await startApp();
+    post.mockRejectedValue(new Error('timeout'));
+    await login('github');
+    expect(entry()).toMatchObject({
+      status: 'ERROR',
+      errorDescription: 'timeout',
+    });
+  });
+
+  it('does not save requests sent without starting a login', async () => {
+    await startApp();
+    await open('/sso/google/callback?code=c&state=x');
+    expect(auditModel.create).not.toHaveBeenCalled();
   });
 });
 

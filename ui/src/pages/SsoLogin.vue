@@ -17,10 +17,15 @@ onBeforeMount(async () => {
 	}
 
 	try {
-		await userSt.restore(towerAxios);
+		const status = await userSt.restore(towerAxios);
 
 		if (!userSt.isLoggedIn) {
-			await router.push('/insufficientPermissions');
+			// New users have no groups yet
+			await router.push(
+				status === 403
+					? '/insufficientPermissions?reason=noAccess'
+					: '/login?ssoError=failed',
+			);
 			return;
 		}
 

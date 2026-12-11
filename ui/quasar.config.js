@@ -1,5 +1,3 @@
-/* eslint-env node */
-
 /*
  * This file runs in a Node context (it's NOT transpiled by Babel), so use only
  * the ES6 features that are supported by your Node version. https://node.green/
@@ -60,10 +58,6 @@ export default defineConfig(async (ctx) => {
 			typescript: {
 				strict: true, // (recommended) enables strict settings for TypeScript
 				vueShim: true, // required when using ESLint with type-checked rules, will generate a shim file for `*.vue` files
-				extendTsConfig(tsConfig) {
-					// You can use this hook to extend tsConfig dynamically
-					// For basic use cases, you can still update the usual tsconfig.json file to override some settings
-				},
 			},
 
 			// @quasar/app-vite v3 no longer provides these aliases by default
@@ -93,9 +87,7 @@ export default defineConfig(async (ctx) => {
 			// extendViteConf (viteConf) {},
 			// viteVuePluginOptions: {},
 
-			vitePlugins: [
-				[tailwindcss, { config: './tailwind.config.js' }],
-			],
+			vitePlugins: [[tailwindcss, { config: './tailwind.config.js' }]],
 		},
 
 		// Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#devServer

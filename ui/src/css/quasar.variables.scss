@@ -12,18 +12,18 @@
 // to match your app's branding.
 // Tip: Use the "Theme Builder" on Quasar's documentation website.
 
-$primary: #1A1E21;
-$secondary: #E5E1DE;
-$accent: #F2A52A;
+$primary: #1a1e21;
+$secondary: #e5e1de;
+$accent: #f2a52a;
 
-$dark: #272E32;
-$dark-page: #1A1E21;
+$dark: #272e32;
+$dark-page: #1a1e21;
 
-$positive: #21BA45;
+$positive: #21ba45;
 $negative: #ba2222;
-$info: #31CCEC;
-$warning: #F2C037;
-$disabled: #6B7280;
+$info: #31ccec;
+$warning: #f2c037;
+$disabled: #6b7280;
 
 // Quasar variables
 $input-font-size: 13px;
@@ -35,4 +35,6 @@ $breakpoint-sm: 768px;
 $breakpoint-md: 1024px;
 $breakpoint-lg: 1535px;
 
-$typography-font-family: 'Atkinson Hyperlegible', 'Roboto', '-apple-system', 'Helvetica Neue', Helvetica, Arial, sans-serif !default
+$typography-font-family:
+	'Atkinson Hyperlegible', 'Roboto', '-apple-system', 'Helvetica Neue',
+	Helvetica, Arial, sans-serif !default;

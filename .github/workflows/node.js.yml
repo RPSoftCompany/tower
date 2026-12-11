@@ -45,6 +45,7 @@ jobs:
           timeout 60 sh -c 'until docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 })"; do sleep 1; done'
           docker exec mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
       - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+      - run: npm run lint
       - run: npm run build
       - name: Start Tower
         run: |
@@ -55,30 +56,90 @@ jobs:
         if: failure()
         run: cat /tmp/tower.log
 
-  build:
-
-    needs: test
+  test-ui:
 
     runs-on: ubuntu-22.04
 
-    strategy:
-      matrix:
-        node-version: [26.x]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: backend/.nvmrc
+      - name: Start MongoDB
+        run: |
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          timeout 60 sh -c 'until docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 })"; do sleep 1; done'
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+        working-directory: backend
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+        working-directory: ui
+      - run: npm run lint
+        working-directory: ui
+      - run: npm run test:ui
+        env:
+          # The tests create a new database and remove it at the end
+          MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
+      - name: Save screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: ui/test-results
+          if-no-files-found: ignore
+
+  build:
+
+    needs: [test, test-ui]
+
+    runs-on: ubuntu-22.04
 
     steps:
       - uses: actions/checkout@v7
+      - name: Check the version
+        id: version
+        env:
+          IS_PUSH: ${{ github.event_name == 'push' }}
+        run: |
+          VERSION=$(jq -r .version package.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          for FOUND in "$(jq -r .version backend/package.json)" "$(jq -r .version ui/package.json)" "$(sed -n 's/^ARG VERSION=//p' docker/Dockerfile)"; do
+            if [ "$FOUND" != "$VERSION" ]; then
+              echo "::error::Versions are different: $VERSION in package.json, $FOUND elsewhere"
+              exit 1
+            fi
+          done
+
+          if [ "$IS_PUSH" != "true" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A published version is never replaced
+          STATUS=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/rpsofttower/tower/tags/$VERSION")
+          if [ "$STATUS" = "404" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "$STATUS" = "200" ]; then
+            echo "::notice::Version $VERSION is already published, change the version to publish a new image"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot check if version $VERSION is already published, Docker Hub responded with $STATUS"
+            exit 1
+          fi
       - name: Log in to Docker Hub
-        if: github.event_name == 'push'
+        if: steps.version.outputs.publish == 'true'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Build Docker image, push it if it is the master branch
+      - name: Build Docker image, publish it if it is a new version on the master branch
         uses: docker/build-push-action@v7
         with:
           file: ./docker/Dockerfile
-          build-args: VERSION=${{ secrets.DOCKER_VERSION }}
+          build-args: VERSION=${{ steps.version.outputs.version }}
           context: .
-          push: ${{ github.event_name == 'push' }}
-          tags: ${{ github.event_name == 'push' && format('rpsofttower/tower:{0},rpsofttower/tower:latest', secrets.DOCKER_VERSION) || 'rpsofttower/tower:pr' }}
+          push: ${{ steps.version.outputs.publish == 'true' }}
+          tags: |
+            rpsofttower/tower:${{ steps.version.outputs.version }}
+            rpsofttower/tower:latest

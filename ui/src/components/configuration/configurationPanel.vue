@@ -199,7 +199,8 @@
 			v-if="
 				!loading &&
 				(configurationWithCurrentArchive.length > 0 ||
-					configurationVariablesArchive.length > 0)
+					configurationVariablesArchive.length > 0 ||
+					(userCanModify && !filter))
 			"
 			class="tw-w-full tw-flex tw-flex-col tw-max-h-full"
 		>

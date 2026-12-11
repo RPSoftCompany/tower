@@ -120,6 +120,7 @@ export class MembersController {
    */
   @Post()
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiResponse({ status: 201 })
   @HttpCode(201)
@@ -137,6 +138,7 @@ export class MembersController {
    */
   @Patch(':id')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -151,6 +153,7 @@ export class MembersController {
    */
   @Get('/getTechnicalUserToken')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -242,6 +245,7 @@ export class MembersController {
    */
   @Put(':id')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @ApiResponse({ status: 200 })
   @Roles(['admin'])
   @ApiBearerAuth()
@@ -255,6 +259,7 @@ export class MembersController {
 
   @Post('/changeUserPassword')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles([])
   @ApiResponse({ status: 204 })
   @HttpCode(204)
@@ -283,6 +288,7 @@ export class MembersController {
    * @param include
    */
   @Post('/login')
+  @UseInterceptors(AuditInterceptor)
   @ApiResponse({ status: 200 })
   @HttpCode(200)
   @ApiQuery({ name: 'include', required: false })
@@ -300,6 +306,9 @@ export class MembersController {
       ip,
     );
 
+    // For the audit
+    (req as any).__userData = { _id: output.userId };
+
     if (isUiRequest(req)) {
       // Scripts of the UI have no access to the token
       const { id, ttl, ...rest } = output;
@@ -315,6 +324,7 @@ export class MembersController {
    */
   @Post('/logout')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles([])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -335,6 +345,7 @@ export class MembersController {
    */
   @Post('/setAsTechnicalUser')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()

@@ -17,6 +17,8 @@ interface Account {
   // Never changes, unlike the username
   subject: string;
   username: string;
+  // Is it allowed to log in
+  allowed: boolean;
 }
 
 interface Provider {
@@ -25,13 +27,13 @@ interface Provider {
   tokenUrl: string;
   params: Record<string, string>;
   /**
-   * Returns the account of the user, or null if it is not allowed to log in.
+   * Returns the account of the user.
    */
   getAccount(
     tokens: any,
     allowed: string[],
     clientId: string,
-  ): Promise<Account | null>;
+  ): Promise<Account>;
 }
 
 const GITHUB_API = 'https://api.github.com';
@@ -74,19 +76,15 @@ export const providers: Record<string, Provider> = {
         throw new Error('Google returned an invalid ID token');
       }
 
-      // hd is set only for accounts managed by a Google Workspace organization.
-      // The domain of the email proves nothing
-      if (
-        typeof claims.email !== 'string' ||
-        claims.email_verified !== true ||
-        !allowed.includes(String(claims.hd ?? '').toLowerCase())
-      ) {
-        return null;
-      }
-
       return {
         subject: `https://accounts.google.com|${claims.sub}`,
-        username: `google:${claims.email.toLowerCase()}`,
+        username: `google:${String(claims.email).toLowerCase()}`,
+        // hd is set only for accounts managed by a Google Workspace organization.
+        // The domain of the email proves nothing
+        allowed:
+          typeof claims.email === 'string' &&
+          claims.email_verified === true &&
+          allowed.includes(String(claims.hd ?? '').toLowerCase()),
       };
     },
   },
@@ -106,6 +104,12 @@ export const providers: Record<string, Provider> = {
         throw new Error('GitHub did not return the user');
       }
 
+      const account = {
+        subject: `https://github.com|${user.data.id}`,
+        username: `github:${user.data.login.toLowerCase()}`,
+        allowed: false,
+      };
+
       for (const organization of allowed) {
         const membership = await getGithub(
           `/user/memberships/orgs/${encodeURIComponent(organization)}`,
@@ -114,14 +118,12 @@ export const providers: Record<string, Provider> = {
 
         // Not yet accepted invitations are pending
         if (membership.status === 200 && membership.data?.state === 'active') {
-          return {
-            subject: `https://github.com|${user.data.id}`,
-            username: `github:${user.data.login.toLowerCase()}`,
-          };
+          account.allowed = true;
+          break;
         }
       }
 
-      return null;
+      return account;
     },
   },
 };
@@ -201,8 +203,10 @@ export const setupOAuth = (app: INestApplication) => {
     };
 
     const callback = async (req: Request, res: Response) => {
+      const ssoService = app.get(SsoService);
       const fail = (reason: string) =>
         res.redirect(`${getUiUrl()}/login?ssoError=${reason}`);
+      let account: Account | undefined;
 
       const cookie = getCookie(req);
       res.clearCookie(COOKIE, cookieOptions);
@@ -217,6 +221,9 @@ export const setupOAuth = (app: INestApplication) => {
         }
 
         if (error || typeof code !== 'string') {
+          await ssoService.audit(name, {
+            error: `Login failed: ${error ?? 'no code received'}`,
+          });
           return fail(error === 'access_denied' ? 'cancelled' : 'failed');
         }
 
@@ -242,25 +249,36 @@ export const setupOAuth = (app: INestApplication) => {
           throw new Error(`no token received: ${tokens.data?.error}`);
         }
 
-        const account = await provider.getAccount(
+        account = await provider.getAccount(
           tokens.data,
           getAllowed(provider),
           process.env[id],
         );
 
-        if (!account) {
+        if (!account.allowed) {
+          await ssoService.audit(name, {
+            username: account.username,
+            error: 'This account is not allowed to log in',
+          });
           return fail('notAllowed');
         }
 
-        const { token, ttl } = await app
-          .get(SsoService)
-          .createSession(account.subject, account.username, +process.env.TTL);
+        const { token, ttl, userId } = await ssoService.createSession(
+          account.subject,
+          account.username,
+          +process.env.TTL,
+        );
+        await ssoService.audit(name, { userId, username: account.username });
 
         setSessionCookie(res, token, ttl, secure);
         res.redirect(`${getUiUrl()}/sso/callback`);
       } catch (e) {
         // Only the message, the error contains also the client secret
         logger.error(`Login with ${name} failed: ${e.message}`);
+        await ssoService.audit(name, {
+          username: account?.username,
+          error: e.message,
+        });
         fail('failed');
       }
     };

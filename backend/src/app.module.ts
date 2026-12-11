@@ -18,6 +18,7 @@ import { HooksModule } from './modules/hooks/hooks.module';
 import { RestConfigurationsModule } from './modules/rest-configurations/rest-configurations.module';
 import { BaseConfigurationsModule } from './modules/base-configurations/base-configurations.module';
 import { MaxConfigurationModule } from './modules/max-configuration/max-configuration.module';
+import { HealthController } from './health.controller';
 import { SsoModule } from './modules/sso/sso.module';
 
 @Module({
@@ -46,6 +47,6 @@ import { SsoModule } from './modules/sso/sso.module';
     SsoModule,
   ],
   providers: [],
-  controllers: [],
+  controllers: [HealthController],
 })
 export class AppModule {}

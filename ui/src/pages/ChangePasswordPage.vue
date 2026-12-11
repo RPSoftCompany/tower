@@ -36,7 +36,8 @@
 				<q-input
 					v-model="newPassword"
 					:rules="[
-						val => (val && val.length > 0) || 'Please provide your new password'
+						(val) =>
+							(val && val.length > 0) || 'Please provide your new password',
 					]"
 					class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
 					color="secondary"
@@ -48,10 +49,10 @@
 					v-model="newPasswordAgain"
 					:debounce="300"
 					:rules="[
-						val =>
+						(val) =>
 							(val && val.length > 0) ||
 							'Please type in your new password again',
-						val => val === newPassword || 'Passwords don\'t match'
+						(val) => val === newPassword || 'Passwords don\'t match',
 					]"
 					class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
 					color="secondary"
@@ -62,7 +63,7 @@
 				<q-btn
 					:disable="
 						!newPassword ||
-							(!newPasswordAgain && newPasswordAgain !== newPassword)
+						(!newPasswordAgain && newPasswordAgain !== newPassword)
 					"
 					:loading="loading"
 					class="tw-mt-5 tw-bg-secondary"
@@ -75,9 +76,7 @@
 						color="dark"
 						name="sym_o_manage_accounts"
 					></q-icon>
-					<div>
-						Change password
-					</div>
+					<div>Change password</div>
 				</q-btn>
 			</q-form>
 		</div>
@@ -85,10 +84,10 @@
 </template>
 
 <script lang="ts" setup>
-import {ref} from 'vue';
-import {towerAxios} from 'boot/axios';
-import {useRouter} from 'vue-router';
-import {useQuasar} from 'quasar';
+import { ref } from 'vue';
+import { towerAxios } from 'boot/axios';
+import { useRouter } from 'vue-router';
+import { useQuasar } from 'quasar';
 
 const router = useRouter();
 const $q = useQuasar();
@@ -100,7 +99,7 @@ const loading = ref(false);
 
 const changePasswordMethod = async () => {
 	const response = await towerAxios.post('/members/changeUserPassword', {
-		newPassword: newPassword.value
+		newPassword: newPassword.value,
 	});
 
 	if (response.status === 204) {
@@ -108,16 +107,16 @@ const changePasswordMethod = async () => {
 			color: 'positive',
 			position: 'top',
 			textColor: 'secondary',
-			message: 'Password changed successfully'
+			message: 'Password changed successfully',
 		});
-		await router.push({name: 'Login'});
+		await router.push({ name: 'Login' });
 	} else {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			textColor: 'secondary',
 			icon: 'sym_o_error',
-			message: 'Error changing password'
+			message: 'Error changing password',
 		});
 	}
 };

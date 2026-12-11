@@ -357,7 +357,7 @@ const getAllConnections = async () => {
 
 	try {
 		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`
+			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
 		);
 
 		if (response?.status === 200 && response.data.length > 0) {
@@ -404,7 +404,7 @@ const getAllModels = async () => {
 
 	try {
 		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`
+			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
 		);
 		if (response.status === 200) {
 			response.data.forEach((el: ConfigurationModel) => {
@@ -502,7 +502,7 @@ const removeConnection = async () => {
 		try {
 			if (currentConnection.value?._id) {
 				const response = await towerAxios.delete(
-					`/connections/${currentConnection.value._id}`
+					`/connections/${currentConnection.value._id}`,
 				);
 
 				if (response.status === 204) {
@@ -560,7 +560,7 @@ const setConnectionItemName = (item: AWSConnectionItem) => {
 const updateConnectionItemName = () => {
 	if (currentConnectionItem.value) {
 		currentConnectionItem.value._name = setConnectionItemName(
-			currentConnectionItem.value
+			currentConnectionItem.value,
 		);
 	}
 };
@@ -619,7 +619,7 @@ const testConnection = async () => {
 
 		const response = await towerAxios.post(
 			'/connections/testConnection?type=AWSConnection',
-			currentConnectionClone.value
+			currentConnectionClone.value,
 		);
 
 		if (response.status === 204) {
@@ -659,7 +659,7 @@ watch(
 		} else {
 			navigationSt.allowNavigation();
 		}
-	}
+	},
 );
 </script>
 

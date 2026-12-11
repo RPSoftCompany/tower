@@ -1,6 +1,5 @@
 import {
   Configuration,
-  ConfigurationSchema,
   ConfigurationVariable,
 } from '../configurations/configuration.schema';
 import { Schema, SchemaFactory } from '@nestjs/mongoose';

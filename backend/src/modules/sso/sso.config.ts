@@ -70,7 +70,18 @@ export const setupSso = (app: INestApplication) => {
     }),
     // Called only with an ID token that was already verified
     afterCallback: async (req, res, session) => {
-      const { token, ttl } = await app.get(SsoService).login(session.id_token);
+      const ssoService = app.get(SsoService);
+      let login: Awaited<ReturnType<SsoService['login']>>;
+
+      try {
+        login = await ssoService.login(session.id_token);
+      } catch (e) {
+        await ssoService.audit('sso', { error: e.message });
+        throw e;
+      }
+
+      const { token, ttl, userId } = login;
+      await ssoService.audit('sso', { userId });
 
       setSessionCookie(res as any, token, ttl, baseURL.startsWith('https://'));
 

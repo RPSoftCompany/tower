@@ -155,8 +155,7 @@ const currentFilter = computed({
  * - If `props.optionLabel` is provided, the filtering is applied to the property matching the specified label in each option object.
  * - If `props.optionLabel` is not provided, the filtering is applied to the string representation of each option.
  */
-// eslint-disable-next-line @typescript-eslint/ban-types
-const filterFn = (val: string, update: Function) => {
+const filterFn = (val: string, update: (callback: () => void) => void) => {
 	currentFilter.value = val;
 
 	if (!val) {
