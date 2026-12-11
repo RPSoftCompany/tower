@@ -28,6 +28,10 @@ export class SCP {
   @Prop({ default: 22 })
   port: number;
 
+  // Fingerprint of the server, saved during the first transfer
+  @Prop()
+  hostKey: string;
+
   @Prop({ required: true })
   items: SCPConnectionItem[];
 }

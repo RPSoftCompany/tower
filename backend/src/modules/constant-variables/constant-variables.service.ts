@@ -8,6 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConstantVariableDto } from './dto/create-constant-variable.dto';
+import {
+  getHiddenModels,
+  MODEL_VIEW_ROLE,
+} from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
 import { BaseConfiguration } from '../base-configurations/base-configurations.schema';
 import { Model, ProjectionType, Types } from 'mongoose';
@@ -24,6 +28,7 @@ import {
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
+import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConfigurationsModule } from '../configurations/configurations.module';
 import { V1Service } from '../v1/v1.service';
@@ -207,7 +212,7 @@ export class ConstantVariablesService implements OnModuleInit {
     );
 
     const allRoles: Array<Role> = await this.rolesModel.find({
-      name: /^(configurationModel|constantVariable)\.[^.]+\.[^.]+\.(view|modify)/,
+      name: /^(configurationModel|constantVariable)\.[^.]+\..+\.(view|modify)$/,
     });
 
     const allRolesString = [];
@@ -341,7 +346,7 @@ export class ConstantVariablesService implements OnModuleInit {
       { upsert: true },
     );
 
-    setTimeout(async () => {
+    runInBackground(this.logger, async () => {
       await this.hooksService.executeHook(
         'afterCreate',
         'ConstantVariable',
@@ -359,7 +364,7 @@ export class ConstantVariablesService implements OnModuleInit {
           allBases,
         );
       }
-    }, 100);
+    });
 
     return created;
   }
@@ -643,24 +648,12 @@ export class ConstantVariablesService implements OnModuleInit {
     }
 
     const allRoles: Array<Role> = await this.rolesModel.find({
-      name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+      name: MODEL_VIEW_ROLE,
     });
 
-    const rolesNin = [];
-    allRoles.forEach((el) => {
-      if (!userRoles.includes(el.name)) {
-        let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-        name = name.replace(/.view$/, '');
-
-        let base = el.name.replace(/^configurationModel\./, '');
-        base = base.replace(/\.[^.]+\.view$/, '');
-
-        const obj: any = {};
-        obj[base] = name;
-
-        rolesNin.push(obj);
-      }
-    });
+    const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
+      ({ base, name }) => ({ [base]: name }),
+    );
 
     return {
       $nor: rolesNin,

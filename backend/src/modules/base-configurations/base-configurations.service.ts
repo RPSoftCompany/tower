@@ -1,3 +1,4 @@
+import { runInBackground } from '../../helpers/backgroundHelper';
 import { CreateBaseConfigurationDto } from './dto/create-base-configuration.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
@@ -9,11 +10,13 @@ import { UpdatePartialBaseConfigurationDto } from './dto/update-partial-base-con
 import { UpdateFullBaseConfigurationDto } from './dto/update-full-base-configuration.dto';
 import { Statement } from '../../helpers/clauses';
 import { filterTranslator } from '../../helpers/filterTranslator';
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigurationsService } from '../configurations/configurations.service';
 
 @Injectable()
 export class BaseConfigurationsService {
+  private readonly logger = new Logger(BaseConfigurationsService.name);
+
   constructor(
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfigurationDocument>,
@@ -32,9 +35,9 @@ export class BaseConfigurationsService {
       createBaseConfigurationDto,
     );
 
-    setTimeout(() => {
-      this.configurationsService.createIndexes();
-    }, 100);
+    runInBackground(this.logger, () =>
+      this.configurationsService.createIndexes(),
+    );
 
     return created;
   }
@@ -149,8 +152,8 @@ export class BaseConfigurationsService {
       _id: new Types.ObjectId(id),
     });
 
-    setTimeout(async () => {
-      await this.configurationsService.removeIndex(baseConfiguration.name);
-    }, 100);
+    runInBackground(this.logger, () =>
+      this.configurationsService.removeIndex(baseConfiguration.name),
+    );
   }
 }

@@ -7,12 +7,16 @@ import {
   HttpException,
   Inject,
   Injectable,
+  Ip,
   Logger,
   Param,
+  ParseBoolPipe,
   Patch,
   Post,
   Put,
   Query,
+  Req,
+  Res,
   Scope,
   UseGuards,
   UseInterceptors,
@@ -27,6 +31,12 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import {
+  clearSessionCookie,
+  isUiRequest,
+  setSessionCookie,
+} from '../../auth/sessionCookie';
 import { Member } from './member.schema';
 import { LoginDto } from './dto/login.dto';
 import { TowerAuthGuard } from '../../auth/towerAuthGuard';
@@ -253,11 +263,15 @@ export class MembersController {
   async changeUserPassword(@Body() newPassword: NewPasswordDto) {
     if (this.request.__userData && (this.request.__userData as any)._id) {
       const id = (this.request.__userData as any)._id;
-      return this.membersService.upsert(id, {
-        _id: id,
-        password: newPassword.newPassword,
-        newUser: false,
-      });
+      return this.membersService.upsert(
+        id,
+        {
+          _id: id,
+          password: newPassword.newPassword,
+          newUser: false,
+        },
+        this.request.__accessToken as string,
+      );
     }
   }
 
@@ -265,14 +279,35 @@ export class MembersController {
    * login
    *
    * @param loginDto
+   * @param ip
    * @param include
    */
   @Post('/login')
   @ApiResponse({ status: 200 })
   @HttpCode(200)
   @ApiQuery({ name: 'include', required: false })
-  async login(@Body() loginDto: LoginDto, @Query('include') include?: string) {
-    return this.membersService.login(loginDto, true, include);
+  async login(
+    @Body() loginDto: LoginDto,
+    @Ip() ip: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Query('include') include?: string,
+  ) {
+    const output: any = await this.membersService.login(
+      loginDto,
+      true,
+      include,
+      ip,
+    );
+
+    if (isUiRequest(req)) {
+      // Scripts of the UI have no access to the token
+      const { id, ttl, ...rest } = output;
+      setSessionCookie(res, id, ttl, req.secure);
+      return rest;
+    }
+
+    return output;
   }
 
   /**
@@ -285,7 +320,9 @@ export class MembersController {
   @ApiBasicAuth()
   @ApiResponse({ status: 204, description: 'Logout successful' })
   @HttpCode(204)
-  async logout() {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    clearSessionCookie(res, req.secure);
+
     if (this.request.__accessToken) {
       await this.accessTokenService.logout(
         this.request.__accessToken as string,
@@ -307,7 +344,7 @@ export class MembersController {
   @ApiQuery({ name: 'isTechUser', required: true, type: Boolean })
   async setAsTechnicalUser(
     @Query('userId') userId: string,
-    @Query('isTechUser') isTechUser: boolean,
+    @Query('isTechUser', ParseBoolPipe) isTechUser: boolean,
   ) {
     return await this.membersService.setAsTechnicalUser(userId, isTechUser);
   }

@@ -11,7 +11,7 @@ import { Hook, HookDocument, HookObject } from './hooks.schema';
 import { Statement } from '../../helpers/clauses';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { Liquid } from 'liquidjs';
-import axios from 'axios';
+import { hookRequest } from './hookRequest';
 import { AddHookDto } from './dto/add-hook.dto';
 
 @Injectable()
@@ -266,7 +266,7 @@ export class HooksService implements OnModuleInit {
 
         if (method.startsWith('after')) {
           try {
-            await axios({
+            await hookRequest({
               method: hookObject.method,
               headers: headers,
               data: body,
@@ -279,7 +279,7 @@ export class HooksService implements OnModuleInit {
           }
         } else {
           try {
-            await axios({
+            await hookRequest({
               method: hookObject.method,
               headers: headers,
               data: body,

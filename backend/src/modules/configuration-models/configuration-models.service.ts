@@ -1,10 +1,15 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationModelDto } from './dto/create-configuration-model.dto';
 import { UpdateConfigurationModelDto } from './dto/update-configuration-model.dto';
+import {
+  getHiddenModels,
+  MODEL_VIEW_ROLE,
+} from '../../helpers/modelRestrictions';
 import { Statement } from '../../helpers/clauses';
 import {
   filterTranslator,
@@ -23,11 +28,14 @@ import {
   BaseConfigurationDocument,
 } from '../base-configurations/base-configurations.schema';
 import { PartialUpdateConfigurationModelDto } from './dto/partial-update-configuration-model.dto';
+import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { assign } from 'lodash';
 
 @Injectable()
 export class ConfigurationModelsService {
+  private readonly logger = new Logger(ConfigurationModelsService.name);
+
   constructor(
     @InjectModel(ConfigurationModel.name)
     private configurationModel: Model<ConfigurationModelDocument>,
@@ -61,13 +69,13 @@ export class ConfigurationModelsService {
         createConfigurationModelDto as any,
       );
 
-      setTimeout(async () => {
+      runInBackground(this.logger, async () => {
         await this.hooksService.executeHook(
           'afterCreate',
           'ConfigurationModel',
           created,
         );
-      }, 100);
+      });
 
       return created;
     } else {
@@ -100,24 +108,10 @@ export class ConfigurationModelsService {
       );
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
-        name: /^configurationModel\.[^.]+\.[^.]+\.view/,
+        name: MODEL_VIEW_ROLE,
       });
 
-      const rolesNin = [];
-      allRoles.forEach((el) => {
-        if (!userRoles.includes(el.name)) {
-          let name = el.name.replace(/^configurationModel\.[^.]+\./, '');
-          name = name.replace(/.view$/, '');
-
-          let base = el.name.replace(/^configurationModel\./, '');
-          base = base.replace(/\.[^.]+\.view$/, '');
-
-          rolesNin.push({
-            name: name,
-            base: base,
-          });
-        }
-      });
+      const rolesNin = getHiddenModels(allRoles, userRoles);
 
       const match = {
         $nor: rolesNin,
@@ -303,14 +297,11 @@ export class ConfigurationModelsService {
 
       await this.rolesModel.deleteMany({
         name: {
-          $regex: RegExp(
-            `constantVariable\.${candidate.base}\.${candidate.name}\.(view|modify)`,
+          $in: ['view', 'modify'].map(
+            (el) =>
+              `constantVariable.${candidate.base}.${candidate.name}.${el}`,
           ),
         },
-      });
-
-      await this.rolesModel.deleteMany({
-        name: `constantVariable\.${candidate.base}\.${candidate.name}\.modify`,
       });
 
       await this.configurationModel.findOneAndDelete({

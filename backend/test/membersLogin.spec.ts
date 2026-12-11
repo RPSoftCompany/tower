@@ -1,0 +1,89 @@
+import { hashSync } from 'bcrypt';
+import { MembersService } from '../src/modules/members/members.service';
+
+// Unit test: no database or running backend needed.
+function serviceFor(member: any) {
+  const memberModel = {
+    findOne: () => ({ exec: async () => member }),
+    updateOne: jest.fn(),
+  };
+  const connectionsModel = { find: async () => [] };
+  const accessTokenService = { createAccessToken: async () => 'token' };
+
+  return new MembersService(
+    memberModel as any,
+    connectionsModel as any,
+    accessTokenService as any,
+  );
+}
+
+function memberWith(type: string, password: string) {
+  return {
+    id: '1',
+    username: 'user',
+    type,
+    groups: [],
+    password: hashSync(password, 4),
+    save: jest.fn(),
+  } as any;
+}
+
+const invalidCredentials = {
+  status: 401,
+  message: 'Invalid username or password',
+};
+
+describe('MembersService.login', () => {
+  // SSO members used to be created with an empty password
+  it.each([false, true])(
+    'rejects an empty password for an SSO member (issueToken: %s)',
+    async (issueToken) => {
+      const member = memberWith('openId', '');
+
+      await expect(
+        serviceFor(member).login(
+          { username: 'user', password: '' },
+          issueToken,
+        ),
+      ).rejects.toMatchObject(invalidCredentials);
+    },
+  );
+
+  it('rejects a matching password for an SSO member without locking it', async () => {
+    const member = memberWith('openId', 'secret');
+
+    await expect(
+      serviceFor(member).login({ username: 'user', password: 'secret' }, false),
+    ).rejects.toMatchObject(invalidCredentials);
+    expect(member.save).not.toHaveBeenCalled();
+  });
+
+  it.each(['', undefined])(
+    'rejects password %p for a local member with an empty password',
+    async (password) => {
+      await expect(
+        serviceFor(memberWith('local', '')).login(
+          { username: 'user', password },
+          false,
+        ),
+      ).rejects.toMatchObject(invalidCredentials);
+    },
+  );
+
+  it('rejects a wrong password for a local member', async () => {
+    await expect(
+      serviceFor(memberWith('local', 'secret')).login(
+        { username: 'user', password: 'wrong' },
+        false,
+      ),
+    ).rejects.toMatchObject(invalidCredentials);
+  });
+
+  it('accepts the right password for a local member', async () => {
+    const member = memberWith('local', 'secret');
+
+    await expect(
+      serviceFor(member).login({ username: 'user', password: 'secret' }, false),
+    ).resolves.toBe(member);
+  });
+});

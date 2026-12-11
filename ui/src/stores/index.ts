@@ -18,7 +18,6 @@
 
 import { defineStore } from '#q-app';
 import { createPinia } from 'pinia';
-import { createPersistedStatePlugin } from 'pinia-plugin-persistedstate-2';
 import { Router } from 'vue-router';
 import { Cookies } from 'quasar';
 
@@ -33,24 +32,6 @@ declare module 'pinia' {
 	}
 }
 
-const parseJwt = (token: string) => {
-	const base64Url = token.split('.')[1];
-	const base64: string = base64Url
-		? base64Url.replace(/-/g, '+').replace(/_/g, '/')
-		: '';
-	const jsonPayload = decodeURIComponent(
-		window
-			.atob(base64)
-			.split('')
-			.map(function (c) {
-				return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-			})
-			.join(''),
-	);
-
-	return JSON.parse(jsonPayload);
-};
-
 /*
  * If not building with SSR mode, you can
  * directly export the Store instantiation;
@@ -60,51 +41,10 @@ const parseJwt = (token: string) => {
  * with the Store instance.
  */
 
-export default defineStore((ssrContext) => {
-	const pinia = createPinia();
+export default defineStore(() => {
+	// Older versions kept the login token in these cookies
+	Cookies.remove('tower_user', { path: '/' });
+	Cookies.remove('accessToken', { path: '/' });
 
-	const cookies = import.meta.env.QUASAR_SERVER ? Cookies.parseSSR(ssrContext) : Cookies; // otherwise we're on client
-
-	// You can add Pinia plugins here
-	pinia.use(
-		createPersistedStatePlugin({
-			storage: {
-				getItem: (key) => {
-					const value = cookies.get(key);
-					if (value) {
-						return JSON.parse(value);
-					}
-
-					return null;
-				},
-				setItem: (key, value) => {
-					if (key === 'tower_user') {
-						let expires = new Date(0);
-						try {
-							const decoded = parseJwt(value);
-							const date = new Date(0);
-							date.setUTCSeconds(decoded.exp);
-							expires = date;
-						} catch (e) {
-							// IGNORE
-						}
-
-						cookies.set(key, JSON.stringify(value), {
-							expires: expires,
-							secure: document.location.protocol == 'https:',
-							sameSite: 'Strict',
-							path: '/',
-						});
-					}
-				},
-				removeItem: (key) => {
-					if (cookies.has(key)) {
-						cookies.remove(key);
-					}
-				},
-			},
-		}),
-	);
-
-	return pinia;
+	return createPinia();
 });

@@ -683,14 +683,10 @@ const hasErrors = computed(() => {
 
 /**
  * Determines if the current user has permission to modify the configuration model.
- * Checks for 'admin' username, 'admin' role, or specific 'configurationModel.modify' roles.
+ * Checks for 'admin' role or specific 'configurationModel.modify' roles.
  * @returns {boolean} True if the user can modify, false otherwise.
  */
 const userCanModify = computed(() => {
-	if (userSt.getUsername === 'admin') {
-		return true;
-	}
-
 	if (userSt.getRoles.includes('admin')) {
 		return true;
 	}

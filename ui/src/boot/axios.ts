@@ -19,7 +19,6 @@
 import { defineBoot } from '#q-app';
 import axios, { AxiosInstance } from 'axios';
 import { TowerAxios } from 'boot/classes/TowerAxios';
-import { userStore } from 'stores/user';
 import { useQuasar } from 'quasar';
 
 declare module '@vue/runtime-core' {
@@ -47,10 +46,9 @@ let towerAxios: TowerAxios;
 export default defineBoot(({ app, router }) => {
 	// for use inside Vue files (Options API) through this.$axios and this.$api
 
-	const userSt = userStore();
 	const $q = useQuasar();
 
-	towerAxios = new TowerAxios(axiosApi as AxiosInstance, userSt, router, $q);
+	towerAxios = new TowerAxios(axiosApi as AxiosInstance, router, $q);
 
 	app.config.globalProperties.$axios = axios;
 	// ^ ^ ^ this will allow you to use this.$axios (for Vue Options API form)

@@ -1,0 +1,9 @@
+*
+!backend
+!ui
+**/node_modules
+**/dist
+**/.env
+**/.quasar
+backend/client
+backend/test

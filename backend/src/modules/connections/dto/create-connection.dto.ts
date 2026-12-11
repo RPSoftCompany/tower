@@ -49,6 +49,8 @@ export class CreateSCPConnectionDto {
   key?: string;
   password?: string;
   host: string;
+  port?: number;
+  hostKey?: string;
   tokens: SCPConnectionItemDto[];
 }
 
