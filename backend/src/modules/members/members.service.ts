@@ -12,6 +12,7 @@ import { Member, MemberDocument } from './member.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
+import { LoginLimiter } from './loginLimiter';
 import { compareSync } from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
@@ -25,11 +26,14 @@ import { Connection } from '../connections/connections.schema';
 import { ConnectionsModule } from '../connections/connections.module';
 import process from 'process';
 
+const isHash = (password: string) => /^\$2[aby]?\$\d\d\$.{53}$/.test(password);
+
 @Injectable()
 export class MembersService implements OnModuleInit {
   private readonly logger = new Logger(MembersService.name);
   private ldapConnection: null | LDAP;
   private ldapInitialized: boolean;
+  private readonly loginLimiter = new LoginLimiter();
 
   /**
    * Constructor for initializing the service with required models and services.
@@ -50,7 +54,7 @@ export class MembersService implements OnModuleInit {
     this.ldapConnection = null;
     this.ldapInitialized = false;
 
-    this.initializeLdap();
+    this.initializeLdap().catch((e) => this.logger.error(e));
   }
 
   /**
@@ -60,13 +64,14 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when the initialization logic is completed.
    */
   async onModuleInit() {
+    await this.hashPlainPasswords();
     await this.checkIfAdminUserExists();
     this.logger.debug('Admin check finished');
   }
 
   /**
    * Checks if an admin user exists in the system. If no admin user is found,
-   * it will create a default admin user with predefined properties.
+   * it will create one with the password from ADMIN_PASSWORD, or with a random one.
    *
    * @return {Promise<void>} A promise that resolves when the operation is complete.
    */
@@ -78,16 +83,55 @@ export class MembersService implements OnModuleInit {
     });
 
     if (exists.length === 0) {
+      const password =
+        process.env.ADMIN_PASSWORD || randomBytes(18).toString('base64url');
+
       await this.create({
         type: memberType.LOCAL,
         username: 'admin',
         technicalUser: false,
         display: 'admin',
         newUser: true,
-        password: 'admin',
+        password,
         groups: [],
         blocked: false,
       });
+
+      if (!process.env.ADMIN_PASSWORD) {
+        // Not a logger, because it would depend on the LOG_LEVEL
+        console.log(
+          `\nTower created the user "admin" with the password: ${password}\nIt will not be shown again.\n`,
+        );
+      }
+    } else if (
+      isHash(exists[0].password) &&
+      compareSync('admin', exists[0].password)
+    ) {
+      this.logger.error('================= ERROR ===================');
+      this.logger.error('  User admin still has the default password');
+      this.logger.error('===========================================');
+    }
+  }
+
+  /**
+   * Hashes passwords which older versions saved as a plain text (PUT /members/:id).
+   */
+  private async hashPlainPasswords() {
+    const members = await this.memberModel.find({
+      type: { $ne: memberType.LDAP },
+      password: { $type: 'string' },
+    });
+
+    for (const member of members) {
+      if (!isHash(member.password)) {
+        try {
+          await member.save();
+        } catch (e) {
+          this.logger.error(
+            `Cannot hash the password of ${member.username}: ${e.message}`,
+          );
+        }
+      }
     }
   }
 
@@ -205,19 +249,22 @@ export class MembersService implements OnModuleInit {
    *
    * @param {string} id - The ID of the member to be inserted or updated.
    * @param {UpsertMemberDto} upsertMemberDto - The data transfer object containing the member's details.
+   * @param {string} [currentTokenId] - The ID of a session that should be kept when the password changes.
    * @return {Promise<Object>} A promise that resolves to the updated or newly created member object.
    */
-  async upsert(id: string, upsertMemberDto: UpsertMemberDto) {
+  async upsert(
+    id: string,
+    upsertMemberDto: UpsertMemberDto,
+    currentTokenId?: string,
+  ) {
     return CRUDExceptionWrapper(async () => {
       const existingMember = await this.memberModel.findById(id);
       if (existingMember) {
-        for (const key in upsertMemberDto) {
-          if (key !== '_id') {
-            existingMember[key] = upsertMemberDto[key];
-          }
-        }
-
-        return await existingMember.save();
+        return await this.saveMember(
+          existingMember,
+          upsertMemberDto,
+          currentTokenId,
+        );
       } else {
         return await this.memberModel.create(upsertMemberDto);
       }
@@ -250,17 +297,53 @@ export class MembersService implements OnModuleInit {
     return CRUDExceptionWrapper(async () => {
       const existingMember = await this.memberModel.findById(id);
       if (existingMember) {
-        for (const key in updateMemberDto) {
-          if (key !== 'id' && updateMemberDto[key]) {
-            existingMember[key] = updateMemberDto[key];
-          }
-        }
+        const values = Object.fromEntries(
+          Object.entries(updateMemberDto).filter(
+            ([key, value]) => key !== 'id' && value,
+          ),
+        );
 
-        return await existingMember.save();
+        return await this.saveMember(existingMember, values);
       }
 
       return {};
     });
+  }
+
+  /**
+   * Changes an existing member. If the password is different, all sessions are ended.
+   *
+   * @param {MemberDocument} member - The member to change.
+   * @param {object} values - New values.
+   * @param {string} [currentTokenId] - The ID of a session that should be kept.
+   * @return {Promise<MemberDocument>} A promise that resolves to the changed member.
+   */
+  private async saveMember(
+    member: MemberDocument,
+    values: object,
+    currentTokenId?: string,
+  ) {
+    const oldPassword = member.password;
+
+    for (const key in values) {
+      if (key !== '_id') {
+        member[key] = values[key];
+      }
+    }
+
+    const newPassword = member.password;
+    const passwordChanged =
+      newPassword !== oldPassword &&
+      !(isHash(oldPassword) && compareSync(`${newPassword}`, oldPassword));
+
+    // It has to be a save, other methods do not hash the password
+    const saved = await member.save();
+
+    if (passwordChanged) {
+      await this.accessTokenService.endSessions(member.id, currentTokenId);
+    }
+
+    return saved;
   }
 
   /**
@@ -272,9 +355,11 @@ export class MembersService implements OnModuleInit {
    */
   async replace(id: string, updateMemberDto: UpdateMemberDto) {
     return CRUDExceptionWrapper(async () => {
-      return this.memberModel.findByIdAndUpdate(id, updateMemberDto, {
-        new: true,
-      });
+      const existingMember = await this.memberModel.findById(id);
+
+      return existingMember
+        ? await this.saveMember(existingMember, updateMemberDto)
+        : null;
     });
   }
 
@@ -333,10 +418,36 @@ export class MembersService implements OnModuleInit {
    * @param {LoginDto} loginDto - The login details including username and password provided by the user.
    * @param {boolean} [issueToken] - Optional flag to indicate whether an access token should be issued. Defaults to true if not provided.
    * @param {string} [include] - Optional string to specify additional user information to include in the output, e.g., 'user'.
+   * @param {string} [ip] - The IP address of the client.
    * @return {Promise<Object>} Returns a promise that resolves to the login response, which may include user details, a generated token, and token TTL.
    * @throws {HttpException} Throws an exception if the user is blocked or if the login credentials are invalid.
    */
-  async login(loginDto: LoginDto, issueToken?: boolean, include?: string) {
+  async login(
+    loginDto: LoginDto,
+    issueToken?: boolean,
+    include?: string,
+    ip?: string,
+  ) {
+    this.loginLimiter.check(ip, loginDto.username);
+
+    try {
+      const output = await this.authenticate(loginDto, issueToken, include);
+      this.loginLimiter.success(ip, loginDto.username);
+      return output;
+    } catch (e) {
+      if (e.status === HttpStatus.UNAUTHORIZED) {
+        this.loginLimiter.failure(ip);
+      }
+
+      throw e;
+    }
+  }
+
+  private async authenticate(
+    loginDto: LoginDto,
+    issueToken?: boolean,
+    include?: string,
+  ) {
     // Basic auth does not go through the LoginDto validation
     if (!loginDto.password) {
       throw new HttpException(
@@ -476,7 +587,7 @@ export class MembersService implements OnModuleInit {
       }
 
       return output;
-    } else if ((member && member.blocked) || member.temporaryBlocked) {
+    } else if (member?.blocked || member?.temporaryBlocked) {
       throw new HttpException(
         member.blocked ? 'User blocked' : 'User temporary blocked',
         HttpStatus.UNAUTHORIZED,

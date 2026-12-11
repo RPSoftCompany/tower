@@ -84,6 +84,7 @@ import { userStore } from 'stores/user';
 import { useRouter } from 'vue-router';
 import { basesStore } from 'stores/bases';
 import { useQuasar } from 'quasar';
+import { towerAxios } from 'boot/axios';
 
 const userSt = userStore();
 const router = useRouter();
@@ -96,7 +97,16 @@ const $q = useQuasar();
 /**
  * logout
  */
-const logout = () => {
+const logout = async () => {
+	try {
+		await towerAxios.post('/members/logout', undefined, {
+			headers: { Authorization: userSt.getTokenId },
+			timeout: 5000,
+		});
+	} catch (e) {
+		// Log out of the UI anyway
+	}
+
 	userSt.logout();
 	baseSt.reset();
 	router.push({ name: 'Login' });

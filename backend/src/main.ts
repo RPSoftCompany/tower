@@ -7,7 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger, ValidationPipe } from '@nestjs/common';
-import * as process from 'process';
+import process from 'process';
 import history from 'connect-history-api-fallback';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
@@ -39,6 +39,17 @@ async function bootstrap() {
           }
         : undefined,
   });
+
+  // Needed to read the IP address of the client when Tower is behind a proxy
+  const trustProxy = process.env.TRUST_PROXY;
+  if (trustProxy) {
+    app.set(
+      'trust proxy',
+      /^\d+$/.test(trustProxy)
+        ? Number(trustProxy)
+        : trustProxy === 'true' || trustProxy,
+    );
+  }
 
   app.useGlobalPipes(new ValidationPipe());
 
@@ -90,4 +101,12 @@ async function bootstrap() {
   logger.log(`Tower is running on: ${await app.getUrl()}`);
 }
 
-bootstrap().then();
+// Last resort, by default an unhandled rejection stops the process
+process.on('unhandledRejection', (reason) => {
+  new Logger('Tower').error('Unhandled rejection', reason);
+});
+
+bootstrap().catch((e) => {
+  new Logger('Tower').error(e);
+  process.exit(1);
+});

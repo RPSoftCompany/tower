@@ -187,8 +187,21 @@ export class AccessTokenService {
   }
 
   async logout(id: string) {
-    const token = await this.validateToken(id);
-    return this.accessTokenModel.findByIdAndDelete(token._id);
+    return this.accessTokenModel.findByIdAndDelete(id);
+  }
+
+  /**
+   * Ends all sessions of a user. Tokens of technical users are not removed.
+   *
+   * @param {string} userId - The ID of the user.
+   * @param {string} [exceptTokenId] - The ID of a session that should be kept.
+   */
+  async endSessions(userId: string, exceptTokenId?: string) {
+    await this.accessTokenModel.deleteMany({
+      userId: new Types.ObjectId(userId) as any,
+      ttl: { $ne: -1 },
+      _id: { $ne: exceptTokenId ?? null },
+    });
   }
 
   async createTechnicalUserToken(id: string, createNewToken: boolean) {

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationModelDto } from './dto/create-configuration-model.dto';
@@ -23,11 +24,14 @@ import {
   BaseConfigurationDocument,
 } from '../base-configurations/base-configurations.schema';
 import { PartialUpdateConfigurationModelDto } from './dto/partial-update-configuration-model.dto';
+import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { assign } from 'lodash';
 
 @Injectable()
 export class ConfigurationModelsService {
+  private readonly logger = new Logger(ConfigurationModelsService.name);
+
   constructor(
     @InjectModel(ConfigurationModel.name)
     private configurationModel: Model<ConfigurationModelDocument>,
@@ -61,13 +65,13 @@ export class ConfigurationModelsService {
         createConfigurationModelDto,
       );
 
-      setTimeout(async () => {
+      runInBackground(this.logger, async () => {
         await this.hooksService.executeHook(
           'afterCreate',
           'ConfigurationModel',
           created,
         );
-      }, 100);
+      });
 
       return created;
     } else {

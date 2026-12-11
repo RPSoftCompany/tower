@@ -27,6 +27,7 @@ import {
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
+import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConfigurationsModule } from '../configurations/configurations.module';
 import { V1Service } from '../v1/v1.service';
@@ -340,7 +341,7 @@ export class ConstantVariablesService implements OnModuleInit {
       { upsert: true },
     );
 
-    setTimeout(async () => {
+    runInBackground(this.logger, async () => {
       await this.hooksService.executeHook(
         'afterCreate',
         'ConstantVariable',
@@ -358,7 +359,7 @@ export class ConstantVariablesService implements OnModuleInit {
           allBases,
         );
       }
-    }, 100);
+    });
 
     return created;
   }

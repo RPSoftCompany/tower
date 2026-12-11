@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpException,
@@ -54,7 +55,14 @@ export class ConfigurationsController {
   @HttpCode(204)
   @ApiQuery({ name: 'secret', required: true })
   async initialize(@Query('secret') secret: string) {
-    if (secret.length === 32) {
+    // Anyone could call it and choose the encryption key
+    if (process.env.ALLOW_HTTP_INITIALIZATION !== 'true') {
+      throw new ForbiddenException(
+        'Set the SECRET environment variable to a 32-character key and restart Tower',
+      );
+    }
+
+    if (secret?.length === 32) {
       const initialized = await this.configurationsService.getInitialized();
       if (!initialized) {
         process.env.SECRET = secret;

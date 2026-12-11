@@ -7,8 +7,10 @@ import {
   HttpException,
   Inject,
   Injectable,
+  Ip,
   Logger,
   Param,
+  ParseBoolPipe,
   Patch,
   Post,
   Put,
@@ -253,11 +255,15 @@ export class MembersController {
   async changeUserPassword(@Body() newPassword: NewPasswordDto) {
     if (this.request.__userData && (this.request.__userData as any)._id) {
       const id = (this.request.__userData as any)._id;
-      return this.membersService.upsert(id, {
-        _id: id,
-        password: newPassword.newPassword,
-        newUser: false,
-      });
+      return this.membersService.upsert(
+        id,
+        {
+          _id: id,
+          password: newPassword.newPassword,
+          newUser: false,
+        },
+        this.request.__accessToken as string,
+      );
     }
   }
 
@@ -265,14 +271,19 @@ export class MembersController {
    * login
    *
    * @param loginDto
+   * @param ip
    * @param include
    */
   @Post('/login')
   @ApiResponse({ status: 200 })
   @HttpCode(200)
   @ApiQuery({ name: 'include', required: false })
-  async login(@Body() loginDto: LoginDto, @Query('include') include?: string) {
-    return this.membersService.login(loginDto, true, include);
+  async login(
+    @Body() loginDto: LoginDto,
+    @Ip() ip: string,
+    @Query('include') include?: string,
+  ) {
+    return this.membersService.login(loginDto, true, include, ip);
   }
 
   /**
@@ -307,7 +318,7 @@ export class MembersController {
   @ApiQuery({ name: 'isTechUser', required: true, type: Boolean })
   async setAsTechnicalUser(
     @Query('userId') userId: string,
-    @Query('isTechUser') isTechUser: boolean,
+    @Query('isTechUser', ParseBoolPipe) isTechUser: boolean,
   ) {
     return await this.membersService.setAsTechnicalUser(userId, isTechUser);
   }

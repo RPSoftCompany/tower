@@ -111,6 +111,10 @@ export class ConfigurationsService implements OnModuleInit {
           booted: true,
           encryptionCheck: encryptPassword(process.env.SECRET),
         });
+      } else {
+        this.logger.error('================= ERROR ===================');
+        this.logger.error('  SECRET environment variable is not set   ');
+        this.logger.error('===========================================');
       }
     } else {
       if (
