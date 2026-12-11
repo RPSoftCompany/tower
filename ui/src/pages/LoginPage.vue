@@ -69,10 +69,18 @@
 						<div>Login</div>
 					</q-btn>
 				</div>
-				<q-separator class="tw-bg-secondary tw-w-full"></q-separator>
-				<q-btn :disable="!isSsoAvailable" outline @click="redirectToSSO"
-					>SSO Login</q-btn
-				>
+				<template v-if="providers.length > 0">
+					<q-separator class="tw-bg-secondary tw-w-full"></q-separator>
+					<q-btn
+						v-for="provider of providers"
+						:key="provider"
+						:icon="providerDetails[provider].icon"
+						:label="providerDetails[provider].label"
+						class="tw-w-full tw-max-w-[15rem] tw-mt-2"
+						outline
+						@click="redirectToSSO(provider)"
+					/>
+				</template>
 			</q-form>
 		</div>
 	</q-page>
@@ -82,7 +90,11 @@
 import { onMounted, Ref, ref, watch } from 'vue';
 import { towerAxios, towerAxios as axios } from 'boot/axios';
 import { useQuasar } from 'quasar';
-import { ionWarning } from '@quasar/extras/ionicons-v6';
+import {
+	ionLogoGithub,
+	ionLogoGoogle,
+	ionWarning,
+} from '@quasar/extras/ionicons-v6';
 import { userStore } from 'stores/user';
 import { useRouter } from 'vue-router';
 import { AxiosError } from 'axios';
@@ -92,6 +104,32 @@ const $q = useQuasar();
 const router = useRouter();
 
 //====================================================
+// Const
+//====================================================
+const providerDetails: Record<
+	string,
+	{ label: string; path: string; icon?: string }
+> = {
+	sso: { label: 'SSO Login', path: '/sso/login' },
+	google: {
+		label: 'Login with Google',
+		path: '/sso/google/login',
+		icon: ionLogoGoogle,
+	},
+	github: {
+		label: 'Login with GitHub',
+		path: '/sso/github/login',
+		icon: ionLogoGithub,
+	},
+};
+
+const ssoErrors: Record<string, string> = {
+	cancelled: 'Login was cancelled',
+	notAllowed: 'This account is not allowed to log in to Tower',
+	failed: 'Login failed, please try again or contact your administrator',
+};
+
+//====================================================
 // Data
 //====================================================
 const login: Ref<null | string> = ref(null);
@@ -99,13 +137,14 @@ const password: Ref<null | string> = ref(null);
 const loading = ref(false);
 const userSt = userStore();
 const navigationSt = navigationStore();
-const isSsoAvailable = ref(false);
+const providers: Ref<string[]> = ref([]);
 
 //====================================================
 // Mounted
 //====================================================
 onMounted(async () => {
 	await mounted();
+	await showSsoError();
 });
 
 //====================================================
@@ -114,7 +153,7 @@ onMounted(async () => {
 
 /**
  * Initializes the login page by resetting user state
- * and checking SSO availability. This method is called when the component is mounted
+ * and checking which SSO providers are available. This method is called when the component is mounted
  * and when the route changes.
  */
 const mounted = async () => {
@@ -123,12 +162,32 @@ const mounted = async () => {
 	}
 
 	try {
-		const isSsoAvailableResponse = await towerAxios.get('/sso/available');
-		if (isSsoAvailableResponse.status === 200) {
-			isSsoAvailable.value = isSsoAvailableResponse.data;
+		const response = await towerAxios.get('/sso/providers');
+		if (response.status === 200) {
+			providers.value = response.data.filter(
+				(name: string) => providerDetails[name],
+			);
 		}
 	} catch (e) {
 		// IGNORE
+	}
+};
+
+/**
+ * Displays why the login with an external provider did not succeed.
+ */
+const showSsoError = async () => {
+	const error = router.currentRoute.value.query.ssoError;
+
+	if (error) {
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			textColor: 'secondary',
+			icon: ionWarning,
+			message: ssoErrors[error as string] ?? ssoErrors.failed,
+		});
+		await router.replace('/login');
 	}
 };
 
@@ -209,11 +268,13 @@ const loginMethod = async () => {
  * Redirects user to SSO login page.
  * Uses different URLs based on development or production environment.
  */
-const redirectToSSO = () => {
+const redirectToSSO = (provider: string) => {
+	const path = providerDetails[provider].path;
+
 	if (process.env.NODE_ENV === 'development') {
-		location.href = 'http://localhost:3000/sso/login';
+		location.href = `http://localhost:3000${path}`;
 	} else {
-		location.href = '/sso/login';
+		location.href = path;
 	}
 };
 

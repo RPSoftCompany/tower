@@ -32,12 +32,36 @@ export class SsoService {
       throw new UnauthorizedException('SSO email is not verified');
     }
 
-    const member = await this.membersService.findOrCreateSsoMember(
+    const ttl = Math.max(claims.exp - Math.floor(Date.now() / 1000), 1);
+
+    return this.createSession(
       `${claims.iss}|${claims.sub}`,
       username,
+      ttl,
+      true,
+    );
+  }
+
+  /**
+   * Creates a Tower token for an SSO account.
+   *
+   * @param {string} ssoSubject - The unique ID of the SSO account.
+   * @param {string} username - The username provided by the SSO.
+   * @param {number} ttl - Time to live of the token, in seconds.
+   * @param {boolean} bindExisting - See MembersService.findOrCreateSsoMember.
+   */
+  async createSession(
+    ssoSubject: string,
+    username: string,
+    ttl: number,
+    bindExisting = false,
+  ) {
+    const member = await this.membersService.findOrCreateSsoMember(
+      ssoSubject,
+      username,
+      bindExisting,
     );
 
-    const ttl = Math.max(claims.exp - Math.floor(Date.now() / 1000), 1);
     const token = await this.accessTokenService.createAccessToken(
       ttl,
       member.id,

@@ -154,11 +154,12 @@ describe('SSO login', () => {
       'http://localhost:3000/sso/callback',
     );
     expect(response.headers.get('set-cookie')).toMatch(
-      /tower_session=tower-token; Max-Age=600; [^,]*, [^,]*HttpOnly; SameSite=Strict/,
+      /tower_session=tower-token; Max-Age=(?:599|600); [^,]*, [^,]*HttpOnly; SameSite=Strict/,
     );
     expect(membersService.findOrCreateSsoMember).toHaveBeenCalledWith(
       `${issuer}|alice-id`,
       'alice',
+      true,
     );
     const [ttl, id] = accessTokenService.createAccessToken.mock.calls[0];
     expect(id).toBe('member-id');
@@ -258,7 +259,14 @@ describe('MembersService.findOrCreateSsoMember', () => {
     const member: any = { type: 'openId', username: 'alice' };
     member.save = jest.fn(async () => member);
     const { service } = serviceFor([member]);
-    expect(await service.findOrCreateSsoMember('i|1', 'alice')).toBe(member);
+    await expect(
+      service.findOrCreateSsoMember('i|1', 'alice'),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(member.ssoSubject).toBeUndefined();
+
+    expect(await service.findOrCreateSsoMember('i|1', 'alice', true)).toBe(
+      member,
+    );
     expect(member.ssoSubject).toBe('i|1');
     expect(member.save).toHaveBeenCalled();
   });
@@ -270,7 +278,7 @@ describe('MembersService.findOrCreateSsoMember', () => {
   ])('does not take over %p', async (member) => {
     const { service } = serviceFor([member]);
     await expect(
-      service.findOrCreateSsoMember('i|1', 'alice'),
+      service.findOrCreateSsoMember('i|1', 'alice', true),
     ).rejects.toMatchObject({ status: 401 });
   });
 

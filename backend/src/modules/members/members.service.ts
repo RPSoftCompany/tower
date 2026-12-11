@@ -380,10 +380,15 @@ export class MembersService implements OnModuleInit {
    *
    * @param {string} ssoSubject - The unique ID of the SSO account.
    * @param {string} username - The username provided by the SSO.
+   * @param {boolean} bindExisting - Allows using a member created before the account IDs were stored.
    * @return {Promise<MemberDocument>} A promise that resolves to the member.
    * @throws {HttpException} Throws an exception if the username is already taken.
    */
-  async findOrCreateSsoMember(ssoSubject: string, username: string) {
+  async findOrCreateSsoMember(
+    ssoSubject: string,
+    username: string,
+    bindExisting = false,
+  ) {
     const bound = await this.memberModel.findOne({ ssoSubject }).exec();
 
     if (bound) {
@@ -406,7 +411,11 @@ export class MembersService implements OnModuleInit {
       })) as MemberDocument;
     }
 
-    if (member.type !== memberType.OPEN_ID || member.ssoSubject) {
+    if (
+      !bindExisting ||
+      member.type !== memberType.OPEN_ID ||
+      member.ssoSubject
+    ) {
       this.logger.error(
         `SSO account ${ssoSubject} cannot use the username ${username}, it belongs to another account`,
       );

@@ -4,7 +4,9 @@ import { auth, ConfigParams } from 'express-openid-connect';
 import * as fs from 'fs';
 import * as process from 'process';
 import { setSessionCookie } from '../../auth/sessionCookie';
+import { setupOAuth } from './oauth';
 import { SsoService } from './sso.service';
+import { getBaseUrl, getUiUrl } from './sso.urls';
 
 /**
  * Checks if all environment variables required by SSO are set.
@@ -13,8 +15,7 @@ export const isSsoConfigured = () =>
   !!(
     process.env.OIDC_SECRET_PRIVATE_KEY &&
     process.env.OIDC_SECRET &&
-    (process.env.OIDC_CALLBACK_HOST ||
-      process.env.OIDC_CALLBACK_HOST_OVERWRITE) &&
+    getBaseUrl() &&
     process.env.OIDC_CLIENT_ID &&
     process.env.OIDC_ISSUER_BASE_URL
   );
@@ -43,14 +44,13 @@ const getSigningConfig = () => {
  * serving is configured.
  */
 export const setupSso = (app: INestApplication) => {
+  setupOAuth(app);
+
   if (!isSsoConfigured()) {
     return;
   }
 
-  const ssl = process.env.SSL_KEY_PATH && process.env.SSL_CERT_PATH;
-  const baseURL =
-    process.env.OIDC_CALLBACK_HOST_OVERWRITE ||
-    `${ssl ? 'https' : 'http'}://${process.env.OIDC_CALLBACK_HOST}`;
+  const baseURL = getBaseUrl();
 
   const config: ConfigParams = {
     ...getSigningConfig(),
@@ -66,10 +66,7 @@ export const setupSso = (app: INestApplication) => {
     },
     // UI page opened after the login
     getLoginState: () => ({
-      returnTo:
-        process.env.NODE_ENV === 'development'
-          ? 'http://localhost:9000/sso/callback'
-          : `${baseURL.replace(/\/+$/, '')}/sso/callback`,
+      returnTo: `${getUiUrl()}/sso/callback`,
     }),
     // Called only with an ID token that was already verified
     afterCallback: async (req, res, session) => {
