@@ -22,11 +22,6 @@ import { AuditsModule } from '../modules/audits/audits.module';
 import { stringify } from 'ts-jest';
 import { JwtPayload } from 'jsonwebtoken';
 
-interface TowerJWTToken {
-  data: {
-    tokenId: string;
-  };
-}
 @Injectable({ scope: Scope.REQUEST })
 export class TowerAuthGuard implements CanActivate {
   private readonly logger = new Logger(TowerAuthGuard.name);
@@ -128,31 +123,23 @@ export class TowerAuthGuard implements CanActivate {
       return this.validateBasicAuth(token.replace('Basic ', ''));
     }
 
-    let localJwt = true;
-    let jwtTokenObject: JwtPayload = this.accessTokenService.verifyJWTToken(
-      token,
-    ) as TowerJWTToken;
+    const payload = this.accessTokenService.verifyJWTToken(token) as JwtPayload;
 
-    if (!jwtTokenObject) {
-      localJwt = false;
-      jwtTokenObject = this.accessTokenService.verifyOIDCToken(
-        token,
-      ) as TowerJWTToken;
+    // A token without an id must never be used to search the database
+    if (!payload?.nonce) {
+      return null;
     }
 
-    if (jwtTokenObject) {
-      const user = await this.accessTokenService.validateToken(
-        jwtTokenObject.nonce,
-        !localJwt,
-      );
+    const accessToken = await this.accessTokenService.validateToken(
+      payload.nonce,
+    );
 
-      if (user) {
-        (req as any).__accessToken = user._id;
-        return user.userId;
-      } else {
-        return null;
-      }
+    if (!accessToken) {
+      return null;
     }
+
+    (req as any).__accessToken = accessToken._id;
+    return accessToken.userId;
   }
 
   /**

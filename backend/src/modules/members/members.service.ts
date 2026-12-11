@@ -13,6 +13,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
 import { compareSync } from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import { LDAP } from '../connections/ldapConnection.schema';
 import { authenticate } from 'ldap-authentication';
@@ -278,6 +279,54 @@ export class MembersService implements OnModuleInit {
   }
 
   /**
+   * Finds the member that belongs to an SSO account, or creates a new one.
+   * Usernames come from claims which users may be able to edit, so members are
+   * bound to the account ID, which never changes.
+   *
+   * @param {string} ssoSubject - The unique ID of the SSO account.
+   * @param {string} username - The username provided by the SSO.
+   * @return {Promise<MemberDocument>} A promise that resolves to the member.
+   * @throws {HttpException} Throws an exception if the username is already taken.
+   */
+  async findOrCreateSsoMember(ssoSubject: string, username: string) {
+    const bound = await this.memberModel.findOne({ ssoSubject }).exec();
+
+    if (bound) {
+      return bound;
+    }
+
+    const member = await this.memberModel.findOne({ username }).exec();
+
+    if (!member) {
+      return (await this.create({
+        type: memberType.OPEN_ID,
+        display: username,
+        blocked: false,
+        groups: [],
+        newUser: false,
+        username,
+        ssoSubject,
+        password: randomBytes(32).toString('hex'),
+        technicalUser: false,
+      })) as MemberDocument;
+    }
+
+    if (member.type !== memberType.OPEN_ID || member.ssoSubject) {
+      this.logger.error(
+        `SSO account ${ssoSubject} cannot use the username ${username}, it belongs to another account`,
+      );
+      throw new HttpException(
+        'Username is already used by another account',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    // Member created before the account IDs were stored
+    member.ssoSubject = ssoSubject;
+    return await member.save();
+  }
+
+  /**
    * Handles the login process for a user, supports both regular and LDAP-based authentication.
    * It validates user credentials, manages LDAP-specific logic, and generates access tokens if requested.
    *
@@ -288,11 +337,27 @@ export class MembersService implements OnModuleInit {
    * @throws {HttpException} Throws an exception if the user is blocked or if the login credentials are invalid.
    */
   async login(loginDto: LoginDto, issueToken?: boolean, include?: string) {
+    // Basic auth does not go through the LoginDto validation
+    if (!loginDto.password) {
+      throw new HttpException(
+        'Invalid username or password',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
     let member = await this.memberModel
       .findOne({
         username: loginDto.username,
       })
       .exec();
+
+    // SSO members have no usable password, they can log in only through SSO
+    if (member?.type === memberType.OPEN_ID) {
+      throw new HttpException(
+        'Invalid username or password',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
 
     let validLdapAuth = false;
 

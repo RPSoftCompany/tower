@@ -30,6 +30,10 @@ export class Member {
   @Prop()
   blocked: boolean;
 
+  // Issuer and subject of the SSO account this member belongs to
+  @Prop({ required: false })
+  ssoSubject?: string;
+
   @Prop({ required: false })
   lastInvalidLoginAttemptDate?: Date;
 

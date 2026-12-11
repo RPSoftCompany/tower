@@ -7,6 +7,7 @@ export class CreateMemberDto {
   type?: memberType;
   groups?: string[];
   blocked?: boolean;
+  ssoSubject?: string;
 }
 
 export enum memberType {

@@ -13,7 +13,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
 import * as fs from 'fs';
-import { auth } from 'express-openid-connect';
+import { setupSso } from './modules/sso/sso.config';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -64,31 +64,7 @@ async function bootstrap() {
   });
 
   // Configure OpenID Connect (OIDC) authentication if all required environment variables are present
-  if (
-    process.env.OIDC_SECRET_PRIVATE_KEY &&
-    process.env.OIDC_SECRET &&
-    (process.env.OIDC_CALLBACK_HOST ||
-      process.env.OIDC_CALLBACK_HOST_OVERWRITE) &&
-    process.env.OIDC_CLIENT_ID &&
-    process.env.OIDC_ISSUER_BASE_URL
-  ) {
-    const baseUrl = process.env.OIDC_CALLBACK_HOST_OVERWRITE
-      ? process.env.OIDC_CALLBACK_HOST_OVERWRITE
-      : `${sslKey && sslCert ? 'https://' : 'http://'}${process.env.OIDC_CALLBACK_HOST}`;
-
-    const ssoConfig = {
-      authRequired: false,
-      secret: process.env.OIDC_SECRET,
-      baseURL: baseUrl,
-      clientID: process.env.OIDC_CLIENT_ID,
-      issuerBaseURL: process.env.OIDC_ISSUER_BASE_URL,
-      routes: {
-        callback: '/sso/callback',
-      },
-    };
-
-    app.getHttpAdapter().use('/sso', auth(ssoConfig));
-  }
+  setupSso(app);
 
   // Configure a static file serving for the production environment
   if (process.env.NODE_ENV === 'production') {

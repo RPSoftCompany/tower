@@ -2,12 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { AccessToken, AccessTokenDocument } from './access-token.schema';
-import { JwtPayload, sign, verify } from 'jsonwebtoken';
+import { sign, verify } from 'jsonwebtoken';
 import { Statement } from '../../helpers/clauses';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { Cron } from '@nestjs/schedule';
-import * as fs from 'node:fs';
-import { readFileSync } from 'fs';
 
 @Injectable()
 export class AccessTokenService {
@@ -94,26 +92,6 @@ export class AccessTokenService {
   }
 
   /**
-   * Creates a new access token from a given JWT payload.
-   *
-   * @param {JwtPayload} jwt - The JSON Web Token payload containing information such as expiration and issued timestamps.
-   * @param {string} userId - The ID of the user associated with the token.
-   * @return {Promise<Object>} Resolves with the created access token object.
-   */
-  async createAccessTokenFromJWT(jwt: JwtPayload, userId: string) {
-    let ttl = Number(process.env.TTL);
-    if (jwt.exp && jwt.iat) {
-      ttl = jwt.exp - jwt.iat;
-    }
-
-    return await this.accessTokenModel.create({
-      ttl: ttl,
-      userId: userId,
-      nonce: jwt.nonce,
-    });
-  }
-
-  /**
    * Signs a technical access token by generating a signature with the provided token ID and a secret.
    *
    * @param {string} tokenId - The unique identifier of the token to be signed.
@@ -132,25 +110,12 @@ export class AccessTokenService {
    * Validates a token by checking its expiration date and other properties.
    *
    * @param {string} tokenId - The unique identifier of the token to be validated.
-   * @param {boolean} [isOpenId] - Optional flag indicating if the token is an OpenID token.
    * @return {Promise<AccessToken|null>} A promise that resolves to the AccessToken object if the token is valid, or null if it is invalid or expired.
    */
-  async validateToken(
-    tokenId: string,
-    isOpenId?: boolean,
-  ): Promise<AccessToken> | null {
-    let match: any = {
-      _id: tokenId,
-    };
-    if (isOpenId) {
-      match = {
-        nonce: tokenId,
-      };
-    }
-
+  async validateToken(tokenId: string): Promise<AccessToken> | null {
     const token = await this.accessTokenModel.aggregate([
       {
-        $match: match,
+        $match: { _id: tokenId },
       },
       {
         $project: {
@@ -199,30 +164,6 @@ export class AccessTokenService {
     } catch (e) {
       return false;
     }
-  }
-
-  /**
-   * Verifies an OpenID Connect (OIDC) token using the provided secret or private key.
-   *
-   * @param {string} token - The OIDC token to be verified.
-   * @return {object|boolean} Returns the decoded token object if verification is successful,
-   *                          otherwise returns false.
-   */
-  verifyOIDCToken(token: string) {
-    try {
-      if (process.env.OIDC_SECRET_PRIVATE_KEY) {
-        let secret = process.env.OIDC_SECRET_PRIVATE_KEY;
-        if (fs.existsSync(process.env.OIDC_SECRET_PRIVATE_KEY)) {
-          secret = readFileSync(process.env.OIDC_SECRET_PRIVATE_KEY).toString();
-        }
-
-        return verify(token, secret);
-      }
-    } catch (e) {
-      return false;
-    }
-
-    return false;
   }
 
   /**

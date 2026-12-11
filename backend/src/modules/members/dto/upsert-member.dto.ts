@@ -10,4 +10,5 @@ export class UpsertMemberDto {
   type?: memberType;
   groups?: string[];
   blocked?: boolean;
+  ssoSubject?: string;
 }

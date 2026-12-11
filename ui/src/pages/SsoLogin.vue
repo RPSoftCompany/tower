@@ -18,16 +18,19 @@ onBeforeMount(async () => {
 		userSt.$reset();
 	}
 
+	const token = $q.cookies.get('accessToken');
+	$q.cookies.remove('accessToken', { path: '/' });
+
 	try {
 		const userData = await towerAxios.get('/members/getUserData', {
 			headers: {
-				Authorization: $q.cookies.get('accessToken'),
+				Authorization: token,
 			},
 		});
 
 		if (userData.status === 200) {
 			userSt.setUserDetails(
-				$q.cookies.get('accessToken'),
+				token,
 				userData.data.display ? userData.data.display : userData.data.username,
 				userData.data.roles,
 				true,
