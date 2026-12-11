@@ -27,7 +27,34 @@
 				spinner-color="secondary"
 				src="img/tower.png"
 			/>
+			<div v-if="!checked" class="tw-text-center">Connecting to Tower...</div>
+			<div
+				v-else-if="!navigationSt.available"
+				class="tw-text-center tw-w-[25rem]"
+			>
+				<div class="tw-text-xl">Cannot connect to Tower</div>
+				<div class="tw-text-gray-500 tw-mt-3">
+					The server is starting or is not available. This page will open Tower
+					as soon as it is ready.
+				</div>
+			</div>
+			<div v-else-if="!canInitialize" class="tw-text-center tw-w-[25rem]">
+				<div class="tw-text-xl">Tower is not configured</div>
+				<div class="tw-text-gray-500 tw-mt-3">
+					Set the SECRET environment variable of the server to the 32-character
+					encryption key and restart Tower. If it is already set, it is
+					different than the key of the database.
+				</div>
+				<q-btn
+					class="tw-mt-5 tw-bg-secondary"
+					flat
+					label="Try again"
+					text-color="primary"
+					@click="check"
+				/>
+			</div>
 			<q-form
+				v-else
 				autofocus
 				class="tw-w-full tw-grid tw-grid-cols-1 tw-gap-1 tw-justify-items-center"
 				greedy
@@ -64,7 +91,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { towerAxios } from 'boot/axios';
@@ -83,10 +110,55 @@ const navigationSt = navigationStore();
 //====================================================
 const token = ref('');
 const loading = ref(false);
+const checked = ref(false);
+const canInitialize = ref(false);
+let timer: ReturnType<typeof setTimeout> | undefined;
+let active = true;
+
+//====================================================
+// Lifecycle
+//====================================================
+onMounted(() => check());
+
+onBeforeUnmount(() => {
+	active = false;
+	clearTimeout(timer);
+});
 
 //====================================================
 // Methods
 //====================================================
+/**
+ * Opens Tower if it is already initialized. Repeated until the server is available.
+ */
+const check = async () => {
+	await navigationSt.getInitialization(towerAxios);
+
+	if (navigationSt.available && !navigationSt.initialized) {
+		try {
+			const response = await towerAxios.get(
+				'configurations/initializationAllowed',
+			);
+			canInitialize.value = response.data === true;
+		} catch (e) {
+			canInitialize.value = false;
+		}
+	}
+
+	if (!active) {
+		return;
+	}
+
+	checked.value = true;
+
+	if (navigationSt.initialized) {
+		const redirect = router.currentRoute.value.query.redirect;
+		await router.replace(typeof redirect === 'string' ? redirect : '/');
+	} else if (!navigationSt.available) {
+		timer = setTimeout(check, 3000);
+	}
+};
+
 /**
  * Asynchronously initializes the tower configuration based on the provided secret token.
  *

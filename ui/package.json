@@ -1,6 +1,6 @@
 {
 	"name": "tower-ui",
-	"version": "3.7.0",
+	"version": "3.8.0",
 	"description": "Tower configuration server",
 	"productName": "tower",
 	"author": "RPSoft <radekprzewuski@gmail.com>",
@@ -26,7 +26,6 @@
 		"number-to-words": "^1.2.5",
 		"papaparse": "^5.7.1",
 		"pinia": "^3.0.4",
-		"pinia-plugin-persistedstate-2": "^2.0.32",
 		"quasar": "^2.36.0",
 		"uuid": "^14.0.3",
 		"vue": "^3.5.47",

@@ -72,7 +72,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		if (navigationSt && !navigationSt.initialized) {
 			await navigationSt.getInitialization(towerAxios);
 			if (!navigationSt.initialized) {
-				return { name: 'Initialization' };
+				return { name: 'Initialization', query: { redirect: to.fullPath } };
 			}
 		}
 

@@ -4,11 +4,13 @@ import * as process from 'process';
 
 const logger = new Logger('Encryption');
 
-// Old format: reversed IV and AES-256-CBC
+// Old format: reversed IV and AES-256-CBC. Only read, written by Tower < 3.8
 const V1_FORMAT = /^[0-9a-f]{32}:(?:[0-9a-f]{32})+$/;
 
 // New format: AES-256-GCM, which also detects modified values
 const V2_PREFIX = 'v2:';
+// At least an IV and an authentication tag, 28 bytes
+const V2_FORMAT = /^v2:[A-Za-z0-9+/]{38,}={0,2}$/;
 
 const getV2Key = () =>
   Buffer.from(
@@ -27,35 +29,6 @@ export const encryptPassword = (password) => {
     return '';
   }
 
-  const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    Buffer.from(process.env.SECRET),
-    iv,
-  );
-  let encrypted = cipher.update(`${password}`);
-
-  encrypted = Buffer.concat([encrypted, cipher.final()]);
-
-  const out = iv.toString('hex').split('').reverse().join('');
-
-  return out + ':' + encrypted.toString('hex');
-};
-
-/**
- * Encrypt password in the new format. Not used yet: this version of Tower only
- * reads the new format, so that it is possible to go back to it from the next
- * version, which will write it.
- *
- * @param {string} password password to encrypt
- *
- * @return {string} encrypted password
- */
-export const encryptPasswordV2 = (password) => {
-  if (!password) {
-    return '';
-  }
-
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', getV2Key(), iv);
   const encrypted = Buffer.concat([
@@ -70,7 +43,7 @@ export const encryptPasswordV2 = (password) => {
 };
 
 const tryDecrypt = (password: string): string => {
-  if (password.startsWith(V2_PREFIX)) {
+  if (V2_FORMAT.test(password)) {
     const data = Buffer.from(password.slice(V2_PREFIX.length), 'base64');
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
@@ -125,8 +98,7 @@ export const decryptPassword = (password) => {
 };
 
 const looksEncrypted = (value) =>
-  typeof value === 'string' &&
-  (V1_FORMAT.test(value) || value.startsWith(V2_PREFIX));
+  typeof value === 'string' && (V1_FORMAT.test(value) || V2_FORMAT.test(value));
 
 /**
  * Decrypts a value, unless it was already decrypted.

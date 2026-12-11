@@ -7,6 +7,8 @@ export const navigationStore = defineStore('tower_navigation', {
 		destination: '',
 		showDialog: false,
 		initialized: false,
+		// Is it possible to connect to the backend
+		available: true,
 	}),
 	getters: {
 		getCanNavigate: (state) => state.canNavigate,
@@ -30,14 +32,14 @@ export const navigationStore = defineStore('tower_navigation', {
 			this.showDialog = false;
 		},
 		async getInitialization(axios: TowerAxios) {
-			let response = null;
 			try {
-				response = await axios.get('configurations/initialized');
-				if (response.status === 200) {
-					this.initialized = response.data;
-				}
+				const response = await axios.get('configurations/initialized', {
+					timeout: 5000,
+				});
+				this.initialized = response.data === true;
+				this.available = true;
 			} catch (e) {
-				console.error(e);
+				this.available = false;
 			}
 		},
 		setInitialized(initialized: boolean) {

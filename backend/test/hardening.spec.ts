@@ -1,3 +1,4 @@
+import { createCipheriv, randomBytes } from 'crypto';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
 import { model, Types } from 'mongoose';
@@ -7,7 +8,6 @@ import {
   decryptPassword,
   encryptIfPlain,
   encryptPassword,
-  encryptPasswordV2,
 } from '../src/helpers/encryptionHelper';
 import { filterTranslator } from '../src/helpers/filterTranslator';
 import { testUserRegExp } from '../src/helpers/regexHelper';
@@ -26,25 +26,46 @@ afterEach(() => {
   process.env = { ...env };
 });
 
+// The format of Tower < 3.8
+const encryptOld = (text: string) => {
+  const iv = randomBytes(16);
+  const cipher = createCipheriv('aes-256-cbc', process.env.SECRET, iv);
+  const reversed = iv.toString('hex').split('').reverse().join('');
+  return `${reversed}:${cipher.update(text, 'utf8', 'hex')}${cipher.final('hex')}`;
+};
+
 describe('encryption', () => {
   it.each([
-    ['old', encryptPassword],
-    ['new', encryptPasswordV2],
+    ['old', encryptOld],
+    ['new', encryptPassword],
   ])('reads the %s format', (_, encrypt) => {
     const encrypted = encrypt('secret ż');
     expect(encrypted).not.toContain('secret');
     expect(decryptPassword(encrypted)).toBe('secret ż');
+    expect(encryptIfPlain(encrypted)).toBe(encrypted);
+    expect(decryptIfEncrypted(encrypted)).toBe('secret ż');
 
     process.env.SECRET = 'y'.repeat(32);
     expect(decryptPassword(encrypted)).not.toBe('secret ż');
   });
 
-  it('still writes the old format', () => {
-    expect(encryptIfPlain('secret')).toMatch(/^[0-9a-f]{32}:[0-9a-f]+$/);
+  it('reads a value saved by Tower 3.7', () => {
+    // Must never change
+    expect(
+      decryptPassword(
+        'f88b43717eac6c832b03e5388cb63377:2c8128f9bd646608f7c9d81d1f0f58d6',
+      ),
+    ).toBe('from 3.7');
   });
 
-  it('detects a modified value in the new format', () => {
-    const data = Buffer.from(encryptPasswordV2('secret').slice(3), 'base64');
+  it('writes the new format, different each time', () => {
+    expect(encryptPassword('x')).toMatch(/^v2:/);
+    expect(encryptPassword('x')).not.toBe(encryptPassword('x'));
+    expect(encryptPassword('')).toBe('');
+  });
+
+  it('detects a modified value', () => {
+    const data = Buffer.from(encryptPassword('secret').slice(3), 'base64');
     data[data.length - 1] ^= 1;
     expect(decryptPassword(`v2:${data.toString('base64')}`)).toBe('');
   });
@@ -63,6 +84,10 @@ describe('encryption', () => {
       expect(decryptPassword(encrypted)).toBe(text);
     },
   );
+
+  it('does not remove a password that starts like an encrypted value', () => {
+    expect(decryptIfEncrypted('v2:x')).toBe('v2:x');
+  });
 });
 
 describe('regular expressions', () => {

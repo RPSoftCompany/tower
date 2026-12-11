@@ -98,6 +98,14 @@ export class ConfigurationsController {
     return !!init && process.env.SECRET && process.env.SECRET.length === 32;
   }
 
+  /**
+   * Tells the UI if the encryption key can be set with POST /initialize
+   */
+  @Get('initializationAllowed')
+  initializationAllowed() {
+    return process.env.ALLOW_HTTP_INITIALIZATION === 'true';
+  }
+
   @Get('findVariable')
   @UseGuards(TowerAuthGuard)
   @Roles(['configuration.view'])
