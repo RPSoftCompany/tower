@@ -22,6 +22,7 @@ import {
   ConfigurationVariable,
 } from '../configurations/configuration.schema';
 import { Liquid } from 'liquidjs';
+import { escapeRegExp } from '../../helpers/regexHelper';
 import { ConstantVariablesService } from '../constant-variables/constant-variables.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { AWSConnection } from '../connections/AWSConnection.schema';
@@ -84,13 +85,15 @@ export class V1Service {
 
     if (restConfigurations.length > 0) {
       for (const restConfig of restConfigurations) {
-        let modifiedUrl = `/${type}/${restConfig.url}`;
+        let modifiedUrl = escapeRegExp(`/${type}/${restConfig.url}`);
 
         for (const base of allBases) {
-          modifiedUrl = modifiedUrl.replace(`{${base.name}}`, '[^\\/]*');
+          modifiedUrl = modifiedUrl
+            .split(escapeRegExp(`{${base.name}}`))
+            .join('[^\\/]*');
         }
 
-        const regEx = new RegExp(modifiedUrl);
+        const regEx = new RegExp(`^${modifiedUrl}$`);
 
         if (regEx.test(url)) {
           toUse.push(restConfig);
@@ -217,8 +220,7 @@ export class V1Service {
 
       for (let i = 0; i < split.length; i++) {
         if (i === 0) {
-          const regEx = new RegExp(`^${split[0]}`);
-          tempUrl = tempUrl.replace(regEx, '');
+          tempUrl = tempUrl.slice(split[0].length);
         } else {
           const baseModel = split[i].substring(0, split[i].indexOf('}'));
           let afterModel = split[i].substring(

@@ -30,6 +30,10 @@ export class Member {
   @Prop()
   blocked: boolean;
 
+  // Full rights. Immutable, so that it cannot be changed with the API
+  @Prop({ default: false, immutable: true })
+  isAdmin?: boolean;
+
   // Issuer and subject of the SSO account this member belongs to
   @Prop({ required: false })
   ssoSubject?: string;
@@ -57,7 +61,7 @@ MemberSchema.pre('save', async function () {
   }
 
   // Prevent admin user from any modifications
-  if (this.username === 'admin') {
+  if (this.isAdmin) {
     this.type = memberType.LOCAL;
     this.blocked = false;
     this.technicalUser = false;

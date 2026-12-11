@@ -76,19 +76,29 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when the operation is complete.
    */
   async checkIfAdminUserExists() {
-    const exists = await this.find({
-      where: {
-        username: 'admin',
-      },
-    });
+    let admin = await this.memberModel.findOne({ isAdmin: true }).exec();
 
-    if (exists.length === 0) {
+    if (!admin) {
+      admin = await this.memberModel.findOne({ username: 'admin' }).exec();
+
+      if (admin) {
+        // Older versions recognized it by the username. Not a method of the
+        // model, because it would ignore an immutable field
+        await this.memberModel.collection.updateOne(
+          { _id: admin._id },
+          { $set: { isAdmin: true } },
+        );
+      }
+    }
+
+    if (!admin) {
       const password =
         process.env.ADMIN_PASSWORD || randomBytes(18).toString('base64url');
 
-      await this.create({
+      await this.memberModel.create({
         type: memberType.LOCAL,
         username: 'admin',
+        isAdmin: true,
         technicalUser: false,
         display: 'admin',
         newUser: true,
@@ -103,10 +113,7 @@ export class MembersService implements OnModuleInit {
           `\nTower created the user "admin" with the password: ${password}\nIt will not be shown again.\n`,
         );
       }
-    } else if (
-      isHash(exists[0].password) &&
-      compareSync('admin', exists[0].password)
-    ) {
+    } else if (isHash(admin.password) && compareSync('admin', admin.password)) {
       this.logger.error('================= ERROR ===================');
       this.logger.error('  User admin still has the default password');
       this.logger.error('===========================================');
@@ -209,7 +216,10 @@ export class MembersService implements OnModuleInit {
    */
   async create(createMemberDto: CreateMemberDto) {
     return CRUDExceptionWrapper(async () => {
-      return await this.memberModel.create(createMemberDto);
+      return await this.memberModel.create({
+        ...createMemberDto,
+        isAdmin: false,
+      });
     });
   }
 
@@ -266,7 +276,7 @@ export class MembersService implements OnModuleInit {
           currentTokenId,
         );
       } else {
-        return await this.memberModel.create(upsertMemberDto);
+        return await this.create(upsertMemberDto as CreateMemberDto);
       }
     });
   }

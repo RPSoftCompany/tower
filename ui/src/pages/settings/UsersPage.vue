@@ -279,9 +279,8 @@
 								Reset password
 							</div>
 							<div class="tw-text-gray-500 tw-mx-3">
-								User password will be changed to
-								<span class="tw-font-black">changeme</span>
-								and will be prompted to change it during the next login
+								User will get a random password, shown after saving, and will be
+								prompted to change it during the next login
 							</div>
 							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
 							<q-btn
@@ -558,7 +557,6 @@ const addUser = () => {
 	currentUser.value = null;
 	currentUserClone.value = {
 		newUser: true,
-		password: 'changeme',
 		technicalUser: false,
 		groups: [],
 		blocked: false,
@@ -566,6 +564,37 @@ const addUser = () => {
 		type: UserType.LOCAL,
 		display: inputValue.value,
 	};
+};
+
+/**
+ * randomPassword
+ */
+const randomPassword = () =>
+	Array.from(crypto.getRandomValues(new Uint8Array(12)), (el) =>
+		el.toString(16).padStart(2, '0'),
+	).join('');
+
+/**
+ * showTemporaryPassword
+ */
+const showTemporaryPassword = (username: string, password: string) => {
+	$q.notify({
+		color: 'dark',
+		position: 'top',
+		textColor: 'secondary',
+		timeout: 0,
+		message: `Temporary password of ${username}: ${password}`,
+		caption: 'It will not be shown again',
+		actions: [
+			{
+				label: 'Copy',
+				color: 'secondary',
+				noDismiss: true,
+				handler: () => copyToClipboard(password),
+			},
+			{ label: 'Close', color: 'secondary' },
+		],
+	});
 };
 
 /**
@@ -591,8 +620,10 @@ const saveUser = async () => {
 		};
 	}
 
+	let temporaryPassword = '';
 	if (currentUserClone.value.newUser && !currentUser.value?.newUser) {
-		toSave.password = 'changeme';
+		temporaryPassword = randomPassword();
+		toSave.password = temporaryPassword;
 	}
 
 	try {
@@ -600,6 +631,10 @@ const saveUser = async () => {
 			await towerAxios.patch(`/members/${currentUserClone.value._id}`, toSave);
 		} else {
 			await towerAxios.post('/members', toSave);
+		}
+
+		if (temporaryPassword) {
+			showTemporaryPassword(toSave.username, temporaryPassword);
 		}
 
 		await getUsers();

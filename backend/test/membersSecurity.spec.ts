@@ -124,7 +124,7 @@ describe('startup', () => {
       .fn()
       .mockResolvedValueOnce([plain, hashed])
       .mockResolvedValue([hashed]);
-    await serviceFor(null, { find }).onModuleInit();
+    await serviceFor(null, { find, create: jest.fn() }).onModuleInit();
     expect(plain.save).toHaveBeenCalled();
     expect(hashed.save).not.toHaveBeenCalled();
   });

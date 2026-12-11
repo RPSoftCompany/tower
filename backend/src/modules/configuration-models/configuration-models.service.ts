@@ -307,14 +307,11 @@ export class ConfigurationModelsService {
 
       await this.rolesModel.deleteMany({
         name: {
-          $regex: RegExp(
-            `constantVariable\.${candidate.base}\.${candidate.name}\.(view|modify)`,
+          $in: ['view', 'modify'].map(
+            (el) =>
+              `constantVariable.${candidate.base}.${candidate.name}.${el}`,
           ),
         },
-      });
-
-      await this.rolesModel.deleteMany({
-        name: `constantVariable\.${candidate.base}\.${candidate.name}\.modify`,
       });
 
       await this.configurationModel.findOneAndDelete({

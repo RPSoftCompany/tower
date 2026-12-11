@@ -26,7 +26,10 @@ import { Vault, VaultConnectionDocument } from './VaultConnection.schema';
 import sftp from 'ssh2-sftp-client';
 import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
-import { decryptPassword } from '../../helpers/encryptionHelper';
+import {
+  decryptIfEncrypted,
+  decryptPassword,
+} from '../../helpers/encryptionHelper';
 import {
   RestConfiguration,
   RestConfigurationDocument,
@@ -521,10 +524,7 @@ export class ConnectionsService implements OnModuleInit {
     });
 
     const vaultVariableName = variableName.replace(/.*\//, '');
-    const vaultVariablePath = variableName.replace(
-      new RegExp(`/${vaultVariableName}$`),
-      '',
-    );
+    const vaultVariablePath = variableName.replace(/\/[^/]*$/, '');
 
     if (!connection.enabled) {
       return '';
@@ -544,7 +544,7 @@ export class ConnectionsService implements OnModuleInit {
         });
 
         if (found && found.token) {
-          const token = decryptPassword(found.token);
+          const token = decryptIfEncrypted(found.token);
 
           const value = await this.requestVault(
             token,
@@ -791,7 +791,7 @@ export class ConnectionsService implements OnModuleInit {
 
             configuration.variables = configuration.variables.map((el) => {
               if (el.type === 'password') {
-                el.value = decryptPassword(el.value);
+                el.value = decryptIfEncrypted(el.value);
               }
 
               return el;
@@ -878,7 +878,7 @@ export class ConnectionsService implements OnModuleInit {
         const values = {};
         configuration.variables.forEach((variable) => {
           if (variable.type === 'password') {
-            values[variable.name] = `${decryptPassword(variable.value)}`;
+            values[variable.name] = `${decryptIfEncrypted(variable.value)}`;
           } else {
             values[variable.name] = `${variable.value}`;
           }
@@ -973,7 +973,7 @@ export class ConnectionsService implements OnModuleInit {
               if (template) {
                 configuration.variables.map((variable) => {
                   if (variable.type === 'password') {
-                    variable.value = decryptPassword(variable.value);
+                    variable.value = decryptIfEncrypted(variable.value);
                   }
 
                   return variable;

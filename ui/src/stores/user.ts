@@ -31,7 +31,7 @@ export const userStore = defineStore('tower_user', {
 		getTokenId: (state) => state.tokenId,
 		getRoles: (state) => state.roles,
 		hasAdminRights: (state) => {
-			return state.name === 'admin' || state.roles.includes('admin');
+			return state.roles.includes('admin');
 		},
 		isNonLocalUser: (state) => {
 			return state.nonLocalUser;

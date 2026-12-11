@@ -32,6 +32,8 @@ import { ConfigurationModel } from '../configuration-models/configuration-models
 import { ConfigurationModelsModule } from '../configuration-models/configuration-models.module';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
+import { runInBackground } from '../../helpers/backgroundHelper';
+import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { V1Service } from '../v1/v1.service';
@@ -388,7 +390,7 @@ export class ConfigurationsService implements OnModuleInit {
     const session = await this.configurationModel.startSession();
 
     try {
-      return await session.withTransaction(async (transactionSession) => {
+      const out = await session.withTransaction(async (transactionSession) => {
         const allRoles: Array<Role> = await this.rolesModel.find(
           {
             name: /^configurationModel\.[^.]+\.[^.]+\.view$/,
@@ -408,7 +410,10 @@ export class ConfigurationsService implements OnModuleInit {
           });
 
         const newConfigurationObject: CreateConfigurationDto = {
-          variables: createConfigurationDto.variables,
+          // A copy, because saving encrypts the values and a transaction can be retried
+          variables: createConfigurationDto.variables.map((el) => ({
+            ...el,
+          })),
           draft: createConfigurationDto.draft
             ? createConfigurationDto.draft
             : false,
@@ -497,8 +502,10 @@ export class ConfigurationsService implements OnModuleInit {
                       if (!rule.targetRegEx) {
                         return variable[rule.targetType] === rule.targetValue;
                       } else {
-                        const regex = new RegExp(rule.targetValue);
-                        return regex.test(variable[rule.targetType]);
+                        return testUserRegExp(
+                          rule.targetValue,
+                          variable[rule.targetType],
+                        );
                       }
                     });
 
@@ -508,8 +515,10 @@ export class ConfigurationsService implements OnModuleInit {
                       valid =
                         variable[rule.conditionType] === rule.conditionValue;
                     } else {
-                      const regex = new RegExp(rule.conditionValue);
-                      valid = regex.test(variable[rule.conditionType]);
+                      valid = testUserRegExp(
+                        rule.conditionValue,
+                        variable[rule.conditionType],
+                      );
                     }
 
                     if (!valid) {
@@ -578,43 +587,27 @@ export class ConfigurationsService implements OnModuleInit {
           { upsert: true, session: transactionSession },
         );
 
-        setTimeout(() => {
-          this.hooksService
-            .executeHook('afterCreate', 'Configuration', retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-
-          this.connectionsService
-            .executeSCPHook(userRoles, queryObject, retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-
-          this.connectionsService
-            .executeKubernetesHook(queryObject, retValue)
-            .then(() => {
-              // IGNORE
-            })
-            .catch((e) => {
-              this.logger.error(e);
-            });
-        }, 100);
-
-        await transactionSession.commitTransaction();
-        await transactionSession.endSession();
-
-        return retValue;
+        return { saved: retValue, bases: queryObject };
       });
-    } catch (e) {
+
+      // Only after the transaction, it can be retried or fail
+      runInBackground(this.logger, () =>
+        this.hooksService.executeHook(
+          'afterCreate',
+          'Configuration',
+          out.saved,
+        ),
+      );
+      runInBackground(this.logger, () =>
+        this.connectionsService.executeSCPHook(userRoles, out.bases, out.saved),
+      );
+      runInBackground(this.logger, () =>
+        this.connectionsService.executeKubernetesHook(out.bases, out.saved),
+      );
+
+      return out.saved;
+    } finally {
       await session.endSession();
-      throw e;
     }
   }
 
@@ -1077,7 +1070,7 @@ export class ConfigurationsService implements OnModuleInit {
         ? {
             $regexMatch: {
               input: `$$variable.${valOrName}`,
-              regex: new RegExp(searchText),
+              regex: userRegExp(searchText),
               options: 'i',
             },
           }

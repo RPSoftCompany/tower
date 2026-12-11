@@ -53,26 +53,31 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe());
 
-  // Configure Swagger documentation with authentication options
-  const config = new DocumentBuilder()
-    .setTitle('Tower Configuration Server')
-    .setDescription("Tower Configuration Server's API Specification")
-    .setVersion('1.0')
-    .addBasicAuth()
-    .addBearerAuth({
-      type: 'http',
-      in: 'header',
-      scheme: 'bearer',
-      bearerFormat: 'JWT',
-    })
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('explorer', app, document, {
-    swaggerOptions: {
-      tagsSorter: 'alpha',
-      operationsSorter: 'alpha',
-    },
-  });
+  // Configure Swagger documentation, it is not public in production by default
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    process.env.ENABLE_SWAGGER === 'true'
+  ) {
+    const config = new DocumentBuilder()
+      .setTitle('Tower Configuration Server')
+      .setDescription("Tower Configuration Server's API Specification")
+      .setVersion('1.0')
+      .addBasicAuth()
+      .addBearerAuth({
+        type: 'http',
+        in: 'header',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      })
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('explorer', app, document, {
+      swaggerOptions: {
+        tagsSorter: 'alpha',
+        operationsSorter: 'alpha',
+      },
+    });
+  }
 
   // Configure OpenID Connect (OIDC) authentication if all required environment variables are present
   setupSso(app);

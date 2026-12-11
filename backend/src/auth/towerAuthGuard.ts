@@ -73,8 +73,11 @@ export class TowerAuthGuard implements CanActivate {
       return this.validateRoles(request, roles, user);
     }
 
-    // Check query params
-    if (request.query['access_token']) {
+    // Check query params. Off by default, URLs are often saved in logs
+    if (
+      process.env.ALLOW_QUERY_TOKEN === 'true' &&
+      typeof request.query['access_token'] === 'string'
+    ) {
       user = await this.validateToken(request, request.query['access_token']);
 
       if (user && user.blocked) {
@@ -216,7 +219,7 @@ export class TowerAuthGuard implements CanActivate {
     requiredRoles: Array<string>,
     user: Member,
   ) {
-    if (user.username === 'admin') {
+    if (user.isAdmin) {
       (req as any).__userData.__roles = ['admin'];
       return true;
     }
