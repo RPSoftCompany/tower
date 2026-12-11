@@ -23,7 +23,7 @@ jobs:
       DATABASE_URL: mongodb://127.0.0.1:27017/test?replicaSet=rs0
       HOST: localhost
       PORT: 3000
-      SECRET: 01234567890123456789012345678901
+      SECRET: ci-only-secret-of-32-characters!
       ADMIN_PASSWORD: admin
       TTL: 3600
       AUDIT_TTL: 1
