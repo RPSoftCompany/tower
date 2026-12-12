@@ -17,7 +17,13 @@
   -->
 
 <template>
-	<div class="tw:flex tw:flex-col tw:h-full">
+	<div class="tower-connection">
+		<header class="tower-connection__header">
+			<h2 class="tower-connection__title">SCP</h2>
+			<p class="tower-connection__description">
+				Configure the servers Tower uploads configurations to over SFTP.
+			</p>
+		</header>
 		<q-dialog v-model="removeConnectionDialog" persistent>
 			<q-card class="tw:min-w-[30%]">
 				<q-card-section>
@@ -44,20 +50,29 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw:flex tw:flex-col tw:items-start">
+		<settings-section
+			description="Each connection is a server, with its own uploads."
+			title="Connections"
+		>
 			<tower-select
+				outlined
 				v-model="currentConnection"
 				:loading="loading"
 				:options="allConnections"
-				class="tw:w-full tw:max-w-md"
+				class="tw:w-full"
 				label="Connection"
 				option-label="connectionName"
 				@update:modelValue="currentConnectionUpdated"
 			>
 				<template #after>
-					<q-btn aria-label="Add" flat padding="sm" @click="addNewConnection">
-						<q-icon name="sym_o_add" />
-					</q-btn>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_add"
+						label="Add connection"
+						no-caps
+						@click="addNewConnection"
+					/>
 					<q-btn
 						aria-label="Delete"
 						v-if="
@@ -72,192 +87,208 @@
 					</q-btn>
 				</template>
 			</tower-select>
-		</div>
+		</settings-section>
 		<validation-summary
 			v-if="currentConnectionClone"
 			:problems="problems"
 			:scope="formArea"
-			class="tw:mt-5 tw:mb-0"
+			class="tw:mb-0"
 			@reveal="revealProblems"
 		/>
 		<div
 			ref="formArea"
-			class="tw:mt-5 tw:flex tw:gap-3 tw:h-full"
+			class="tower-connection__group"
 			v-if="currentConnectionClone"
 		>
 			<q-form ref="form" class="tw:grow" autocomplete="off">
-				<div class="tw:flex">
-					<q-input
-						v-model="currentConnectionClone.username"
-						ref="usernameInput"
-						label="Username"
-						dense
-						color="secondary"
-						class="tw:grow"
-						:rules="[(val) => !!val || 'Username can\'t be empty']"
-					/>
-					<q-icon
-						name="sym_o_alternate_email"
-						size="sm"
-						class="tw:mt-4 tw:mx-1.5"
-					/>
-					<q-input
-						v-model="currentConnectionClone.host"
-						ref="hostInput"
-						label="Host"
-						color="secondary"
-						dense
-						class="tw:grow"
-						:rules="[(val) => !!val || 'Host can\'t be empty']"
-					/>
-					<div class="tw:mt-4 tw:mx-3">:</div>
-					<q-input
-						v-model="currentConnectionClone.port"
-						ref="portInput"
-						label="Port"
-						color="secondary"
-						dense
-						class="tw:grow"
-						:rules="[(val) => !!val || 'Port can\'t be empty']"
-					/>
-				</div>
-				<div class="tw:rounded tw:mt-3 tw:border tw:border-line tw:bg-subtle">
-					<div class="tw:flex">
-						<q-option-group
-							v-model="currentConnectionClone.authType"
-							color="secondary"
-							:options="[
-								{
-									label: 'SSH key',
-									value: 'key',
-								},
-								{ label: 'Password', value: 'userpass' },
-							]"
-							@update:modelValue="onAuthTypeChange"
-						/>
-						<div class="tw:grow tw:mx-3 tw:self-center">
+				<settings-section
+					description="Configure the server address and how Tower signs in."
+					title="Server"
+					><div class="tower-connection-fields">
+						<div class="tw:flex">
 							<q-input
-								v-if="currentConnectionClone.authType === 'key'"
-								ref="sshKeyInput"
-								v-model="currentConnectionClone.key"
-								:rules="[(val) => !!val || 'SSH key can\'t be empty']"
-								color="secondary"
-								dense
-								label="SSH key"
+								outlined
+								v-model="currentConnectionClone.username"
+								ref="usernameInput"
+								label="Username"
+								class="tw:grow"
+								:rules="[(val) => !!val || 'Username can\'t be empty']"
+							/>
+							<q-icon
+								name="sym_o_alternate_email"
+								size="sm"
+								class="tw:mt-4 tw:mx-1.5"
 							/>
 							<q-input
-								v-if="currentConnectionClone?.authType === 'userpass'"
-								ref="passwordInput"
-								:rules="[(val) => !!val || 'Password can\'t be empty']"
-								color="secondary"
-								v-model="currentConnectionClone.password"
-								dense
-								:type="passwordVisible ? 'text' : 'password'"
-								label="Password"
-							>
-								<template #append>
-									<q-btn
-										:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-										:icon="
-											passwordVisible
-												? 'sym_o_visibility_off'
-												: 'sym_o_visibility'
-										"
-										flat
-										padding="sm"
-										@click="passwordVisible = !passwordVisible"
-									></q-btn>
-								</template>
-							</q-input>
+								outlined
+								v-model="currentConnectionClone.host"
+								ref="hostInput"
+								label="Host"
+								class="tw:grow"
+								:rules="[(val) => !!val || 'Host can\'t be empty']"
+							/>
+							<div class="tw:mt-4 tw:mx-3">:</div>
+							<q-input
+								outlined
+								v-model="currentConnectionClone.port"
+								ref="portInput"
+								label="Port"
+								class="tw:grow"
+								:rules="[(val) => !!val || 'Port can\'t be empty']"
+							/>
 						</div>
+						<div
+							class="tw:rounded tw:mt-3 tw:border tw:border-line tw:bg-subtle"
+						>
+							<div class="tw:flex">
+								<q-option-group
+									v-model="currentConnectionClone.authType"
+									:options="[
+										{
+											label: 'SSH key',
+											value: 'key',
+										},
+										{ label: 'Password', value: 'userpass' },
+									]"
+									@update:modelValue="onAuthTypeChange"
+								/>
+								<div class="tw:grow tw:mx-3 tw:self-center">
+									<q-input
+										outlined
+										v-if="currentConnectionClone.authType === 'key'"
+										ref="sshKeyInput"
+										v-model="currentConnectionClone.key"
+										:rules="[(val) => !!val || 'SSH key can\'t be empty']"
+										label="SSH key"
+									/>
+									<q-input
+										outlined
+										v-if="currentConnectionClone?.authType === 'userpass'"
+										ref="passwordInput"
+										:rules="[(val) => !!val || 'Password can\'t be empty']"
+										v-model="currentConnectionClone.password"
+										:type="passwordVisible ? 'text' : 'password'"
+										label="Password"
+									>
+										<template #append>
+											<q-btn
+												:aria-label="
+													passwordVisible ? 'Hide value' : 'Show value'
+												"
+												:icon="
+													passwordVisible
+														? 'sym_o_visibility_off'
+														: 'sym_o_visibility'
+												"
+												flat
+												padding="sm"
+												@click="passwordVisible = !passwordVisible"
+											></q-btn>
+										</template>
+									</q-input>
+								</div>
+							</div>
+						</div>
+						<q-input
+							outlined
+							v-model="currentConnectionClone.hostKey"
+							class="tw:mt-3"
+							hint="Saved during the first transfer. Clear it if the server was replaced"
+							label="Server key fingerprint (SHA256:...)"
+						/>
 					</div>
-				</div>
-				<q-input
-					v-model="currentConnectionClone.hostKey"
-					color="secondary"
-					class="tw:mt-3"
-					dense
-					hint="Saved during the first transfer. Clear it if the server was replaced"
-					label="Server key fingerprint (SHA256:...)"
-				/>
-				<tower-select
-					v-model="currentConnectionItem"
-					:options="currentConnectionClone.items"
-					label="Connection item"
-					class="tw:mt-3"
-					option-label="__name__"
-				>
-					<template #after>
-						<q-btn
-							aria-label="Add"
-							flat
-							padding="sm"
-							@click="addConnectionItem"
-						>
-							<q-icon name="sym_o_add" />
-						</q-btn>
-						<q-btn
-							aria-label="Delete"
-							flat
-							padding="sm"
-							@click="removeConnectionItem"
-						>
-							<q-icon name="sym_o_delete" />
-						</q-btn>
-					</template>
-				</tower-select>
-				<template v-if="currentConnectionItem">
-					<div class="tw:flex tw:gap-3 tw:mt-3">
+					<connection-test
+						:key="currentConnectionClone._id ?? 'new'"
+						:blocked-text="
+							!currentConnectionClone.host ||
+							!currentConnectionClone.username ||
+							!(currentConnectionClone.authType === 'userpass'
+								? currentConnectionClone.password
+								: currentConnectionClone.key)
+								? 'Fill in the fields above to test the connection.'
+								: undefined
+						"
+						:payload="currentConnectionClone"
+						:relevant="[
+							currentConnectionClone.host,
+							currentConnectionClone.port,
+							currentConnectionClone.username,
+							currentConnectionClone.authType,
+							currentConnectionClone.key,
+							currentConnectionClone.password,
+							currentConnectionClone.hostKey,
+						]"
+						description="Connects to the server over SFTP and signs in, checking the server key if one is saved. Nothing is uploaded."
+						success-text="The server accepted the sign-in."
+						type="SCP"
+					/>
+				</settings-section>
+				<settings-section
+					description="When a configuration of the chosen base model values is saved, Tower renders its template and uploads it to the path."
+					title="Uploads"
+					><div class="tower-connection-fields">
 						<tower-select
-							v-for="base of basesSt.getBases"
-							:key="base._id"
-							:label="base.name"
-							:options="allModels.get(base.name)"
-							option-label="name"
-							class="tw:grow"
-							:rules="[(val) => !!val || `${base.name} can't be empty`]"
-							v-model="currentConnectionItem[base.name]"
-							@update:modelValue="changeCurrentConnectionItemName"
+							outlined
+							v-model="currentConnectionItem"
+							:options="currentConnectionClone.items"
+							label="Connection item"
+							class="tw:mt-3"
+							option-label="__name__"
 						>
+							<template #after>
+								<q-btn
+									aria-label="Add"
+									flat
+									padding="sm"
+									@click="addConnectionItem"
+								>
+									<q-icon name="sym_o_add" />
+								</q-btn>
+								<q-btn
+									aria-label="Delete"
+									flat
+									padding="sm"
+									@click="removeConnectionItem"
+								>
+									<q-icon name="sym_o_delete" />
+								</q-btn>
+							</template>
 						</tower-select>
-					</div>
-					<tower-select
-						v-model="currentConnectionItem.template"
-						:options="allTemplates"
-						label="Template"
-						option-label="url"
-						:rules="[(val) => !!val || 'Template can\'t be empty']"
-					/>
-					<q-input
-						v-model="currentConnectionItem.path"
-						dense
-						label="Path on server"
-						color="secondary"
-						:rules="[(val) => !!val || 'Path can\'t be empty']"
-					/>
-				</template>
+						<template v-if="currentConnectionItem">
+							<div class="tw:flex tw:gap-3 tw:mt-3">
+								<tower-select
+									outlined
+									v-for="base of basesSt.getBases"
+									:key="base._id"
+									:label="base.name"
+									:options="allModels.get(base.name)"
+									option-label="name"
+									class="tw:grow"
+									:rules="[(val) => !!val || `${base.name} can't be empty`]"
+									v-model="currentConnectionItem[base.name]"
+									@update:modelValue="changeCurrentConnectionItemName"
+								>
+								</tower-select>
+							</div>
+							<tower-select
+								outlined
+								v-model="currentConnectionItem.template"
+								:options="allTemplates"
+								label="Template"
+								option-label="url"
+								:rules="[(val) => !!val || 'Template can\'t be empty']"
+							/>
+							<q-input
+								outlined
+								v-model="currentConnectionItem.path"
+								label="Path on server"
+								:rules="[(val) => !!val || 'Path can\'t be empty']"
+							/>
+						</template></div
+				></settings-section>
 			</q-form>
-			<div class="tw:w-80 tw:flex-none">
-				<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Test connection</div>
-					<div class="tw:text-muted tw:mx-3">
-						Test provided connection details
-					</div>
-					<div class="tw:h-3"></div>
-					<q-btn
-						class="tw:bg-action tw:mx-3 tw:grow"
-						flat
-						text-color="primary"
-						:disable="!!hasErrors"
-						@click="testConnection"
-					>
-						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
-						Test connection
-					</q-btn>
-				</div>
-			</div>
 		</div>
-		<div v-if="currentConnectionClone">
+		<div class="tower-connection__save" v-if="currentConnectionClone">
 			<save-panel
 				:save-enabled="isDifferent"
 				:has-errors="!!hasErrors"
@@ -274,11 +305,12 @@ import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
 import { QInput, useQuasar, QForm } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { AxiosError } from 'axios';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
@@ -872,42 +904,6 @@ const saveConnection = async () => {
 
 		loading.value = false;
 	}
-};
-
-/**
- * testConnection
- */
-const testConnection = async () => {
-	try {
-		loading.value = true;
-
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=SCP',
-			currentConnectionClone.value,
-		);
-
-		if (response.status === 204) {
-			$q.notify({
-				color: 'positive',
-				position: 'top',
-				message: 'Connection established successfully',
-			});
-		}
-	} catch (e) {
-		const testConnectionMessage = ((e as AxiosError).response?.data as any)
-			?.error?.message
-			? ((e as AxiosError).response?.data as any)?.error?.message
-			: (e as AxiosError).message;
-
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: testConnectionMessage,
-		});
-	}
-
-	loading.value = false;
 };
 
 //====================================================

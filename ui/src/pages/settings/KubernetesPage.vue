@@ -17,7 +17,13 @@
   -->
 
 <template>
-	<div class="tw:flex tw:flex-col tw:h-full">
+	<div class="tower-connection">
+		<header class="tower-connection__header">
+			<h2 class="tower-connection__title">Kubernetes</h2>
+			<p class="tower-connection__description">
+				Configure the clusters Tower writes configurations to as secrets.
+			</p>
+		</header>
 		<q-dialog v-model="removeConnectionDialog" persistent>
 			<q-card class="tw:min-w-[30%]">
 				<q-card-section>
@@ -44,20 +50,29 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw:flex tw:flex-col tw:items-start">
+		<settings-section
+			description="Each connection is a cluster namespace, with the secrets it receives."
+			title="Connections"
+		>
 			<tower-select
+				outlined
 				v-model="currentConnection"
 				:loading="loading"
 				:options="allConnections"
-				class="tw:w-full tw:max-w-md"
+				class="tw:w-full"
 				label="Connection"
 				option-label="connectionName"
 				@update:modelValue="currentConnectionUpdated"
 			>
 				<template #after>
-					<q-btn aria-label="Add" flat padding="sm" @click="addNewConnection">
-						<q-icon name="sym_o_add" />
-					</q-btn>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_add"
+						label="Add connection"
+						no-caps
+						@click="addNewConnection"
+					/>
 					<q-btn
 						aria-label="Delete"
 						v-if="currentConnection && currentConnection._id"
@@ -69,17 +84,17 @@
 					</q-btn>
 				</template>
 			</tower-select>
-		</div>
+		</settings-section>
 		<validation-summary
 			v-if="currentConnectionClone"
 			:problems="problems"
 			:scope="formArea"
-			class="tw:mt-5 tw:mb-0"
+			class="tw:mb-0"
 			@reveal="revealProblems"
 		/>
 		<div
 			ref="formArea"
-			class="tw:mt-5 tw:flex tw:gap-3 tw:h-full"
+			class="tower-connection__group"
 			v-if="currentConnectionClone"
 		>
 			<q-form
@@ -90,166 +105,174 @@
 				autocomplete="off"
 				spellcheck="false"
 			>
-				<q-input
-					v-model="currentConnectionClone.url"
-					label="Cluster URL"
-					dense
-					color="secondary"
-					class="tw:grow"
-					:rules="[
-						(val) => !!val || 'URL can\'t be empty',
-						(val) => /^https*:\/\//.test(val) || 'Invalid Cluster URL',
-					]"
-					:autofocus="false"
-				/>
-				<q-input
-					v-model="currentConnectionClone.token"
-					autocomplete="new-password"
-					label="Access Token"
-					color="secondary"
-					:type="tokenVisible ? 'text' : 'password'"
-					dense
-					class="tw:grow"
-					:rules="[(val) => !!val || 'Token can\'t be empty']"
-					:autofocus="false"
-				>
-					<template #append>
-						<q-btn
-							:aria-label="tokenVisible ? 'Hide value' : 'Show value'"
-							:icon="tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'"
-							flat
-							padding="sm"
-							@click="tokenVisible = !tokenVisible"
-						></q-btn>
-					</template>
-				</q-input>
-				<q-input
-					v-model="currentConnectionClone.namespace"
-					label="Namespace"
-					dense
-					color="secondary"
-					class="tw:grow"
-					:rules="[(val) => !!val || 'Namespace can\'t be empty']"
-					:autofocus="false"
-				/>
-				<tower-select
-					v-model="currentConnectionItem"
-					:options="currentConnectionClone.items"
-					label="Connection item"
-					option-label="__name__"
-				>
-					<template #after>
-						<q-btn
-							aria-label="Add"
-							flat
-							padding="sm"
-							@click="addConnectionItem"
-						>
-							<q-icon name="sym_o_add" />
-						</q-btn>
-						<q-btn
-							aria-label="Delete"
-							flat
-							padding="sm"
-							@click="removeConnectionItem"
-						>
-							<q-icon name="sym_o_delete" />
-						</q-btn>
-					</template>
-				</tower-select>
-				<template v-if="currentConnectionItem">
-					<div class="tw:flex tw:gap-3 tw:mt-3">
-						<tower-select
-							v-for="base of basesSt.getBases"
-							:key="base._id"
-							:label="base.name"
-							:options="allModels.get(base.name)"
-							clearable
-							option-label="name"
-							displayAsEmpty="ANY"
+				<settings-section
+					description="Configure the cluster, the access token and the namespace."
+					title="Cluster"
+					><div class="tower-connection-fields">
+						<q-input
+							outlined
+							v-model="currentConnectionClone.url"
+							label="Cluster URL"
 							class="tw:grow"
-							v-model="currentConnectionItem[base.name]"
-							@update:modelValue="changeCurrentConnectionItemName"
+							:rules="[
+								(val) => !!val || 'URL can\'t be empty',
+								(val) => /^https*:\/\//.test(val) || 'Invalid Cluster URL',
+							]"
+							:autofocus="false"
+						/>
+						<q-input
+							outlined
+							v-model="currentConnectionClone.token"
+							autocomplete="new-password"
+							label="Access Token"
+							:type="tokenVisible ? 'text' : 'password'"
+							class="tw:grow"
+							:rules="[(val) => !!val || 'Token can\'t be empty']"
+							:autofocus="false"
 						>
-						</tower-select>
+							<template #append>
+								<q-btn
+									:aria-label="tokenVisible ? 'Hide value' : 'Show value'"
+									:icon="
+										tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+									"
+									flat
+									padding="sm"
+									@click="tokenVisible = !tokenVisible"
+								></q-btn>
+							</template>
+						</q-input>
+						<q-input
+							outlined
+							v-model="currentConnectionClone.namespace"
+							label="Namespace"
+							class="tw:grow"
+							:rules="[(val) => !!val || 'Namespace can\'t be empty']"
+							:autofocus="false"
+						/>
 					</div>
-					<tower-select
-						label="Mode"
-						:options="['Full', 'Variable']"
-						class="tw:mt-3"
-						dense
-						v-model="currentConnectionItem.__mode__"
-						@update:modelValue="onItemModeChange"
-					></tower-select>
-					<q-input
-						v-if="currentConnectionItem.__mode__ === 'Variable'"
-						ref="variableNameRef"
-						v-model="currentConnectionItem.__variableName__"
-						class="animateMargin tw:mt-3"
-						dense
-						label="Variable name"
-						color="secondary"
-						:rules="[(val) => !!val || 'Variable name can\'t be empty']"
-						:autofocus="false"
-					></q-input>
-					<tower-select
-						v-if="currentConnectionItem.__mode__ === 'Variable'"
-						ref="templateRef"
-						v-model="currentConnectionItem.__template__"
-						:options="allTemplates"
-						option-label="url"
-						option-value="_id"
-						:class="{
-							'tw:mt-3':
-								currentConnectionItem.__mode__ === 'Variable' &&
-								!currentConnectionItem.__variableName__,
-						}"
-						class="animateMargin"
-						dense
-						label="Template"
-						color="secondary"
-						:rules="[(val) => !!val || 'Template can\'t be empty']"
-					></tower-select>
-					<q-input
-						v-model="currentConnectionItem.__secretName__"
-						:class="{
-							'tw:mt-3':
-								(currentConnectionItem.__mode__ === 'Variable' &&
-									!currentConnectionItem.__template__) ||
-								currentConnectionItem.__mode__ === 'Full',
-						}"
-						class="animateMargin"
-						dense
-						label="Secret name (optional)"
-						color="secondary"
-						:rules="[secretsValidationRule]"
-						:hint="`You can use base names, e.g. {${basesSt.getBases[0].name}}. If not specified, it will be set to {${basesSt.getBases[basesSt.getBases.length - 1].name}}`"
-						:autofocus="false"
+					<connection-test
+						:key="currentConnectionClone._id ?? 'new'"
+						:blocked-text="
+							!currentConnectionClone.url ||
+							!currentConnectionClone.token ||
+							!currentConnectionClone.namespace
+								? 'Fill in the fields above to test the connection.'
+								: undefined
+						"
+						:payload="currentConnectionClone"
+						:relevant="[
+							currentConnectionClone.url,
+							currentConnectionClone.token,
+							currentConnectionClone.namespace,
+						]"
+						description="Lists the secrets of the namespace on the cluster with the access token. Nothing is written."
+						success-text="The cluster listed the secrets of the namespace."
+						type="KubernetesConnection"
 					/>
-				</template>
+				</settings-section>
+				<settings-section
+					description="When a configuration that matches an item is saved, Tower writes it to a secret. An empty base model matches any value."
+					title="Secrets"
+					><div class="tower-connection-fields">
+						<tower-select
+							outlined
+							v-model="currentConnectionItem"
+							:options="currentConnectionClone.items"
+							label="Connection item"
+							option-label="__name__"
+						>
+							<template #after>
+								<q-btn
+									aria-label="Add"
+									flat
+									padding="sm"
+									@click="addConnectionItem"
+								>
+									<q-icon name="sym_o_add" />
+								</q-btn>
+								<q-btn
+									aria-label="Delete"
+									flat
+									padding="sm"
+									@click="removeConnectionItem"
+								>
+									<q-icon name="sym_o_delete" />
+								</q-btn>
+							</template>
+						</tower-select>
+						<template v-if="currentConnectionItem">
+							<div class="tw:flex tw:gap-3 tw:mt-3">
+								<tower-select
+									outlined
+									v-for="base of basesSt.getBases"
+									:key="base._id"
+									:label="base.name"
+									:options="allModels.get(base.name)"
+									clearable
+									option-label="name"
+									displayAsEmpty="ANY"
+									class="tw:grow"
+									v-model="currentConnectionItem[base.name]"
+									@update:modelValue="changeCurrentConnectionItemName"
+								>
+								</tower-select>
+							</div>
+							<tower-select
+								outlined
+								label="Mode"
+								:options="['Full', 'Variable']"
+								class="tw:mt-3"
+								v-model="currentConnectionItem.__mode__"
+								@update:modelValue="onItemModeChange"
+							></tower-select>
+							<q-input
+								outlined
+								v-if="currentConnectionItem.__mode__ === 'Variable'"
+								ref="variableNameRef"
+								v-model="currentConnectionItem.__variableName__"
+								class="animateMargin tw:mt-3"
+								label="Variable name"
+								:rules="[(val) => !!val || 'Variable name can\'t be empty']"
+								:autofocus="false"
+							></q-input>
+							<tower-select
+								outlined
+								v-if="currentConnectionItem.__mode__ === 'Variable'"
+								ref="templateRef"
+								v-model="currentConnectionItem.__template__"
+								:options="allTemplates"
+								option-label="url"
+								option-value="_id"
+								:class="{
+									'tw:mt-3':
+										currentConnectionItem.__mode__ === 'Variable' &&
+										!currentConnectionItem.__variableName__,
+								}"
+								class="animateMargin"
+								label="Template"
+								:rules="[(val) => !!val || 'Template can\'t be empty']"
+							></tower-select>
+							<q-input
+								outlined
+								v-model="currentConnectionItem.__secretName__"
+								:class="{
+									'tw:mt-3':
+										(currentConnectionItem.__mode__ === 'Variable' &&
+											!currentConnectionItem.__template__) ||
+										currentConnectionItem.__mode__ === 'Full',
+								}"
+								class="animateMargin"
+								label="Secret name (optional)"
+								:rules="[secretsValidationRule]"
+								:hint="`You can use base names, e.g. {${basesSt.getBases[0].name}}. If not specified, it will be set to {${basesSt.getBases[basesSt.getBases.length - 1].name}}`"
+								:autofocus="false"
+							/>
+						</template></div
+				></settings-section>
 			</q-form>
-			<div class="tw:w-80 tw:flex-none">
-				<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Test connection</div>
-					<div class="tw:text-muted tw:mx-3">
-						Test provided connection details
-					</div>
-					<div class="tw:h-3"></div>
-					<q-btn
-						class="tw:bg-action tw:mx-3 tw:grow"
-						flat
-						text-color="primary"
-						:disable="!!hasErrors || loading"
-						:loading="loading"
-						@click="testConnection"
-					>
-						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
-						Test connection
-					</q-btn>
-				</div>
-			</div>
 		</div>
-		<div v-if="currentConnectionClone">
+		<div class="tower-connection__save" v-if="currentConnectionClone">
 			<save-panel
 				:save-enabled="isDifferent"
 				:has-errors="!!hasErrors"
@@ -266,10 +289,11 @@ import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { QInput, QSelect, useQuasar, QForm } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { AxiosError } from 'axios';
 import { navigationStore } from 'stores/navigation';
 import { cloneDeep, isEqual } from 'lodash';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
@@ -766,41 +790,6 @@ const saveConnection = async () => {
 
 		loading.value = false;
 	}
-};
-
-/**
- * testConnection
- */
-const testConnection = async () => {
-	try {
-		loading.value = true;
-
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=KubernetesConnection',
-			currentConnectionClone.value,
-		);
-
-		if (response.status === 204) {
-			$q.notify({
-				color: 'positive',
-				position: 'top',
-				message: 'Connection established successfully',
-			});
-		}
-	} catch (e) {
-		const testConnectionMessage = ((e as AxiosError).response?.data as any)
-			? ((e as AxiosError).response?.data as any)?.message
-			: (e as AxiosError).message;
-
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: testConnectionMessage,
-		});
-	}
-
-	loading.value = false;
 };
 
 /**

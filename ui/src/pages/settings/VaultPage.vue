@@ -17,100 +17,196 @@
   -->
 
 <template>
-	<div class="tw:h-full tw:flex tw:flex-col">
-		<div class="tw:flex tw:gap-3" v-if="currentConfigurationClone">
-			<div class="tw:grow tw:mr-3">
-				<q-checkbox
-					v-model="currentConfigurationClone.enabled"
-					label="Enable Vault connection"
-					class="tw:mb-2"
-				/>
+	<div class="tower-connection">
+		<header class="tower-connection__header">
+			<h2 class="tower-connection__title">Vault</h2>
+			<p class="tower-connection__description">
+				Configure the HashiCorp Vault server that Vault variables are read from.
+			</p>
+		</header>
+
+		<div v-if="loading && !saved" class="tower-entity-list__state">
+			<q-spinner size="1.25rem" />
+			<span>Loading Vault settings…</span>
+		</div>
+		<empty-state
+			v-else-if="loadError"
+			error
+			icon="sym_o_error"
+			text="Check your connection and try again."
+			title="Vault settings could not be loaded"
+		>
+			<q-btn
+				class="tower-btn-secondary"
+				flat
+				icon="sym_o_refresh"
+				label="Try again"
+				@click="load"
+			/>
+		</empty-state>
+
+		<template v-else-if="draft && saved">
+			<connection-activation
+				v-model="draft.enabled"
+				:saved="saved.enabled"
+				description="Allow Tower to read Vault variables. While disabled, they have no value."
+				title="Vault connection"
+			/>
+
+			<settings-section
+				description="Configure the address of the Vault server."
+				title="Connection details"
+			>
 				<q-input
+					v-model="draft.url"
+					class="tower-mono-input"
+					hide-bottom-space
 					label="URL"
-					v-model="currentConfigurationClone.url"
-					color="secondary"
-					:disable="!currentConfigurationClone.enabled"
+					outlined
+					placeholder="https://vault.example.com:8200"
 				/>
-				<q-input
-					v-if="currentConfigurationClone.useGlobalToken"
-					v-model="currentConfigurationClone.globalToken"
-					color="secondary"
-					label="Global token"
+				<connection-test
+					:payload="draft"
+					:relevant="[draft.url]"
+					description="Sends a request to the URL and checks that the server answers. Tokens are not checked."
+					success-text="The server at the URL answered."
+					type="Vault"
 				/>
-				<div v-else>
-					<div class="tw:grid tw:grid-cols-2 tw:gap-3 tw:mt-3">
-						<tower-select
-							v-model="currentBase"
-							:options="basesSt.getBases"
-							option-label="name"
-							label="Base"
-							@update:modelValue="getAllModels"
-						/>
-						<tower-select
-							v-model="currentModel"
-							:disable="!currentBase"
-							:options="allModels"
-							option-label="name"
-							label="Model"
-						/>
+			</settings-section>
+
+			<settings-section
+				description="Configure the tokens Tower reads Vault variables with."
+				title="Tokens"
+			>
+				<div class="tower-action-row">
+					<div class="tw:flex-1 tw:min-w-0">
+						<div class="tower-action-row__title">
+							Use one token for all requests
+						</div>
+						<div class="tower-action-row__description">
+							Otherwise each base model value can have a token of its own.
+						</div>
 					</div>
-					<div v-if="currentModel">
-						<q-input v-model="currentToken" label="Token" color="secondary" />
-					</div>
-				</div>
-			</div>
-			<div class="tw:w-80 tw:flex-none">
-				<div class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Test connection</div>
-					<div class="tw:text-muted tw:mx-3">
-						Test provided connection details
-					</div>
-					<div class="tw:h-3"></div>
-					<q-btn
-						class="tw:bg-action tw:mx-3 tw:grow"
-						flat
-						text-color="primary"
-						:disable="!currentConfigurationClone.enabled"
-						@click="testConnection"
-					>
-						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
-						Test connection
-					</q-btn>
-				</div>
-				<div class="tw:mt-3 tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Global token</div>
-					<div class="tw:text-muted tw:mx-3">
-						Turning on this setting will force Tower to connect to Vault using
-						one token for all the connections
-					</div>
-					<div class="tw:h-3"></div>
 					<q-toggle
-						v-model="currentConfigurationClone.useGlobalToken"
+						v-model="draft.useGlobalToken"
+						aria-label="Use one token for all requests"
 						color="accent"
 					/>
 				</div>
-			</div>
-		</div>
-		<div class="tw:grow" />
-		<save-panel :save-enabled="isDifferent" @save-clicked="save" />
+
+				<secret-input
+					v-if="draft.useGlobalToken"
+					v-model="draft.globalToken"
+					label="Global token"
+				/>
+				<template v-else>
+					<p class="tower-settings-note tw:mt-0">
+						For a configuration, Tower tries the tokens of its base model values
+						one after another and uses the first that returns the variable.
+					</p>
+					<ul
+						v-if="draft.tokens.length > 0"
+						aria-label="Tokens of base model values"
+						class="tower-token-list"
+					>
+						<li
+							v-for="token of draft.tokens"
+							:key="`${token.base}/${token.name}`"
+							class="tower-token-list__row"
+						>
+							<div class="tower-token-list__model">
+								<span class="tower-token-list__base">{{ token.base }}</span>
+								<span class="tower-token-list__name">{{ token.name }}</span>
+							</div>
+							<secret-input
+								v-model="token.token"
+								:data-token="`${token.base}/${token.name}`"
+								:label="`Token of ${token.base} ${token.name}`"
+								class="tw:flex-1 tw:min-w-0"
+								dense
+								hide-label
+							/>
+							<q-btn
+								:aria-label="`Remove the token of ${token.base} ${token.name}`"
+								class="tower-btn-secondary"
+								flat
+								icon="sym_o_delete"
+								padding="xs"
+								@click="removeToken(token)"
+							/>
+						</li>
+					</ul>
+					<div v-else class="tower-settings-note">No tokens configured.</div>
+					<div class="tower-token-add">
+						<q-select
+							v-model="newBase"
+							:options="baseNames"
+							class="tower-token-add__field"
+							dense
+							label="Base"
+							outlined
+							@update:model-value="loadModels"
+						/>
+						<q-select
+							v-model="newModel"
+							:disable="!newBase"
+							:options="modelNames"
+							class="tower-token-add__field"
+							dense
+							label="Value"
+							outlined
+						/>
+						<q-btn
+							:disable="!newBase || !newModel"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_add"
+							label="Add token"
+							no-caps
+							@click="addToken"
+						/>
+					</div>
+				</template>
+			</settings-section>
+
+			<save-panel
+				v-if="changeCount > 0 || saving"
+				:change-count="changeCount"
+				:loading="saving"
+				:save-enabled="changeCount > 0"
+				class="tower-connection__save"
+				context="Vault settings"
+				discardable
+				@discard="discard"
+				@save-clicked="save"
+			/>
+		</template>
 	</div>
 </template>
 
-<script setup lang="ts">
-import { computed, onMounted, ref, Ref, watch } from 'vue';
+<script lang="ts" setup>
+import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
-import TowerSelect from 'components/basic/towerSelect.vue';
-import { Base } from 'components/bases/base';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import SavePanel from 'components/basic/savePanel.vue';
-import { useQuasar } from 'quasar';
-import { AxiosError } from 'axios';
+import EmptyState from 'components/basic/emptyState.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import ConnectionActivation from 'components/connections/connectionActivation.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import SecretInput from 'components/connections/secretInput.vue';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
 // Interfaces
 //====================================================
+interface VaultToken {
+	base: string;
+	name: string;
+	token: string;
+}
+
 interface Vault {
 	enabled: boolean;
 	system: string;
@@ -119,12 +215,6 @@ interface Vault {
 	globalToken?: string;
 	url: string;
 	_id: string;
-}
-
-interface VaultToken {
-	base: string;
-	name: string;
-	token: string;
 }
 
 //====================================================
@@ -137,259 +227,171 @@ const navigationSt = navigationStore();
 //====================================================
 // Data
 //====================================================
-const currentConfiguration: Ref<Vault | null> = ref(null);
-const currentConfigurationClone: Ref<Vault | null> = ref(null);
-
-const currentBase: Ref<Base | null> = ref(null);
-
-const allModels: Ref<Array<ConfigurationModel>> = ref([]);
-const currentModel: Ref<ConfigurationModel | null> = ref(null);
+const saved: Ref<Vault | null> = ref(null);
+const draft: Ref<Vault | null> = ref(null);
+const loading = ref(false);
+const loadError = ref(false);
+const saving = ref(false);
+const newBase: Ref<string | null> = ref(null);
+const newModel: Ref<string | null> = ref(null);
+const modelNames: Ref<Array<string>> = ref([]);
 
 //====================================================
 // onMounted
 //====================================================
 onMounted(async () => {
-	await getConfigurationData();
+	await load();
 });
 
 //====================================================
 // Computed
 //====================================================
-const currentToken = computed({
-	get: () => {
-		if (!currentModel.value || !currentConfigurationClone.value) {
-			return undefined;
-		}
+const baseNames = computed(() => basesSt.getBases.map((base) => base.name));
 
-		const token = currentConfigurationClone.value.tokens.find((el) => {
-			return (
-				el.name === currentModel.value?.name &&
-				el.base === currentBase.value?.name
-			);
-		});
-
-		if (token) {
-			return token.token;
-		}
-
-		return null;
-	},
-	set: (value) => {
-		if (
-			!currentModel.value ||
-			!currentConfigurationClone.value ||
-			!currentBase.value
-		) {
-			return;
-		}
-
-		const index = currentConfigurationClone.value.tokens.findIndex((el) => {
-			return (
-				el.name === currentModel.value?.name &&
-				el.base === currentBase.value?.name
-			);
-		});
-
-		if (index >= 0) {
-			currentConfigurationClone.value.tokens[index] = {
-				name: currentModel.value.name,
-				token: value as unknown as string,
-				base: currentBase.value.name,
-			};
-		} else {
-			currentConfigurationClone.value.tokens.push({
-				name: currentModel.value.name,
-				token: value as unknown as string,
-				base: currentBase.value.name,
-			});
-		}
-	},
+const copy = (value: Vault): Vault => ({
+	...value,
+	tokens: value.tokens.map((el) => ({ ...el })),
 });
 
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	if (!currentConfigurationClone.value || !currentConfiguration.value) {
-		return false;
-	}
+const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
-	if (
-		currentConfigurationClone.value?.tokens.length !==
-		currentConfiguration.value?.tokens.length
-	) {
-		return true;
-	}
+const tokensText = (tokens: Array<VaultToken>) =>
+	tokens
+		.map((el) => JSON.stringify([el.base, el.name, el.token ?? '']))
+		.sort()
+		.join('\n');
 
-	if (
-		currentConfigurationClone.value?.enabled !==
-			currentConfiguration.value?.enabled ||
-		currentConfigurationClone.value?.useGlobalToken !==
-			currentConfiguration.value?.useGlobalToken ||
-		currentConfigurationClone.value?.url !== currentConfiguration.value?.url
-	) {
-		return true;
+const changeCount = computed(() => {
+	const now = draft.value;
+	const then = saved.value;
+	if (!now || !then) {
+		return 0;
 	}
-
-	if (
-		currentConfiguration.value?.useGlobalToken &&
-		currentConfigurationClone.value?.globalToken !==
-			currentConfiguration.value?.globalToken
-	) {
-		return true;
-	}
-
-	return currentConfigurationClone.value?.tokens.some((el) => {
-		return !currentConfiguration.value?.tokens.some((token) => {
-			return (
-				token.name === el.name &&
-				token.token === el.token &&
-				token.base === token.base
-			);
-		});
-	});
+	return [
+		now.enabled !== then.enabled,
+		!same(now.url, then.url),
+		now.useGlobalToken !== then.useGlobalToken,
+		!same(now.globalToken, then.globalToken),
+		tokensText(now.tokens) !== tokensText(then.tokens),
+	].filter(Boolean).length;
 });
 
 //====================================================
 // Methods
 //====================================================
-/**
- * getConfigurationData
- */
-const getConfigurationData = async () => {
-	const filter = {
-		where: {
+const load = async () => {
+	loading.value = true;
+	loadError.value = false;
+	try {
+		const filter = { where: { system: 'Vault' } };
+		const response = await towerAxios.get(
+			`/connections?filter=${JSON.stringify(filter)}`,
+		);
+		const data = response.data[0];
+		saved.value = {
+			enabled: !!data.enabled,
 			system: 'Vault',
-		},
-	};
+			url: data.url ?? '',
+			useGlobalToken: !!data.useGlobalToken,
+			globalToken: data.globalToken,
+			tokens: [...(data.tokens ?? [])],
+			_id: data._id,
+		};
+		draft.value = copy(saved.value);
+	} catch (e) {
+		loadError.value = true;
+	}
+	loading.value = false;
+};
 
+const loadModels = async () => {
+	newModel.value = null;
+	modelNames.value = [];
+	if (!newBase.value) {
+		return;
+	}
+	const filter = { where: { base: newBase.value }, order: 'name ASC' };
 	try {
 		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
+			`/configurationModels?filter=${JSON.stringify(filter)}`,
 		);
-
-		if (response.status === 200) {
-			currentConfiguration.value = response.data[0];
-			if (currentConfiguration.value) {
-				currentConfigurationClone.value = {
-					url: currentConfiguration.value?.url,
-					enabled: currentConfiguration.value?.enabled,
-					globalToken: currentConfiguration.value?.globalToken,
-					system: currentConfiguration.value?.system,
-					tokens: [...currentConfiguration.value?.tokens],
-					_id: currentConfiguration.value?._id,
-					useGlobalToken: currentConfiguration.value?.useGlobalToken,
-				};
-			}
-		}
+		modelNames.value = (response.data as Array<ConfigurationModel>).map(
+			(el) => el.name,
+		);
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			icon: 'sym_o_error',
-			message: 'Error collecting Vault details',
+			message: 'Error collecting base model values',
 		});
 	}
 };
 
 /**
- * getAllModels
+ * Adds a token for a value, or goes to the one it has
  */
-const getAllModels = async () => {
-	allModels.value = [];
-	currentModel.value = null;
-
-	if (!currentBase.value) {
+const addToken = async () => {
+	const base = newBase.value;
+	const name = newModel.value;
+	if (!draft.value || !base || !name) {
 		return;
 	}
+	if (!draft.value.tokens.some((el) => el.base === base && el.name === name)) {
+		draft.value.tokens.push({ base, name, token: '' });
+	}
+	newModel.value = null;
+	await nextTick();
+	// Quasar puts data attributes on the input itself
+	document
+		.querySelector<HTMLInputElement>(`input[data-token="${base}/${name}"]`)
+		?.focus();
+};
 
-	const filter = {
-		where: {
-			base: currentBase.value.name,
-		},
-		order: 'name ASC',
-	};
-
-	const response = await towerAxios.get(
-		`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
-	);
-
-	if (response.status === 200) {
-		allModels.value = response.data;
+const removeToken = (token: VaultToken) => {
+	if (draft.value) {
+		draft.value.tokens = draft.value.tokens.filter((el) => el !== token);
 	}
 };
 
-/**
- * testConnection
- */
-const testConnection = async () => {
-	if (!currentConfigurationClone.value) {
-		return;
-	}
-
-	try {
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=Vault',
-			currentConfigurationClone.value,
-		);
-
-		if (response.status === 204) {
-			$q.notify({
-				color: 'positive',
-				position: 'top',
-				message: 'Connection established successfully',
-			});
-		}
-	} catch (e) {
-		const testConnectionMessage = ((e as AxiosError).response?.data as any)
-			?.error?.message
-			? ((e as AxiosError).response?.data as any)?.error?.message
-			: (e as AxiosError).message;
-
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: testConnectionMessage,
-		});
+const discard = () => {
+	if (saved.value) {
+		draft.value = copy(saved.value);
 	}
 };
 
-/**
- * save
- */
 const save = async () => {
-	if (!currentConfigurationClone.value) {
+	if (!draft.value || saving.value) {
 		return;
 	}
-
+	const snapshot = copy(draft.value);
+	saving.value = true;
 	try {
-		await towerAxios.patch('/connections', currentConfigurationClone.value);
-
-		await getConfigurationData();
-
+		await towerAxios.patch('/connections', snapshot);
+		saved.value = snapshot;
 		$q.notify({
 			color: 'positive',
 			position: 'top',
-			message: 'Connection details saved successfully',
+			message: 'Vault settings saved successfully',
 		});
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			icon: 'sym_o_error',
-			message: 'Error saving connection details',
+			message: 'Error saving Vault settings',
 		});
 	}
+	saving.value = false;
 };
 
 //====================================================
 // Watch
 //====================================================
 watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current) {
+	() => changeCount.value > 0,
+	(changed) => {
+		if (changed) {
 			navigationSt.preventNavigation();
 		} else {
 			navigationSt.allowNavigation();
@@ -397,5 +399,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped></style>

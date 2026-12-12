@@ -17,7 +17,14 @@
   -->
 
 <template>
-	<div class="tw:flex tw:flex-col tw:h-full">
+	<div class="tower-connection">
+		<header class="tower-connection__header">
+			<h2 class="tower-connection__title">Key Vault</h2>
+			<p class="tower-connection__description">
+				Configure the Azure Key Vaults that AZURE keyVault variables are read
+				from.
+			</p>
+		</header>
 		<q-dialog v-model="connectionItemRemoveDialog" persistent>
 			<q-card class="tw:min-w-[30%]">
 				<q-card-section>
@@ -70,20 +77,29 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw:flex tw:flex-col tw:items-start">
+		<settings-section
+			description="Each connection is a Key Vault, with the configurations it serves."
+			title="Connections"
+		>
 			<tower-select
+				outlined
 				v-model="currentConnection"
 				:loading="loading"
 				:options="allConnections"
-				class="tw:w-full tw:max-w-md"
+				class="tw:w-full"
 				label="Connection"
 				option-label="connectionName"
 				@update:modelValue="currentConnectionUpdated"
 			>
 				<template #after>
-					<q-btn aria-label="Add" flat padding="sm" @click="addNewConnection">
-						<q-icon name="sym_o_add" />
-					</q-btn>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_add"
+						label="Add connection"
+						no-caps
+						@click="addNewConnection"
+					/>
 					<q-btn
 						aria-label="Delete"
 						v-if="
@@ -98,134 +114,146 @@
 					</q-btn>
 				</template>
 			</tower-select>
-		</div>
-		<div
-			class="tw:mt-5 tw:flex tw:gap-3 tw:h-full"
-			v-if="currentConnectionClone"
-		>
+		</settings-section>
+		<div class="tower-connection__group" v-if="currentConnectionClone">
 			<q-form autocomplete="off" class="tw:grow">
-				<q-input
-					v-model="currentConnectionClone.tenantId"
-					label="Directory (tenant) ID"
-					color="secondary"
-					:rules="[(val) => !!val || 'TenantId can\'t be empty']"
-				>
-				</q-input>
-				<div class="tw:grow">
-					<q-input
-						v-model="currentConnectionClone.clientId"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'ClientId can\'t be empty']"
-						label="Application (client) ID"
-					/>
-				</div>
-				<q-input
-					v-model="currentConnectionClone.clientSecret"
-					dense
-					color="secondary"
-					:rules="[(val) => !!val || 'Secret key can\'t be empty']"
-					:type="passwordVisible ? 'text' : 'password'"
-					label="Client secret"
-					autocomplete="off"
-				>
-					<template #append>
-						<q-btn
-							:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-							:icon="
-								passwordVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
-							"
-							flat
-							padding="sm"
-							@click="passwordVisible = !passwordVisible"
-						></q-btn>
-					</template>
-				</q-input>
-				<div class="tw:grow">
-					<q-input
-						v-model="currentConnectionClone.vaultName"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'Key Vault name can\'t be empty']"
-						label="Key Vault name"
-					/>
-				</div>
-				<div class="tw:grow">
-					<q-input
-						v-model="currentConnectionClone.url"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'Key Vault URL can\'t be empty']"
-						label="Key Vault URL"
-					/>
-				</div>
-				<div class="tw:grow">
-					<tower-select
-						v-model="currentConnectionItem"
-						:options="currentConnectionClone.items"
-						label="Connection items"
-						option-label="_name"
-					>
-						<template #after>
-							<q-btn
-								aria-label="Add"
-								flat
-								padding="sm"
-								@click="addConnectionItem"
-							>
-								<q-icon name="sym_o_add" />
-							</q-btn>
-							<q-btn
-								aria-label="Delete"
-								flat
-								padding="sm"
-								@click="connectionItemRemoveDialog = true"
-							>
-								<q-icon name="sym_o_delete" />
-							</q-btn>
-						</template>
-					</tower-select>
-				</div>
-				<div
-					v-if="currentConnectionItem"
-					class="tw:rounded tw:mt-3 tw:pb-3 tw:px-3 tw:border tw:border-line tw:bg-subtle"
-				>
-					<div v-for="base of allBases" :key="base._id" class="tw:grow tw:py-1">
-						<tower-select
-							:label="base.name"
-							v-model="currentConnectionItem[base.name] as string"
-							:options="allModels.get(base.name)"
-							dense
-							color="secondary"
-							displayAsEmpty="ANY"
-							clearable
-							@update:model-value="updateConnectionItemName"
+				<settings-section
+					description="Configure the Key Vault and the application Tower signs in as."
+					title="Key Vault"
+					><div class="tower-connection-fields">
+						<q-input
+							outlined
+							v-model="currentConnectionClone.tenantId"
+							label="Directory (tenant) ID"
+							:rules="[(val) => !!val || 'TenantId can\'t be empty']"
 						>
-						</tower-select>
+						</q-input>
+						<div class="tw:grow">
+							<q-input
+								outlined
+								v-model="currentConnectionClone.clientId"
+								:rules="[(val) => !!val || 'ClientId can\'t be empty']"
+								label="Application (client) ID"
+							/>
+						</div>
+						<q-input
+							outlined
+							v-model="currentConnectionClone.clientSecret"
+							:rules="[(val) => !!val || 'Secret key can\'t be empty']"
+							:type="passwordVisible ? 'text' : 'password'"
+							label="Client secret"
+							autocomplete="off"
+						>
+							<template #append>
+								<q-btn
+									:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+									:icon="
+										passwordVisible
+											? 'sym_o_visibility_off'
+											: 'sym_o_visibility'
+									"
+									flat
+									padding="sm"
+									@click="passwordVisible = !passwordVisible"
+								></q-btn>
+							</template>
+						</q-input>
+						<div class="tw:grow">
+							<q-input
+								outlined
+								v-model="currentConnectionClone.vaultName"
+								:rules="[(val) => !!val || 'Key Vault name can\'t be empty']"
+								label="Key Vault name"
+							/>
+						</div>
+						<div class="tw:grow">
+							<q-input
+								outlined
+								v-model="currentConnectionClone.url"
+								:rules="[(val) => !!val || 'Key Vault URL can\'t be empty']"
+								label="Key Vault URL"
+							/>
+						</div>
 					</div>
-				</div>
+					<connection-test
+						:key="currentConnectionClone._id ?? 'new'"
+						:blocked-text="
+							!currentConnectionClone.tenantId ||
+							!currentConnectionClone.clientId ||
+							!currentConnectionClone.clientSecret ||
+							!currentConnectionClone.url
+								? 'Fill in the fields above to test the connection.'
+								: undefined
+						"
+						:payload="currentConnectionClone"
+						:relevant="[
+							currentConnectionClone.tenantId,
+							currentConnectionClone.clientId,
+							currentConnectionClone.clientSecret,
+							currentConnectionClone.url,
+						]"
+						description="Requests a made-up secret from the Key Vault at the URL with the application credentials. An answer that it does not exist counts as success, so access to real secrets is not checked."
+						success-text="The Key Vault accepted the application credentials."
+						type="AzureConnection"
+					/>
+				</settings-section>
+				<settings-section
+					description="AZURE keyVault variables of configurations that match an item are read through this connection. An empty base model matches any value."
+					title="Configurations"
+					><div class="tower-connection-fields">
+						<div class="tw:grow">
+							<tower-select
+								outlined
+								v-model="currentConnectionItem"
+								:options="currentConnectionClone.items"
+								label="Connection items"
+								option-label="_name"
+							>
+								<template #after>
+									<q-btn
+										aria-label="Add"
+										flat
+										padding="sm"
+										@click="addConnectionItem"
+									>
+										<q-icon name="sym_o_add" />
+									</q-btn>
+									<q-btn
+										aria-label="Delete"
+										flat
+										padding="sm"
+										@click="connectionItemRemoveDialog = true"
+									>
+										<q-icon name="sym_o_delete" />
+									</q-btn>
+								</template>
+							</tower-select>
+						</div>
+						<div
+							v-if="currentConnectionItem"
+							class="tw:rounded tw:mt-3 tw:pb-3 tw:px-3 tw:border tw:border-line tw:bg-subtle"
+						>
+							<div
+								v-for="base of allBases"
+								:key="base._id"
+								class="tw:grow tw:py-1"
+							>
+								<tower-select
+									outlined
+									:label="base.name"
+									v-model="currentConnectionItem[base.name] as string"
+									:options="allModels.get(base.name)"
+									displayAsEmpty="ANY"
+									clearable
+									@update:model-value="updateConnectionItemName"
+								>
+								</tower-select>
+							</div>
+						</div></div
+				></settings-section>
 			</q-form>
-			<div class="tw:w-80 tw:flex-none">
-				<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Test connection</div>
-					<div class="tw:text-muted tw:mx-3">
-						Test provided connection details
-					</div>
-					<div class="tw:h-3"></div>
-					<q-btn
-						class="tw:bg-action tw:mx-3 tw:grow"
-						flat
-						text-color="primary"
-						:disable="!!hasErrors"
-						@click="testConnection"
-					>
-						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
-						Test connection
-					</q-btn>
-				</div>
-			</div>
 		</div>
-		<div v-if="currentConnection">
+		<div class="tower-connection__save" v-if="currentConnection">
 			<save-panel
 				:save-enabled="isDifferent && canSave"
 				:has-errors="!!hasErrors"
@@ -239,11 +267,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, Ref, watch } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { useQuasar } from 'quasar';
 import { navigationStore } from 'stores/navigation';
 import { towerAxios } from 'boot/axios';
-import { AxiosError } from 'axios';
 import { cloneDeep, isEmpty, isEqual } from 'lodash';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { basesStore } from 'stores/bases';
@@ -602,42 +631,6 @@ const saveConnection = async () => {
 				message: 'Error saving connection',
 			});
 		}
-	}
-
-	loading.value = false;
-};
-
-/**
- * testConnection
- */
-const testConnection = async () => {
-	try {
-		loading.value = true;
-
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=AzureConnection',
-			currentConnectionClone.value,
-		);
-
-		if (response.status === 204) {
-			$q.notify({
-				color: 'positive',
-				position: 'top',
-				message: 'Connection established successfully',
-			});
-		}
-	} catch (e) {
-		const testConnectionMessage = ((e as AxiosError).response?.data as any)
-			?.error?.message
-			? ((e as AxiosError).response?.data as any)?.error?.message
-			: (e as AxiosError).message;
-
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: testConnectionMessage,
-		});
 	}
 
 	loading.value = false;

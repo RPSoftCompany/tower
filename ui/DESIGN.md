@@ -558,3 +558,47 @@ Deviations from the Endpoints and templates specification:
   type, which the mockup leaves out, stays next to the URL pattern.
 - No overflow menu: the only secondary action is delete.
 - Settings is only for administrators, so there is no read-only state.
+
+## Connections
+
+LDAP is the reference page; Vault follows it exactly, and SCP, Secrets
+Manager, Key Vault and Kubernetes take the same parts around their existing
+logic.
+
+- One left-aligned column, at most 60rem wide, that scrolls on its own:
+  heading and description, then sections (`settings-section`), then the save
+  bar, sticky at the bottom of the column.
+- Activation (`connection-activation`) is a section with a switch on the
+  right and a state line: "Enabled" or "Disabled" when it matches what is
+  saved, "Enabled when you save" or "Disabled when you save" when it does not.
+- Credentials (`secret-input`) are masked, with a button that shows or hides
+  the value. Showing a value is not a change. The field keeps its own label as
+  its accessible name, so the button does not become part of it.
+- Test connection (`connection-test`) is a row at the end of the section with
+  the fields it uses. Its description says what the test checks and what it
+  does not. The result appears below the row, announced to screen readers:
+  testing, success, or failure with the server's message, and the time.
+  Editing a field the test uses marks the result "Result out of date"; a
+  second click while a test runs is ignored, and an older response that
+  arrives late is dropped. On pages with several connections the result
+  belongs to the selected connection, and the test is unavailable, with the
+  reason, until the fields it uses are filled in.
+- Unsaved changes are counted in the save bar, with Discard on LDAP and
+  Vault, and leaving the page asks first.
+
+Deviations from the Connections specification:
+
+- Fields stay editable and testable while a connection is disabled; the old
+  LDAP page locked them. A disabled connection is still configured.
+- The backend sends saved credentials to the page decrypted, as it did
+  before, so showing a value reads nothing new from the server. Keeping
+  credentials out of the browser is a backend change.
+- Default LDAP user groups stay a multi-select: LDAP users can be given
+  several groups.
+- Vault tokens are a list of base model values with a remove button, and an
+  add row, instead of one select per base model.
+- SCP, Secrets Manager, Key Vault and Kubernetes keep their connection
+  selector, items and validation; only their layout, credential fields and
+  test changed. They have no activation switch, because the backend has none
+  for them, and no Discard.
+- Settings is only for administrators, so there is no read-only state.

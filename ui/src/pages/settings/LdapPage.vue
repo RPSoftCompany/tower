@@ -17,191 +17,176 @@
   -->
 
 <template>
-	<div class="tw:h-full tw:flex tw:flex-col">
-		<q-dialog v-model="testConnectionDialog">
-			<q-card style="width: 30rem">
-				<q-card-section
-					class="tw:text-sm tw:font-semibold tw:text-black"
-					:class="{
-						'tw:bg-warning': testConnectionError,
-						'tw:bg-positive': !testConnectionError,
-					}"
-					>{{
-						testConnectionError
-							? 'Connection error'
-							: 'Connection established successfully'
-					}}
-				</q-card-section>
-				<q-card-section>{{ testConnectionMessage }}</q-card-section>
+	<div class="tower-connection">
+		<header class="tower-connection__header">
+			<h2 class="tower-connection__title">LDAP</h2>
+			<p class="tower-connection__description">
+				Configure Tower's connection to an LDAP directory.
+			</p>
+		</header>
 
-				<q-card-actions align="right">
-					<q-btn
-						v-close-popup
-						:class="{
-							'tw:text-warning': testConnectionError,
-							'tw:text-positive': !testConnectionError,
-						}"
-						flat
-						label="OK"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-		<div class="tw:flex tw:gap-3">
-			<div class="tw:grow tw:mr-3">
-				<q-checkbox
-					v-model="currentConfiguration.enabled"
-					label="Enable LDAP connection"
-					class="tw:mb-2"
-				/>
-				<q-input
-					:disable="!currentConfiguration.enabled"
-					v-model="currentConfiguration.url"
-					label="URL"
-					hint="eg. 'ldap://127.0.0.1:389'"
-					color="secondary"
-					hide-hint
-				/>
-				<q-input
-					:disable="!currentConfiguration.enabled"
-					v-model="currentConfiguration.searchBase"
-					label="Base DN"
-					hint="eq. 'dc=example,dc=org'"
-					hide-hint
-					color="secondary"
-				/>
-				<div class="tw:grid tw:grid-cols-2 tw:gap-3">
-					<q-input
-						:disable="!currentConfiguration.enabled"
-						v-model="currentConfiguration.bindDN"
-						label="User DN"
-						hint="eq. 'cn=admin,dc=example,dc=org'"
-						hide-hint
-						color="secondary"
-					/>
-					<q-input
-						:disable="!currentConfiguration.enabled"
-						v-model="currentConfiguration.bindCredentials"
-						type="password"
-						label="User DN password"
-						color="secondary"
-					/>
-				</div>
-				<div class="tw:grid tw:grid-cols-2 tw:gap-3">
-					<q-input
-						:disable="!currentConfiguration.enabled"
-						v-model="currentConfiguration.usernameAttribute"
-						label="Username attribute"
-						hint="eq. 'uid'"
-						hide-hint
-						color="secondary"
-					/>
-					<q-input
-						:disable="!currentConfiguration.enabled"
-						v-model="currentConfiguration.displayAttribute"
-						label="Display attribute"
-						hint="eq. 'cn'"
-						hide-hint
-						color="secondary"
-					/>
-				</div>
-				<tower-select
-					:disable="!currentConfiguration.enabled"
-					v-model="currentConfiguration.defaultGroups"
-					label="Default LDAP user group"
-					:options="allGroups"
-					multiple
-					use-chips
-				>
-					<template #option="scope">
-						<q-item v-bind="scope.itemProps">
-							<q-item-section avatar>
-								<q-icon
-									:name="
-										scope.selected
-											? 'sym_o_check_box'
-											: 'sym_o_check_box_outline_blank'
-									"
-									class="heavy"
-									size="sm"
-								/>
-							</q-item-section>
-							<q-item-section>
-								<q-item-label>{{ scope.opt }}</q-item-label>
-							</q-item-section>
-						</q-item>
-					</template>
-					<template v-slot:selected>
-						<template
-							v-for="group of currentConfiguration?.defaultGroups"
-							:key="group"
-						>
-							<template
-								v-if="savedConfiguration?.defaultGroups.includes(group)"
-							>
-								<q-chip
-									dense
-									color="dark"
-									text-color="secondary"
-									class="tw:px-3 tw:border tw:border-line"
-									>{{ group }}
-								</q-chip>
-							</template>
-							<template v-else>
-								<q-chip
-									dense
-									color="secondary"
-									text-color="dark"
-									class="tw:px-3 tw:border tw:border-line"
-									>{{ group }}
-								</q-chip>
-							</template>
-						</template>
-					</template>
-				</tower-select>
-			</div>
-			<div class="tw:w-80 tw:flex-none">
-				<div class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel">
-					<div class="tower-panel__title tw:mx-3">Test connection</div>
-					<div class="tw:text-muted tw:mx-3">
-						Test provided connection details
-					</div>
-					<div class="tw:h-3"></div>
-					<q-btn
-						class="tw:bg-action tw:mx-3 tw:grow"
-						flat
-						text-color="primary"
-						@click="testConnection"
-						:loading="testingConnection"
-						:disable="testingConnection || !currentConfiguration.enabled"
-					>
-						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
-						Test connection
-					</q-btn>
-				</div>
-			</div>
+		<div v-if="loading && !saved" class="tower-entity-list__state">
+			<q-spinner size="1.25rem" />
+			<span>Loading LDAP settings…</span>
 		</div>
-		<div class="tw:grow" />
-		<div>
-			<save-panel
-				v-if="currentConfiguration"
-				:save-enabled="isDifferent"
-				:loading="loading"
-				@save-clicked="saveConnection"
+		<empty-state
+			v-else-if="loadError"
+			error
+			icon="sym_o_error"
+			text="Check your connection and try again."
+			title="LDAP settings could not be loaded"
+		>
+			<q-btn
+				class="tower-btn-secondary"
+				flat
+				icon="sym_o_refresh"
+				label="Try again"
+				@click="load"
 			/>
-		</div>
+		</empty-state>
+
+		<template v-else-if="draft && saved">
+			<connection-activation
+				v-model="draft.enabled"
+				:saved="saved.enabled"
+				description="Allow users to sign in to Tower with their LDAP accounts."
+				title="LDAP connection"
+			/>
+
+			<settings-section
+				description="Configure the directory address and authentication credentials."
+				title="Connection details"
+			>
+				<div class="tower-connection-fields">
+					<q-input
+						v-model="draft.url"
+						class="tower-mono-input"
+						hide-bottom-space
+						label="URL"
+						outlined
+						placeholder="ldap://ldap.example.com:389"
+					/>
+					<q-input
+						v-model="draft.searchBase"
+						class="tower-mono-input"
+						hide-bottom-space
+						hint="Where users are searched for."
+						label="Base DN"
+						outlined
+						placeholder="dc=example,dc=com"
+					/>
+					<q-input
+						v-model="draft.bindDN"
+						class="tower-mono-input"
+						hide-bottom-space
+						hint="The account Tower signs in with to search for users."
+						label="User DN"
+						outlined
+						placeholder="cn=admin,dc=example,dc=com"
+					/>
+					<secret-input
+						v-model="draft.bindCredentials"
+						label="User DN password"
+					/>
+				</div>
+				<connection-test
+					:payload="draft"
+					:relevant="[draft.url, draft.bindDN, draft.bindCredentials]"
+					description="Signs in to the directory at the URL with the User DN and its password. Users and the mapping are not checked."
+					success-text="The directory accepted the User DN and password."
+					type="LDAP"
+				/>
+			</settings-section>
+
+			<settings-section
+				description="Define how LDAP users are represented in Tower."
+				title="User mapping"
+			>
+				<div class="tower-connection-fields">
+					<div class="tower-connection-fields__pair">
+						<q-input
+							v-model="draft.usernameAttribute"
+							class="tower-mono-input"
+							hide-bottom-space
+							hint="Matched with the name entered to sign in."
+							label="Username attribute"
+							outlined
+							placeholder="uid"
+						/>
+						<q-input
+							v-model="draft.displayAttribute"
+							class="tower-mono-input"
+							hide-bottom-space
+							hint="Shown as the user's name in Tower."
+							label="Display attribute"
+							outlined
+							placeholder="cn"
+						/>
+					</div>
+					<q-select
+						v-model="draft.defaultGroups"
+						:options="allGroups"
+						hint="Given to an LDAP user when their Tower account is created, at their first sign-in."
+						label="Default LDAP user groups"
+						multiple
+						outlined
+						use-chips
+					/>
+				</div>
+			</settings-section>
+
+			<save-panel
+				v-if="changeCount > 0 || saving"
+				:change-count="changeCount"
+				:loading="saving"
+				:save-enabled="changeCount > 0"
+				class="tower-connection__save"
+				context="LDAP settings"
+				discardable
+				@discard="discard"
+				@save-clicked="save"
+			/>
+		</template>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, Ref, watch } from 'vue';
+import { computed, onMounted, Ref, ref, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
 import { Group } from 'pages/settings/types/group';
-import TowerSelect from 'components/basic/towerSelect.vue';
-import { AxiosError } from 'axios';
 import SavePanel from 'components/basic/savePanel.vue';
-import { useQuasar } from 'quasar';
+import EmptyState from 'components/basic/emptyState.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import ConnectionActivation from 'components/connections/connectionActivation.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import SecretInput from 'components/connections/secretInput.vue';
 import { navigationStore } from 'stores/navigation';
+
+//====================================================
+// Interfaces
+//====================================================
+interface LDAP {
+	enabled: boolean;
+	system: string;
+	bindCredentials: string | null;
+	bindDN: string | null;
+	displayAttribute: string | null;
+	searchBase: string | null;
+	url: string | null;
+	usernameAttribute: string | null;
+	defaultGroups: Array<string>;
+	_id: string;
+}
+
+const TEXT_FIELDS = [
+	'url',
+	'searchBase',
+	'bindDN',
+	'bindCredentials',
+	'usernameAttribute',
+	'displayAttribute',
+] as const;
 
 //====================================================
 // Const
@@ -210,257 +195,126 @@ const $q = useQuasar();
 const navigationSt = navigationStore();
 
 //====================================================
-// Interfaces
-//====================================================
-interface LDAP {
-	enabled: boolean;
-	system: string;
-	bindCredentials: string;
-	bindDN: string;
-	displayAttribute: string;
-	searchBase: string;
-	url: string;
-	usernameAttribute: string;
-	defaultGroups: Array<string>;
-	_id: string;
-}
-
-//====================================================
 // Data
 //====================================================
-const currentConfiguration: Ref<LDAP> = ref({
-	enabled: false,
-	system: '',
-	bindCredentials: '',
-	bindDN: '',
-	displayAttribute: '',
-	searchBase: '',
-	url: '',
-	usernameAttribute: '',
-	defaultGroups: [],
-	_id: '',
-});
-
-const savedConfiguration: Ref<LDAP | null> = ref(null);
-
+const saved: Ref<LDAP | null> = ref(null);
+const draft: Ref<LDAP | null> = ref(null);
 const allGroups: Ref<Array<string>> = ref([]);
-
-const testConnectionDialog = ref(false);
-const testConnectionMessage = ref('');
-const testConnectionError = ref(false);
-const testingConnection = ref(false);
-
 const loading = ref(false);
+const loadError = ref(false);
+const saving = ref(false);
 
 //====================================================
 // onMounted
 //====================================================
 onMounted(async () => {
-	await getCurrentLDAPConfiguration();
+	await load();
 });
 
 //====================================================
 // Computed
 //====================================================
-const isDifferent = computed(() => {
-	if (!currentConfiguration.value || !savedConfiguration.value) {
-		return false;
-	}
+const copy = (value: LDAP): LDAP => ({
+	...value,
+	defaultGroups: [...value.defaultGroups],
+});
 
-	if (
-		currentConfiguration.value.enabled !== savedConfiguration.value.enabled ||
-		currentConfiguration.value.url !== savedConfiguration.value.url ||
-		currentConfiguration.value.system !== savedConfiguration.value.system ||
-		currentConfiguration.value.bindDN !== savedConfiguration.value.bindDN ||
-		currentConfiguration.value.searchBase !==
-			savedConfiguration.value.searchBase ||
-		currentConfiguration.value.bindCredentials !==
-			savedConfiguration.value.bindCredentials ||
-		currentConfiguration.value.usernameAttribute !==
-			savedConfiguration.value.usernameAttribute ||
-		currentConfiguration.value.displayAttribute !==
-			savedConfiguration.value.displayAttribute
-	) {
-		return true;
-	}
+// An empty field and a missing value are the same
+const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
-	if (
-		currentConfiguration.value.defaultGroups.length !==
-		savedConfiguration.value.defaultGroups.length
-	) {
-		return true;
+const changeCount = computed(() => {
+	const now = draft.value;
+	const then = saved.value;
+	if (!now || !then) {
+		return 0;
 	}
-
-	if (currentConfiguration.value.defaultGroups.length === 0) {
-		return false;
+	let count = TEXT_FIELDS.filter(
+		(field) => !same(now[field], then[field]),
+	).length;
+	if (now.enabled !== then.enabled) {
+		count++;
 	}
-
-	return !currentConfiguration.value.defaultGroups.some((group) => {
-		return savedConfiguration.value?.defaultGroups.some((el) => {
-			return el === group;
-		});
-	});
+	const groups = [...now.defaultGroups].sort().join('\n');
+	if (groups !== [...then.defaultGroups].sort().join('\n')) {
+		count++;
+	}
+	return count;
 });
 
 //====================================================
 // Methods
 //====================================================
-/**
- * getCurrentLDAPConfiguration
- */
-const getCurrentLDAPConfiguration = async () => {
-	const filter = {
-		where: {
-			system: 'LDAP',
-		},
-	};
-
-	try {
-		let response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			savedConfiguration.value = {
-				defaultGroups: response.data[0].defaultGroups
-					? [...response.data[0].defaultGroups]
-					: [],
-				displayAttribute: response.data[0].displayAttribute
-					? response.data[0].displayAttribute
-					: null,
-				url: response.data[0].url ? response.data[0].url : null,
-				usernameAttribute: response.data[0].usernameAttribute
-					? response.data[0].usernameAttribute
-					: null,
-				bindDN: response.data[0].bindDN ? response.data[0].bindDN : null,
-				bindCredentials: response.data[0].bindCredentials
-					? response.data[0].bindCredentials
-					: null,
-				searchBase: response.data[0].searchBase
-					? response.data[0].searchBase
-					: null,
-				enabled: response.data[0].enabled,
-				system: 'LDAP',
-				_id: response.data[0]._id ? response.data[0]._id : null,
-			};
-			currentConfiguration.value = {
-				defaultGroups: response.data[0].defaultGroups
-					? [...response.data[0].defaultGroups]
-					: [],
-				displayAttribute: response.data[0].displayAttribute
-					? response.data[0].displayAttribute
-					: null,
-				url: response.data[0].url ? response.data[0].url : null,
-				usernameAttribute: response.data[0].usernameAttribute
-					? response.data[0].usernameAttribute
-					: null,
-				bindDN: response.data[0].bindDN ? response.data[0].bindDN : null,
-				bindCredentials: response.data[0].bindCredentials
-					? response.data[0].bindCredentials
-					: null,
-				searchBase: response.data[0].searchBase
-					? response.data[0].searchBase
-					: null,
-				enabled: response.data[0].enabled,
-				system: 'LDAP',
-				_id: response.data[0]._id ? response.data[0]._id : null,
-			};
-		}
-
-		response = await towerAxios.get('/groups');
-		if (response.status === 200) {
-			allGroups.value = [];
-			response.data.forEach((el: Group) => {
-				allGroups.value.push(el.name);
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting LDAP data',
-		});
-	}
-};
-
-/**
- * testConnection
- */
-const testConnection = async () => {
-	testingConnection.value = true;
-
-	try {
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=LDAP',
-			currentConfiguration.value,
-		);
-
-		if (response.status === 200) {
-			testConnectionMessage.value = 'Connection established successfully';
-			testConnectionError.value = false;
-		}
-	} catch (e) {
-		testConnectionMessage.value = ((e as AxiosError).response?.data as any)
-			?.error?.message
-			? ((e as AxiosError).response?.data as any)?.error?.message
-			: (e as AxiosError).message;
-		testConnectionError.value = true;
-	}
-
-	testingConnection.value = false;
-	testConnectionDialog.value = true;
-};
-
-/**
- * saveConnection
- */
-const saveConnection = async () => {
+const load = async () => {
 	loading.value = true;
-
+	loadError.value = false;
 	try {
-		await towerAxios.patch('/connections', currentConfiguration.value);
+		const filter = { where: { system: 'LDAP' } };
+		const [connections, groups] = await Promise.all([
+			towerAxios.get(`/connections?filter=${JSON.stringify(filter)}`),
+			towerAxios.get('/groups'),
+		]);
+		const data = connections.data[0] ?? {};
+		saved.value = {
+			enabled: !!data.enabled,
+			system: 'LDAP',
+			bindCredentials: data.bindCredentials ?? null,
+			bindDN: data.bindDN ?? null,
+			displayAttribute: data.displayAttribute ?? null,
+			searchBase: data.searchBase ?? null,
+			url: data.url ?? null,
+			usernameAttribute: data.usernameAttribute ?? null,
+			defaultGroups: [...(data.defaultGroups ?? [])],
+			_id: data._id ?? null,
+		};
+		draft.value = copy(saved.value);
+		allGroups.value = (groups.data as Array<Group>).map((el) => el.name);
 	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error saving connection details',
-		});
+		loadError.value = true;
+	}
+	loading.value = false;
+};
 
-		loading.value = false;
+const discard = () => {
+	if (saved.value) {
+		draft.value = copy(saved.value);
+	}
+};
 
+/**
+ * Saves what the form holds now; edits made meanwhile stay pending
+ */
+const save = async () => {
+	if (!draft.value || saving.value) {
 		return;
 	}
-
-	savedConfiguration.value = {
-		defaultGroups: currentConfiguration.value.defaultGroups,
-		displayAttribute: currentConfiguration.value.displayAttribute,
-		url: currentConfiguration.value.url,
-		usernameAttribute: currentConfiguration.value.usernameAttribute,
-		bindDN: currentConfiguration.value.bindDN,
-		bindCredentials: currentConfiguration.value.bindCredentials,
-		searchBase: currentConfiguration.value.searchBase,
-		enabled: currentConfiguration.value.enabled,
-		system: 'LDAP',
-		_id: currentConfiguration.value._id,
-	};
-
-	$q.notify({
-		color: 'positive',
-		position: 'top',
-		message: 'Connection details saved successfully',
-	});
-
-	loading.value = false;
+	const snapshot = copy(draft.value);
+	saving.value = true;
+	try {
+		await towerAxios.patch('/connections', snapshot);
+		saved.value = snapshot;
+		$q.notify({
+			color: 'positive',
+			position: 'top',
+			message: 'LDAP settings saved successfully',
+		});
+	} catch (e) {
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			icon: 'sym_o_error',
+			message: 'Error saving LDAP settings',
+		});
+	}
+	saving.value = false;
 };
 
 //====================================================
 // Watch
 //====================================================
 watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current && !loading.value) {
+	() => changeCount.value > 0,
+	(changed) => {
+		if (changed) {
 			navigationSt.preventNavigation();
 		} else {
 			navigationSt.allowNavigation();
@@ -468,5 +322,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped></style>

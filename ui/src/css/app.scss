@@ -4087,3 +4087,211 @@ textarea:-webkit-autofill {
 		}
 	}
 }
+
+/**
+	Connections: a left-aligned form of sections, narrower than editors
+ */
+.tower-connection {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	height: 100%;
+	overflow: auto;
+	// Room for focus outlines at the edges
+	padding: 0 0.25rem 0.75rem 0.125rem;
+
+	& > * {
+		width: 100%;
+		max-width: 60rem;
+	}
+
+	.tower-settings-section__body {
+		padding-left: 1rem;
+	}
+}
+
+.tower-connection__title {
+	margin: 0;
+	font-size: 1.25rem;
+	font-weight: 600;
+	line-height: 1.75rem;
+}
+
+.tower-connection__description {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-connection__save {
+	position: sticky;
+	bottom: 0;
+	flex: none;
+	margin-top: auto;
+}
+
+.tower-connection-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+// Two short fields side by side, stacked when there is no room
+.tower-connection-fields__pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	gap: 1rem;
+}
+
+.tower-connection-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+
+	&:before {
+		content: '';
+		width: 0.5rem;
+		height: 0.5rem;
+		border: 1px solid var(--tower-text-muted);
+		border-radius: 50%;
+	}
+}
+
+.tower-connection-state--on:before {
+	border-color: var(--tower-success);
+	background-color: var(--tower-success);
+}
+
+.tower-connection-state--pending {
+	color: var(--tower-accent);
+	font-weight: 500;
+}
+
+.tower-connection-test {
+	margin-top: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-connection-test__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+}
+
+.tower-connection-test__title {
+	font-size: var(--tower-text-body);
+	font-weight: 500;
+}
+
+.tower-connection-test__text {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-connection-result {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.625rem;
+	margin-top: 0.875rem;
+	padding-top: 0.875rem;
+	border-top: 1px solid var(--tower-border);
+	color: var(--tower-text-secondary);
+}
+
+.tower-connection-result__icon {
+	flex: none;
+	margin-top: 0.125rem;
+}
+
+.tower-connection-result__title {
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
+
+.tower-connection-result__text {
+	font-size: var(--tower-text-control);
+	overflow-wrap: anywhere;
+}
+
+.tower-connection-result__time {
+	margin-top: 0.125rem;
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-label);
+}
+
+.tower-connection-result--ok {
+	.tower-connection-result__icon,
+	.tower-connection-result__title {
+		color: var(--tower-success);
+	}
+}
+
+.tower-connection-result--failed {
+	.tower-connection-result__icon,
+	.tower-connection-result__title {
+		color: var(--tower-error);
+	}
+}
+
+.tower-token-list {
+	margin: 0.75rem 0 0;
+	padding: 0;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	list-style: none;
+}
+
+.tower-token-list__row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+
+	& + & {
+		border-top: 1px solid var(--tower-border);
+	}
+}
+
+.tower-token-list__model {
+	display: flex;
+	flex: 0 0 12rem;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.tower-token-list__base {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-token-list__name {
+	overflow: hidden;
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+	text-overflow: ellipsis;
+}
+
+.tower-token-add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+	margin-top: 0.75rem;
+}
+
+.tower-token-add__field {
+	flex: 1 1 12rem;
+}
+
+// The sections of the selected connection, on pages with several connections
+.tower-connection__group,
+.tower-connection__group > * {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
