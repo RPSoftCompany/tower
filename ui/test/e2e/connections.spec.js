@@ -788,3 +788,181 @@ test.describe('Secrets Manager', () => {
 		await expect(page.getByText('Result out of date')).toBeVisible();
 	});
 });
+
+//====================================================
+// Key Vault
+//====================================================
+const azureOf = async (token) =>
+	(await api('GET', '/connections', null, token)).filter(
+		(el) => el.system === 'AzureConnection' && el.vaultName.startsWith('qa-'),
+	);
+
+test.describe('Key Vault', () => {
+	let bases;
+	let models;
+
+	test.beforeEach(async () => {
+		const token = await getAdminToken();
+		bases = (await api('GET', '/baseConfigurations', null, token)).sort(
+			(a, b) => a.sequenceNumber - b.sequenceNumber,
+		);
+		models = await api('GET', '/configurationModels', null, token);
+	});
+
+	test.afterEach(async () => {
+		const token = await getAdminToken();
+		for (const connection of await azureOf(token)) {
+			await api('DELETE', `/connections/${connection._id}`, null, token);
+		}
+	});
+
+	const valueOf = (base) => models.find((el) => el.base === base.name).name;
+
+	const seed = async (vaultName, extra = {}) =>
+		api(
+			'PATCH',
+			'/connections',
+			{
+				system: 'AzureConnection',
+				enabled: true,
+				vaultName,
+				url: `https://${vaultName}.vault.azure.net`,
+				tenantId: '12345678-0000-4000-8000-000000008f21',
+				clientId: '87654321-0000-4000-8000-000000003a12',
+				clientSecret: 'qa-client-secret',
+				items: [{ [bases[0].name]: valueOf(bases[0]) }],
+				...extra,
+			},
+			await getAdminToken(),
+		);
+
+	const open = async (page) => {
+		await loginAsAdmin(page);
+		await page.goto('/settings/connections/azure');
+		await expect(
+			page.getByRole('heading', { name: 'Connections' }),
+		).toBeVisible();
+	};
+
+	const item = (page, text) =>
+		page.locator('.tower-entity-item', { hasText: text });
+
+	test('adds a connection, generating the URL on request', async ({ page }) => {
+		const token = await getAdminToken();
+		await open(page);
+		await page.getByRole('button', { name: 'Add connection' }).click();
+		const name = page.getByLabel('Key Vault name');
+		await expect(name).toBeFocused();
+		await expect(page.locator('.tower-validation-summary')).toBeHidden();
+		await expect(saveBar(page)).toContainText(
+			'Complete the required connection details.',
+		);
+
+		await name.fill('qa-kv-new');
+		const url = page.getByRole('textbox', { name: 'Key Vault URL' });
+		await expect(url).toHaveValue('');
+		await page
+			.getByRole('button', {
+				name: 'Set the Key Vault URL to https://qa-kv-new.vault.azure.net',
+			})
+			.click();
+		await expect(url).toHaveValue('https://qa-kv-new.vault.azure.net');
+		await page.getByLabel('Directory (tenant) ID').fill('tenant-0001');
+		await page.getByLabel('Application (client) ID').fill('client-0002');
+		await page
+			.getByRole('textbox', { name: 'Client secret', exact: true })
+			.fill('qa-new-secret');
+
+		await page.getByRole('button', { name: 'Add rule' }).click();
+		await expect(page.getByText('New rule')).toBeVisible();
+		await expect(page.getByText('All configurations')).toBeVisible();
+
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Connection saved successfully')).toBeVisible();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await azureOf(token);
+		expect(saved).toEqual(
+			expect.objectContaining({
+				url: 'https://qa-kv-new.vault.azure.net',
+				tenantId: 'tenant-0001',
+				clientId: 'client-0002',
+				clientSecret: 'qa-new-secret',
+				items: [{}],
+			}),
+		);
+		await expect(
+			item(page, 'Tenant …0001 · Client …0002 · 1 configuration rule'),
+		).toHaveAttribute('aria-current', 'true');
+	});
+
+	test('keeps a custom URL and the saved secret', async ({ page }) => {
+		const token = await getAdminToken();
+		await seed('qa-kv-custom', {
+			url: 'https://qa-kv-custom.vault.azure.cn',
+		});
+		await seed('qa-kv-other');
+		await open(page);
+		await page.getByLabel('Find connection').fill('azure.cn');
+		await expect(item(page, 'qa-kv-other')).toBeHidden();
+		await item(page, 'qa-kv-custom').click();
+
+		await expect(
+			page.getByRole('textbox', { name: 'Key Vault URL' }),
+		).toHaveValue('https://qa-kv-custom.vault.azure.cn');
+		await expect(page.getByText('Client secret configured')).toBeVisible();
+		await expect(page.getByText('qa-client-secret')).toBeHidden();
+
+		await page.getByLabel('Application (client) ID').fill('client-9999');
+		await expect(
+			page.getByText('the saved client secret is kept'),
+		).toBeVisible();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		const saved = (await azureOf(token)).find(
+			(el) => el.vaultName === 'qa-kv-custom',
+		);
+		expect(saved.url).toBe('https://qa-kv-custom.vault.azure.cn');
+		expect(saved.clientId).toBe('client-9999');
+		expect(saved.clientSecret).toBe('qa-client-secret');
+	});
+
+	test('shares the rules and the test with Secrets Manager', async ({
+		page,
+	}) => {
+		await seed('qa-kv-rules');
+		await open(page);
+		await item(page, 'qa-kv-rules').click();
+		const name = `${bases[0].name}: ${valueOf(bases[0])}`;
+		await page.getByRole('button', { name: `Remove rule for ${name}` }).click();
+		await expect(
+			page.getByText('The last rule cannot be removed').first(),
+		).toBeVisible();
+		await page
+			.getByRole('button', { name: `Keep the rule for ${name}` })
+			.click();
+		await expect(saveBar(page)).toBeHidden();
+
+		let body;
+		await page.route(
+			'**/connections/testConnection?type=AzureConnection',
+			(route) => {
+				body = route.request().postDataJSON();
+				return route.fulfill({ status: 204 });
+			},
+		);
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(
+			page.getByText('Azure Key Vault returned the expected response'),
+		).toBeVisible();
+		expect(body).toEqual(
+			expect.objectContaining({
+				url: 'https://qa-kv-rules.vault.azure.net',
+				clientSecret: 'qa-client-secret',
+			}),
+		);
+		await page
+			.getByLabel('Key Vault URL')
+			.fill('https://other.vault.azure.net');
+		await expect(page.getByText('Result out of date')).toBeVisible();
+	});
+});

@@ -595,10 +595,9 @@ Deviations from the Connections specification:
   credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- Key Vault and Kubernetes keep their connection
-  selector, items and validation; only their layout, credential fields and
-  test changed. They have no activation switch, because the backend has none
-  for them, and no Discard.
+- Kubernetes keeps its connection selector, items and validation; only its
+  layout, credential fields and test changed. It has no activation switch,
+  because the backend has none for it, and no Discard.
 - Settings is only for administrators, so there is no read-only state.
 
 ### Vault
@@ -731,3 +730,35 @@ Deviations from the Secrets Manager specification:
 - The backend sends the secret access key to the page decrypted.
 - No overlap detection, no read-only state, no overflow menu; deleting is
   immediate, after a confirmation, as before.
+
+### Key Vault
+
+- Built from the same parts as Secrets Manager: the editing of a list of
+  connections with rules (`components/connections/useRuleConnections.ts`:
+  selection, validation timing, saving, discarding, deleting, leaving with
+  unsaved changes) and the rules section with its matching behaviour
+  (`components/connections/connectionRules.vue`). The pages keep only their
+  own fields, test and texts. Key Vault matches as Secrets Manager does,
+  checked in the backend: an empty base matches any value, and the first
+  connection with a matching rule is used, with no fallback.
+- The list shows the vault name, then the end of the tenant and client IDs
+  and the number of rules. Search matches the name, URL and both IDs.
+- Key Vault details (name, URL) come before Application credentials
+  (Directory (tenant) ID, Application (client) ID, client secret), each pair
+  side by side when there is room. Only the URL is used to read secrets; the
+  name is kept as before.
+- "Generate standard URL" offers `https://<name>.vault.azure.net`, the
+  public Azure cloud, for a valid vault name, and shows it before it is
+  applied. It never changes the URL by itself, and is named "Use standard
+  URL" when a URL is already set, as for another cloud.
+- Changing the tenant or client ID while keeping the saved secret says so.
+- A new connection, here and on SCP and Secrets Manager, shows its missing
+  fields on the save bar in neutral colors until a field is touched
+  (`incomplete` on the save panel).
+
+Deviations from the Key Vault specification:
+
+- No new URL or ID format checks: the old page only required the fields.
+- The same limits as Secrets Manager: the last rule cannot be removed, the
+  client secret reaches the page decrypted, no overlap detection, no
+  read-only state, and deleting is immediate after a confirmation.
