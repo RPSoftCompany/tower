@@ -384,3 +384,43 @@ Deviations from the Base models specification:
 - Settings is only for administrators, so there is no read-only state.
 - Two existing bugs are fixed: removing one unsaved base model removed every
   unsaved one, and a failed save left the page saving forever.
+
+## Promotions
+
+Master-detail like Custom permissions: bases in their order, each with its
+number of routes, then the base with Edit routes / Overview.
+
+What a route means, as the backend does it: a route of a base goes from a
+source value to a destination value. A version marked for promotion in a
+configuration with the source value is offered under Promotion candidates in
+configurations with the destination value, when their other base values match.
+It goes one way only; nothing is inferred (no reverse or transitive routes, no
+cycle rules).
+
+- All promotions are read in one request (`GET /promotions`), so the route
+  counts and the overview are complete without a request per base or source.
+- Edit routes: "Promote from" (searchable select) → "Promote to" (filter,
+  All / Allowed / Not allowed, checkbox rows with Route added / Route
+  removed). Side by side when the editor is at least 40 rem wide (container
+  query), stacked otherwise. The source is not offered as its own destination,
+  as before. Saved destinations that are no longer values of the base are
+  listed and kept unless unchecked.
+- A row changed while Allowed or Not allowed is on stays visible until the
+  filter changes, so a change does not vanish under the pointer.
+- Overview: every source with its routes, with the pending ones of the source
+  being edited; With routes / All sources and a filter. Edit routes on a source
+  opens it in the editor.
+- The save bar names what is being saved ("Environment · from development",
+  new `context` prop of `savePanel`).
+
+Deviations from the Promotions specification:
+
+- One source is edited at a time, as before: each source is its own promotion
+  document, saved by one request. Switching the source or the base with
+  unsaved routes asks to keep editing, discard or save, like Users and Groups.
+- No review before saving: adding or removing a route only changes which
+  versions are offered as promotion candidates; nothing is copied or deleted.
+- The filter is named Allowed / Not allowed, since a route allows promoting.
+- Settings is only for administrators, so there is no read-only state.
+- If a source has more than one promotion document (there is no unique index),
+  the first one is shown and saved, as before.

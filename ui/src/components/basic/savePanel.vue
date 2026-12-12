@@ -53,6 +53,9 @@
 					<div v-if="reason && !loading" class="tower-save-bar__reason">
 						{{ reason }}
 					</div>
+					<div v-else-if="context && !loading" class="tower-save-bar__context">
+						{{ context }}
+					</div>
 				</div>
 				<q-btn
 					v-if="discardable && !loading"
@@ -90,6 +93,8 @@ const props = defineProps<{
 	// Offer to throw the changes away
 	discardable?: boolean;
 	loading?: boolean;
+	// What the changes belong to, such as the base being edited
+	context?: string;
 }>();
 // What stops saving, if anything
 const reason = computed(() => {
