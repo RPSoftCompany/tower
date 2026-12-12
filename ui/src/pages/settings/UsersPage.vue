@@ -17,375 +17,585 @@
   -->
 
 <template>
-	<div class="tw:flex tw:flex-col tw:justify-between tw:h-full">
-		<div class="tw:flex tw:flex-col tw:items-start tw:overflow-auto">
-			<tower-select
-				v-model="currentUser"
-				v-model:filter="inputValue"
-				:loading="loading"
-				:options="allUsers"
-				class="tw:w-full tw:max-w-md"
-				label="User"
-				option-label="display"
-			>
-				<template #before>
-					<q-icon name="sym_o_person" size="sm" />
-				</template>
-				<template #after>
+	<div class="tower-master-detail">
+		<!-- Unsaved changes, before another user is shown -->
+		<q-dialog v-model="switchDialog">
+			<q-card class="tw:w-110 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">Unsaved changes</div>
+				</q-card-section>
+				<q-card-section>
+					The changes to <strong>{{ currentUserClone?.display }}</strong> have
+					not been saved. Discard them and open
+					<strong>{{ pendingUser?.display ?? 'the new user' }}</strong>?
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Keep editing" />
 					<q-btn
-						aria-label="Add"
-						v-if="inputValue"
+						v-close-popup
+						class="tw:bg-action"
 						flat
-						padding="sm"
-						@click="addUser"
+						label="Discard changes"
+						@click="confirmSwitch"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+
+		<!-- Consequential operations are confirmed -->
+		<q-dialog v-model="confirmDialog.open">
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">{{ confirmDialog.title }}</div>
+				</q-card-section>
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>{{ confirmDialog.text }}</div>
+					<div
+						v-if="confirmDialog.warning"
+						class="tower-inline-warning"
+						role="note"
 					>
-						<q-icon name="sym_o_add" />
-					</q-btn>
-				</template>
-			</tower-select>
-			<transition
-				enter-active-class="animated fadeIn"
-				leave-active-class="animated fadeOut"
-			>
-				<div v-if="currentUserClone" class="tw:flex tw:w-full tw:gap-3">
-					<div class="tw:grow">
-						<div class="tw:mt-5 tw:py-3 tower-panel">
-							<div class="tower-panel__title tw:mb-2 tw:px-3">User details</div>
-							<div class="tw:h-3"></div>
-							<div class="tw:flex tw:pl-1">
-								<q-icon
-									name="sym_o_account_circle"
-									class="tw:text-secondary"
-									size="2rem"
-								/>
-								<div class="tw:pl-2 tw:self-center tw:font-medium">
-									{{ currentUserClone.display }}
-								</div>
-							</div>
-							<div class="tw:flex tw:flex-col tw:mx-3 tw:mt-1 tw:text-sm">
-								<!-- Status -->
-								<div v-if="currentUserClone.username !== 'admin'">
-									<div class="tw:text-xs tw:font-medium tw:text-secondary">
-										Status
-									</div>
-									<template
-										v-if="
-											!currentUser ||
-											currentUserClone.blocked === currentUser?.blocked
-										"
-									>
-										<div
-											class="tw:ml-3"
-											:class="{
-												'tw:text-negative': currentUserClone?.blocked,
-												'tw:text-positive': !currentUserClone?.blocked,
-											}"
-										>
-											{{ currentUserClone?.blocked ? 'Blocked' : 'Active' }}
-										</div>
-									</template>
-									<template v-else>
-										<span
-											class="tw:ml-3"
-											:class="{
-												'tw:text-negative': currentUser?.blocked,
-												'tw:text-positive': !currentUser?.blocked,
-											}"
-										>
-											{{ currentUser?.blocked ? 'Blocked' : 'Active' }}
-										</span>
-										<q-icon
-											name="sym_o_arrow_forward"
-											size="0.875rem"
-											class="tw:mb-1 tw:ml-3"
-										/>
-										<span
-											class="tw:ml-3"
-											:class="{
-												'tw:text-negative': currentUserClone?.blocked,
-												'tw:text-positive': !currentUserClone?.blocked,
-											}"
-										>
-											{{ currentUserClone?.blocked ? 'Blocked' : 'Active' }}
-										</span>
-									</template>
-								</div>
-								<!-- Type -->
-								<div>
-									<div
-										class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
-									>
-										Type
-									</div>
-									<div class="tw:pl-3">{{ currentUserClone.type }}</div>
-								</div>
-								<template v-if="currentUserClone.type === UserType.LDAP">
-									<!-- dn -->
-									<div
-										class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
-									>
-										DN
-									</div>
-									<div class="tw:pl-3">{{ currentUserClone.dn }}</div>
-								</template>
-								<template v-else>
-									<!-- Technical user -->
-									<div v-if="currentUserClone.username !== 'admin'">
-										<div
-											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
-										>
-											Technical user
-										</div>
-										<template
-											v-if="
-												!currentUser ||
-												currentUser?.technicalUser ===
-													currentUserClone.technicalUser
-											"
-										>
-											<div class="tw:ml-3">
-												{{ currentUserClone?.technicalUser ? 'Yes' : 'No' }}
-											</div>
-										</template>
-										<template v-else>
-											<div class="tw:text-warning">
-												<span class="tw:ml-3">{{
-													currentUser?.technicalUser ? 'Yes' : 'No'
-												}}</span>
-												<q-icon
-													name="sym_o_arrow_forward"
-													size="0.875rem"
-													class="tw:pb-1 tw:ml-3"
-												/>
-												<span class="tw:ml-3">{{
-													currentUserClone?.technicalUser ? 'Yes' : 'No'
-												}}</span>
-											</div>
-										</template>
-									</div>
-									<!-- Force password reset -->
-									<div>
-										<div
-											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
-										>
-											Force password reset
-										</div>
-										<template
-											v-if="
-												!currentUser ||
-												currentUser?.newUser === currentUserClone.newUser
-											"
-										>
-											<div class="tw:ml-3">
-												{{ currentUserClone?.newUser ? 'Yes' : 'No' }}
-											</div>
-										</template>
-										<template v-else>
-											<div class="tw:text-warning">
-												<span class="tw:ml-3">{{
-													currentUser?.newUser ? 'Yes' : 'No'
-												}}</span>
-												<q-icon
-													name="sym_o_arrow_forward"
-													size="0.875rem"
-													class="tw:pb-1 tw:ml-3"
-												/>
-												<span class="tw:ml-3">
-													{{ currentUserClone?.newUser ? 'Yes' : 'No' }}
-												</span>
-											</div>
-										</template>
-									</div>
-								</template>
-								<template v-if="accessToken">
-									<div>
-										<div
-											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
-										>
-											Technical access token
-										</div>
-										<div
-											class="tw:inline-block tw:pl-3 tw:text-wrap tw:break-all"
-										>
-											{{ accessToken }}
-											<q-btn
-												aria-label="Copy"
-												flat
-												size="xs"
-												class="q-px-xs"
-												@click="copyTokenToClipboard"
-											>
-												<q-tooltip>Copy token to clipboard</q-tooltip>
-												<q-icon name="sym_o_content_copy" size="xs" />
-											</q-btn>
-										</div>
-									</div>
-								</template>
-							</div>
-						</div>
-						<div
-							v-if="currentUserClone?.username !== 'admin'"
-							class="tw:mt-3 tw:py-3 tower-panel"
+						<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
+						<span>{{ confirmDialog.warning }}</span>
+					</div>
+					<div class="tw:text-secondary tw:text-xs">
+						Nothing changes until you save.
+					</div>
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						:class="
+							confirmDialog.destructive
+								? 'tower-btn-destructive'
+								: 'tw:bg-action'
+						"
+						:label="confirmDialog.action"
+						flat
+						@click="confirmDialog.onConfirm()"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+
+		<!-- Users -->
+		<section
+			v-show="!narrow || !detailOpen"
+			aria-labelledby="tower-users-title"
+			class="tower-entity-list"
+		>
+			<header class="tower-entity-list__header">
+				<div class="tw:flex tw:items-baseline tw:gap-2 tw:min-w-0">
+					<h2 id="tower-users-title" class="tower-entity-list__title">Users</h2>
+					<span v-if="!loading && !loadError" class="tower-entity-list__count">
+						{{ countText }}
+					</span>
+				</div>
+				<q-btn
+					class="tw:bg-action tw:ml-auto"
+					flat
+					icon="sym_o_add"
+					label="Add user"
+					no-caps
+					@click="requestSelect('new')"
+				/>
+			</header>
+			<div class="tower-entity-list__search">
+				<q-input
+					v-model="search"
+					aria-label="Find user"
+					clear-icon="sym_o_close"
+					clearable
+					dense
+					outlined
+					placeholder="Find user..."
+				>
+					<template #prepend>
+						<q-icon name="sym_o_search" size="1rem" />
+					</template>
+				</q-input>
+			</div>
+
+			<div class="tower-entity-list__items">
+				<div
+					v-if="loading && allUsers.length === 0"
+					class="tower-entity-list__state"
+				>
+					<q-spinner size="1.25rem" />
+					<span>Loading users…</span>
+				</div>
+				<empty-state
+					v-else-if="loadError"
+					error
+					icon="sym_o_error"
+					text="Check your connection and try again."
+					title="Users could not be loaded"
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_refresh"
+						label="Try again"
+						@click="getUsers"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="allUsers.length === 0"
+					icon="sym_o_person_off"
+					text="Add a user to give someone access to Tower."
+					title="No users yet"
+				/>
+				<empty-state
+					v-else-if="filteredUsers.length === 0"
+					icon="sym_o_search_off"
+					title="No users match your search."
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						label="Clear search"
+						@click="search = ''"
+					/>
+				</empty-state>
+				<ul v-else aria-label="Users" class="tower-entity-list__list">
+					<li v-for="user of filteredUsers" :key="user._id">
+						<button
+							:aria-current="user._id === selectedId ? 'true' : undefined"
+							:class="{
+								'tower-entity-item--active': user._id === selectedId,
+							}"
+							class="tower-entity-item"
+							type="button"
+							@click="requestSelect(user._id ?? '')"
+							@keydown.down.prevent="moveFocus($event, 1)"
+							@keydown.up.prevent="moveFocus($event, -1)"
 						>
-							<div class="tower-panel__title tw:mb-2 tw:px-3">User groups</div>
-							<div class="tw:h-3"></div>
-							<tower-select
-								v-model="currentUserClone.groups"
-								:options="allGroups"
-								class="tw:w-full tw:my-2 tw:px-3"
-								label="User groups"
-								multiple
-								use-chips
-								use-input
-								:dense="false"
+							<q-icon
+								:name="userIcon(user)"
+								aria-hidden="true"
+								class="tower-entity-item__icon"
+								size="1.125rem"
+							/>
+							<span class="tw:flex-1 tw:min-w-0">
+								<span :title="user.display" class="tower-entity-item__name">{{
+									user.display
+								}}</span>
+								<span class="tower-entity-item__meta">{{
+									user.technicalUser ? 'Technical' : authLabel(user.type)
+								}}</span>
+							</span>
+							<span
+								:class="`tower-status--${statusOf(user).tone}`"
+								class="tower-status"
 							>
+								{{ statusOf(user).label }}
+							</span>
+						</button>
+					</li>
+				</ul>
+			</div>
+		</section>
+
+		<!-- The chosen user -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="User details"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All users"
+				no-caps
+				@click="detailOpen = false"
+			/>
+			<empty-state
+				v-if="!currentUserClone"
+				icon="sym_o_person"
+				title="Select a user to view and manage their account."
+			/>
+			<template v-else>
+				<!-- Identity -->
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon
+							:name="userIcon(currentUserClone)"
+							aria-hidden="true"
+							size="1.5rem"
+						/>
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<div
+							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+						>
+							<h2
+								:title="currentUserClone.display"
+								class="tower-entity-header__name"
+							>
+								{{ isNew ? 'New user' : currentUserClone.display }}
+							</h2>
+							<span
+								v-if="!isNew && currentUser"
+								:class="`tower-status--${statusOf(currentUser).tone}`"
+								class="tower-status"
+								>{{ statusOf(currentUser).label }}</span
+							>
+						</div>
+						<div class="tower-entity-header__meta">
+							{{ authLabel(currentUserClone.type) }} ·
+							{{ classification(currentUserClone) }}
+						</div>
+					</div>
+				</header>
+
+				<div class="tower-detail__sections">
+					<!-- A new user -->
+					<settings-section
+						v-if="isNew"
+						description="A local account. It gets a temporary password, shown once after saving, and must change it at the first sign-in."
+						icon="sym_o_person_add"
+						title="New user"
+					>
+						<q-input
+							ref="usernameInput"
+							v-model="currentUserClone.username"
+							:rules="[usernameRule]"
+							autofocus
+							class="tw:max-w-md"
+							dense
+							label="Username"
+							outlined
+							@update:model-value="
+								currentUserClone.display = String($event ?? '')
+							"
+						/>
+					</settings-section>
+
+					<!-- Account details -->
+					<settings-section
+						v-else
+						description="Identity and authentication information."
+						icon="sym_o_info"
+						title="Account details"
+					>
+						<dl class="tower-meta-grid">
+							<div>
+								<dt>Authentication</dt>
+								<dd>{{ authLabel(currentUserClone.type) }}</dd>
+							</div>
+							<div>
+								<dt>Status</dt>
+								<dd>
+									<span
+										:class="`tower-status-text--${statusOf(currentUser).tone}`"
+										class="tower-status-text"
+										>{{ statusOf(currentUser).label }}</span
+									>
+								</dd>
+							</div>
+							<div>
+								<dt>Technical user</dt>
+								<dd>
+									{{
+										!canBeTechnical
+											? 'Not applicable'
+											: currentUser?.technicalUser
+												? 'Yes'
+												: 'No'
+									}}
+								</dd>
+							</div>
+							<div>
+								<dt>Force password reset</dt>
+								<dd>
+									{{
+										currentUserClone.type !== UserType.LOCAL
+											? 'Not applicable'
+											: currentUser?.newUser
+												? 'Yes, at the next sign-in'
+												: 'No'
+									}}
+								</dd>
+							</div>
+							<div v-if="currentUserClone.dn" class="tower-meta-grid__wide">
+								<dt>Distinguished name</dt>
+								<dd class="tower-mono tw:break-all">
+									{{ currentUserClone.dn }}
+								</dd>
+							</div>
+						</dl>
+					</settings-section>
+
+					<!-- Groups -->
+					<settings-section
+						description="Manage the groups assigned to this user."
+						icon="sym_o_group"
+						title="Group membership"
+					>
+						<p v-if="isAdmin" class="tower-settings-note">
+							The administrator has every permission; groups do not apply to it.
+						</p>
+						<template v-else>
+							<q-select
+								v-model="currentUserClone.groups"
+								:options="groupOptions"
+								aria-label="Groups"
+								clearable
+								dense
+								multiple
+								outlined
+								placeholder="Add a group"
+								use-input
+								@filter="filterGroups"
+							>
+								<template #selected-item="scope">
+									<q-chip
+										:class="{
+											'tower-group-chip--added': !currentUser?.groups.includes(
+												scope.opt,
+											),
+										}"
+										:remove-aria-label="`Remove ${scope.opt}`"
+										class="tower-group-chip"
+										dense
+										removable
+										@remove="scope.removeAtIndex(scope.index)"
+									>
+										<span class="tw:truncate">{{ scope.opt }}</span>
+										<span
+											v-if="!currentUser?.groups.includes(scope.opt)"
+											class="tower-group-chip__new"
+											>new</span
+										>
+									</q-chip>
+								</template>
 								<template #option="scope">
 									<q-item v-bind="scope.itemProps">
-										<q-item-section avatar>
+										<q-item-section side>
 											<q-icon
 												:name="
 													scope.selected
 														? 'sym_o_check_box'
 														: 'sym_o_check_box_outline_blank'
 												"
-												class="heavy"
-												size="sm"
+												size="1.125rem"
 											/>
 										</q-item-section>
-										<q-item-section>
-											<q-item-label>{{ scope.opt }}</q-item-label>
-										</q-item-section>
+										<q-item-section>{{ scope.opt }}</q-item-section>
 									</q-item>
 								</template>
-								<template v-slot:selected>
-									<template
-										v-for="group of currentUserClone?.groups"
-										:key="group"
-									>
-										<template v-if="currentUser?.groups.includes(group)">
-											<q-chip
-												dense
-												color="dark"
-												text-color="secondary"
-												class="tw:px-3 tw:border tw:border-line"
-												>{{ group }}
-											</q-chip>
-										</template>
-										<template v-else>
-											<q-chip
-												dense
-												color="secondary"
-												text-color="dark"
-												class="tw:px-3 tw:border tw:border-line"
-												>{{ group }}
-											</q-chip>
-										</template>
-									</template>
+								<template #no-option>
+									<q-item>
+										<q-item-section class="tw:text-muted"
+											>No groups match</q-item-section
+										>
+									</q-item>
 								</template>
-							</tower-select>
-						</div>
-					</div>
-					<div class="tw:w-80 tw:flex-none tw:min-w-68">
-						<div
-							v-if="currentUserClone?.type !== UserType.LDAP && currentUser"
-							class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel"
-						>
-							<div class="tower-panel__title tw:mx-3">Reset password</div>
-							<div class="tw:text-muted tw:mx-3">
-								User will get a random password, shown after saving, and will be
-								prompted to change it during the next login
-							</div>
-							<div class="tw:h-3"></div>
-							<q-btn
-								class="tw:bg-action tw:mx-3 tw:grow"
-								flat
-								text-color="primary"
-								@click="resetPassword"
+							</q-select>
+							<p
+								v-if="currentUserClone.groups.length === 0"
+								class="tower-settings-note"
 							>
-								<q-icon class="tw:mr-3" name="sym_o_lock_reset" size="sm" />
+								Not in any group yet: this user can sign in but has no
+								permissions.
+							</p>
+						</template>
+					</settings-section>
+
+					<!-- Account management -->
+					<settings-section
+						v-if="!isNew"
+						description="Administrative operations for this account."
+						icon="sym_o_key"
+						title="Account management"
+					>
+						<!-- Password -->
+						<settings-action-row
+							v-if="currentUserClone.type === UserType.LOCAL"
+							description="Generate a temporary password, shown once after saving. The user must change it at the next sign-in."
+							icon="sym_o_lock_reset"
+							title="Reset password"
+						>
+							<div v-if="pendingReset" class="tower-pending" role="status">
 								{{
-									currentUserClone?.newUser
-										? 'Undo password reset'
-										: 'Reset user password'
+									currentUserClone.newUser
+										? 'A temporary password will be generated when you save.'
+										: 'The password reset will be cancelled when you save.'
 								}}
-							</q-btn>
-						</div>
-						<div
-							v-if="currentUserClone?.username !== 'admin'"
-							:class="{
-								'tw:mt-5':
-									currentUserClone?.type === UserType.LDAP || !currentUser,
-								'tw:mt-3':
-									currentUserClone?.type !== UserType.LDAP && currentUser,
-							}"
-							class="tw:flex tw:flex-col tw:py-3 tower-panel"
-						>
-							<div class="tower-panel__title tw:mx-3">Block user</div>
-							<div class="tw:text-muted tw:mx-3">Lock user account</div>
-							<div class="tw:h-3"></div>
-							<q-btn
-								v-if="currentUserClone?.username !== 'admin'"
-								class="tw:bg-action tw:mx-3 tw:grow"
-								flat
-								text-color="primary"
-								@click="blockUser"
-							>
-								<q-icon class="tw:mr-3" name="sym_o_lock" size="sm" />
-								{{ !currentUserClone?.blocked ? 'Block user' : 'Unblock user' }}
-							</q-btn>
-						</div>
-						<div
-							v-if="
-								currentUserClone?.type !== UserType.LDAP &&
-								currentUserClone?.username !== 'admin'
+							</div>
+							<template #action>
+								<q-btn
+									class="tower-btn-secondary"
+									flat
+									:label="
+										pendingReset
+											? 'Undo'
+											: currentUser?.newUser
+												? 'Cancel reset'
+												: 'Reset password'
+									"
+									no-caps
+									@click="resetPassword"
+								/>
+							</template>
+						</settings-action-row>
+						<settings-action-row
+							v-else
+							:description="
+								currentUserClone.type === UserType.LDAP
+									? 'This account authenticates through LDAP. Its password is managed in the directory, outside Tower.'
+									: 'This account authenticates through single sign-on. Its password is managed by the identity provider, outside Tower.'
 							"
-							class="tw:mt-3 tw:py-3 tw:flex tw:flex-col tower-panel"
+							icon="sym_o_lock"
+							title="Password"
 						>
-							<div class="tower-panel__title tw:mx-3">Technical user</div>
-							<div class="tw:text-muted tw:mx-3">
-								<div>
-									Technical users access token never expire, but they're not
-									able to login to the user interface.
-								</div>
-								<div>Use this feature for your scripts and API execution</div>
-							</div>
-							<div class="tw:h-3"></div>
-							<q-btn
-								class="tw:bg-action tw:mx-3 tw:grow"
-								@click="setAsTechnical"
-								flat
-								text-color="primary"
-							>
-								<q-icon class="tw:mr-3" name="sym_o_api" size="sm" />
+							<template #action>
+								<span class="tower-tag">External authentication</span>
+							</template>
+						</settings-action-row>
+
+						<!-- Block -->
+						<settings-action-row
+							v-if="!isAdmin"
+							:description="
+								currentUser?.blocked
+									? 'Let this user access Tower again.'
+									: 'Prevent this user from accessing Tower: signing in, open sessions and access tokens all stop working.'
+							"
+							:title="currentUser?.blocked ? 'Unblock user' : 'Block user'"
+							icon="sym_o_block"
+						>
+							<div v-if="pendingBlock" class="tower-pending" role="status">
 								{{
-									currentUserClone?.technicalUser
-										? 'Revoke technical user'
-										: 'Set as technical user'
+									currentUserClone.blocked
+										? 'Will be blocked when you save.'
+										: 'Will be unblocked when you save.'
 								}}
-							</q-btn>
-						</div>
-					</div>
+							</div>
+							<template #action>
+								<q-btn
+									v-if="pendingBlock"
+									class="tower-btn-secondary"
+									flat
+									label="Undo"
+									no-caps
+									@click="currentUserClone.blocked = !!currentUser?.blocked"
+								/>
+								<q-btn
+									v-else-if="currentUser?.blocked"
+									class="tower-btn-secondary"
+									flat
+									label="Unblock user"
+									no-caps
+									@click="currentUserClone.blocked = false"
+								/>
+								<q-btn
+									v-else
+									class="tower-btn-destructive"
+									flat
+									label="Block user"
+									no-caps
+									@click="askBlock"
+								/>
+							</template>
+						</settings-action-row>
+
+						<!-- Technical user -->
+						<settings-action-row
+							v-if="canBeTechnical"
+							description="For scripts and API calls: the account gets an access token that never expires."
+							icon="sym_o_api"
+							title="Technical user"
+						>
+							<div v-if="pendingTechnical" class="tower-pending" role="status">
+								{{
+									currentUserClone.technicalUser
+										? 'Will become a technical user when you save; its token is shown here then.'
+										: 'Will stop being a technical user when you save.'
+								}}
+							</div>
+							<div v-else-if="accessToken" class="tower-token">
+								<span class="tower-token__label">Access token</span>
+								<code class="tower-token__value">{{
+									tokenVisible ? accessToken : '••••••••••••••••'
+								}}</code>
+								<q-btn
+									:aria-label="tokenVisible ? 'Hide token' : 'Show token'"
+									:icon="
+										tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+									"
+									flat
+									padding="xs"
+									@click="tokenVisible = !tokenVisible"
+								/>
+								<q-btn
+									aria-label="Copy token"
+									flat
+									icon="sym_o_content_copy"
+									padding="xs"
+									@click="copyTokenToClipboard"
+								/>
+							</div>
+							<template #action>
+								<q-btn
+									v-if="pendingTechnical"
+									class="tower-btn-secondary"
+									flat
+									label="Undo"
+									no-caps
+									@click="
+										currentUserClone.technicalUser =
+											currentUser?.technicalUser ?? false
+									"
+								/>
+								<q-btn
+									v-else
+									class="tower-btn-secondary"
+									flat
+									:label="
+										currentUser?.technicalUser
+											? 'Revoke technical user'
+											: 'Set as technical user'
+									"
+									no-caps
+									@click="askTechnical"
+								/>
+							</template>
+						</settings-action-row>
+					</settings-section>
 				</div>
-			</transition>
-		</div>
-		<div>
+			</template>
 			<save-panel
 				v-if="currentUserClone"
+				:blocked-text="
+					isNew && usernameRule(currentUserClone.username) !== true
+						? String(usernameRule(currentUserClone.username))
+						: ''
+				"
+				:change-count="changeCount"
+				:loading="saving"
 				:save-enabled="isDifferent"
+				class="tower-detail__save"
+				discardable
+				@discard="discardChanges"
 				@save-clicked="saveUser"
-				:loading="loading"
 			/>
-		</div>
+		</section>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import TowerSelect from 'components/basic/towerSelect.vue';
-import { computed, onMounted, ref, Ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, Ref, watch } from 'vue';
 import { User, UserType } from 'pages/settings/types/user';
 import { towerAxios } from 'boot/axios';
 import { Group } from 'pages/settings/types/group';
 import SavePanel from 'components/basic/savePanel.vue';
+import EmptyState from 'components/basic/emptyState.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsActionRow from 'components/settings/settingsActionRow.vue';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { navigationStore } from 'stores/navigation';
 
@@ -399,18 +609,39 @@ const navigationSt = navigationStore();
 // Data
 //====================================================
 const allUsers: Ref<Array<User>> = ref([]);
+const allGroups: Ref<Array<string>> = ref([]);
+const groupOptions: Ref<Array<string>> = ref([]);
+
+// The user shown: its id, or 'new' while a user is being added
+const selectedId: Ref<string | null> = ref(null);
 const currentUser: Ref<User | null> = ref(null);
 const currentUserClone: Ref<User | null> = ref(null);
 
-const allGroups: Ref<Array<string>> = ref([]);
-
 const loading = ref(false);
-
-const inputValue = ref('');
+const loadError = ref(false);
+const saving = ref(false);
+const search = ref('');
 
 const accessToken = ref('');
+const tokenVisible = ref(false);
 
-let newUser = false;
+// On narrow screens the list and the details take turns
+const narrow = computed(() => $q.screen.width < 1100);
+const detailOpen = ref(false);
+
+// Switching away from unsaved changes
+const switchDialog = ref(false);
+const pendingId: Ref<string | null> = ref(null);
+
+const confirmDialog = reactive({
+	open: false,
+	title: '',
+	text: '',
+	warning: '',
+	action: '',
+	destructive: false,
+	onConfirm: () => {},
+});
 
 //====================================================
 // onMounted
@@ -422,64 +653,196 @@ onMounted(async () => {
 //====================================================
 // Computed
 //====================================================
-const isDifferent = computed(() => {
-	if (currentUserClone.value && currentUser.value) {
-		if (currentUserClone.value.newUser !== currentUser.value.newUser) {
-			return true;
-		}
+const isNew = computed(() => selectedId.value === 'new');
+const isAdmin = computed(() => currentUserClone.value?.username === 'admin');
 
-		if (currentUserClone.value.blocked !== currentUser.value.blocked) {
-			return true;
-		}
+// LDAP accounts and the administrator cannot be technical users
+const canBeTechnical = computed(() => {
+	return (
+		!!currentUserClone.value &&
+		currentUserClone.value.type !== UserType.LDAP &&
+		!isAdmin.value
+	);
+});
 
-		if (
-			currentUserClone.value.technicalUser !== currentUser.value.technicalUser
-		) {
-			return true;
-		}
-
-		if (
-			currentUserClone.value.groups.length !== currentUser.value.groups.length
-		) {
-			return true;
-		}
-
-		return currentUserClone.value.groups.some((cloneGroup) => {
-			return !currentUser.value?.groups.some((el) => {
-				return el === cloneGroup;
-			});
-		});
-	} else if (!currentUser.value && currentUserClone.value) {
-		return true;
+const filteredUsers = computed(() => {
+	const text = search.value?.toLowerCase() ?? '';
+	if (!text) {
+		return allUsers.value;
 	}
 
-	return false;
+	return allUsers.value.filter((user) => {
+		return (
+			(user.display ?? '').toLowerCase().includes(text) ||
+			user.username.toLowerCase().includes(text)
+		);
+	});
+});
+
+const countText = computed(() => {
+	const total = allUsers.value.length;
+	const word = total === 1 ? 'account' : 'accounts';
+	return search.value
+		? `${filteredUsers.value.length} of ${total} ${word}`
+		: `${total} ${word}`;
+});
+
+const pendingUser = computed(() => {
+	return allUsers.value.find((el) => el._id === pendingId.value) ?? null;
+});
+
+const pendingReset = computed(() => {
+	return (
+		!!currentUser.value &&
+		currentUserClone.value?.newUser !== currentUser.value.newUser
+	);
+});
+
+const pendingBlock = computed(() => {
+	return (
+		!!currentUser.value &&
+		!!currentUserClone.value?.blocked !== !!currentUser.value.blocked
+	);
+});
+
+const pendingTechnical = computed(() => {
+	return (
+		!!currentUser.value &&
+		!!currentUserClone.value?.technicalUser !==
+			!!currentUser.value.technicalUser
+	);
+});
+
+const groupsChanged = computed(() => {
+	if (!currentUser.value || !currentUserClone.value) {
+		return false;
+	}
+
+	const before = currentUser.value.groups;
+	const after = currentUserClone.value.groups;
+	return (
+		before.length !== after.length || after.some((el) => !before.includes(el))
+	);
+});
+
+const changeCount = computed(() => {
+	return [
+		pendingReset.value,
+		pendingBlock.value,
+		pendingTechnical.value,
+		groupsChanged.value,
+	].filter(Boolean).length;
+});
+
+const isDifferent = computed(() => {
+	if (isNew.value) {
+		return !!currentUserClone.value;
+	}
+
+	return changeCount.value > 0;
 });
 
 //====================================================
 // Methods
 //====================================================
 /**
+ * How an account signs in, in words
+ */
+const authLabel = (type?: UserType) => {
+	if (type === UserType.LDAP) {
+		return 'LDAP';
+	}
+
+	if (type === UserType.OPEN_ID) {
+		return 'Single sign-on';
+	}
+
+	return 'Local account';
+};
+
+const classification = (user: User) => {
+	if (user.username === 'admin' && user.type === UserType.LOCAL) {
+		return 'Built-in administrator';
+	}
+
+	return user.technicalUser ? 'Technical account' : 'User account';
+};
+
+const userIcon = (user: User) => {
+	return user.technicalUser ? 'sym_o_memory' : 'sym_o_person';
+};
+
+const statusOf = (user: User | null) => {
+	if (user?.blocked) {
+		return { label: 'Blocked', tone: 'error' };
+	}
+
+	if (user?.temporaryBlocked) {
+		return { label: 'Temporarily blocked', tone: 'warning' };
+	}
+
+	return { label: 'Active', tone: 'success' };
+};
+
+const usernameRule = (value: string) => {
+	if (!value?.trim()) {
+		return 'Enter a username';
+	}
+
+	if (allUsers.value.some((el) => el.username === value)) {
+		return 'A user with this username exists already';
+	}
+
+	return true;
+};
+
+/**
+ * Up and down move between users without leaving the list
+ */
+const moveFocus = (event: KeyboardEvent, step: number) => {
+	const buttons = Array.from(
+		(event.currentTarget as HTMLElement)
+			.closest('ul')
+			?.querySelectorAll<HTMLElement>('button.tower-entity-item') ?? [],
+	);
+	const index = buttons.indexOf(event.currentTarget as HTMLElement);
+	buttons[index + step]?.focus();
+};
+
+const filterGroups = (
+	value: string,
+	update: (callback: () => void) => void,
+) => {
+	update(() => {
+		const text = value.toLowerCase();
+		groupOptions.value = allGroups.value.filter((el) =>
+			el.toLowerCase().includes(text),
+		);
+	});
+};
+
+/**
  * getUsers
  */
 const getUsers = async () => {
 	loading.value = true;
+	loadError.value = false;
 
-	const filterUsers = {
-		order: 'username ASC',
-	};
+	try {
+		const filterUsers = {
+			order: 'username ASC',
+		};
 
-	const responseUsers = await towerAxios.get(
-		`/members?filter=${JSON.stringify(filterUsers, undefined, '')}`,
-	);
+		const responseUsers = await towerAxios.get(
+			`/members?filter=${JSON.stringify(filterUsers, undefined, '')}`,
+		);
 
-	if (responseUsers.status === 200) {
-		allUsers.value = [];
-		responseUsers.data.forEach((user: User) => {
-			allUsers.value.push({
+		if (responseUsers.status === 200) {
+			allUsers.value = responseUsers.data.map((user: User) => ({
 				newUser: user.newUser,
 				groups: user.groups,
 				blocked: user.blocked,
+				temporaryBlocked: user.temporaryBlocked,
 				technicalUser: user.technicalUser,
 				display: user.type === 'ldap' ? user.display : user.username,
 				dn: user.dn,
@@ -487,35 +850,154 @@ const getUsers = async () => {
 				username: user.username,
 				_id: user._id,
 				realm: user.realm,
-			});
-		});
-	}
+			}));
+		}
 
-	const filterGroups = {
-		order: 'name ASC',
-	};
+		const filterGroups = {
+			order: 'name ASC',
+		};
 
-	const responseGroups = await towerAxios.get(
-		`/groups?$filter=${JSON.stringify(filterGroups, undefined, '')}`,
-	);
-	if (responseGroups.status === 200) {
-		allGroups.value = [];
-		responseGroups.data.forEach((group: Group) => {
-			allGroups.value.push(group.name);
-		});
+		const responseGroups = await towerAxios.get(
+			`/groups?$filter=${JSON.stringify(filterGroups, undefined, '')}`,
+		);
+		if (responseGroups.status === 200) {
+			allGroups.value = responseGroups.data.map((group: Group) => group.name);
+			groupOptions.value = allGroups.value;
+		}
+	} catch (e) {
+		loadError.value = true;
 	}
 
 	loading.value = false;
 };
 
 /**
- * setAsTechnical
+ * Shows a user, or asks first when there are unsaved changes
  */
-const setAsTechnical = () => {
-	if (currentUserClone.value) {
-		currentUserClone.value.technicalUser =
-			!currentUserClone.value.technicalUser;
+const requestSelect = (id: string) => {
+	if (id === selectedId.value) {
+		detailOpen.value = true;
+		return;
 	}
+
+	if (isDifferent.value) {
+		pendingId.value = id;
+		switchDialog.value = true;
+		return;
+	}
+
+	select(id);
+};
+
+const confirmSwitch = () => {
+	if (pendingId.value) {
+		select(pendingId.value);
+	}
+};
+
+/**
+ * Shows a user: its details always come from the same, current selection
+ */
+const select = (id: string) => {
+	selectedId.value = id;
+	detailOpen.value = true;
+	accessToken.value = '';
+	tokenVisible.value = false;
+
+	if (id === 'new') {
+		currentUser.value = null;
+		currentUserClone.value = {
+			newUser: true,
+			technicalUser: false,
+			groups: [],
+			blocked: false,
+			username: '',
+			type: UserType.LOCAL,
+			display: '',
+		};
+		return;
+	}
+
+	const user = allUsers.value.find((el) => el._id === id) ?? null;
+	currentUser.value = user;
+	currentUserClone.value = user ? cloneUser(user) : null;
+
+	if (user?.technicalUser) {
+		void loadToken(id);
+	}
+};
+
+const cloneUser = (user: User): User => ({
+	...user,
+	groups: [...user.groups],
+});
+
+/**
+ * The access token of a technical user; ignored if another user was chosen meanwhile
+ */
+const loadToken = async (id: string) => {
+	try {
+		const response = await towerAxios.get(
+			`/members/getTechnicalUserToken?userId=${id}`,
+		);
+		if (response.status === 200 && selectedId.value === id) {
+			accessToken.value = response.data;
+		}
+	} catch (e) {
+		// IGNORE
+	}
+};
+
+const discardChanges = () => {
+	if (isNew.value) {
+		selectedId.value = null;
+		currentUserClone.value = null;
+		detailOpen.value = false;
+		return;
+	}
+
+	if (currentUser.value) {
+		currentUserClone.value = cloneUser(currentUser.value);
+	}
+};
+
+const askBlock = () => {
+	const name = currentUserClone.value?.display ?? '';
+	Object.assign(confirmDialog, {
+		open: true,
+		title: `Block ${name}?`,
+		text: `${name} will not be able to sign in, and their open sessions and access tokens will stop working.`,
+		warning: '',
+		action: 'Block user',
+		destructive: true,
+		onConfirm: () => {
+			if (currentUserClone.value) {
+				currentUserClone.value.blocked = true;
+			}
+		},
+	});
+};
+
+const askTechnical = () => {
+	const name = currentUserClone.value?.display ?? '';
+	const set = !currentUser.value?.technicalUser;
+	Object.assign(confirmDialog, {
+		open: true,
+		title: set
+			? `Make ${name} a technical user?`
+			: `Revoke technical user from ${name}?`,
+		text: set
+			? `${name} gets an access token for scripts and API calls, shown here after saving. Their current sessions end.`
+			: `The access token of ${name} is deleted, so scripts that use it stop working. Their current sessions end too.`,
+		warning: set ? 'The access token never expires.' : '',
+		action: set ? 'Set as technical user' : 'Revoke technical user',
+		destructive: !set,
+		onConfirm: () => {
+			if (currentUserClone.value) {
+				currentUserClone.value.technicalUser = set;
+			}
+		},
+	});
 };
 
 /**
@@ -524,15 +1006,7 @@ const setAsTechnical = () => {
 const copyTokenToClipboard = () => {
 	if (accessToken.value) {
 		copyToClipboard(accessToken.value);
-	}
-};
-
-/**
- * blockUser
- */
-const blockUser = () => {
-	if (currentUserClone.value) {
-		currentUserClone.value.blocked = !currentUserClone.value.blocked;
+		$q.notify({ position: 'top', message: 'Token copied' });
 	}
 };
 
@@ -543,23 +1017,6 @@ const resetPassword = () => {
 	if (currentUserClone.value) {
 		currentUserClone.value.newUser = !currentUserClone.value.newUser;
 	}
-};
-
-/**
- * addUser
- */
-const addUser = () => {
-	newUser = true;
-	currentUser.value = null;
-	currentUserClone.value = {
-		newUser: true,
-		technicalUser: false,
-		groups: [],
-		blocked: false,
-		username: inputValue.value,
-		type: UserType.LOCAL,
-		display: inputValue.value,
-	};
 };
 
 /**
@@ -600,14 +1057,16 @@ const saveUser = async () => {
 		return;
 	}
 
-	loading.value = true;
+	const creating = isNew.value;
+	saving.value = true;
 
-	let toSave: User = currentUserClone.value;
+	let toSave: User = { ...currentUserClone.value };
+	delete toSave.temporaryBlocked;
 
 	if (toSave.type === 'local') {
 		toSave = {
 			type: UserType.LOCAL,
-			blocked: toSave.blocked,
+			blocked: !!toSave.blocked,
 			username: toSave.username,
 			technicalUser: toSave.technicalUser,
 			newUser: toSave.newUser,
@@ -622,7 +1081,7 @@ const saveUser = async () => {
 	}
 
 	try {
-		if (!newUser) {
+		if (!creating) {
 			await towerAxios.patch(`/members/${currentUserClone.value._id}`, toSave);
 		} else {
 			await towerAxios.post('/members', toSave);
@@ -635,26 +1094,26 @@ const saveUser = async () => {
 		await getUsers();
 
 		const user = allUsers.value.find((el) => {
-			if (newUser) {
-				return el.username === currentUserClone.value?.username;
-			} else {
-				return el._id === currentUser.value?._id;
-			}
+			return creating
+				? el.username === currentUserClone.value?.username
+				: el._id === currentUser.value?._id;
 		});
 
 		if (user) {
 			if (
 				currentUserClone.value.technicalUser !==
-				currentUser.value?.technicalUser
+				(currentUser.value?.technicalUser ?? false)
 			) {
 				await towerAxios.post(
 					`/members/setAsTechnicalUser?isTechUser=${currentUserClone.value.technicalUser}&userId=${user._id}`,
 				);
+				await getUsers();
 			}
 
-			currentUser.value = user;
+			select(user._id ?? '');
 		}
 	} catch (e) {
+		// The changes stay, so that saving can be tried again
 		$q.notify({
 			color: 'negative',
 			position: 'top',
@@ -662,7 +1121,7 @@ const saveUser = async () => {
 			message: 'Error saving user data',
 		});
 
-		loading.value = false;
+		saving.value = false;
 		return;
 	}
 
@@ -672,57 +1131,17 @@ const saveUser = async () => {
 		message: 'User data saved successfully',
 	});
 
-	loading.value = false;
+	saving.value = false;
+	await nextTick();
 };
 
 //====================================================
 // watch
 //====================================================
 watch(
-	() => currentUser.value,
-	async (current) => {
-		accessToken.value = '';
-
-		if (current) {
-			newUser = false;
-
-			if (current.technicalUser) {
-				try {
-					const response = await towerAxios.get(
-						`/members/getTechnicalUserToken?userId=${current._id}`,
-					);
-					if (response.status === 200) {
-						accessToken.value = response.data;
-					}
-				} catch (e) {
-					// IGNORE
-				}
-			}
-
-			currentUserClone.value = {
-				username: current.username,
-				technicalUser: current.technicalUser,
-				display: current.display,
-				groups: [...current.groups],
-				dn: current.dn,
-				newUser: current.newUser,
-				type: current.type,
-				realm: current.realm,
-				_id: current._id,
-				blocked: current.blocked,
-			};
-		} else {
-			if (!newUser) {
-				currentUserClone.value = null;
-			}
-		}
-	},
-);
-
-watch(
 	() => isDifferent.value,
 	(current) => {
-		if (current && !loading.value) {
+		if (current && !saving.value) {
 			navigationSt.preventNavigation();
 		} else {
 			navigationSt.allowNavigation();
@@ -730,5 +1149,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped></style>

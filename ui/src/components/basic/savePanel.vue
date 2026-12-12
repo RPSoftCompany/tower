@@ -55,6 +55,14 @@
 					</div>
 				</div>
 				<q-btn
+					v-if="discardable && !loading"
+					class="tower-save-bar__discard"
+					flat
+					label="Discard"
+					no-caps
+					@click="emit('discard')"
+				/>
+				<q-btn
 					:disable="!saveEnabled || !!reason || loading"
 					:label="loading ? 'Saving…' : 'Save changes'"
 					class="tower-save-bar__action"
@@ -79,6 +87,8 @@ const props = defineProps<{
 	errorText?: string;
 	blockedText?: string;
 	changeCount?: number;
+	// Offer to throw the changes away
+	discardable?: boolean;
 	loading?: boolean;
 }>();
 // What stops saving, if anything
@@ -93,7 +103,7 @@ const reason = computed(() => {
 //====================================================
 // Emits
 //====================================================
-const emit = defineEmits(['saveClicked']);
+const emit = defineEmits(['saveClicked', 'discard']);
 </script>
 
 <style scoped></style>

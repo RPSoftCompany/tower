@@ -18,8 +18,11 @@
 
 <template>
 	<div class="tw:h-full tw:flex tw:flex-col">
-		<div>
-			<h1 class="tw:mb-4">Settings</h1>
+		<div class="tw:flex-none">
+			<h1>Settings</h1>
+			<p class="tower-page-description">
+				Manage Tower's security, configuration and integrations.
+			</p>
 			<q-tabs v-model="groupTab" align="left" class="tower-tabs" dense>
 				<q-tab label="Users and permissions" name="usersAndPermissions" />
 				<q-tab label="Configuration" name="configurationSettings" />
@@ -27,37 +30,34 @@
 				<q-tab label="Connections" name="connections" />
 				<q-tab label="Audit" name="audit" />
 			</q-tabs>
-			<q-tabs
-				v-model="selectedNode"
-				align="left"
-				class="tower-subtabs"
-				dense
-				indicator-color="transparent"
-			>
-				<q-tab
-					v-for="tab of groups[groupTab] ?? []"
-					:key="tab.label"
-					:label="tab.label"
-					:name="tab.url"
-				/>
-			</q-tabs>
 		</div>
-		<div class="tw:w-full tw:flex-1 tw:min-h-0 tw:pt-6">
-			<router-view v-slot="{ Component }">
-				<transition
-					enter-active-class="animated fadeIn"
-					leave-active-class="animated fadeOut"
-					mode="out-in"
-				>
-					<component :is="Component" />
-				</transition>
-			</router-view>
+		<div class="tower-settings-body">
+			<!-- Sections of the category, when it has more than one -->
+			<settings-context-nav
+				v-if="currentTabs.length > 1"
+				v-model="selectedNode"
+				:items="currentTabs"
+				:label="`Sections of ${currentTabLabel}`"
+				class="tower-settings-body__nav"
+			/>
+			<div class="tower-settings-body__content">
+				<router-view v-slot="{ Component }">
+					<transition
+						enter-active-class="animated fadeIn"
+						leave-active-class="animated fadeOut"
+						mode="out-in"
+					>
+						<component :is="Component" />
+					</transition>
+				</router-view>
+			</div>
 		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import SettingsContextNav from 'components/settings/settingsContextNav.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { navigationStore } from 'stores/navigation';
 
@@ -67,6 +67,7 @@ import { navigationStore } from 'stores/navigation';
 interface Tab {
 	label: string;
 	url: string;
+	icon: string;
 }
 
 //====================================================
@@ -82,14 +83,17 @@ const usersAndPermissions: Array<Tab> = [
 	{
 		label: 'Users',
 		url: 'users',
+		icon: 'sym_o_person',
 	},
 	{
 		label: 'Groups',
 		url: 'groups',
+		icon: 'sym_o_group',
 	},
 	{
 		label: 'Custom permissions',
 		url: 'permissions',
+		icon: 'sym_o_admin_panel_settings',
 	},
 ];
 
@@ -97,10 +101,12 @@ const configurationSettings: Array<Tab> = [
 	{
 		label: 'Base models',
 		url: 'models',
+		icon: 'sym_o_schema',
 	},
 	{
 		label: 'Promotions',
 		url: 'promotions',
+		icon: 'sym_o_stairs',
 	},
 ];
 
@@ -108,10 +114,12 @@ const api: Array<Tab> = [
 	{
 		label: 'Hooks',
 		url: 'hooks',
+		icon: 'sym_o_webhook',
 	},
 	{
 		label: 'Endpoints and templates',
 		url: 'endpointsAndTemplates',
+		icon: 'sym_o_api',
 	},
 ];
 
@@ -119,6 +127,7 @@ const audit: Array<Tab> = [
 	{
 		label: 'Logs',
 		url: 'logs',
+		icon: 'sym_o_receipt_long',
 	},
 ];
 
@@ -126,26 +135,32 @@ const connections: Array<Tab> = [
 	{
 		label: 'LDAP',
 		url: 'connections/ldap',
+		icon: 'sym_o_account_tree',
 	},
 	{
 		label: 'Vault',
 		url: 'connections/vault',
+		icon: 'sym_o_lock',
 	},
 	{
 		label: 'SCP',
 		url: 'connections/scp',
+		icon: 'sym_o_terminal',
 	},
 	{
 		label: 'Secrets Manager',
 		url: 'connections/aws',
+		icon: 'sym_o_cloud',
 	},
 	{
 		label: 'Key Vault',
 		url: 'connections/azure',
+		icon: 'sym_o_key',
 	},
 	{
 		label: 'Kubernetes',
 		url: 'connections/kubernetes',
+		icon: 'sym_o_deployed_code',
 	},
 ];
 
@@ -169,6 +184,18 @@ onMounted(() => {
 //====================================================
 const selectedNode = ref('');
 const groupTab = ref('');
+
+const tabLabels: Record<string, string> = {
+	usersAndPermissions: 'Users and permissions',
+	configurationSettings: 'Configuration',
+	api: 'API',
+	connections: 'Connections',
+	audit: 'Audit',
+};
+
+// Sections of the chosen category
+const currentTabs = computed(() => groups[groupTab.value] ?? []);
+const currentTabLabel = computed(() => tabLabels[groupTab.value] ?? '');
 
 //====================================================
 // Methods

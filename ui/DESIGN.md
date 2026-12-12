@@ -223,3 +223,51 @@ container (`<base-toolbar context>`) whose footer says how full the comparison
 is ("1 of 4 · Ready to add", or what to do first) and holds "Add to
 comparison", then a `tower-data-card` with the filter as its header and the
 comparison table (`.tower-data-card__scroll`), or an empty state.
+
+## Settings
+
+- **Frame** (`SettingsPage.vue`): title, description, primary tabs (text,
+  2 px underline). A category with several sections lists them in
+  `components/settings/settingsContextNav.vue`, a 12 rem vertical list with
+  icons and `aria-current="page"`. A category with one section (Audit) has no
+  list. Under 900 px the list wraps into a row above the content.
+- **Master-detail** (Users): `.tower-master-detail` with a 22 rem
+  `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
+  search, `.tower-entity-item` rows with icon, name, type and a status label)
+  and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px accent edge.
+  Up and down move between rows. Under 1100 px the list and the details take
+  turns, with "All users" to go back.
+- **Sections** (`settingsSection.vue`): icon, title, one-line purpose, body.
+  Read-only properties use `.tower-meta-grid` (`dl`); operations use
+  `settingsActionRow.vue` (what it does on the left, its control on the right).
+- **Buttons**: secondary operations are outlined (`tower-btn-secondary`);
+  destructive ones are outlined in red (`tower-btn-destructive`), also in
+  their confirmation dialog, never filled.
+- **Status**: `.tower-status--success|error|warning` (label) and
+  `.tower-status-text--*` (dot and word). Colour never carries the meaning
+  alone.
+- **Pending changes**: Users operations are not applied immediately; they wait
+  for Save, as before. A pending one says so under its row
+  (`.tower-pending`, "Will be blocked when you save.") with Undo, and the save
+  bar counts them and offers Discard (`savePanel.vue` `discardable`). Switching
+  to another user with unsaved changes asks first.
+- **Groups**: neutral chips; a group added and not saved yet has an accent
+  border and the word "new".
+
+Deviations from the Users specification:
+
+- The authentication label for single sign-on (Google, GitHub, OpenID
+  Connect) is "Single sign-on": Tower stores these accounts as one type and
+  does not record which provider they came from, so "OpenID Connect" would be
+  wrong for Google and GitHub accounts. LDAP accounts say "LDAP".
+- "Add user" is in the list header. Before, it appeared only after typing a
+  name that did not exist in the user picker; it creates the same local
+  account with a temporary password.
+- Confirmations (Block user, Set as / Revoke technical user) change only the
+  pending state: nothing reaches the server until Save. Unblocking and Reset
+  password are not confirmed: they can be undone before saving.
+- Making a user technical ends their sessions (the backend deletes the user's
+  tokens before creating the technical one), so the confirmation says so.
+- Temporarily blocked accounts (too many failed logins) show "Temporarily
+  blocked"; the page cannot lift that state, as before.
+- The search filters the list in the browser; the API returns every user.
