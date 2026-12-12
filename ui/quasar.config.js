@@ -78,7 +78,8 @@ export default defineConfig(async (ctx) => {
 			vueRouterMode: 'history', // available values: 'hash', 'history'
 			// vueRouterBase,
 			// vueDevtools,
-			// vueOptionsAPI: false,
+			// The Liquid editors (vue3-ace-editor) start in mounted(), an Options API hook
+			vueOptionsAPI: true,
 
 			// rebuildCache: true, // rebuilds Vite/linter/etc cache on startup
 

@@ -29,7 +29,7 @@
 			@click="emit('update:modelValue', item.url)"
 		>
 			<q-icon :name="item.icon" aria-hidden="true" size="1rem" />
-			<span class="tw:truncate">{{ item.label }}</span>
+			<span class="tw:min-w-0">{{ item.label }}</span>
 		</button>
 	</nav>
 </template>
