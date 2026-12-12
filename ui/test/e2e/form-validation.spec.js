@@ -40,13 +40,22 @@ test('a value with an incomplete rule lists it and leads to it', async ({
 test('a new SCP connection lists every missing field', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/settings/connections/scp');
-	await page.getByRole('button', { name: 'Add' }).first().click();
+	await page.getByRole('button', { name: 'Add connection' }).click();
 
+	// Untouched, it is incomplete rather than wrong
 	const summary = page.getByRole('region', { name: 'Validation errors' });
+	await expect(summary).toBeHidden();
+	await expect(
+		page.getByText('Complete the required connection details.'),
+	).toBeVisible();
+
+	await page.getByLabel('Host').press('Tab');
 	await expect(summary).toContainText('3 problems');
 	await expect(summary).toContainText("Username can't be empty");
 	await expect(summary).toContainText("Host can't be empty");
-	await expect(page.getByText('Cannot be saved yet')).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Save changes' }),
+	).toBeDisabled();
 
 	await summary.getByRole('button', { name: 'Next error' }).click();
 	await expect(summary).toContainText('1 of 3');

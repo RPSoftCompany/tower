@@ -293,3 +293,208 @@ test('tests a new Kubernetes connection inline', async ({ page }) => {
 	await page.getByLabel('Namespace').fill('qa-other');
 	await expect(page.getByText('Result out of date')).toBeVisible();
 });
+
+//====================================================
+// SCP
+//====================================================
+const scpOf = async (token) =>
+	(await api('GET', '/connections', null, token)).filter(
+		(el) => el.system === 'SCP' && el.host.startsWith('qa-'),
+	);
+
+test.describe('SCP', () => {
+	let bases;
+	let models;
+	let template;
+
+	test.beforeEach(async () => {
+		const token = await getAdminToken();
+		bases = (await api('GET', '/baseConfigurations', null, token)).sort(
+			(a, b) => a.sequenceNumber - b.sequenceNumber,
+		);
+		models = await api('GET', '/configurationModels', null, token);
+		template = (await api('GET', '/restConfigurations', null, token))[0];
+	});
+
+	test.afterEach(async () => {
+		const token = await getAdminToken();
+		for (const connection of await scpOf(token)) {
+			await api('DELETE', `/connections/${connection._id}`, null, token);
+		}
+	});
+
+	const item = (path) => {
+		const result = { path, template: { id: template._id, url: template.url } };
+		for (const base of bases) {
+			result[base.name] = models.find((el) => el.base === base.name).name;
+		}
+		return result;
+	};
+
+	const seed = async (host, extra = {}) =>
+		api(
+			'PATCH',
+			'/connections',
+			{
+				system: 'SCP',
+				enabled: true,
+				authType: 'key',
+				key: 'qa-key',
+				password: '',
+				host,
+				username: 'qa',
+				port: 22,
+				items: [item('/tmp/qa-one.json')],
+				...extra,
+			},
+			await getAdminToken(),
+		);
+
+	const open = async (page) => {
+		await loginAsAdmin(page);
+		await page.goto('/settings/connections/scp');
+		await expect(
+			page.getByRole('heading', { name: 'Connections' }),
+		).toBeVisible();
+	};
+
+	test('adds a server with an upload', async ({ page }) => {
+		const token = await getAdminToken();
+		await open(page);
+		await page.getByRole('button', { name: 'Add connection' }).click();
+		await expect(page.getByLabel('Host')).toBeFocused();
+		await expect(page.locator('.tower-validation-summary')).toBeHidden();
+		await expect(saveBar(page)).toContainText(
+			'Complete the required connection details.',
+		);
+
+		await page.getByLabel('Host').fill('qa-sftp.example.com');
+		await page.getByLabel('Username').fill('qa');
+		await page
+			.getByRole('textbox', { name: 'SSH key', exact: true })
+			.fill('-----BEGIN KEY-----\nqa\n-----END KEY-----');
+
+		await page.getByRole('button', { name: 'Add upload' }).click();
+		const upload = page.locator('.tower-upload').first();
+		await expect(upload.getByText('New upload')).toBeVisible();
+		await expect(upload.getByText('Incomplete')).toBeHidden();
+		for (const base of bases) {
+			await upload
+				.getByRole('combobox', { name: base.name, exact: true })
+				.click();
+			await page
+				.getByRole('option', {
+					name: models.find((el) => el.base === base.name).name,
+					exact: true,
+				})
+				.click();
+		}
+		await upload.getByLabel('Destination path').fill('/tmp/qa.json');
+		await upload.getByRole('combobox', { name: 'Template' }).click();
+		await page.getByRole('option', { name: template.url, exact: true }).click();
+
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Connection saved successfully')).toBeVisible();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await scpOf(token);
+		expect(saved.username).toBe('qa');
+		expect(saved.items).toEqual([
+			expect.objectContaining({
+				path: '/tmp/qa.json',
+				template: expect.objectContaining({ id: template._id }),
+			}),
+		]);
+		await expect(
+			page.locator('.tower-entity-item', { hasText: 'qa-sftp' }),
+		).toHaveAttribute('aria-current', 'true');
+	});
+
+	test('replaces a key and resets the fingerprint when saved', async ({
+		page,
+	}) => {
+		const token = await getAdminToken();
+		await seed('qa-identity.example.com', { hostKey: 'SHA256:qa' });
+		await open(page);
+		await page
+			.locator('.tower-entity-item', { hasText: 'qa-identity' })
+			.click();
+		await expect(page.getByText('SSH key configured')).toBeVisible();
+		await expect(page.getByText('qa-key')).toBeHidden();
+
+		await page.getByRole('button', { name: 'Replace key' }).click();
+		const key = page.getByRole('textbox', { name: 'SSH key', exact: true });
+		await expect(key).toBeFocused();
+		await expect(key).toHaveValue('');
+		await key.fill('qa-new-key');
+		await expect(page.getByText('Replacement pending')).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel replacement' }).click();
+		await expect(page.getByText('SSH key configured')).toBeVisible();
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByRole('button', { name: 'Reset fingerprint' }).click();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: 'Reset fingerprint' })
+			.click();
+		await expect(
+			page.getByText('Fingerprint reset when you save'),
+		).toBeVisible();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await scpOf(token);
+		expect(saved.hostKey).toBeFalsy();
+		expect(saved.key).toBe('qa-key');
+	});
+
+	test('stages upload removal and asks before switching', async ({ page }) => {
+		await seed('qa-first.example.com');
+		await seed('qa-second.example.com');
+		await open(page);
+		await page.locator('.tower-entity-item', { hasText: 'qa-first' }).click();
+
+		await page
+			.getByRole('button', { name: 'Remove upload to /tmp/qa-one.json' })
+			.click();
+		await expect(page.getByText('Removed when you save')).toBeVisible();
+		await expect(
+			page.getByText('The last upload cannot be removed').first(),
+		).toBeVisible();
+		await page
+			.getByRole('button', { name: 'Keep the upload to /tmp/qa-one.json' })
+			.click();
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByLabel('Username').fill('qa-other');
+		await page.locator('.tower-entity-item', { hasText: 'qa-second' }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toContainText('qa-first.example.com');
+		await dialog.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(page.getByLabel('Username')).toHaveValue('qa-other');
+
+		await page.locator('.tower-entity-item', { hasText: 'qa-second' }).click();
+		await dialog.getByRole('button', { name: 'Discard changes' }).click();
+		await expect(
+			page.getByRole('heading', { name: 'qa-second.example.com' }),
+		).toBeVisible();
+	});
+
+	test('tests a server inline and marks old results', async ({ page }) => {
+		await seed('qa-test.example.com', { hostKey: 'SHA256:qa' });
+		await open(page);
+		await page.locator('.tower-entity-item', { hasText: 'qa-test' }).click();
+		let body;
+		await page.route('**/connections/testConnection?type=SCP', (route) => {
+			body = route.request().postDataJSON();
+			return route.fulfill({ status: 204 });
+		});
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(
+			page.getByText('the server key matched the saved fingerprint'),
+		).toBeVisible();
+		expect(body.host).toBe('qa-test.example.com');
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByLabel('Port').fill('2222');
+		await expect(page.getByText('Result out of date')).toBeVisible();
+	});
+});

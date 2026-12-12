@@ -17,301 +17,545 @@
   -->
 
 <template>
-	<div class="tower-connection">
-		<header class="tower-connection__header">
-			<h2 class="tower-connection__title">SCP</h2>
-			<p class="tower-connection__description">
-				Configure the servers Tower uploads configurations to over SFTP.
-			</p>
-		</header>
-		<q-dialog v-model="removeConnectionDialog" persistent>
-			<q-card class="tw:min-w-[30%]">
-				<q-card-section>
-					<div class="text-h6">Remove connection</div>
-				</q-card-section>
+	<div class="tower-master-detail">
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="problems.length === 0"
+			:current="titleOf(draft)"
+			:next="pendingTitle"
+			@discard="confirmSwitch"
+			@save="saveAndSwitch"
+		/>
 
+		<!-- Consequential operations are confirmed -->
+		<q-dialog v-model="confirm.open">
+			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw:italic" v-if="currentConnection">{{
-						currentConnection.connectionName
-					}}</span>
-					connection?
+					<div class="text-h6">{{ confirm.title }}</div>
 				</q-card-section>
-
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div v-for="line of confirm.lines" :key="line">{{ line }}</div>
+				</q-card-section>
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						:label="confirm.action"
+						class="tower-btn-destructive"
 						flat
-						label="Yes"
-						@click="removeSelectedConnection"
+						no-caps
+						@click="confirm.run"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<settings-section
-			description="Each connection is a server, with its own uploads."
+
+		<settings-entity-list
+			v-show="!narrow || !detailOpen"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading && connections.length === 0"
+			:shown="shownConnections.length"
+			:total="connections.length"
+			add-label="Add connection"
+			empty-icon="sym_o_dns"
+			empty-text="Add a connection to upload configurations to a server."
+			empty-title="No server connections configured."
+			search-label="Find server"
 			title="Connections"
+			@add="requestSelect('new')"
+			@retry="load"
 		>
-			<tower-select
-				outlined
-				v-model="currentConnection"
-				:loading="loading"
-				:options="allConnections"
-				class="tw:w-full"
-				label="Connection"
-				option-label="connectionName"
-				@update:modelValue="currentConnectionUpdated"
+			<settings-entity-item
+				v-if="selectedId === 'new'"
+				:active="true"
+				:meta="metaOf(draft, 0)"
+				:name="draft?.host || 'New connection'"
+				icon="sym_o_dns"
 			>
-				<template #after>
+				<span class="tower-pending tw:mt-0">New</span>
+			</settings-entity-item>
+			<settings-entity-item
+				v-for="connection of shownConnections"
+				:key="connection._id ?? ''"
+				:active="connection._id === selectedId"
+				:meta="metaOf(connection, connection.items.length)"
+				:name="connection.host"
+				icon="sym_o_dns"
+				@select="requestSelect(connection._id ?? '')"
+			>
+				<span
+					v-if="connection._id === selectedId && changeCount > 0"
+					class="tower-pending tw:mt-0"
+					>Modified</span
+				>
+			</settings-entity-item>
+		</settings-entity-list>
+
+		<!-- The chosen server -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="Server connection"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All connections"
+				no-caps
+				@click="detailOpen = false"
+			/>
+			<empty-state
+				v-if="!draft || !saved"
+				icon="sym_o_dns"
+				title="Select a server connection to view and manage its settings and uploads."
+			/>
+			<div v-else ref="formArea" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon aria-hidden="true" name="sym_o_dns" size="1.5rem" />
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<div
+							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+						>
+							<h2 :title="draft.host" class="tower-entity-header__name">
+								{{ titleOf(draft) }}
+							</h2>
+							<span v-if="isNew" class="tower-pending tw:mt-0"
+								>New connection, not saved yet</span
+							>
+						</div>
+						<div class="tower-entity-header__meta">
+							Server connection · {{ uploadsText(activeUploads.length) }}
+						</div>
+					</div>
 					<q-btn
+						:aria-label="
+							isNew ? 'Remove the new connection' : `Delete ${draft.host}`
+						"
 						class="tower-btn-secondary"
 						flat
-						icon="sym_o_add"
-						label="Add connection"
-						no-caps
-						@click="addNewConnection"
-					/>
-					<q-btn
-						aria-label="Delete"
-						v-if="
-							currentConnection &&
-							currentConnection.connectionName !== 'New connection'
-						"
-						flat
+						icon="sym_o_delete"
 						padding="sm"
-						@click="removeConnectionDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
-				</template>
-			</tower-select>
-		</settings-section>
-		<validation-summary
-			v-if="currentConnectionClone"
-			:problems="problems"
-			:scope="formArea"
-			class="tw:mb-0"
-			@reveal="revealProblems"
-		/>
-		<div
-			ref="formArea"
-			class="tower-connection__group"
-			v-if="currentConnectionClone"
-		>
-			<q-form ref="form" class="tw:grow" autocomplete="off">
+						@click="askDelete"
+					/>
+				</header>
+
+				<validation-summary
+					v-if="showSummary"
+					:problems="problems"
+					:scope="formArea"
+					@reveal="revealProblems"
+				/>
+
 				<settings-section
-					description="Configure the server address and how Tower signs in."
-					title="Server"
-					><div class="tower-connection-fields">
-						<div class="tw:flex">
-							<q-input
-								outlined
-								v-model="currentConnectionClone.username"
-								ref="usernameInput"
-								label="Username"
-								class="tw:grow"
-								:rules="[(val) => !!val || 'Username can\'t be empty']"
-							/>
-							<q-icon
-								name="sym_o_alternate_email"
-								size="sm"
-								class="tw:mt-4 tw:mx-1.5"
-							/>
-							<q-input
-								outlined
-								v-model="currentConnectionClone.host"
-								ref="hostInput"
-								label="Host"
-								class="tw:grow"
-								:rules="[(val) => !!val || 'Host can\'t be empty']"
-							/>
-							<div class="tw:mt-4 tw:mx-3">:</div>
-							<q-input
-								outlined
-								v-model="currentConnectionClone.port"
-								ref="portInput"
-								label="Port"
-								class="tw:grow"
-								:rules="[(val) => !!val || 'Port can\'t be empty']"
-							/>
-						</div>
-						<div
-							class="tw:rounded tw:mt-3 tw:border tw:border-line tw:bg-subtle"
-						>
-							<div class="tw:flex">
-								<q-option-group
-									v-model="currentConnectionClone.authType"
-									:options="[
-										{
-											label: 'SSH key',
-											value: 'key',
-										},
-										{ label: 'Password', value: 'userpass' },
-									]"
-									@update:modelValue="onAuthTypeChange"
-								/>
-								<div class="tw:grow tw:mx-3 tw:self-center">
-									<q-input
-										outlined
-										v-if="currentConnectionClone.authType === 'key'"
-										ref="sshKeyInput"
-										v-model="currentConnectionClone.key"
-										:rules="[(val) => !!val || 'SSH key can\'t be empty']"
-										label="SSH key"
-									/>
-									<q-input
-										outlined
-										v-if="currentConnectionClone?.authType === 'userpass'"
-										ref="passwordInput"
-										:rules="[(val) => !!val || 'Password can\'t be empty']"
-										v-model="currentConnectionClone.password"
-										:type="passwordVisible ? 'text' : 'password'"
-										label="Password"
-									>
-										<template #append>
-											<q-btn
-												:aria-label="
-													passwordVisible ? 'Hide value' : 'Show value'
-												"
-												:icon="
-													passwordVisible
-														? 'sym_o_visibility_off'
-														: 'sym_o_visibility'
-												"
-												flat
-												padding="sm"
-												@click="passwordVisible = !passwordVisible"
-											></q-btn>
-										</template>
-									</q-input>
-								</div>
-							</div>
-						</div>
+					description="Configure the address and sign-in details for the server."
+					title="Server details"
+				>
+					<div class="tower-connection-fields">
 						<q-input
+							ref="hostInput"
+							v-model="draft.host"
+							:error="!!errorOf('host')"
+							:error-message="errorOf('host')"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Host"
 							outlined
-							v-model="currentConnectionClone.hostKey"
-							class="tw:mt-3"
-							hint="Saved during the first transfer. Clear it if the server was replaced"
-							label="Server key fingerprint (SHA256:...)"
+							@blur="touch('host')"
+						/>
+						<div class="tower-scp__account">
+							<q-input
+								v-model="draft.username"
+								:error="!!errorOf('username')"
+								:error-message="errorOf('username')"
+								class="tower-mono-input tw:flex-1 tw:min-w-0"
+								hide-bottom-space
+								label="Username"
+								outlined
+								@blur="touch('username')"
+							/>
+							<q-input
+								v-model.number="draft.port"
+								:error="!!errorOf('port')"
+								:error-message="errorOf('port')"
+								class="tower-scp__port tower-mono-input"
+								hide-bottom-space
+								inputmode="numeric"
+								label="Port"
+								outlined
+								type="number"
+								@blur="touch('port')"
+							/>
+						</div>
+					</div>
+				</settings-section>
+
+				<settings-section
+					description="Configure how Tower authenticates with the server."
+					title="Authentication"
+				>
+					<div
+						aria-label="Authentication method"
+						class="tower-scp__methods"
+						role="radiogroup"
+					>
+						<q-radio
+							v-model="draft.authType"
+							color="accent"
+							label="SSH key"
+							val="key"
+						/>
+						<q-radio
+							v-model="draft.authType"
+							color="accent"
+							label="Password"
+							val="userpass"
 						/>
 					</div>
+					<credential-field
+						v-if="draft.authType === 'key'"
+						v-model="draft.key"
+						:error="errorOf('key')"
+						:saved="saved.key"
+						hidden-text="Private key contents are hidden."
+						label="SSH key"
+						multiline
+						noun="key"
+						@blur="touch('key')"
+					/>
+					<credential-field
+						v-else
+						v-model="draft.password"
+						:error="errorOf('password')"
+						:saved="saved.password"
+						hidden-text="The password is hidden."
+						label="Password"
+						noun="password"
+						@blur="touch('password')"
+					/>
+					<div v-if="otherCredentialKept" class="tower-settings-note tw:mt-0">
+						The saved
+						{{ draft.authType === 'key' ? 'password' : 'SSH key' }} is kept, but
+						not used.
+					</div>
+
+					<!-- Who the server is, not how Tower signs in -->
+					<div class="tower-scp__subsection">
+						<div class="tower-scp__subtitle">Server identity</div>
+						<div class="tower-connection__description">
+							Verify the identity of the remote SSH server.
+						</div>
+						<div class="tower-scp__identity">
+							<q-input
+								v-model="draft.hostKey"
+								class="tower-mono-input tw:flex-1 tw:min-w-0"
+								hide-bottom-space
+								label="Server key fingerprint"
+								outlined
+								placeholder="SHA256:…"
+								spellcheck="false"
+							/>
+							<q-btn
+								v-if="saved.hostKey && draft.hostKey"
+								class="tower-btn-destructive"
+								flat
+								label="Reset fingerprint"
+								no-caps
+								@click="askReset"
+							/>
+						</div>
+						<div class="tower-scp__identity-note">
+							<q-icon name="sym_o_info" size="1rem" />
+							<span>{{ identityText }}</span>
+						</div>
+						<span v-if="identityPending" class="tower-pending tw:mt-0">{{
+							identityPending
+						}}</span>
+					</div>
+
 					<connection-test
-						:key="currentConnectionClone._id ?? 'new'"
+						:key="selectedId ?? ''"
 						:blocked-text="
-							!currentConnectionClone.host ||
-							!currentConnectionClone.username ||
-							!(currentConnectionClone.authType === 'userpass'
-								? currentConnectionClone.password
-								: currentConnectionClone.key)
-								? 'Fill in the fields above to test the connection.'
+							testBlocked
+								? 'Complete the server and authentication fields to test the connection.'
 								: undefined
 						"
-						:payload="currentConnectionClone"
+						:payload="testPayload"
 						:relevant="[
-							currentConnectionClone.host,
-							currentConnectionClone.port,
-							currentConnectionClone.username,
-							currentConnectionClone.authType,
-							currentConnectionClone.key,
-							currentConnectionClone.password,
-							currentConnectionClone.hostKey,
+							draft.host,
+							draft.port,
+							draft.username,
+							draft.authType,
+							draft.authType === 'key' ? draft.key : draft.password,
+							draft.hostKey,
 						]"
-						description="Connects to the server over SFTP and signs in, checking the server key if one is saved. Nothing is uploaded."
-						success-text="The server accepted the sign-in."
+						:success-note="'No files were uploaded. Destination paths and upload permissions were not tested.'"
+						:success-text="testSuccessText"
+						description="Connects to the server over SFTP and signs in, checking the server key if a fingerprint is saved. Nothing is uploaded."
 						type="SCP"
 					/>
 				</settings-section>
-				<settings-section
-					description="When a configuration of the chosen base model values is saved, Tower renders its template and uploads it to the path."
-					title="Uploads"
-					><div class="tower-connection-fields">
-						<tower-select
-							outlined
-							v-model="currentConnectionItem"
-							:options="currentConnectionClone.items"
-							label="Connection item"
-							class="tw:mt-3"
-							option-label="__name__"
+
+				<settings-section title="Uploads">
+					<template #actions>
+						<q-btn
+							class="tw:bg-action"
+							flat
+							icon="sym_o_add"
+							label="Add upload"
+							no-caps
+							@click="addUpload"
+						/>
+					</template>
+					<div class="tower-scp__uploads-intro">
+						<div class="tower-token-assignments__count">
+							{{ uploadsText(activeUploads.length) }}
+						</div>
+						<div class="tower-connection__description">
+							When a configuration with exactly these base values is saved,
+							Tower renders the template for it and uploads the result to the
+							destination path.
+						</div>
+					</div>
+
+					<div
+						v-if="uploads.length === 0"
+						class="tower-token-assignments__empty"
+					>
+						<div class="tw:font-medium">No upload definitions configured.</div>
+						<div class="tower-token-assignments__count">
+							Add an upload to associate a configuration with a remote
+							destination.
+						</div>
+					</div>
+					<ul v-else aria-label="Uploads" class="tower-upload-list">
+						<li
+							v-for="upload of uploads"
+							:key="upload.key"
+							:class="{
+								'tower-upload--removed': upload.removed,
+								'tower-upload--open': expanded.has(upload.key),
+							}"
+							:data-upload="upload.key"
+							class="tower-upload"
 						>
-							<template #after>
+							<div class="tower-upload__row">
 								<q-btn
-									aria-label="Add"
+									:aria-controls="`tower-upload-${upload.key}`"
+									:aria-expanded="expanded.has(upload.key) ? 'true' : 'false'"
+									:aria-label="`${expanded.has(upload.key) ? 'Collapse' : 'Expand'} upload ${uploadName(upload)}`"
+									:disable="upload.removed"
+									:icon="
+										expanded.has(upload.key)
+											? 'sym_o_expand_more'
+											: 'sym_o_chevron_right'
+									"
 									flat
-									padding="sm"
-									@click="addConnectionItem"
+									padding="xs"
+									@click="toggle(upload.key)"
+								/>
+								<q-icon
+									class="tower-upload__icon"
+									name="sym_o_draft"
+									size="1.125rem"
+								/>
+								<div class="tw:flex-1 tw:min-w-0">
+									<div
+										:class="{ 'tower-upload__path--empty': !upload.item.path }"
+										class="tower-upload__path"
+									>
+										{{ upload.item.path || 'No destination path yet' }}
+									</div>
+									<div class="tower-upload__scope">
+										{{ scopeText(upload.item) }}
+									</div>
+								</div>
+								<span
+									v-if="uploadShowsErrors(upload)"
+									class="tower-upload__error"
 								>
-									<q-icon name="sym_o_add" />
-								</q-btn>
+									<q-icon name="sym_o_error" size="1rem" />
+									Incomplete
+								</span>
+								<span
+									v-if="stateOf(upload) !== 'saved'"
+									class="tower-pending tw:mt-0"
+									>{{ UPLOAD_STATE[stateOf(upload)] }}</span
+								>
 								<q-btn
-									aria-label="Delete"
+									v-if="upload.removed"
+									:aria-label="`Keep the upload to ${uploadName(upload)}`"
+									class="tower-btn-secondary"
 									flat
-									padding="sm"
-									@click="removeConnectionItem"
-								>
-									<q-icon name="sym_o_delete" />
-								</q-btn>
-							</template>
-						</tower-select>
-						<template v-if="currentConnectionItem">
-							<div class="tw:flex tw:gap-3 tw:mt-3">
-								<tower-select
-									outlined
-									v-for="base of basesSt.getBases"
-									:key="base._id"
-									:label="base.name"
-									:options="allModels.get(base.name)"
-									option-label="name"
-									class="tw:grow"
-									:rules="[(val) => !!val || `${base.name} can't be empty`]"
-									v-model="currentConnectionItem[base.name]"
-									@update:modelValue="changeCurrentConnectionItemName"
-								>
-								</tower-select>
+									label="Keep"
+									no-caps
+									padding="xs sm"
+									@click="upload.removed = false"
+								/>
+								<q-btn
+									v-else
+									:aria-label="`Remove upload to ${uploadName(upload)}`"
+									class="tower-token-table__action"
+									flat
+									icon="sym_o_delete"
+									padding="xs"
+									@click="removeUpload(upload)"
+								/>
 							</div>
-							<tower-select
-								outlined
-								v-model="currentConnectionItem.template"
-								:options="allTemplates"
-								label="Template"
-								option-label="url"
-								:rules="[(val) => !!val || 'Template can\'t be empty']"
-							/>
-							<q-input
-								outlined
-								v-model="currentConnectionItem.path"
-								label="Path on server"
-								:rules="[(val) => !!val || 'Path can\'t be empty']"
-							/>
-						</template></div
-				></settings-section>
-			</q-form>
-		</div>
-		<div class="tower-connection__save" v-if="currentConnectionClone">
-			<save-panel
-				:save-enabled="isDifferent"
-				:has-errors="!!hasErrors"
-				:error-text="problemsText"
-				@save-clicked="saveConnection"
-			/>
-		</div>
+
+							<div
+								v-if="expanded.has(upload.key) && !upload.removed"
+								:id="`tower-upload-${upload.key}`"
+								class="tower-upload__editor"
+							>
+								<div>
+									<div class="tower-scp__subtitle">Configuration scope</div>
+									<div class="tower-connection__description">
+										The upload runs for a configuration with exactly these base
+										values.
+									</div>
+								</div>
+								<div class="tower-upload__scope-fields">
+									<q-select
+										v-for="base of basesSt.getBases"
+										:key="base._id ?? base.name"
+										:error="!!errorOf(`${upload.key}:${base.name}`)"
+										:error-message="errorOf(`${upload.key}:${base.name}`)"
+										:label="base.name"
+										:model-value="upload.item[base.name] ?? null"
+										:options="models.get(base.name) ?? []"
+										hide-bottom-space
+										outlined
+										@blur="touch(`${upload.key}:${base.name}`)"
+										@update:model-value="setScope(upload, base.name, $event)"
+									>
+										<template #prepend>
+											<q-icon
+												:name="base.icon || 'sym_o_domain'"
+												class="tower-token-table__icon"
+												size="1rem"
+											/>
+										</template>
+									</q-select>
+								</div>
+								<q-input
+									v-model="upload.item.path"
+									:data-path="upload.key"
+									:error="!!errorOf(`${upload.key}:path`)"
+									:error-message="errorOf(`${upload.key}:path`)"
+									class="tower-mono-input"
+									hide-bottom-space
+									hint="The file on the server. It is replaced on every upload."
+									label="Destination path"
+									outlined
+									placeholder="/etc/app/config.json"
+									spellcheck="false"
+									@blur="touch(`${upload.key}:path`)"
+								/>
+								<q-select
+									:error="!!errorOf(`${upload.key}:template`)"
+									:error-message="errorOf(`${upload.key}:template`)"
+									:model-value="upload.item.template?.id ?? null"
+									:options="templates"
+									class="tower-mono-input"
+									emit-value
+									hide-bottom-space
+									label="Template"
+									map-options
+									option-label="url"
+									option-value="_id"
+									outlined
+									@blur="touch(`${upload.key}:template`)"
+									@update:model-value="setTemplate(upload, $event)"
+								>
+									<template #hint>
+										The response template of this endpoint is rendered for the
+										configuration and written to the file.
+										<router-link
+											:to="{ name: 'EndpointsAndTemplates' }"
+											class="tower-link"
+											>Edit templates</router-link
+										>
+									</template>
+								</q-select>
+							</div>
+						</li>
+					</ul>
+				</settings-section>
+
+				<save-panel
+					v-if="changeCount > 0 || saving"
+					:blocked-text="saveBlockedText ?? ''"
+					:change-count="isNew ? 0 : changeCount"
+					:has-errors="problems.length > 0"
+					:incomplete="!showSummary"
+					:loading="saving"
+					:save-enabled="changeCount > 0"
+					class="tower-connection__save"
+					context="Server connection"
+					discardable
+					@discard="discard"
+					@save-clicked="save"
+				/>
+			</div>
+		</section>
 	</div>
 </template>
 
-<script setup lang="ts">
-import ValidationSummary from 'components/basic/validationSummary.vue';
-import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
-import TowerSelect from 'components/basic/towerSelect.vue';
+<script lang="ts" setup>
+import { computed, nextTick, onMounted, reactive, Ref, ref, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
-import SettingsSection from 'components/settings/settingsSection.vue';
-import ConnectionTest from 'components/connections/connectionTest.vue';
-import SavePanel from 'components/basic/savePanel.vue';
-import { RestConfiguration } from 'pages/settings/types/restConfiguration';
-import { QInput, useQuasar, QForm } from 'quasar';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { navigationStore } from 'stores/navigation';
+import { ConfigurationModel } from 'components/configurationModel/configurationModel';
+import { RestConfiguration } from 'pages/settings/types/restConfiguration';
+import SavePanel from 'components/basic/savePanel.vue';
+import EmptyState from 'components/basic/emptyState.vue';
+import ValidationSummary from 'components/basic/validationSummary.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+
+//====================================================
+// Interfaces
+//====================================================
+interface ScpItem {
+	path: string;
+	template: { id: string; url: string } | null;
+	[base: string]: unknown;
+}
+
+interface ScpConnection {
+	_id?: string;
+	system: string;
+	enabled: boolean;
+	authType: string;
+	key: string;
+	password: string;
+	host: string;
+	port: number;
+	username: string;
+	hostKey?: string | null;
+	items: Array<ScpItem>;
+}
+
+interface Upload {
+	key: string;
+	item: ScpItem;
+	saved: ScpItem | null;
+	removed: boolean;
+}
+
+type UploadState = 'saved' | 'new' | 'modified' | 'removed';
 
 //====================================================
 // Const
@@ -320,490 +564,583 @@ const $q = useQuasar();
 const basesSt = basesStore();
 const navigationSt = navigationStore();
 
-//====================================================
-// Interfaces
-//====================================================
-interface SCPConnection {
-	_id?: string;
-	system: string;
-	enabled: boolean;
-	authType: string;
-	key: string;
-	host: string;
-	port: number;
-	items: Array<ConnectionItem>;
-	username: string;
-	password: string;
-	hostKey?: string | null;
-	connectionName?: string;
-}
-
-interface ConnectionItem {
-	path: string;
-	template: {
-		id: string;
-		url: string;
-	} | null;
-
-	[x: string]: unknown;
-}
+const UPLOAD_STATE: Record<UploadState, string> = {
+	saved: '',
+	new: 'New upload',
+	modified: 'Modified',
+	removed: 'Removed when you save',
+};
 
 //====================================================
 // Data
 //====================================================
-const currentConnection: Ref<SCPConnection | null> = ref(null);
-const currentConnectionClone: Ref<SCPConnection | null> = ref(null);
-const currentConnectionItem: Ref<ConnectionItem | null> = ref(null);
-const allConnections: Ref<Array<SCPConnection>> = ref([]);
-const allModels: Ref<Map<string, Array<string>>> = ref(new Map());
-
-const allTemplates: Ref<Array<RestConfiguration>> = ref([]);
-
-const passwordVisible = ref(false);
-
+const connections: Ref<Array<ScpConnection>> = ref([]);
+const models: Ref<Map<string, Array<string>>> = ref(new Map());
+const templates: Ref<Array<RestConfiguration>> = ref([]);
 const loading = ref(false);
+const loadError = ref(false);
+const saving = ref(false);
+const search = ref('');
 
-const sshKeyInput = ref(null);
-const passwordInput = ref(null);
-const usernameInput = ref(null);
-const hostInput = ref(null);
-const portInput = ref(null);
+const selectedId: Ref<string | null> = ref(null);
+const saved: Ref<ScpConnection | null> = ref(null);
+const draft: Ref<ScpConnection | null> = ref(null);
+const uploads: Ref<Array<Upload>> = ref([]);
+const expanded: Ref<Set<string>> = ref(new Set());
+const touched: Ref<Set<string>> = ref(new Set());
+const showErrors = ref(false);
+let uploadKey = 0;
 
-const removeConnectionDialog = ref(false);
+const detailOpen = ref(false);
+const switchDialog = ref(false);
+const pendingId: Ref<string | null> = ref(null);
+const formArea: Ref<HTMLElement | null> = ref(null);
+
+const confirm = reactive({
+	open: false,
+	title: '',
+	lines: [] as Array<string>,
+	action: '',
+	run: () => {},
+});
 
 //====================================================
 // onMounted
 //====================================================
 onMounted(async () => {
-	await getAllConnections();
-	await getAllModels();
-	await getAllTemplates();
+	await load();
 });
 
 //====================================================
 // Computed
 //====================================================
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	if (currentConnection.value && currentConnectionClone.value) {
-		if (
-			currentConnection.value?.username !==
-				currentConnectionClone.value?.username ||
-			currentConnection.value?.host !== currentConnectionClone.value?.host ||
-			currentConnection.value?.port !== currentConnectionClone.value?.port ||
-			(currentConnection.value?.hostKey ?? '') !==
-				(currentConnectionClone.value?.hostKey ?? '') ||
-			currentConnection.value?.authType !==
-				currentConnectionClone.value?.authType
-		) {
-			return true;
-		}
+const narrow = computed(() => $q.screen.width < 1100);
 
-		if (currentConnectionClone.value?.authType === 'key') {
-			if (currentConnection.value.key !== currentConnectionClone.value?.key) {
-				return true;
-			}
-		} else {
-			if (
-				currentConnection.value?.password !==
-				currentConnectionClone.value?.password
-			) {
-				return true;
-			}
-		}
+const isNew = computed(() => selectedId.value === 'new');
 
-		if (
-			currentConnection.value?.items.length !==
-			currentConnectionClone.value?.items.length
-		) {
-			return true;
-		}
+const countText = computed(() =>
+	connections.value.length === 1
+		? '1 server'
+		: `${connections.value.length} servers`,
+);
 
-		for (let i = 0; i < currentConnection.value?.items.length; i++) {
-			if (currentConnectionClone.value?.items[i]) {
-				const item = currentConnection.value?.items[i];
-				const cloneItem = currentConnectionClone.value?.items[i];
-				for (const name in item) {
-					if (name === 'template') {
-						if (
-							item?.template?.id !== cloneItem?.template?.id ||
-							item?.template?.url !== cloneItem?.template?.url
-						) {
-							return true;
-						}
-					} else if (item[name] !== cloneItem[name]) {
-						return true;
-					}
-				}
-			} else {
-				return true;
-			}
-		}
+const shownConnections = computed(() => {
+	const text = search.value.trim().toLowerCase();
+	if (!text) {
+		return connections.value;
 	}
-
-	return false;
+	return connections.value.filter((el) =>
+		[el.host, el.username, `${el.port}`].some((value) =>
+			`${value ?? ''}`.toLowerCase().includes(text),
+		),
+	);
 });
 
-/**
- * hasErrors
- */
-const problems = computed(() => {
-	const list: Array<string> = [];
-	const add = (message: string) => {
-		if (!list.includes(message)) {
-			list.push(message);
-		}
-	};
+const pendingTitle = computed(() => {
+	if (pendingId.value === 'new') {
+		return 'a new connection';
+	}
+	const next = connections.value.find((el) => el._id === pendingId.value);
+	return next ? titleOf(next) : 'another connection';
+});
 
-	if (currentConnectionClone.value) {
-		if (!currentConnectionClone.value?.username) {
-			add("Username can't be empty");
-		}
+const activeUploads = computed(() => uploads.value.filter((el) => !el.removed));
 
-		if (!currentConnectionClone.value?.host) {
-			add("Host can't be empty");
-		}
+const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
-		if (
-			currentConnectionClone.value?.authType === 'key' &&
-			!currentConnectionClone.value?.key
-		) {
-			add("SSH key can't be empty");
-		}
+const itemSame = (a: ScpItem, b: ScpItem) =>
+	same(a.path, b.path) &&
+	same(a.template?.id, b.template?.id) &&
+	basesSt.getBases.every((base) => same(a[base.name], b[base.name]));
 
-		if (
-			currentConnectionClone.value?.authType === 'userpass' &&
-			!currentConnectionClone.value?.password
-		) {
-			add("Password can't be empty");
-		}
+const stateOf = (upload: Upload): UploadState => {
+	if (upload.removed) {
+		return 'removed';
+	}
+	if (!upload.saved) {
+		return 'new';
+	}
+	return itemSame(upload.item, upload.saved) ? 'saved' : 'modified';
+};
 
-		for (const item of currentConnectionClone.value?.items) {
-			for (const base of basesSt.getBases) {
-				if (!item[base.name]) {
-					add(`${base.name} in one of your connection items is invalid`);
-				}
+const changeCount = computed(() => {
+	const now = draft.value;
+	const then = saved.value;
+	if (!now || !then) {
+		return 0;
+	}
+	if (isNew.value) {
+		return 1;
+	}
+	return (
+		[
+			!same(now.host, then.host),
+			!same(now.username, then.username),
+			Number(now.port) !== Number(then.port),
+			now.authType !== then.authType,
+			!same(now.key, then.key),
+			!same(now.password, then.password),
+			!same(now.hostKey, then.hostKey),
+		].filter(Boolean).length +
+		uploads.value.filter((el) => stateOf(el) !== 'saved').length
+	);
+});
+
+// Field errors, by field; upload fields are "<upload key>:<field>"
+const errors = computed(() => {
+	const result = new Map<string, string>();
+	const now = draft.value;
+	if (!now) {
+		return result;
+	}
+	if (!now.host) {
+		result.set('host', "Host can't be empty");
+	} else if (
+		connections.value.some(
+			(el) =>
+				el._id !== now._id &&
+				el.host === now.host &&
+				el.username === now.username,
+		)
+	) {
+		result.set('host', 'Connection with this username and host exists already');
+	}
+	if (!now.username) {
+		result.set('username', "Username can't be empty");
+	}
+	if (!now.port && now.port !== 0) {
+		result.set('port', "Port can't be empty");
+	}
+	if (now.authType === 'key' && !now.key) {
+		result.set('key', "SSH key can't be empty");
+	}
+	if (now.authType === 'userpass' && !now.password) {
+		result.set('password', "Password can't be empty");
+	}
+	for (const upload of activeUploads.value) {
+		for (const base of basesSt.getBases) {
+			if (!upload.item[base.name]) {
+				result.set(`${upload.key}:${base.name}`, `${base.name} can't be empty`);
 			}
-
-			if (!item.template) {
-				add('Template in one of your connection items is invalid');
-			}
-
-			if (!item.path) {
-				add('Path in one of your connection items is invalid');
-			}
 		}
-
-		let duplicate = null;
-
-		if (currentConnectionClone.value._id) {
-			duplicate = allConnections.value.find((el) => {
-				return (
-					el._id !== currentConnectionClone.value?._id &&
-					el.host === currentConnectionClone.value?.host &&
-					el.username === currentConnectionClone.value?.username
-				);
-			});
-		} else {
-			duplicate = allConnections.value.find((el) => {
-				return (
-					el.host === currentConnectionClone.value?.host &&
-					el.username === currentConnectionClone.value?.username
-				);
-			});
+		if (!upload.item.template?.id) {
+			result.set(`${upload.key}:template`, "Template can't be empty");
 		}
-
-		if (duplicate) {
-			add('Connection with this username and host exists already');
+		if (!upload.item.path) {
+			result.set(`${upload.key}:path`, "Path can't be empty");
 		}
 	}
+	return result;
+});
 
+const problems = computed(() => {
+	const list: Array<string> = [];
+	for (const [field, message] of errors.value) {
+		const upload = uploads.value.find((el) => field.startsWith(`${el.key}:`));
+		const text = upload ? `Upload ${uploadName(upload)}: ${message}` : message;
+		if (!list.includes(text)) {
+			list.push(text);
+		}
+	}
+	// An empty list is not saved by the backend, so the last upload would stay
+	if (
+		!isNew.value &&
+		(saved.value?.items.length ?? 0) > 0 &&
+		activeUploads.value.length === 0
+	) {
+		list.push(
+			'The last upload cannot be removed. Delete the connection instead.',
+		);
+	}
 	return list;
 });
 
-const hasErrors = computed(() => problems.value[0] ?? '');
+const showSummary = computed(
+	() =>
+		problems.value.length > 0 && (showErrors.value || touched.value.size > 0),
+);
 
-//====================================================
-// Validation
-//====================================================
-const form: Ref<QForm | null> = ref(null);
-
-// Where the invalid fields are, for the summary
-const formArea: Ref<HTMLElement | null> = ref(null);
-
-// The reason shown in the save bar
-const problemsText = computed(() => {
+const saveBlockedText = computed(() => {
+	if (problems.value.length === 0) {
+		return undefined;
+	}
+	if (!showSummary.value) {
+		return 'Complete the required connection details.';
+	}
 	return problems.value.length === 1
-		? (problems.value[0] ?? '')
+		? problems.value[0]
 		: `${problems.value.length} problems to fix`;
 });
 
-/**
- * Shows the error of every field, before the summary moves to one
- */
-const revealProblems = () => {
-	void form.value?.validate(false);
-};
+const otherCredentialKept = computed(() => {
+	const then = saved.value;
+	if (!then || !draft.value) {
+		return false;
+	}
+	return draft.value.authType === 'key' ? !!then.password : !!then.key;
+});
+
+const addressChanged = computed(
+	() =>
+		!!draft.value &&
+		!!saved.value &&
+		(!same(draft.value.host, saved.value.host) ||
+			Number(draft.value.port) !== Number(saved.value.port)),
+);
+
+const identityText = computed(() => {
+	if (draft.value?.hostKey) {
+		return 'Tower checks the server against this fingerprint on every upload and connection test, and stops if it differs.';
+	}
+	return 'No server fingerprint configured. Tower saves the server fingerprint during the first upload and checks the server against it afterwards. Verify the server identity before trusting a new fingerprint.';
+});
+
+const identityPending = computed(() => {
+	const now = draft.value;
+	const then = saved.value;
+	if (!now || !then || isNew.value) {
+		return '';
+	}
+	if (then.hostKey && !now.hostKey) {
+		return 'Fingerprint reset when you save';
+	}
+	if (!same(now.hostKey, then.hostKey)) {
+		return 'Fingerprint changed';
+	}
+	if (then.hostKey && addressChanged.value) {
+		return 'The saved fingerprint is cleared when you save, because the host or port changed';
+	}
+	return '';
+});
+
+const testBlocked = computed(() => {
+	const now = draft.value;
+	return (
+		!now ||
+		!now.host ||
+		!now.username ||
+		!(now.authType === 'key' ? now.key : now.password)
+	);
+});
+
+const testPayload = computed(() => ({
+	...draft.value,
+	port: Number(draft.value?.port) || 22,
+	items: [],
+}));
+
+const testSuccessText = computed(() =>
+	draft.value?.hostKey
+		? 'Tower connected over SFTP, signed in, and the server key matched the saved fingerprint.'
+		: 'Tower connected over SFTP and signed in. No fingerprint is saved, so the server identity was not checked.',
+);
 
 //====================================================
 // Methods
 //====================================================
-/**
- * getAllConnections
- */
-const getAllConnections = async () => {
-	const filter = {
-		where: {
-			system: 'SCP',
-		},
-	};
+const titleOf = (connection: ScpConnection | null) =>
+	connection?.host || 'New connection';
 
+const uploadsText = (count: number) =>
+	count === 1 ? '1 upload definition' : `${count} upload definitions`;
+
+const metaOf = (connection: ScpConnection | null, count: number) => {
+	const parts = [
+		connection?.username || 'No username',
+		`Port ${connection?.port ?? 22}`,
+	];
+	if (connection?._id) {
+		parts.push(count === 1 ? '1 upload' : `${count} uploads`);
+	}
+	return parts.join(' · ');
+};
+
+const scopeText = (item: ScpItem) =>
+	basesSt.getBases
+		.map((base) => `${base.name}: ${item[base.name] ?? '—'}`)
+		.join(' · ');
+
+const uploadName = (upload: Upload) => upload.item.path || 'new upload';
+
+const errorOf = (field: string) =>
+	showErrors.value || touched.value.has(field)
+		? (errors.value.get(field) ?? '')
+		: '';
+
+const touch = (field: string) => {
+	touched.value = new Set(touched.value).add(field);
+};
+
+const copyItem = (item: ScpItem): ScpItem => ({
+	...item,
+	template: item.template
+		? { id: item.template.id, url: item.template.url }
+		: null,
+});
+
+const load = async () => {
 	loading.value = true;
-
+	loadError.value = false;
 	try {
-		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			allConnections.value = [];
-			response.data.forEach((el: any) => {
-				const items: Array<ConnectionItem> = [];
-				el.items.forEach((el: ConnectionItem) => {
-					let item = el;
-					item['__name__'] = extractItemName(el);
+		const filter = { where: { system: 'SCP' } };
+		const [list, modelList, templateList] = await Promise.all([
+			towerAxios.get(`/connections?filter=${JSON.stringify(filter)}`),
+			towerAxios.get(
+				`/configurationModels?filter=${JSON.stringify({ order: 'name ASC' })}`,
+			),
+			towerAxios.get('/restConfigurations'),
+		]);
+		connections.value = (list.data as Array<ScpConnection>).map((el) => ({
+			...el,
+			port: el.port ?? 22,
+			items: (el.items ?? []).map(copyItem),
+		}));
+		const map = new Map<string, Array<string>>();
+		for (const model of modelList.data as Array<ConfigurationModel>) {
+			map.set(model.base, [...(map.get(model.base) ?? []), model.name]);
+		}
+		models.value = map;
+		templates.value = templateList.data;
+	} catch (e) {
+		loadError.value = true;
+	}
+	loading.value = false;
+};
 
-					items.push(item);
-				});
-
-				allConnections.value.push({
-					_id: el._id,
+const select = (id: string) => {
+	selectedId.value = id;
+	detailOpen.value = true;
+	touched.value = new Set();
+	showErrors.value = id !== 'new';
+	const found =
+		id === 'new'
+			? {
+					system: 'SCP',
 					enabled: true,
-					authType: el.authType,
-					host: el.host,
-					items: items,
-					key: el.key,
-					port: el.port,
-					password: el.password,
-					hostKey: el.hostKey,
-					system: el.system,
-					username: el.username,
-					connectionName: `${el.username}@${el.host}`,
-				});
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting SCP details',
-		});
-	}
-
-	loading.value = false;
-};
-
-/**
- * getAllTemplates
- */
-const getAllTemplates = async () => {
-	loading.value = true;
-
-	try {
-		const response = await towerAxios.get('/restConfigurations');
-		if (response.status === 200) {
-			allTemplates.value = response.data;
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting SCP details',
-		});
-	}
-
-	loading.value = false;
-};
-
-const getAllModels = async () => {
-	loading.value = true;
-
-	const filter = {
-		order: 'name ASC',
-	};
-
-	try {
-		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			response.data.forEach((el: ConfigurationModel) => {
-				if (allModels.value.has(el.base)) {
-					allModels.value.get(el.base)?.push(el.name);
-				} else {
-					allModels.value.set(el.base, [el.name]);
+					authType: 'key',
+					key: '',
+					password: '',
+					host: '',
+					port: 22,
+					username: '',
+					hostKey: '',
+					items: [],
 				}
-			});
+			: connections.value.find((el) => el._id === id);
+	if (!found) {
+		saved.value = null;
+		draft.value = null;
+		uploads.value = [];
+		return;
+	}
+	saved.value = { ...found, items: found.items.map(copyItem) };
+	draft.value = { ...found, items: [] };
+	uploads.value = found.items.map((item) => ({
+		key: `u${++uploadKey}`,
+		item: copyItem(item),
+		saved: copyItem(item),
+		removed: false,
+	}));
+	const first = uploads.value[0];
+	expanded.value = new Set(
+		uploads.value.length === 1 && first ? [first.key] : [],
+	);
+	if (id === 'new') {
+		void nextTick(() =>
+			formArea.value?.querySelector<HTMLInputElement>('input')?.focus(),
+		);
+	}
+};
+
+const requestSelect = (id: string) => {
+	if (id === selectedId.value) {
+		detailOpen.value = true;
+		return;
+	}
+	if (changeCount.value > 0) {
+		pendingId.value = id;
+		switchDialog.value = true;
+		return;
+	}
+	select(id);
+};
+
+const confirmSwitch = () => {
+	if (pendingId.value) {
+		select(pendingId.value);
+	}
+	pendingId.value = null;
+};
+
+const saveAndSwitch = async () => {
+	const next = pendingId.value;
+	pendingId.value = null;
+	if ((await save()) && next) {
+		select(next);
+	}
+};
+
+const toggle = (key: string) => {
+	const next = new Set(expanded.value);
+	if (next.has(key)) {
+		next.delete(key);
+	} else {
+		next.add(key);
+	}
+	expanded.value = next;
+};
+
+const addUpload = async () => {
+	const item: ScpItem = { path: '', template: null };
+	for (const base of basesSt.getBases) {
+		item[base.name] = null;
+	}
+	const upload: Upload = {
+		key: `u${++uploadKey}`,
+		item,
+		saved: null,
+		removed: false,
+	};
+	uploads.value = [...uploads.value, upload];
+	expanded.value = new Set(expanded.value).add(upload.key);
+	await nextTick();
+	document
+		.querySelector<HTMLElement>(`[data-upload="${upload.key}"] .q-select`)
+		?.scrollIntoView({ block: 'nearest' });
+	document
+		.querySelector<HTMLElement>(
+			`[data-upload="${upload.key}"] .tower-upload__editor input`,
+		)
+		?.focus();
+};
+
+// A saved upload stays until saving; a new one just goes
+const removeUpload = (upload: Upload) => {
+	if (upload.saved) {
+		upload.removed = true;
+	} else {
+		uploads.value = uploads.value.filter((el) => el !== upload);
+	}
+};
+
+const setScope = (upload: Upload, base: string, value: unknown) => {
+	upload.item[base] = value ?? null;
+};
+
+const setTemplate = (upload: Upload, id: string | null) => {
+	const template = templates.value.find((el) => el._id === id);
+	upload.item.template = template
+		? { id: `${template._id}`, url: template.url }
+		: null;
+};
+
+const revealProblems = () => {
+	showErrors.value = true;
+	const next = new Set(expanded.value);
+	for (const upload of activeUploads.value) {
+		if (uploadErrors(upload).length > 0) {
+			next.add(upload.key);
 		}
+	}
+	expanded.value = next;
+};
+
+// A new upload is incomplete, not wrong, until it is touched
+const uploadShowsErrors = (upload: Upload) =>
+	!upload.removed && uploadErrors(upload).some((key) => !!errorOf(key));
+
+const uploadErrors = (upload: Upload) =>
+	[...errors.value.keys()].filter((key) => key.startsWith(`${upload.key}:`));
+
+const discard = () => {
+	if (isNew.value) {
+		selectedId.value = null;
+		saved.value = null;
+		draft.value = null;
+		uploads.value = [];
+		detailOpen.value = false;
+		return;
+	}
+	if (selectedId.value) {
+		select(selectedId.value);
+	}
+};
+
+const save = async (): Promise<boolean> => {
+	const now = draft.value;
+	if (!now || saving.value || problems.value.length > 0) {
+		return false;
+	}
+	saving.value = true;
+	const snapshot: ScpConnection = {
+		...now,
+		port: Number(now.port),
+		items: activeUploads.value.map((el) => copyItem(el.item)),
+	};
+	try {
+		const response = await towerAxios.patch('/connections', snapshot);
+		const id = `${response.data?._id ?? now._id ?? ''}`;
+		await load();
+		select(id);
+		$q.notify({
+			color: 'positive',
+			position: 'top',
+			message: 'Connection saved successfully',
+		});
+		saving.value = false;
+		return true;
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			icon: 'sym_o_error',
-			message: 'Error collecting SCP details',
+			message: 'Error saving connection',
 		});
 	}
-
-	loading.value = false;
+	saving.value = false;
+	return false;
 };
 
-/**
- * extractItemName
- */
-const extractItemName = (item: ConnectionItem) => {
-	let name = '';
-	for (const base of basesSt.getBases) {
-		if (name && item[base.name]) {
-			name += '/';
-		}
-		if (item[base.name]) {
-			name += `${item[base.name]}`;
-		}
+const askDelete = () => {
+	const now = draft.value;
+	if (!now) {
+		return;
 	}
-
-	return name;
-};
-
-/**
- * onAuthTypeChange
- */
-const onAuthTypeChange = () => {
-	nextTick(() => {
-		if (sshKeyInput.value) {
-			(sshKeyInput.value as QInput).validate();
-		} else if (passwordInput.value) {
-			(passwordInput.value as QInput).validate();
-		}
+	if (isNew.value) {
+		discard();
+		return;
+	}
+	const count = saved.value?.items.length ?? 0;
+	Object.assign(confirm, {
+		open: true,
+		title: `Delete ${now.host}?`,
+		lines: [
+			`This deletes the connection of ${saved.value?.username} to ${saved.value?.host}, port ${saved.value?.port}, and its ${uploadsText(count)}, right away.`,
+			'Files already uploaded stay on the server, and the account on it is not changed.',
+		],
+		action: 'Delete connection',
+		run: deleteConnection,
 	});
 };
 
-/**
- * changeCurrentConnectionItemName
- */
-const changeCurrentConnectionItemName = () => {
-	if (currentConnectionItem.value) {
-		currentConnectionItem.value.__name__ = extractItemName(
-			currentConnectionItem.value,
-		);
+const deleteConnection = async () => {
+	const id = saved.value?._id;
+	if (!id) {
+		return;
 	}
-};
-
-/**
- * addConnectionItem
- */
-const addConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionItem.value = {
-			template: null,
-			path: '',
-		};
-
-		for (const base of basesSt.getBases) {
-			currentConnectionItem.value[base.name] = null;
-		}
-
-		currentConnectionItem.value.__name__ = 'New Connection item';
-
-		currentConnectionClone.value.items.push(currentConnectionItem.value);
-	}
-};
-
-/**
- * removeConnectionItem
- */
-const removeConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionClone.value.items =
-			currentConnectionClone.value.items.filter((el) => {
-				for (const name in currentConnectionItem.value) {
-					if (currentConnectionItem.value[name] !== el[name]) {
-						return true;
-					}
-				}
-
-				return false;
-			});
-
-		currentConnectionItem.value = null;
-	}
-};
-
-/**
- * currentConnectionUpdated
- */
-const currentConnectionUpdated = () => {
-	currentConnectionItem.value = null;
-	if (currentConnection.value) {
-		const items: Array<ConnectionItem> = [];
-		currentConnection.value?.items.forEach((el) => {
-			const item: ConnectionItem = {
-				path: el.path,
-				template: el.template,
-			};
-
-			const names = Object.getOwnPropertyNames(el);
-			for (const name of names) {
-				item[name] = el[name];
-			}
-
-			item.__name__ = extractItemName(item);
-
-			items.push(item);
-		});
-
-		currentConnectionClone.value = {
-			_id: currentConnection.value._id,
-			enabled: true,
-			username: currentConnection.value.username,
-			key: currentConnection.value?.key,
-			port: currentConnection.value?.port,
-			password: currentConnection.value?.password,
-			hostKey: currentConnection.value?.hostKey,
-			authType: currentConnection.value?.authType,
-			items: items,
-			connectionName: currentConnectionClone.value?.connectionName,
-			host: currentConnection.value?.host,
-			system: currentConnection.value?.system,
-		};
-	} else {
-		currentConnectionClone.value = null;
-	}
-};
-
-/**
- * removeSelectedConnection
- */
-const removeSelectedConnection = async () => {
 	try {
-		if (currentConnection.value?._id) {
-			const response = await towerAxios.delete(
-				`/connections/${currentConnection.value._id}`,
-			);
-
-			if (response.status === 204) {
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					message: 'Connection removed successfully',
-				});
-
-				currentConnection.value = null;
-				currentConnectionClone.value = null;
-			}
-		}
+		await towerAxios.delete(`/connections/${id}`);
+		selectedId.value = null;
+		saved.value = null;
+		draft.value = null;
+		uploads.value = [];
+		detailOpen.value = false;
+		await load();
+		$q.notify({
+			color: 'positive',
+			position: 'top',
+			message: 'Connection removed successfully',
+		});
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
@@ -814,105 +1151,30 @@ const removeSelectedConnection = async () => {
 	}
 };
 
-/**
- * addNewConnection
- */
-const addNewConnection = () => {
-	currentConnection.value = {
-		system: 'SCP',
-		enabled: true,
-		key: '',
-		username: '',
-		host: '',
-		port: 22,
-		items: [],
-		password: '',
-		connectionName: 'New connection',
-		authType: 'key',
-	};
-
-	currentConnectionUpdated();
-
-	nextTick(() => {
-		if (usernameInput.value) {
-			(usernameInput.value as QInput).validate();
-		}
-		if (hostInput.value) {
-			(hostInput.value as QInput).validate();
-		}
-		if (portInput.value) {
-			(portInput.value as QInput).validate();
-		}
-		if (sshKeyInput.value) {
-			(sshKeyInput.value as QInput).validate();
-		}
+const askReset = () => {
+	Object.assign(confirm, {
+		open: true,
+		title: 'Reset server fingerprint?',
+		lines: [
+			`This removes the saved fingerprint used to verify the identity of ${draft.value?.host}. The reset is saved with your other changes, and Tower saves a new fingerprint during the next upload.`,
+			"Only reset the fingerprint when you have verified that the server's identity has legitimately changed. The server's key and the sign-in details are not changed.",
+		],
+		action: 'Reset fingerprint',
+		run: () => {
+			if (draft.value) {
+				draft.value.hostKey = '';
+			}
+		},
 	});
-};
-
-/**
- * saveConnection
- */
-const saveConnection = async () => {
-	if (currentConnectionClone.value) {
-		loading.value = true;
-
-		currentConnectionClone.value?.items.map((el) => {
-			if (el.template) {
-				el.template = {
-					id: el.template?.id,
-					url: el.template?.url,
-				};
-			}
-
-			return el;
-		});
-
-		try {
-			const response = await towerAxios.patch(
-				'/connections',
-				currentConnectionClone.value,
-			);
-			if (response.status === 200) {
-				await getAllConnections();
-
-				const currentCon = allConnections.value.find((el) => {
-					return (
-						el.host === currentConnectionClone.value?.host &&
-						el.username === currentConnectionClone.value?.username
-					);
-				});
-
-				if (currentCon) {
-					currentConnection.value = currentCon;
-					currentConnectionUpdated();
-				}
-
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					message: 'Connection saved successfully',
-				});
-			}
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Error saving connection',
-			});
-		}
-
-		loading.value = false;
-	}
 };
 
 //====================================================
 // Watch
 //====================================================
 watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current && !loading.value) {
+	() => changeCount.value > 0,
+	(changed) => {
+		if (changed) {
 			navigationSt.preventNavigation();
 		} else {
 			navigationSt.allowNavigation();
@@ -920,5 +1182,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped></style>

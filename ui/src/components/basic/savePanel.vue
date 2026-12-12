@@ -32,7 +32,7 @@
 				<span class="tower-save-bar__lead">
 					<q-spinner v-if="loading" size="1rem" />
 					<q-icon
-						v-else-if="reason"
+						v-else-if="reason && !incomplete"
 						class="tower-save-bar__error"
 						name="sym_o_error"
 					/>
@@ -50,7 +50,11 @@
 										: 'Unsaved changes'
 						}}
 					</div>
-					<div v-if="reason && !loading" class="tower-save-bar__reason">
+					<div
+						v-if="reason && !loading"
+						:class="{ 'tower-save-bar__context': incomplete }"
+						class="tower-save-bar__reason"
+					>
 						{{ reason }}
 					</div>
 					<div v-else-if="context && !loading" class="tower-save-bar__context">
@@ -95,6 +99,8 @@ const props = defineProps<{
 	loading?: boolean;
 	// What the changes belong to, such as the base being edited
 	context?: string;
+	// The reason is missing input of a new entity, not an error yet
+	incomplete?: boolean;
 }>();
 // What stops saving, if anything
 const reason = computed(() => {

@@ -3223,6 +3223,10 @@ textarea:-webkit-autofill {
 	opacity: 0.75;
 }
 
+.tower-save-bar__reason.tower-save-bar__context {
+	color: inherit;
+}
+
 /**
 	Promotions: from a source value to its destinations
  */
@@ -4448,4 +4452,235 @@ textarea:-webkit-autofill {
 	display: flex;
 	flex-direction: column;
 	gap: 1rem;
+}
+
+/**
+	SCP: servers in a list, the chosen one in sections, uploads that expand
+ */
+.tower-scp {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	width: 100%;
+	max-width: 62rem;
+	min-height: 100%;
+
+	// No section icons: the content lines up with the headings
+	.tower-settings-section__body {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		padding-left: 1rem;
+	}
+}
+
+.tower-scp__account {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+
+	> .q-field:first-child {
+		flex: 1 1 16rem;
+	}
+}
+
+// Wide enough for five digits
+.tower-scp__port {
+	flex: 0 0 8rem;
+}
+
+.tower-scp__methods {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.5rem;
+	margin-left: -0.5rem;
+}
+
+.tower-scp__subsection {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.5rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--tower-border);
+
+	> * {
+		align-self: stretch;
+	}
+
+	> .tower-pending {
+		align-self: flex-start;
+	}
+}
+
+.tower-scp__subtitle {
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
+
+.tower-scp__identity {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.tower-scp__identity-note {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+
+	.q-icon {
+		flex: none;
+		margin-top: 0.0625rem;
+	}
+}
+
+.tower-scp__uploads-intro {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+}
+
+// A credential that is saved, or the field for a new one
+.tower-credential {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.tower-credential__configured {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-credential__icon {
+	color: var(--tower-text-secondary);
+}
+
+.tower-credential__title {
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+}
+
+.tower-credential__text {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-credential__replace {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+// A private key is several lines, so it is a text area, hidden like a password
+.tower-credential__input--hidden textarea {
+	-webkit-text-security: disc;
+}
+
+.tower-credential textarea {
+	min-height: 4.5rem;
+	max-height: 16rem;
+	white-space: pre;
+}
+
+.tower-upload-list {
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	list-style: none;
+}
+
+.tower-upload + .tower-upload {
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-upload__row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 3.25rem;
+	padding: 0.375rem 0.75rem 0.375rem 0.375rem;
+}
+
+.tower-upload__icon {
+	flex: none;
+	color: var(--tower-text-secondary);
+}
+
+.tower-upload__path {
+	overflow: hidden;
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tower-upload__path--empty {
+	color: var(--tower-text-secondary);
+	font-family: var(--tower-font-sans);
+	font-weight: 400;
+}
+
+.tower-upload__scope {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	overflow-wrap: break-word;
+}
+
+.tower-upload--open .tower-upload__path {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.tower-upload__error {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	color: var(--tower-error);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+.tower-upload--removed {
+	.tower-upload__path,
+	.tower-upload__scope {
+		color: var(--tower-text-muted);
+		text-decoration: line-through;
+	}
+}
+
+.tower-upload__editor {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0.75rem 1rem 1rem 2.75rem;
+	border-top: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-upload__scope-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	gap: 0.75rem;
+}
+
+.tower-link {
+	color: var(--tower-accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }

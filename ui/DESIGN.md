@@ -595,7 +595,7 @@ Deviations from the Connections specification:
   credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- SCP, Secrets Manager, Key Vault and Kubernetes keep their connection
+- Secrets Manager, Key Vault and Kubernetes keep their connection
   selector, items and validation; only their layout, credential fields and
   test changed. They have no activation switch, because the backend has none
   for them, and no Discard.
@@ -632,3 +632,56 @@ Deviations from the Vault specification:
 - No read-only state: Settings is only for administrators.
 - No base value is preselected and nothing is sorted beyond what the backend
   returns: values come in name order, as before.
+
+### SCP
+
+- Master-detail, like Users: the servers on the left (host, then username,
+  port and the number of saved uploads; "Find server" matches host,
+  username and port), the chosen one on the right, at most 62rem wide.
+  One server is edited at a time; opening another with unsaved changes asks
+  to save, discard or keep editing, with the shared dialog.
+- Server details: Host, then Username with a narrow Port. Authentication: a
+  radio group (SSH key, Password) and the credential of the chosen method.
+  A saved credential is shown as "SSH key configured" or "Password
+  configured" with Replace; replacing opens an empty field (a text area for
+  keys, so line breaks are kept), marked "Replacement pending", with Cancel
+  replacement. Switching method keeps the other credential, as the backend
+  does, and says so.
+- Server identity is its own subsection: the fingerprint in monospace, not
+  masked, editable as before, with what it means when it is set or empty,
+  and Reset fingerprint, confirmed and saved with the other changes. When
+  the host or port changes, the page says the backend will clear the saved
+  fingerprint on saving.
+- The connection test result says whether the server key was checked: with
+  a fingerprint in the form it was, without one it was not. It also says
+  nothing was uploaded.
+- Uploads expand, each showing its destination path and every base value
+  (an upload runs only for a configuration with exactly those values, so
+  nothing is a wildcard). An upload holds a scope, a destination path and
+  the endpoint whose template is rendered; "Edit templates" goes to
+  Endpoints and templates. New, modified and removed uploads are marked; a
+  saved one stays, struck through, with Keep, until saving.
+- A new connection, or a new upload, is incomplete rather than wrong: fields
+  turn red once left, and the summary appears after the first one, or with
+  Go to error, which also opens the uploads with problems.
+
+Fixed on the way:
+
+- New uploads were saved without the id of their template, because the
+  endpoints list has `_id` and the page saved `template.id`; the backend
+  skips such uploads. The page now saves the endpoint's id.
+- The SSH key field was a single line, which drops the line breaks of a
+  pasted private key.
+
+Deviations from the SCP specification:
+
+- The template is a reference to an endpoint, not text of the upload, so
+  there is no template editor here; it is edited in Endpoints and templates.
+- The backend keeps the old list when the list of uploads is empty, so the
+  last upload cannot be removed: the page says so and blocks saving. Delete
+  the connection instead.
+- The backend sends saved credentials to the page decrypted, so they are in
+  the browser even though the page does not show them.
+- No upload count for a new connection, no overflow menu, no read-only
+  state (Settings is only for administrators); deleting a server is
+  immediate, after a confirmation, as before.
