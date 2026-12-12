@@ -17,14 +17,14 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-flex tw-flex-col">
+	<div class="tw:h-full tw:flex tw:flex-col">
 		<q-dialog v-model="testConnectionDialog">
 			<q-card style="width: 30rem">
 				<q-card-section
-					class="tw-text-sm tw-font-semibold tw-text-black"
+					class="tw:text-sm tw:font-semibold tw:text-black"
 					:class="{
-						'tw-bg-warning': testConnectionError,
-						'tw-bg-positive': !testConnectionError,
+						'tw:bg-warning': testConnectionError,
+						'tw:bg-positive': !testConnectionError,
 					}"
 					>{{
 						testConnectionError
@@ -38,8 +38,8 @@
 					<q-btn
 						v-close-popup
 						:class="{
-							'tw-text-warning': testConnectionError,
-							'tw-text-positive': !testConnectionError,
+							'tw:text-warning': testConnectionError,
+							'tw:text-positive': !testConnectionError,
 						}"
 						flat
 						label="OK"
@@ -47,12 +47,12 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-gap-3">
-			<div class="tw-flex-grow tw-mr-3">
+		<div class="tw:flex tw:gap-3">
+			<div class="tw:grow tw:mr-3">
 				<q-checkbox
 					v-model="currentConfiguration.enabled"
 					label="Enable LDAP connection"
-					class="tw-mb-2"
+					class="tw:mb-2"
 				/>
 				<q-input
 					:disable="!currentConfiguration.enabled"
@@ -70,7 +70,7 @@
 					hide-hint
 					color="secondary"
 				/>
-				<div class="tw-grid tw-grid-cols-2 tw-gap-3">
+				<div class="tw:grid tw:grid-cols-2 tw:gap-3">
 					<q-input
 						:disable="!currentConfiguration.enabled"
 						v-model="currentConfiguration.bindDN"
@@ -87,7 +87,7 @@
 						color="secondary"
 					/>
 				</div>
-				<div class="tw-grid tw-grid-cols-2 tw-gap-3">
+				<div class="tw:grid tw:grid-cols-2 tw:gap-3">
 					<q-input
 						:disable="!currentConfiguration.enabled"
 						v-model="currentConfiguration.usernameAttribute"
@@ -143,7 +143,7 @@
 									dense
 									color="dark"
 									text-color="secondary"
-									class="tw-px-3 tw-border tw-border-gray-500"
+									class="tw:px-3 tw:border tw:border-line"
 									>{{ group }}
 								</q-chip>
 							</template>
@@ -152,7 +152,7 @@
 									dense
 									color="secondary"
 									text-color="dark"
-									class="tw-px-3 tw-border tw-border-gray-500"
+									class="tw:px-3 tw:border tw:border-line"
 									>{{ group }}
 								</q-chip>
 							</template>
@@ -160,35 +160,28 @@
 					</template>
 				</tower-select>
 			</div>
-			<div class="tw-w-[20rem]">
-				<div
-					class="tw-mt-5 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Test connection</div>
-					<div class="tw-text-gray-500 tw-mx-3">
+			<div class="tw:w-80 tw:flex-none">
+				<div class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel">
+					<div class="tower-panel__title tw:mx-3">Test connection</div>
+					<div class="tw:text-muted tw:mx-3">
 						Test provided connection details
 					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:h-3"></div>
 					<q-btn
-						class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+						class="tw:bg-action tw:mx-3 tw:grow"
 						flat
 						text-color="primary"
 						@click="testConnection"
 						:loading="testingConnection"
 						:disable="testingConnection || !currentConfiguration.enabled"
 					>
-						<q-icon
-							class="tw-mr-3"
-							color="primary"
-							name="sym_o_cable"
-							size="sm"
-						/>
+						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
 						Test connection
 					</q-btn>
 				</div>
 			</div>
 		</div>
-		<div class="tw-flex-grow" />
+		<div class="tw:grow" />
 		<div>
 			<save-panel
 				v-if="currentConfiguration"
@@ -384,7 +377,6 @@ const getCurrentLDAPConfiguration = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting LDAP data',
 		});
@@ -431,7 +423,6 @@ const saveConnection = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error saving connection details',
 		});
@@ -457,7 +448,6 @@ const saveConnection = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Connection details saved successfully',
 	});
 

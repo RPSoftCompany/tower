@@ -17,46 +17,50 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-justify-between tw-h-full tw-max-h-full">
-		<div class="tw-flex tw-items-center">
-			<base-toolbar
-				class="tw-flex-grow"
-				@update:baseModels="onBaseModelChange"
-			/>
-			<div>
-				<q-btn
-					:disable="
-						basesCount !== Object.keys(baseModelComputed).length ||
-						archiveConfigs.length > 3
-					"
-					flat
-					icon="sym_o_add"
-					@click="addArchiveConfig"
-				></q-btn>
-			</div>
-		</div>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
+	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
+		<h1>Archive</h1>
+		<p class="tower-page-description tw:flex-none">
+			Compare saved versions of up to four configurations, side by side.
+		</p>
+		<base-toolbar
+			class="tw:flex-none"
+			context
+			@update:baseModels="onBaseModelChange"
 		>
+			<template #footer>
+				<div
+					class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1 tw:w-full"
+				>
+					<span class="tower-meta">
+						<span class="tower-meta__version"
+							>{{ archiveConfigs.length }} of 4</span
+						>
+						<span class="tower-meta__item">{{ comparisonHint }}</span>
+					</span>
+					<q-btn
+						:disable="!canAdd"
+						class="tower-btn-secondary tw:ml-auto"
+						flat
+						icon="sym_o_add"
+						label="Add to comparison"
+						@click="addArchiveConfig"
+					/>
+				</div>
+			</template>
+		</base-toolbar>
+		<section aria-label="Comparison" class="tower-data-card">
 			<search-toolbar
 				v-if="archiveConfigs.length > 0"
 				v-model:filter="filter"
 				v-model:showDiff="showDiff"
 				:export-enabled="false"
 				:import-enabled="false"
-				class="tw-mt-3"
+				:show-title="false"
+				class="tower-data-card__header"
+				filter-label="Filter variables"
 				title="Archive"
 			></search-toolbar>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<div
-				v-if="archiveConfigs.length > 0"
-				class="tw-mt-3 tw-flex-1 tw-max-h-full tw-overflow-auto"
-			>
+			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
 				<compare-table
 					:configs="archiveConfigs"
 					:filter="filter"
@@ -67,26 +71,19 @@
 					@versionChanged="versionChanged"
 				></compare-table>
 			</div>
-			<div v-else class="tw-h-full tw-flex-1 tw-flex tw-justify-center">
-				<div
-					class="tw-self-center tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-				>
-					<div>
-						Select configuration bases above and click the '+' button to view
-						archive history and compare different versions
-						<div class="tw-text-center tw-text-xs tw-text-gray-500">
-							Tip: You can add up to four different configurations at the same
-							time
-						</div>
-					</div>
-				</div>
-			</div>
-		</transition>
+			<empty-state
+				v-else
+				icon="sym_o_compare_arrows"
+				text="Choose a value for every level above and add its configuration. You can compare up to four, and pick a version for each."
+				title="Nothing to compare yet"
+			/>
+		</section>
 	</div>
 </template>
 
 <script lang="ts" setup>
 import BaseToolbar from 'components/bases/baseToolbar.vue';
+import EmptyState from 'components/basic/emptyState.vue';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { computed, Ref, ref } from 'vue';
 import { basesStore } from 'stores/bases';
@@ -215,7 +212,6 @@ const addArchiveConfig = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: "Configuration doesn't exist",
 			});
@@ -226,7 +222,6 @@ const addArchiveConfig = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting configuration data',
 		});
@@ -311,7 +306,6 @@ const versionChanged = async (data: VersionChangeEvent) => {
 					$q.notify({
 						color: 'negative',
 						position: 'top',
-						textColor: 'secondary',
 						icon: 'sym_o_error',
 						message: "Configuration doesn't exist",
 					});
@@ -320,7 +314,6 @@ const versionChanged = async (data: VersionChangeEvent) => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message: 'Error collecting configuration data',
 				});
@@ -393,6 +386,26 @@ const baseModelComputed = computed(() => {
 	});
 
 	return baseModel;
+});
+
+// Whether the values chosen can be added, and what to do otherwise
+const canAdd = computed(() => {
+	return (
+		basesCount.value === Object.keys(baseModelComputed.value).length &&
+		archiveConfigs.value.length < 4
+	);
+});
+
+const comparisonHint = computed(() => {
+	if (archiveConfigs.value.length >= 4) {
+		return 'The comparison is full; remove a configuration to add another';
+	}
+
+	if (basesCount.value !== Object.keys(baseModelComputed.value).length) {
+		return 'Choose a value for every level to add its configuration';
+	}
+
+	return 'Ready to add';
 });
 
 /**

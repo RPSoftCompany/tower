@@ -16,220 +16,72 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-// app global css in SCSS form
+// Look of the shared components. Colors and sizes come from tokens.css.
 
 @import 'reset.css';
-@import '@fontsource/atkinson-hyperlegible';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+body {
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+	font-family: var(--tower-font-sans);
+	font-size: var(--tower-text-body);
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
 
 body.body--light {
-	--q-primary: #f2f2f2;
-	--q-secondary: #4b4b4b;
-	--q-accent: #f2a52a;
-
-	--q-dark: #e9e9e9;
-	--q-dark-page: #f7f7f7;
-
 	color-scheme: light;
-
-	background-color: var(--q-dark-page);
-	color: var(--q-secondary);
-
-	font-size: $body-font-size;
 }
 
 body.body--dark {
-	--q-primary: #1a1e21;
-	--q-secondary: #e5e1de;
-	--q-accent: #f2a52a;
-
-	--q-dark: #272e32;
-	--q-dark-page: #1a1e21;
-
 	color-scheme: dark;
-	color: var(--q-secondary);
-	background-color: var(--q-dark-page);
-
-	font-size: $body-font-size;
-}
-
-.tw-bg-dark {
-	background-color: var(--q-dark);
-}
-
-.tw-bg-darkPage {
-	background-color: var(--q-dark-page);
-}
-
-.tw-bg-secondary {
-	background-color: var(--q-secondary);
-}
-
-.tw-bg-accent {
-	background-color: var(--q-accent);
-}
-
-.tw-bg-primary {
-	background-color: var(--q-primary);
-}
-
-.tw-text-dark {
-	color: var(--q-dark);
-}
-
-.tw-text-darkPage {
-	color: var(--q-dark-page);
-}
-
-.tw-text-secondary {
-	color: var(--q-secondary);
-}
-
-.tw-text-primary {
-	color: var(--q-primary);
-}
-
-.tw-text-accent {
-	color: var(--q-accent);
-}
-
-.tw-border-dark {
-	border-color: var(--q-dark);
-}
-
-.tw-border-primary {
-	border-color: var(--q-primary);
-}
-
-.tw-border-secondary {
-	border-color: var(--q-secondary);
 }
 
 #q-app {
 	max-height: 100vh;
 }
 
-pre {
-	font-family: $typography-font-family;
+pre,
+code {
+	font-family: var(--tower-font-mono);
 }
 
-/**
-	Quasar overwrites
- */
-.q-menu--dark {
-	//box-shadow: 0 1px 5px var(--q-dark), 0 2px 2px var(--q-dark), 0 3px 1px -2px var(--q-dark);
-	box-shadow: none;
-	outline: var(--q-dark) 1px solid;
+h1 {
+	font-size: var(--tower-text-page-title);
+	font-weight: 600;
+	line-height: 1.25;
+	letter-spacing: -0.015em;
 }
 
-.q-notification__message {
-	color: $grey-1;
+// Keyboard focus
+:focus-visible {
+	outline: 2px solid var(--tower-accent) !important;
+	outline-offset: 2px;
 }
 
-.q-notification__icon {
-	color: $grey-1 !important;
+.q-field :focus-visible,
+[tabindex='-1']:focus-visible {
+	outline: none !important;
 }
 
-.q-time__header-label {
-	cursor: pointer;
+// Quasar's own indication of focus is replaced with the outline
+.q-focus-helper {
+	display: none;
 }
 
-.q-menu {
-	background-color: var(--q-dark-page);
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
-.q-card--dark {
-	box-shadow:
-		0 1px 5px var(--q-dark-page),
-		0 2px 2px var(--q-dark-page),
-		0 3px 1px -2px var(--q-dark-page);
-}
-
-.q-card {
-	background-color: var(--q-dark-page);
-}
-
-.q-inner-loading {
-	background-color: var(--q-dark);
-}
-
-.q-checkbox__inner {
-	min-width: 40px;
-	min-height: 40px;
-	width: 40px;
-	height: 40px;
-}
-
-.q-checkbox__inner:before {
-	border-radius: 0.25rem !important;
-}
-
-.q-chip {
-	background-color: var(--q-dark);
-}
-
-.q-icon {
-	color: var(--q-secondary);
-}
-
-.q-chip__content {
-	margin: 0.25rem;
-}
-
-.q-btn > .q-btn__content > div {
-	font-size: 0.75rem;
-}
-
-.q-btn > .q-btn__content > .block {
-	font-size: 0.75rem;
-}
-
-.q-chip--dense > .q-chip__content {
-	font-size: 0.75rem;
-}
-
-.tower-configuration-row {
-	min-height: 40px;
-}
-
-.q-dialog__inner--minimized > div {
-	max-width: 100%;
-}
-
-.q-checkbox__inner > .q-checkbox__bg {
-	background-color: var(--q-dark-page);
-
-	& > svg {
-		color: var(--q-secondary);
-	}
-}
-
-.q-checkbox__inner--truthy > .q-checkbox__bg {
-	border: none;
-}
-
-/**
-	Configuration variables
- */
-
-.configurationRowModified {
-	background-color: var(--q-dark);
-}
-
-.configurationRowError {
-	background-color: rgba(186, 34, 34, 0.1);
-}
-
-.configurationVariableSelectModified > * .q-chip {
-	background-color: var(--q-dark-page);
-}
-
-.booleanErrorField {
-	font-size: 11px;
-	line-height: 11px;
+// Technical content: names and values of variables, identifiers, paths
+.tower-mono {
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
 }
 
 .fullWordWrap {
@@ -237,100 +89,810 @@ pre {
 	word-break: break-word;
 }
 
+/**
+	Motion
+ */
+.animated {
+	--animate-duration: 160ms;
+	animation-duration: 160ms !important;
+	animation-timing-function: ease-out;
+}
+
+.animateMargin {
+	transition: margin var(--tower-motion-panel);
+}
+
+/**
+	Buttons
+ */
+.q-btn {
+	min-height: var(--tower-control-height);
+	border-radius: var(--tower-radius-control);
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+	line-height: 1.25;
+	text-transform: none;
+	transition:
+		background-color var(--tower-motion-button),
+		color var(--tower-motion-button);
+
+	&:before {
+		box-shadow: none !important;
+	}
+
+	// More specific than utilities that set the same on single buttons
+	&:not(.disabled):hover {
+		background-color: var(--tower-surface-hover);
+	}
+
+	&:not(.disabled):active {
+		background-color: var(--tower-border-strong);
+	}
+
+	&.disabled,
+	&[disabled] {
+		opacity: 1 !important;
+		color: var(--tower-text-muted) !important;
+
+		.q-icon {
+			color: inherit !important;
+			opacity: 0.5;
+		}
+	}
+
+	.q-icon {
+		font-size: 1.25rem;
+		color: inherit;
+	}
+
+	.q-btn__content > .on-left {
+		margin-right: 0.375rem !important;
+		font-size: 1.125rem;
+	}
+}
+
+.q-btn--outline:before,
+.tower-btn-secondary:before {
+	border: 1px solid var(--tower-border-strong) !important;
+}
+
+// Only an icon
+.q-btn--flat:not(.q-btn--rectangle.tower-btn-secondary) {
+	&[style*='padding'] {
+		min-width: var(--tower-control-height);
+	}
+}
+
+// The main action. In dialogs: the last one, unless it is the only one.
+.q-btn.tw\:bg-action,
+.q-dialog .q-card__actions > .q-btn:last-child:not(:only-child) {
+	background-color: var(--tower-action) !important;
+	color: var(--tower-action-text) !important;
+
+	.q-icon,
+	.q-btn__content > * {
+		color: inherit !important;
+	}
+
+	&:not(.disabled):hover {
+		background-color: var(--tower-action-hover) !important;
+	}
+
+	&.disabled,
+	&[disabled] {
+		background-color: var(--tower-surface-hover) !important;
+		color: var(--tower-text-muted) !important;
+	}
+}
+
+.q-dialog .q-card__actions > .q-btn.text-negative:last-child:not(:only-child) {
+	background-color: var(--tower-error) !important;
+	color: var(--tower-surface-workspace) !important;
+
+	&:not(.disabled):hover {
+		filter: brightness(0.92);
+	}
+}
+
+// Segmented control
+.q-btn-group {
+	padding: 2px;
+	border: 0;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-hover);
+	box-shadow: none !important;
+
+	& > .q-btn {
+		min-height: 1.75rem;
+		padding: 0 0.75rem;
+		border-radius: 4px !important;
+		background-color: transparent !important;
+		color: var(--tower-text-secondary) !important;
+	}
+
+	& > .q-btn[aria-pressed='true'] {
+		background-color: var(--tower-surface-elevated) !important;
+		color: var(--tower-text) !important;
+		box-shadow: 0 0 0 1px var(--tower-border-control);
+	}
+}
+
+/**
+	Icons
+ */
+.q-icon {
+	color: inherit;
+}
+
+.material-symbols-outlined {
+	font-variation-settings:
+		'FILL' 0,
+		'wght' 300,
+		'GRAD' 0,
+		'opsz' 20;
+
+	&.filled {
+		font-variation-settings:
+			'FILL' 1,
+			'wght' 300,
+			'GRAD' 0,
+			'opsz' 20;
+	}
+
+	&.heavy {
+		font-variation-settings:
+			'FILL' 0,
+			'wght' 500,
+			'GRAD' 0,
+			'opsz' 20;
+	}
+}
+
+/**
+	Inputs. Quasar draws labels inside of them, here they are above.
+ */
+.q-field {
+	font-size: var(--tower-text-control);
+
+	.q-field__control,
+	&--dense .q-field__control,
+	&--auto-height .q-field__control {
+		min-height: var(--tower-control-height) !important;
+		padding: 0 0.625rem !important;
+		border-radius: var(--tower-radius-control);
+		background-color: var(--tower-surface-workspace);
+		color: var(--tower-text) !important;
+
+		&:before,
+		.q-field--standard &:before {
+			inset: 0;
+			height: auto;
+			border: 1px solid var(--tower-border-strong) !important;
+			border-radius: inherit;
+			background: none;
+			transition: border-color var(--tower-motion-hover);
+		}
+
+		&:hover:before {
+			border-color: var(--tower-border-control) !important;
+		}
+
+		&:after {
+			inset: 0;
+			height: auto;
+			border: 2px solid var(--tower-accent);
+			border-radius: inherit;
+			background: none !important;
+			transform: none !important;
+			opacity: 0;
+			transition: none;
+			pointer-events: none;
+		}
+	}
+
+	&--highlighted .q-field__control:after {
+		opacity: 1;
+	}
+
+	&--error .q-field__control:before,
+	&--error .q-field__control:hover:before {
+		border-color: var(--tower-error) !important;
+	}
+
+	// Quasar highlights invalid fields: red, not the focus colour, which stays
+	// for focus (see .tower-row)
+	&--error .q-field__control:after {
+		border-width: 1px;
+		border-color: var(--tower-error-border);
+	}
+
+	&:not(.q-textarea) .q-field__control {
+		height: auto;
+	}
+
+	.q-field__control-container {
+		position: static;
+		padding-top: 0 !important;
+	}
+
+	.q-field__native,
+	.q-field__input,
+	.q-field__prefix,
+	.q-field__suffix {
+		min-height: var(--tower-control-height) !important;
+		padding: 0 !important;
+		color: var(--tower-text) !important;
+		font-size: var(--tower-text-control);
+		line-height: 1.25rem;
+	}
+
+	.q-field__marginal {
+		height: var(--tower-control-height) !important;
+		color: var(--tower-text-secondary);
+		font-size: 1.125rem;
+
+		.q-btn {
+			min-height: 1.75rem;
+			min-width: 1.75rem;
+			padding: 0 !important;
+		}
+	}
+
+	&--labeled > .q-field__inner > .q-field__control {
+		margin-top: 1.375rem;
+	}
+
+	// Marginals outside of the input (the "before" and "after" slots)
+	&--labeled > .q-field__marginal {
+		margin-top: 1.375rem;
+	}
+
+	.q-field__label {
+		top: -1.375rem;
+		left: 0;
+		max-width: 100%;
+		color: var(--tower-text-secondary) !important;
+		font-size: var(--tower-text-label);
+		font-weight: 500;
+		line-height: 1rem;
+		transform: none !important;
+		transition: none;
+	}
+
+	.q-field__bottom {
+		min-height: 0;
+		padding: 0.25rem 0 0;
+		color: var(--tower-text-muted);
+		font-size: var(--tower-text-label);
+		line-height: 1rem;
+	}
+
+	&--with-bottom {
+		padding-bottom: 1.25rem;
+	}
+
+	.q-field__messages {
+		line-height: 1rem;
+	}
+
+	&--error .q-field__bottom {
+		color: var(--tower-error);
+	}
+
+	&--disabled {
+		.q-field__control {
+			background-color: var(--tower-surface-subtle);
+
+			& > div {
+				opacity: 1 !important;
+			}
+		}
+
+		.q-field__native,
+		.q-field__input {
+			color: var(--tower-text-muted) !important;
+			-webkit-text-fill-color: var(--tower-text-muted);
+		}
+	}
+
+	&--borderless .q-field__control:before {
+		border-color: transparent !important;
+	}
+
+	&--borderless .q-field__control {
+		background-color: transparent;
+	}
+
+	&.q-textarea .q-field__native {
+		padding: 0.375rem 0 !important;
+	}
+
+	::placeholder {
+		color: var(--tower-text-muted);
+		opacity: 1;
+	}
+}
+
+/**
+	Switches and checkboxes
+ */
+.q-toggle__inner {
+	width: 2.25rem !important;
+	min-width: 2.25rem !important;
+	height: 2.5rem !important;
+	padding: 0 !important;
+	color: var(--tower-switch-off) !important;
+
+	.q-toggle__track {
+		position: absolute;
+		top: 0.6875rem;
+		left: 0;
+		width: 2.25rem;
+		height: 1.125rem;
+		border-radius: 1rem;
+		background: currentColor;
+		opacity: 1 !important;
+	}
+
+	.q-toggle__thumb {
+		top: 0.8125rem !important;
+		left: 0.125rem !important;
+		width: 0.875rem !important;
+		height: 0.875rem !important;
+		transition: left var(--tower-motion-button);
+
+		&:after {
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			border-radius: 50%;
+			background: var(--tower-surface-workspace) !important;
+			box-shadow: none !important;
+		}
+
+		&:before,
+		.q-icon {
+			display: none;
+		}
+	}
+
+	&--truthy {
+		color: var(--tower-accent) !important;
+
+		.q-toggle__thumb {
+			left: 1.25rem !important;
+		}
+	}
+}
+
+.q-toggle.disabled {
+	opacity: 1 !important;
+
+	.q-toggle__inner {
+		opacity: 0.45;
+	}
+}
+
+.q-toggle__label {
+	padding-left: 0.5rem;
+}
+
+.q-checkbox__inner {
+	color: var(--tower-border-control);
+
+	&:before {
+		display: none;
+	}
+
+	.q-checkbox__bg {
+		border-width: 1px;
+		border-radius: var(--tower-radius-label);
+	}
+
+	&--truthy .q-checkbox__bg,
+	&--indet .q-checkbox__bg {
+		border-color: var(--tower-accent);
+		background: var(--tower-accent);
+	}
+
+	.q-checkbox__svg {
+		color: var(--tower-surface-workspace);
+	}
+}
+
+/**
+	Surfaces
+ */
+.q-card {
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+	box-shadow: none;
+}
+
+.q-dialog__backdrop {
+	background: var(--tower-backdrop);
+}
+
+.q-dialog__inner--minimized > div {
+	max-width: min(100%, calc(100vw - 3rem));
+}
+
+.q-dialog .q-card {
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-dialog) !important;
+	background-color: var(--tower-surface-elevated);
+	box-shadow: var(--tower-shadow-large) !important;
+
+	.q-card__section {
+		padding: 0.75rem 1.5rem;
+		background-color: transparent;
+	}
+
+	.q-card__section:first-child {
+		padding-top: 1.25rem;
+	}
+
+	.q-card__actions {
+		gap: 0.5rem;
+		padding: 0.75rem 1.5rem 1.25rem;
+
+		& > .q-btn {
+			margin: 0;
+			padding: 0 0.875rem;
+		}
+
+		& > .q-btn:not(:last-child):before,
+		& > .q-btn:only-child:before {
+			border: 1px solid var(--tower-border-strong);
+		}
+	}
+
+	.text-h6 {
+		font-size: var(--tower-text-dialog-title);
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+	}
+}
+
+.q-menu {
+	padding: 0.25rem;
+	border: 1px solid var(--tower-border-strong);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+	box-shadow: var(--tower-shadow-medium);
+
+	.q-item {
+		min-height: var(--tower-control-height);
+		padding: 0.25rem 0.625rem;
+		border-radius: 4px;
+		color: var(--tower-text);
+		font-size: var(--tower-text-control);
+
+		&.q-manual-focusable--focused,
+		&.q-item--clickable:hover {
+			background-color: var(--tower-surface-hover);
+		}
+	}
+
+	.q-item--active {
+		font-weight: 600;
+	}
+
+	.q-item__section--avatar {
+		min-width: 0;
+		padding-right: 0.625rem;
+
+		.q-icon {
+			font-size: 1.125rem;
+		}
+	}
+}
+
+.q-tooltip {
+	padding: 0.25rem 0.5rem;
+	border-radius: 4px;
+	background-color: var(--tower-text);
+	color: var(--tower-surface-workspace);
+	font-size: var(--tower-text-label);
+}
+
+.q-separator {
+	background: var(--tower-border) !important;
+}
+
+.q-inner-loading {
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text-secondary);
+}
+
+.q-chip {
+	height: 1.5rem;
+	margin: 0.125rem 0.25rem 0.125rem 0;
+	border-radius: var(--tower-radius-label);
+	background-color: var(--tower-surface-hover);
+	color: var(--tower-text) !important;
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-label);
+}
+
+/**
+	Tabs
+ */
+.q-tabs {
+	color: var(--tower-text-secondary);
+}
+
+.q-tab {
+	min-height: 2.25rem;
+	padding: 0 0.75rem;
+	text-transform: none;
+
+	&:hover {
+		color: var(--tower-text);
+	}
+
+	&.q-tab--active {
+		color: var(--tower-text) !important;
+	}
+}
+
+.q-tab__label {
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+}
+
+.q-tab__indicator {
+	background: var(--tower-text) !important;
+}
+
+.q-tab-panels {
+	background-color: transparent;
+}
+
+/**
+	Notifications: neutral, with the meaning in the edge and the icon
+ */
+.q-notification {
+	min-height: 2.5rem;
+	padding: 0.25rem 1rem;
+	border: 1px solid var(--tower-border-strong);
+	border-left: 3px solid var(--tower-info);
+	border-radius: var(--tower-radius-menu);
+	background: var(--tower-surface-elevated) !important;
+	color: var(--tower-text) !important;
+	font-size: var(--tower-text-control);
+	box-shadow: var(--tower-shadow-medium);
+
+	.q-notification__icon {
+		font-size: 1.25rem;
+		color: var(--tower-info);
+	}
+
+	@each $name, $color in (positive: success, negative: error, warning: warning)
+	{
+		&.bg-#{$name} {
+			border-left-color: var(--tower-#{$color});
+
+			.q-notification__icon {
+				color: var(--tower-#{$color});
+			}
+		}
+	}
+}
+
+/**
+	Tables
+ */
+.q-table__card {
+	background-color: transparent;
+	color: var(--tower-text);
+	box-shadow: none;
+}
+
+.q-table thead tr,
+.q-table tbody td {
+	height: var(--tower-row-height);
+	font-size: var(--tower-text-control);
+}
+
+.q-table th {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label) !important;
+	font-weight: 500;
+}
+
+.q-table th,
+.q-table td {
+	border-color: var(--tower-border) !important;
+}
+
+// Rows of variables
+// Column headings on a subtle band, apart from the toolbar and the data
+.tower-table-header {
+	min-height: var(--tower-row-height);
+	border-bottom: 1px solid var(--tower-border-strong);
+	border-radius: var(--tower-radius-control) var(--tower-radius-control) 0 0;
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-configuration-row {
+	min-height: var(--tower-row-height);
+}
+
+.tower-row {
+	min-height: var(--tower-row-height);
+	padding: 1px 0.5rem;
+	border-bottom: 1px solid var(--tower-border);
+	font-size: var(--tower-text-control);
+	transition: background-color var(--tower-motion-hover);
+
+	&:hover,
+	&:focus-within {
+		background-color: color-mix(
+			in srgb,
+			var(--tower-surface-hover) 60%,
+			transparent
+		);
+	}
+
+	// In a row being pointed at, fields that can be edited show their outline
+	&:hover
+		.q-field:not(.q-field--error):not(.q-field--disabled):not(
+			.q-field--readonly
+		)
+		.q-field__control:not(:hover):before {
+		border-color: var(--tower-border-strong) !important;
+	}
+
+	// Values that cannot be edited here
+	.q-field--disabled .q-field__native,
+	.q-field--readonly .q-field__native {
+		color: var(--tower-text-muted) !important;
+	}
+
+	// Buttons: 16 px icons, 32 px targets
+	.q-btn:not(.q-btn-group > .q-btn) {
+		min-width: 2rem;
+		min-height: 2rem;
+
+		.q-icon {
+			font-size: 1rem;
+		}
+	}
+
+	.q-btn.tower-row__delete:not(.disabled):hover {
+		background-color: var(--tower-error-soft);
+		color: var(--tower-error) !important;
+	}
+
+	// Invalid: a faint red row, a 2px edge, a red field and a readable message
+	&.tower-row--error {
+		background-color: var(--tower-invalid-row);
+		box-shadow: inset 2px 0 0 var(--tower-error-border);
+	}
+
+	// Focus stays visible on an invalid field, next to its error
+	.q-field--error.q-field--focused .q-field__control {
+		outline: 2px solid var(--tower-accent);
+		outline-offset: 2px;
+	}
+
+	// Messages wrap and make the row taller instead of overlapping the next one
+	.q-field--with-bottom {
+		padding-bottom: 0;
+	}
+
+	.q-field__bottom {
+		position: static;
+		min-height: 0;
+		padding: 0.25rem 0 0.125rem;
+		transform: none;
+	}
+
+	.q-field__messages {
+		color: var(--tower-error);
+		font-size: var(--tower-text-control);
+		line-height: 1.25rem;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	// Inputs look like text, until they are used
+	.q-field .q-field__control {
+		background-color: transparent;
+	}
+
+	.q-field:not(.q-field--error) .q-field__control:not(:hover):before {
+		border-color: transparent !important;
+	}
+
+	.q-field__native,
+	.q-field__input {
+		font-family: var(--tower-font-mono);
+	}
+
+	.tower-type .q-field__native {
+		font-family: inherit;
+		color: var(--tower-text-secondary) !important;
+	}
+
+	.q-btn:not(.q-btn-group > .q-btn):not(:hover) {
+		color: var(--tower-text-secondary);
+	}
+
+	.q-btn[disabled]:not(.q-btn-group > .q-btn) {
+		visibility: hidden;
+	}
+}
+
+// In the gap before the value, so it never covers the text or the cursor
+.tower-modified {
+	position: absolute;
+	top: 0.8125rem;
+	left: -0.4375rem;
+	z-index: 1;
+	width: 0.4375rem;
+	height: 0.4375rem;
+	border-radius: 50%;
+	background-color: var(--tower-accent);
+}
+
+.tower-diff-removed {
+	padding: 0 1px;
+	border-radius: 2px;
+	background-color: var(--tower-error-soft);
+	color: var(--tower-error);
+	text-decoration: line-through;
+}
+
+.tower-diff-added {
+	padding: 0 1px;
+	border-radius: 2px;
+	background-color: var(--tower-success-soft);
+	color: var(--tower-success);
+	text-decoration: underline;
+}
+
+.booleanErrorField {
+	font-size: var(--tower-text-label);
+	line-height: 1rem;
+}
+
 .tower-compareTableIntersection > div {
 	height: 100%;
 }
 
-.animateMargin {
-	transition: margin 0.5s ease-in;
-}
-
 /**
-	Material icons
+	Code editor
  */
-.material-symbols-outlined {
-	color: var(--q-secondary);
-	font-variation-settings:
-		'FILL' 0,
-		'wght' 200,
-		'GRAD' 0,
-		'opsz' 48;
-}
+.tower-editor.ace_editor {
+	background-color: var(--tower-surface-subtle);
+	font-family: var(--tower-font-mono);
 
-.material-symbols-outlined.negative {
-	color: inherit;
-}
+	.ace_gutter {
+		border-right: 1px solid var(--tower-border);
+		background-color: var(--tower-surface-subtle);
+		color: var(--tower-text-muted);
+	}
 
-.material-symbols-outlined.deleted {
-	color: rgb(107 114 128);
-}
+	.ace_active-line,
+	.ace_gutter-active-line {
+		background-color: var(--tower-surface-hover);
+	}
 
-.material-symbols-outlined.filled {
-	color: var(--q-secondary);
-	font-variation-settings:
-		'FILL' 1,
-		'wght' 200,
-		'GRAD' 0,
-		'opsz' 48;
-}
-
-.material-symbols-outlined.heavy {
-	color: var(--q-secondary);
-	font-variation-settings:
-		'FILL' 0,
-		'wght' 500,
-		'GRAD' 0,
-		'opsz' 48;
-}
-
-.material-symbols-outlined.filledLight {
-	color: var(--q-secondary);
-	font-variation-settings:
-		'FILL' 1,
-		'wght' 100,
-		'GRAD' 0,
-		'opsz' 48;
-}
-
-.material-symbols-outlined.light {
-	color: var(--q-secondary);
-	font-variation-settings:
-		'FILL' 0,
-		'wght' 100,
-		'GRAD' 0,
-		'opsz' 48;
+	.ace_selection {
+		background-color: var(--tower-surface-selected);
+	}
 }
 
 /**
-	Ace edtior
- */
-.tower-editor.ace-monokai {
-	background-color: var(--q-dark);
-}
-
-.tower-editor.ace-tomorrow {
-	background-color: var(--q-dark);
-}
-
-.tower-editor > .ace_gutter {
-	border-right: solid 2px var(--q-dark-page);
-	background-color: var(--q-dark);
-}
-
-.ace-monokai .ace_marker-layer .ace_active-line {
-	background-color: #323b40;
-}
-
-.ace-monokai .ace_gutter-active-line {
-	background-color: #323b40;
-}
-
-.ace-monokai .ace_marker-layer .ace_selection {
-	background-color: #637580;
-}
-
-/**
-	Additional grid-cols
+	Grids with a number of columns known only at run time
  */
 @for $i from 1 through 24 {
 	.tw-grid-cols-#{$i} {
@@ -342,25 +904,14 @@ pre {
 	Scrollbar
  */
 ::-webkit-scrollbar {
-	width: 0.65rem;
-}
-
-::-webkit-scrollbar-track {
-	background: var(--q-dark);
-	border-radius: 0.5rem;
+	width: 0.625rem;
+	height: 0.625rem;
 }
 
 ::-webkit-scrollbar-thumb {
-	background: #888;
-	border-radius: 0.5rem;
 	border: 2px solid transparent;
-	background-clip: content-box;
-}
-
-::-webkit-scrollbar-thumb:hover {
-	background: #555;
 	border-radius: 0.5rem;
-	border: 2px solid transparent;
+	background: var(--tower-border-control);
 	background-clip: content-box;
 }
 
@@ -368,16 +919,1145 @@ pre {
 	Browser autofill
  */
 input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus,
-textarea:-webkit-autofill,
-textarea:-webkit-autofill:hover,
-textarea:-webkit-autofill:focus,
-select:-webkit-autofill,
-select:-webkit-autofill:hover,
-select:-webkit-autofill:focus {
-	border: 1px solid var(--q-secondary);
-	-webkit-text-fill-color: $accent;
-	-webkit-box-shadow: 0 0 0 1000px var(--q-dark) inset;
-	transition: background-color 2000s ease-in-out 0s;
+textarea:-webkit-autofill {
+	-webkit-text-fill-color: var(--tower-text);
+	-webkit-box-shadow: 0 0 0 1000px var(--tower-surface-workspace) inset;
+}
+
+/**
+	Navigation
+ */
+// Pages inside a group: indented, on a guide line
+.tower-nav-group {
+	margin: 0.125rem 0 0.5rem;
+
+	@media (min-width: 64rem) {
+		margin-left: 1.1875rem;
+		padding-left: 0.5rem;
+		border-left: 1px solid var(--tower-border-strong);
+	}
+
+	.tower-nav-item.q-item {
+		font-weight: 400;
+	}
+}
+
+.tower-nav-item.q-item {
+	gap: 0.625rem;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--tower-nav-height);
+	margin-bottom: 2px;
+	padding: 0 0.625rem;
+	border-radius: var(--tower-radius-control);
+	color: var(--tower-text);
+	font-size: var(--tower-text-body);
+	font-weight: 500;
+	transition: background-color var(--tower-motion-hover);
+
+	.q-icon {
+		color: var(--tower-text-secondary);
+	}
+
+	&:hover {
+		background-color: var(--tower-surface-hover);
+	}
+
+	&.tower-nav-item--active {
+		background-color: var(--tower-surface-nav-active);
+		font-weight: 600;
+
+		.q-icon {
+			color: var(--tower-text);
+		}
+	}
+
+	@media (min-width: 64rem) {
+		justify-content: flex-start;
+	}
+
+	// Only icons
+	@media (max-width: 63.99rem) {
+		gap: 0;
+		padding: 0;
+	}
+}
+
+/**
+	Bar with unsaved changes
+ */
+.tower-save-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	min-height: 3rem;
+	max-width: 100%;
+	padding: 0.5rem 0.5rem 0.5rem 1rem;
+	border: 1px solid var(--tower-bar-border);
+	border-radius: var(--tower-radius-bar);
+	background-color: var(--tower-bar);
+	color: var(--tower-bar-text);
+	font-size: var(--tower-text-control);
+	box-shadow: var(--tower-shadow-medium);
+}
+
+.tower-save-bar--animated {
+	--animate-duration: 200ms;
+	animation-duration: 200ms !important;
+}
+
+.tower-save-bar__dot {
+	flex: none;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background-color: var(--tower-bar-warning);
+}
+
+.tower-save-bar__error {
+	color: var(--tower-bar-error);
+	font-size: 1.25rem;
+}
+
+.tower-save-bar__lead {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 1.25rem;
+}
+
+.tower-save-bar__text {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 12rem;
+	min-height: 2.25rem;
+	line-height: 1.125rem;
+}
+
+.tower-save-bar__reason {
+	color: var(--tower-bar-error);
+	font-size: var(--tower-text-label);
+}
+
+.tower-save-bar .tower-save-bar__action.q-btn {
+	min-width: 7.5rem;
+	margin-left: 0.75rem;
+	padding: 0 0.875rem;
+	background-color: var(--tower-bar-action) !important;
+	color: var(--tower-bar-action-text) !important;
+
+	&:hover {
+		filter: brightness(0.92);
+	}
+
+	// Saving is blocked, for example by validation errors
+	&.disabled {
+		background-color: transparent !important;
+		box-shadow: inset 0 0 0 1px var(--tower-bar-action);
+		color: var(--tower-bar-action) !important;
+		opacity: 0.55 !important;
+	}
+}
+
+// The chosen option and the text of the filter in one line
+.q-select--single .q-field__native {
+	flex-wrap: nowrap;
+	overflow: hidden;
+	white-space: nowrap;
+
+	& > .q-field__input {
+		min-width: 1rem !important;
+	}
+}
+
+.q-select .q-field__native {
+	align-items: center;
+}
+
+.q-btn.tower-btn-large {
+	min-height: var(--tower-control-height-large);
+}
+
+.tower-mono-input .q-field__native {
+	font-family: var(--tower-font-mono);
+}
+
+/**
+	Panels next to the content of settings: sections, not cards
+ */
+.tower-panel {
+	padding-top: 1rem;
+	padding-bottom: 1.25rem;
+	border-top: 1px solid var(--tower-border);
+
+	&:first-child {
+		border-top: 0;
+		padding-top: 0;
+	}
+
+	& > .tw\:text-muted {
+		font-size: var(--tower-text-control);
+		line-height: 1.45;
+	}
+}
+
+.tower-panel__title {
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+/**
+	Tabs of pages: a line under them, a second row below
+ */
+.tower-tabs {
+	border-bottom: 1px solid var(--tower-border);
+
+	.q-tab {
+		padding: 0 0.125rem;
+		margin-right: 1.25rem;
+	}
+
+	.q-tab__indicator {
+		height: 2px;
+	}
+}
+
+.tower-subtabs {
+	margin-top: 0.5rem;
+
+	.q-tab {
+		min-height: 1.75rem;
+		margin-right: 0.25rem;
+		padding: 0 0.625rem;
+		border-radius: var(--tower-radius-control);
+	}
+
+	.q-tab--active {
+		background-color: var(--tower-surface-hover);
+	}
+
+	.q-tab__indicator {
+		display: none;
+	}
+}
+
+// Tabs can scroll sideways; their arrows are not needed with a mouse
+.q-tabs__arrow {
+	color: var(--tower-text-secondary);
+}
+
+/**
+	Comparison of configurations
+ */
+.tower-compare-cell {
+	min-height: var(--tower-row-height);
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--tower-border);
+	font-size: var(--tower-text-control);
+}
+
+/**
+	Tree
+ */
+.tower-tree {
+	font-size: var(--tower-text-control);
+
+	.q-tree__node-header {
+		min-height: 1.75rem;
+		padding: 0.125rem 0.375rem;
+		border-radius: 4px;
+
+		&:before,
+		&:after {
+			border-color: var(--tower-border-strong);
+		}
+	}
+
+	.q-tree__node--selected {
+		background-color: var(--tower-surface-selected);
+		color: var(--tower-text) !important;
+		box-shadow: inset 2px 0 0 var(--tower-accent);
+	}
+
+	.q-tree__arrow {
+		color: var(--tower-text-secondary);
+	}
+}
+
+.q-splitter__separator {
+	background-color: var(--tower-border) !important;
+}
+
+/**
+	Date and time
+ */
+.q-date,
+.q-time {
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+	box-shadow: none;
+}
+
+/**
+	Rules and restrictions of a base value
+ */
+.tower-rule {
+	display: flex;
+	gap: 0.75rem;
+	padding: 0.75rem 0;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-rule__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.375rem;
+	min-width: 0;
+}
+
+.tower-rule__line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.tower-rule__word {
+	flex: none;
+	width: 6.5rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-rule__choice {
+	flex: none;
+	width: 5rem;
+}
+
+.tower-rule__choice--wide {
+	width: 8.25rem;
+}
+
+/**
+	List of values of a base
+ */
+.tower-value-list {
+	.q-item {
+		min-height: var(--tower-nav-height);
+		padding: 0 0.625rem;
+		border-radius: var(--tower-radius-control);
+		color: var(--tower-text);
+		font-size: var(--tower-text-control);
+	}
+
+	.q-item:hover {
+		background-color: var(--tower-surface-hover);
+	}
+
+	.tower-value-list__item--active.q-item {
+		background-color: var(--tower-surface-selected);
+		box-shadow: inset 2px 0 0 var(--tower-accent);
+		font-weight: 500;
+	}
+}
+
+.tower-value-title {
+	margin: 0;
+	font-size: var(--tower-text-dialog-title);
+	font-weight: 600;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+/**
+	Label of a variable that comes from constant variables
+ */
+.tower-constant-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	margin-top: 0.125rem;
+	padding: 0 0.375rem;
+	border-radius: var(--tower-radius-label);
+	background-color: var(--tower-surface-hover);
+	color: var(--tower-text-secondary);
+	font-family: var(--tower-font-sans);
+	font-size: var(--tower-text-overline);
+	line-height: 1.125rem;
+	max-width: 100%;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.tower-constant-label--forced {
+	background-color: var(--tower-surface-selected);
+	color: var(--tower-accent);
+}
+
+/**
+	History of a configuration: versions, a comparison and actions, on an
+	inspector surface
+ */
+.tower-history {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 20rem;
+	min-height: 0;
+	border-left: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-subtle);
+	font-size: var(--tower-text-control);
+}
+
+.tower-history__resize {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -3px;
+	z-index: 1;
+	width: 6px;
+	cursor: col-resize;
+
+	&:hover,
+	&:focus-visible {
+		background-color: var(--tower-accent);
+		opacity: 0.4;
+	}
+}
+
+.tower-history__header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	height: 3rem;
+	padding: 0 0.75rem 0 1rem;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-history__versions {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	max-height: 40%;
+	min-height: 6rem;
+	padding: 0.75rem 0.5rem 0.5rem;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-history__section-title {
+	display: flex;
+	justify-content: space-between;
+	padding: 0 0.5rem 0.375rem;
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-overline);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.tower-history__list {
+	overflow: auto;
+
+	.q-item {
+		min-height: 0;
+		padding: 0.375rem 0.625rem;
+		border-radius: var(--tower-radius-control);
+	}
+
+	.q-item:hover {
+		background-color: var(--tower-surface-hover);
+	}
+
+	.q-item__label--caption {
+		color: var(--tower-text-muted);
+		font-size: var(--tower-text-label);
+	}
+}
+
+.tower-history__comment {
+	margin-top: 0.125rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-history__version--active.q-item {
+	background-color: var(--tower-surface-selected);
+	box-shadow: inset 2px 0 0 var(--tower-accent);
+}
+
+.tower-history__tag {
+	padding: 0 0.375rem;
+	border-radius: var(--tower-radius-label);
+	background-color: var(--tower-surface-hover);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-overline);
+	line-height: 1.125rem;
+}
+
+// The comparison takes the remaining space and scrolls on its own
+.tower-history__comparison {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 8rem;
+	padding: 0.75rem 1rem 0;
+	overflow: auto;
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-history__heading {
+	margin: 0 0 0.5rem;
+	font-size: var(--tower-text-body);
+	font-weight: 600;
+	line-height: 1.25rem;
+}
+
+.tower-history__sides {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	gap: 0.5rem;
+	align-items: end;
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid var(--tower-border);
+
+	.q-icon {
+		margin-bottom: 0.125rem;
+		color: var(--tower-text-muted);
+	}
+}
+
+.tower-history__side-label {
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-label);
+}
+
+.tower-history__summary {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	padding: 0.625rem 0;
+	font-size: var(--tower-text-label);
+}
+
+// Counts: muted when zero, coloured only when there is something
+.tower-history__counts {
+	display: flex;
+	gap: 0.75rem;
+	color: var(--tower-text-muted);
+}
+
+.tower-history__count--added {
+	color: var(--tower-success);
+	font-weight: 500;
+}
+
+.tower-history__count--changed {
+	color: var(--tower-warning);
+	font-weight: 500;
+}
+
+.tower-history__count--removed {
+	color: var(--tower-error);
+	font-weight: 500;
+}
+
+.tower-history__state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+	margin: auto 0;
+	padding: 1rem 0.5rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	text-align: center;
+}
+
+.tower-history__state-title {
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
+
+.tower-history__change {
+	padding: 0.625rem 0;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-history__line {
+	display: flex;
+	gap: 0.5rem;
+	margin-top: 0.25rem;
+	padding: 0.25rem 0.5rem;
+	border-radius: var(--tower-radius-control);
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-label);
+	overflow-wrap: anywhere;
+}
+
+.tower-history__line--old {
+	background-color: var(--tower-error-soft);
+	color: var(--tower-text);
+}
+
+.tower-history__line--new {
+	background-color: var(--tower-success-soft);
+	color: var(--tower-text);
+}
+
+.tower-history__line-tag {
+	flex: none;
+	align-self: flex-start;
+	color: var(--tower-text-muted);
+	font-family: var(--tower-font-sans);
+	font-size: var(--tower-text-overline);
+}
+
+.tower-history__line--old .tower-history__line-tag,
+.tower-history__line--old .tower-history__sign {
+	color: var(--tower-error);
+}
+
+.tower-history__line--new .tower-history__line-tag,
+.tower-history__line--new .tower-history__sign {
+	color: var(--tower-success);
+}
+
+// Selecting a difference shows its variable in the table
+.tower-history__change--locatable {
+	margin: 0 -0.5rem;
+	padding-right: 0.5rem;
+	padding-left: 0.5rem;
+	border-radius: var(--tower-radius-control);
+	cursor: pointer;
+
+	&:hover {
+		background-color: var(--tower-surface-subtle);
+	}
+}
+
+// A variable found from the history
+.tower-row-highlight .tower-row {
+	background-color: var(--tower-surface-selected);
+	box-shadow: inset 2px 0 0 var(--tower-accent);
+	transition: background-color 0.6s;
+}
+
+.tower-history__sign {
+	flex: none;
+	width: 0.75rem;
+	color: var(--tower-text-muted);
+}
+
+.tower-history__status {
+	flex: none;
+	font-size: var(--tower-text-overline);
+	font-weight: 600;
+}
+
+.tower-history__status--changed {
+	color: var(--tower-warning);
+}
+
+.tower-history__status--added {
+	color: var(--tower-success);
+}
+
+.tower-history__status--removed {
+	color: var(--tower-error);
+}
+
+.tower-history__footer {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.625rem 1rem;
+	border-top: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-subtle);
+}
+
+.q-btn.tower-btn-secondary--on {
+	background-color: var(--tower-surface-selected);
+	color: var(--tower-accent);
+}
+
+// Name: flexible, but not so wide that it drifts away from its value on
+// wide screens. Type: fixed. Value: the rest. Actions: fixed.
+.tower-variable-grid {
+	display: grid;
+	grid-template-columns: minmax(10rem, min(26rem, 30%)) minmax(0, 1fr);
+}
+
+.tower-row__type {
+	width: 9rem;
+}
+
+.tower-row__lock {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: var(--tower-radius-control);
+	color: var(--tower-text-muted);
+	font-size: 1rem;
+}
+
+// On/off settings of constant variables, one labelled column each
+.tower-row__flag {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25rem;
+	width: 7.5rem;
+	white-space: nowrap;
+
+	.q-icon {
+		color: var(--tower-text-muted);
+	}
+}
+
+.tower-row__actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.125rem;
+	width: 4.25rem;
+}
+
+/**
+	Context bar: the values chosen, telling what the page shows
+ */
+.tower-context-bar {
+	overflow: hidden;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-context-bar__pickers {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.75rem 1rem;
+}
+
+// Version of what is shown, always on its own line under the pickers
+.tower-context-bar__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0;
+	min-height: 2.25rem;
+	padding: 0.5rem 1rem;
+	border-top: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	line-height: 1rem;
+}
+
+.tower-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0;
+	margin: -0.125rem -0.375rem;
+	padding: 0.125rem 0.375rem;
+	border-radius: var(--tower-radius-label);
+}
+
+.tower-meta__version {
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	font-weight: 500;
+}
+
+.tower-meta__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+
+	.q-icon {
+		color: var(--tower-text-muted);
+		font-size: 0.875rem;
+	}
+}
+
+// Thin line between the parts
+.tower-meta__version + .tower-meta__item,
+.tower-meta__item + .tower-meta__item {
+	margin-left: 0.75rem;
+	padding-left: 0.75rem;
+	border-left: 1px solid var(--tower-border-strong);
+}
+
+.tower-context-bar__step {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tower-context-bar__separator {
+	color: var(--tower-text-muted);
+	font-size: 1.125rem;
+}
+
+// The same width for every picker, whatever is chosen
+.q-field.tower-picker {
+	flex: none;
+	width: 15rem;
+	max-width: 100%;
+	font-size: var(--tower-text-body);
+
+	.q-field__native,
+	.q-field__input {
+		font-size: var(--tower-text-body);
+	}
+	min-width: 0;
+	max-width: 100%;
+	flex: 0 1 auto;
+
+	// Long names end with an ellipsis; the full name is in the list
+	.q-field__native {
+		flex-wrap: nowrap;
+	}
+
+	// With a value chosen, the search field takes room only while typing
+	&.q-field--float:not(.q-field--focused) .q-field__input {
+		flex: 0 0 1px !important;
+		width: 1px !important;
+		min-width: 1px !important;
+		padding: 0 !important;
+	}
+
+	.tower-picker__value {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	// Two lines: the base name small above the value chosen
+	.q-field__control {
+		min-height: 2.75rem !important;
+	}
+
+	&.q-field--labeled > .q-field__inner > .q-field__control,
+	&.q-field--labeled > .q-field__marginal {
+		margin-top: 0;
+	}
+
+	// The label is part of the layout, so the picker is as wide as the
+	// longer of the base name and the value
+	.q-field__control-container {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		padding: 0.25rem 0 !important;
+	}
+
+	.q-field__label {
+		position: static;
+		max-width: none;
+		overflow: visible;
+		color: var(--tower-text-muted) !important;
+		font-size: var(--tower-text-overline);
+		font-weight: 500;
+		line-height: 0.875rem;
+	}
+
+	.q-field__native,
+	.q-field__input {
+		min-height: 1.375rem !important;
+		line-height: 1.25rem;
+	}
+
+	.q-field__marginal {
+		height: auto !important;
+		align-self: center;
+	}
+
+	.q-field__prepend {
+		gap: 0.375rem;
+		padding-right: 0.5rem;
+	}
+}
+
+/**
+	Data card: a table with its toolbar
+ */
+.tower-data-card {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	// Room for some rows even in a short window (or at a high zoom); the
+	// page scrolls then
+	min-height: 20rem;
+	margin-top: 1rem;
+	overflow: hidden;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-data-card__header {
+	flex: none;
+	padding: 0.75rem 1rem;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.q-btn.tower-link-btn {
+	min-height: 1.5rem;
+	padding: 0 0.375rem;
+	color: var(--tower-accent);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+.q-card.tower-data-card__body {
+	padding: 0.5rem 1rem 1rem;
+	border-radius: 0;
+	background-color: transparent;
+}
+
+.tower-empty-hint {
+	margin-top: 1rem;
+	background-color: var(--tower-surface-workspace);
+	padding: 2.5rem 1rem;
+	border: 1px dashed var(--tower-border-strong);
+	border-radius: var(--tower-radius-menu);
+	color: var(--tower-text-muted);
+	text-align: center;
+}
+
+// The deepest value chosen: the configuration being edited
+.q-field.tower-picker--current .q-field__control {
+	background-color: var(--tower-surface-selected);
+
+	&:before {
+		border-color: var(--tower-accent) !important;
+		opacity: 0.55;
+	}
+}
+
+.q-field.tower-picker--current .tower-picker__value {
+	font-weight: 600;
+}
+
+// Shown briefly when what the page is about changes
+@keyframes tower-flash {
+	from {
+		background-color: var(--tower-surface-selected);
+	}
+}
+
+.tower-flash {
+	animation: tower-flash 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tower-flash {
+		animation: none;
+	}
+}
+
+/**
+	Empty, no results and error states
+ */
+.tower-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin: auto;
+	padding: 3rem 1rem;
+	text-align: center;
+}
+
+.tower-empty-state__icon {
+	margin-bottom: 0.75rem;
+	color: var(--tower-text-muted);
+	font-size: 2rem;
+}
+
+.tower-empty-state--error .tower-empty-state__icon {
+	color: var(--tower-error);
+}
+
+.tower-empty-state__title {
+	color: var(--tower-text);
+	font-size: var(--tower-text-body);
+	font-weight: 600;
+}
+
+.tower-empty-state__text {
+	max-width: 28rem;
+	margin-top: 0.25rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-empty-state__actions {
+	display: flex;
+	gap: 0.5rem;
+	margin-top: 1rem;
+}
+
+// Icon and label stay on one line
+.q-btn .q-btn__content {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+
+// A type that cannot be changed reads as text
+.tower-row .tower-type.q-field--disabled .q-field__native {
+	opacity: 1;
+}
+
+// True or false: compact, aligned with the other values
+.q-btn-group.tower-boolean {
+	display: inline-flex;
+	width: auto;
+
+	& > .q-btn {
+		min-width: 3.5rem;
+		padding: 0 0.625rem;
+	}
+}
+
+// A value that cannot be edited here: plain text, its indicators next to it
+.tower-readonly-value {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-height: var(--tower-control-height);
+	padding-left: 0.625rem;
+	color: var(--tower-text-secondary);
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
+}
+
+.tower-readonly-value__text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+// The reveal button stays next to the hidden value
+.q-field.tower-password-field {
+	max-width: 16rem;
+}
+
+// Under the page title: what the page shows
+.tower-page-description {
+	margin: 0.25rem 0 1rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+// Next to the filter: how many variables it shows
+.tower-filter-count {
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-label);
+	white-space: nowrap;
+}
+
+// Information button next to a heading; its tooltip also opens on focus
+.tower-info-tip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--tower-text-muted);
+	cursor: help;
+
+	&:hover {
+		color: var(--tower-text);
+	}
+}
+
+// Errors in the table: the current state, with a way to reach each one
+.tower-validation-summary {
+	flex: none;
+	margin: 0 0 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid
+		color-mix(in srgb, var(--tower-error-border) 35%, transparent);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-error-summary);
+	color: var(--tower-error);
+	font-size: var(--tower-text-control);
+
+	.q-toggle {
+		color: var(--tower-text);
+		font-size: var(--tower-text-label);
+	}
+}
+
+.tower-validation-summary__text {
+	font-size: var(--tower-text-label);
+}
+
+.q-btn.tower-validation-summary__link {
+	color: var(--tower-error);
+	font-size: var(--tower-text-label);
+}
+
+.q-btn.tower-validation-summary__btn {
+	border: 1px solid
+		color-mix(in srgb, var(--tower-error-border) 45%, transparent);
+	color: var(--tower-error);
+}
+
+// Field messages are readable, and long ones wrap instead of overlapping the
+// next field
+.q-field__messages {
+	font-size: var(--tower-text-label);
+	line-height: 1.125rem;
+}
+
+.q-field--error.q-field--with-bottom {
+	padding-bottom: 0;
+
+	.q-field__bottom {
+		position: static;
+		min-height: 1.25rem;
+		padding-bottom: 0.375rem;
+		transform: none;
+	}
+
+	.q-field__messages {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-validation-summary__list {
+	margin: 0.25rem 0 0;
+	padding-left: 1.625rem;
+	list-style: disc;
+}
+
+// The scrolling body of a data card that holds a table, such as a comparison
+.tower-data-card__scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 0.5rem 1rem 1rem;
+	overflow: auto;
 }

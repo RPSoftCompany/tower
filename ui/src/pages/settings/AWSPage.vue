@@ -17,16 +17,16 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full">
+	<div class="tw:flex tw:flex-col tw:h-full">
 		<q-dialog v-model="connectionItemRemoveDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Remove connection item</div>
 				</q-card-section>
 
 				<q-card-section>
 					Are you sure you want to remove
-					<span class="tw-italic" v-if="currentConnectionItem">{{
+					<span class="tw:italic" v-if="currentConnectionItem">{{
 						currentConnectionItem._name
 					}}</span>
 					connection item?
@@ -45,14 +45,14 @@
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="connectionRemoveDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Remove connection</div>
 				</q-card-section>
 
 				<q-card-section>
 					Are you sure you want to remove
-					<span class="tw-italic" v-if="currentConnection">{{
+					<span class="tw:italic" v-if="currentConnection">{{
 						currentConnection.connectionName
 					}}</span>
 					connection?
@@ -70,21 +70,22 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-flex-col tw-items-center">
+		<div class="tw:flex tw:flex-col tw:items-start">
 			<tower-select
 				v-model="currentConnection"
 				:loading="loading"
 				:options="allConnections"
-				class="tw-w-[33.3%]"
+				class="tw:w-full tw:max-w-md"
 				label="Connection"
 				option-label="connectionName"
 				@update:modelValue="currentConnectionUpdated"
 			>
 				<template #after>
-					<q-btn flat padding="sm" @click="addNewConnection">
+					<q-btn aria-label="Add" flat padding="sm" @click="addNewConnection">
 						<q-icon name="sym_o_add" />
 					</q-btn>
 					<q-btn
+						aria-label="Delete"
 						v-if="
 							currentConnectionClone &&
 							currentConnectionClone.connectionName !== 'New connection'
@@ -99,17 +100,17 @@
 			</tower-select>
 		</div>
 		<div
-			class="tw-mt-5 tw-flex tw-gap-3 tw-h-full"
+			class="tw:mt-5 tw:flex tw:gap-3 tw:h-full"
 			v-if="currentConnectionClone"
 		>
-			<div class="tw-flex-grow">
+			<div class="tw:grow">
 				<tower-select
 					v-model="currentConnectionClone.region"
 					:options="allRegions"
 					label="Region"
 					:rules="[(val) => !!val || 'Region can\'t be empty']"
 				/>
-				<div class="tw-flex-grow">
+				<div class="tw:grow">
 					<q-input
 						v-model="currentConnectionClone.accessKeyId"
 						dense
@@ -118,7 +119,7 @@
 						label="Access key ID"
 					/>
 				</div>
-				<div class="tw-flex-grow">
+				<div class="tw:grow">
 					<q-input
 						v-model="currentConnectionClone.secretAccessKey"
 						dense
@@ -130,7 +131,10 @@
 					>
 						<template #append>
 							<q-btn
-								:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
+								:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+								:icon="
+									passwordVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+								"
 								flat
 								padding="sm"
 								@click="passwordVisible = !passwordVisible"
@@ -138,7 +142,7 @@
 						</template>
 					</q-input>
 				</div>
-				<div class="tw-flex-grow">
+				<div class="tw:grow">
 					<tower-select
 						v-model="currentConnectionItem"
 						:options="currentConnectionClone.items"
@@ -146,10 +150,16 @@
 						option-label="_name"
 					>
 						<template #after>
-							<q-btn flat padding="sm" @click="addConnectionItem">
+							<q-btn
+								aria-label="Add"
+								flat
+								padding="sm"
+								@click="addConnectionItem"
+							>
 								<q-icon name="sym_o_add" />
 							</q-btn>
 							<q-btn
+								aria-label="Delete"
 								flat
 								padding="sm"
 								@click="connectionItemRemoveDialog = true"
@@ -161,13 +171,9 @@
 				</div>
 				<div
 					v-if="currentConnectionItem"
-					class="tw-rounded tw-mt-3 tw-pb-3 tw-px-3 tw-border tw-border-dark tw-bg-dark"
+					class="tw:rounded tw:mt-3 tw:pb-3 tw:px-3 tw:border tw:border-line tw:bg-subtle"
 				>
-					<div
-						v-for="base of allBases"
-						:key="base._id"
-						class="tw-flex-grow tw-py-1"
-					>
+					<div v-for="base of allBases" :key="base._id" class="tw:grow tw:py-1">
 						<tower-select
 							:label="base.name"
 							v-model="currentConnectionItem[base.name]"
@@ -182,28 +188,21 @@
 					</div>
 				</div>
 			</div>
-			<div class="tw-w-[20rem]">
-				<div
-					class="tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Test connection</div>
-					<div class="tw-text-gray-500 tw-mx-3">
+			<div class="tw:w-80 tw:flex-none">
+				<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
+					<div class="tower-panel__title tw:mx-3">Test connection</div>
+					<div class="tw:text-muted tw:mx-3">
 						Test provided connection details
 					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:h-3"></div>
 					<q-btn
-						class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+						class="tw:bg-action tw:mx-3 tw:grow"
 						flat
 						text-color="primary"
 						:disable="!!hasErrors"
 						@click="testConnection"
 					>
-						<q-icon
-							class="tw-mr-3"
-							color="primary"
-							name="sym_o_cable"
-							size="sm"
-						/>
+						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
 						Test connection
 					</q-btn>
 				</div>
@@ -384,7 +383,6 @@ const getAllConnections = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting AWS Secrets Manager details',
 		});
@@ -419,7 +417,6 @@ const getAllModels = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting SCP details',
 		});
@@ -509,7 +506,6 @@ const removeConnection = async () => {
 					$q.notify({
 						color: 'positive',
 						position: 'top',
-						textColor: 'secondary',
 						message: 'Connection removed successfully',
 					});
 
@@ -523,7 +519,6 @@ const removeConnection = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error deleting connection',
 			});
@@ -592,7 +587,6 @@ const saveConnection = async () => {
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					message: 'Connection saved successfully',
 				});
 			}
@@ -600,7 +594,6 @@ const saveConnection = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error saving connection',
 			});
@@ -626,7 +619,6 @@ const testConnection = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: 'Connection established successfully',
 			});
 		}
@@ -639,7 +631,6 @@ const testConnection = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: testConnectionMessage,
 		});

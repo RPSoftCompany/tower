@@ -17,36 +17,30 @@
   -->
 
 <template>
-	<div class="fullscreen bg-darkPage text-center q-pa-md flex flex-center">
-		<div>
+	<div
+		class="tw:fixed tw:inset-0 tw:flex tw:items-center tw:justify-center tw:p-6"
+	>
+		<div class="tw:max-w-110">
 			<template v-if="noAccess">
-				<div class="text-secondary text-h4">You have no access yet</div>
-
-				<div class="text-secondary text-h6 q-mt-md" style="opacity: 0.6">
+				<h1 class="tw:text-xl! tw:mb-2">You have no access yet</h1>
+				<p class="tw:text-sm tw:text-secondary">
 					You have logged in, but an administrator of Tower has to give you
-					access.<br />
-					Contact them and log in again afterwards.
-				</div>
+					access. Contact them and log in again afterwards.
+				</p>
 			</template>
 			<template v-else>
-				<div class="text-secondary" style="font-size: min(30vh, 30vw)">403</div>
-
-				<div
-					class="text-secondary"
-					style="opacity: 0.4; font-size: min(6vh, 6vw)"
-				>
-					You have insufficient permissions to view this page
-				</div>
+				<div class="tw:text-sm tw:text-muted tw:mb-1">Error 403</div>
+				<h1 class="tw:text-xl! tw:mb-2">You cannot see this page</h1>
+				<p class="tw:text-sm tw:text-secondary">
+					You have insufficient permissions to view this page.
+				</p>
 			</template>
 
 			<q-btn
-				class="q-mt-xl"
-				color="secondary"
-				:label="noAccess ? 'Back to login' : 'Go Home'"
-				no-caps
-				text-color="primary"
+				:label="noAccess ? 'Back to login' : 'Go to Tower'"
+				class="tw:bg-action tw:mt-6"
+				flat
 				to="/login"
-				unelevated
 			/>
 		</div>
 	</div>

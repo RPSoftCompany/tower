@@ -17,42 +17,20 @@
   -->
 
 <template>
-	<router-link :to="link">
-		<q-item
-			:class="{
-				'tw-bg-secondary': checkRegEx.test(currentRoute),
-				'tw-bg-dark': !checkRegEx.test(currentRoute),
-				'tw-text-darkPage': checkRegEx.test(currentRoute),
-			}"
-			class="tw-px-2 2xl:tw-py-1 tw-py-0 tw-mb-1 2xl:tw-mx-2 tw-mx-3 tw-rounded 2xl:tw-min-h-[2.25rem] tw-min-h-[2rem]"
-			clickable
-			tag="div"
-		>
-			<q-tooltip
-				v-if="!$q.screen.gt.lg"
-				anchor="center right"
-				self="center left"
-			>
-				{{ title }}
-			</q-tooltip>
-			<div class="tw-flex tw-w-full tw-justify-center 2xl:tw-justify-start">
-				<q-icon
-					v-if="icon"
-					:color="checkRegEx.test(currentRoute) ? 'primary' : undefined"
-					:name="icon"
-					:size="$q.screen.gt.lg ? 'xs' : 'sm'"
-					class="tw-self-center 2xl:tw-mr-2 tw-grow 2xl:tw-grow-0"
-				>
-				</q-icon>
-				<div
-					:class="{ 'tw-text-center': !icon }"
-					class="tw-self-center tw-grow tw-justify-self-center 2xl:tw-block tw-hidden"
-				>
-					{{ title }}
-				</div>
-			</div>
-		</q-item>
-	</router-link>
+	<q-item
+		:aria-current="active ? 'page' : undefined"
+		:aria-label="title"
+		:class="{ 'tower-nav-item--active': active }"
+		:to="link"
+		active-class=""
+		class="tower-nav-item"
+	>
+		<q-tooltip v-if="collapsed" anchor="center right" self="center left">
+			{{ title }}
+		</q-tooltip>
+		<q-icon v-if="icon" :name="icon" size="1.125rem" />
+		<div class="tw:hidden tw:lg:block tw:truncate">{{ title }}</div>
+	</q-item>
 </template>
 
 <script lang="ts" setup>
@@ -77,7 +55,7 @@ const route = useRoute();
 /**
  * Props
  */
-withDefaults(defineProps<LinkProps>(), {
+const props = withDefaults(defineProps<LinkProps>(), {
 	link: '#',
 	icon: '',
 });
@@ -85,5 +63,8 @@ withDefaults(defineProps<LinkProps>(), {
 /**
  * Computed
  */
-const currentRoute = computed(() => route.path);
+const active = computed(() => props.checkRegEx.test(route.path));
+
+// The same width as in the classes of Tailwind (lg)
+const collapsed = computed(() => $q.screen.width < 1024);
 </script>

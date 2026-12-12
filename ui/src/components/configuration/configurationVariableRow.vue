@@ -17,16 +17,16 @@
   -->
 
 <template>
-	<div class="tw-relative">
+	<div class="tw:relative">
 		<q-dialog v-model="deleteDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6">Remove constant variable</div>
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
+					<div class="text-h6">Remove variable</div>
 				</q-card-section>
 
 				<q-card-section>
 					Are you sure you want to remove
-					<span class="tw-italic">{{ localName }}</span> constant variable?
+					<span class="tw:italic">{{ localName }}</span>?
 				</q-card-section>
 
 				<q-card-actions align="right">
@@ -35,7 +35,7 @@
 						v-close-popup
 						color="negative"
 						flat
-						label="Yes"
+						label="Remove"
 						@click="removeVariable"
 					/>
 				</q-card-actions>
@@ -44,443 +44,366 @@
 
 		<div
 			:class="{
-				'tw-grid-cols-2': grid === 2,
-				'tw-grid-cols-5': grid === 3,
-				'tw-rounded': wasModified || !!error,
-				configurationRowModified: wasModified && !error && !isConstantVariable,
-				'tw-bg-negative-200': !!error,
+				'tower-row--error': !!shownError,
 			}"
-			class="tw-grid tw-w-full tw-gap-3 tw-min-h-[2.75rem] tw-pl-2 tw-mr-2 tw-my-px"
+			class="tower-row tower-variable-grid tw:w-full tw:gap-3 tw:items-center"
 		>
 			<div
 				:class="{
-					'tw-line-through': deleted,
-					'tw-italic': deleted,
-					'tw-text-gray-500': deleted,
+					'tw:line-through': deleted,
+					'tw:italic': deleted,
+					'tw:text-muted': deleted,
 				}"
-				class="tw-self-center fullWordWrap tw-flex"
+				class="tw:self-center fullWordWrap tower-mono tw:flex"
 			>
-				<q-icon
-					v-if="isConstantVariable"
-					class="tw-pr-2 filled tw-self-center"
-					name="sym_o_bookmark"
-					size="sm"
-				>
-					<q-tooltip :delay="300">Constant variable</q-tooltip>
-				</q-icon>
-				<div class="tw-my-auto">
-					{{ localName }}
+				<div class="tw:my-auto tw:min-w-0">
+					<div>{{ localName }}</div>
+					<div
+						v-if="isConstantVariable"
+						class="tower-constant-label"
+						:class="{ 'tower-constant-label--forced': forcedByConstant }"
+					>
+						<q-icon
+							:name="forcedByConstant ? 'sym_o_lock' : 'sym_o_bookmark'"
+							size="0.875rem"
+						/>
+						{{ forcedByConstant ? 'Forced constant' : 'Constant' }}
+						<template v-if="sourceModel">
+							·
+							{{ sourceBase ? `${sourceBase}: ` : ''
+							}}{{ sourceModel }}</template
+						>
+						<q-tooltip :delay="300" class="tw:max-w-xs">
+							{{ constantExplanation }}
+						</q-tooltip>
+					</div>
 				</div>
 			</div>
-			<div
-				v-if="grid === 3"
-				class="tw-text-center tw-self-center tw-col-span-2"
-			>
-				<template v-if="!currentArchive">
-					<div class="tw-italic tw-text-gray-500">
-						Variable doesn't exist in this version
-					</div>
-				</template>
-				<template v-else>
-					<div class="tw-flex 2xl:tw-flex-row tw-flex-col tw-my-0.5">
-						<!-- Type -->
-						<div class="tw-flex tw-grow">
-							<q-icon
-								v-if="!forced"
-								:class="{
-									'tw-bg-secondary':
-										currentArchive.type !==
-											(localType as typeInterface)?.value &&
-										!deleted &&
-										showDiff,
-									deleted: deleted,
-								}"
-								:color="
-									currentArchive.type !== (localType as typeInterface)?.value &&
-									showDiff
-										? 'dark'
-										: undefined
-								"
-								:name="currentArchiveTypeIcon"
-								class="tw-flex-none tw-p-2 tw-mx-0.5 tw-rounded tw-self-center"
-								size="sm"
-							/>
-							<!-- Variable -->
-							<div class="tw-text-center tw-grow tw-self-center fullWordWrap">
-								<div v-if="valueExists(currentArchive) && !deleted && !forced">
-									<template
-										v-if="
-											localTypeComputed ===
-												ConfigurationVariableType.PASSWORD && !passwordVisible
-										"
-									>
-										&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;
-									</template>
-									<template v-else>
-										<template v-if="showDiff">
-											<template
-												v-for="(diff, index) of diffStrings(
-													valueAsString(
-														(localType as typeInterface)?.value ===
-															ConfigurationVariableType.AWS
-															? `${localValue} : ${localKey}`
-															: localValue,
-													),
-													valueAsString(
-														currentArchive?.type ===
-															ConfigurationVariableType.AWS
-															? `${currentArchive.value} : ${currentArchive.valueKey}`
-															: currentArchive?.value,
-													),
-												)"
-												:key="`${diff.value}_${index}`"
-											>
-												<span
-													v-if="diff.removed"
-													class="tw-text-negative tw-line-through"
-												>
-													{{ diff.value }}
-												</span>
-												<span v-else-if="diff.added" class="tw-text-positive">
-													{{ diff.value }}
-												</span>
-												<span v-else>
-													{{ diff.value }}
-												</span>
-											</template>
-										</template>
-										<template v-else
-											>{{
-												valueAsString(
-													currentArchive?.type === ConfigurationVariableType.AWS
-														? `${currentArchive.value}:${currentArchive.valueKey}`
-														: currentArchive?.value,
-												)
-											}}
-										</template>
-									</template>
-								</div>
-								<div
-									v-else-if="currentArchive?.value === null"
-									:class="{ 'tw-line-through': deleted }"
-									class="tw-italic tw-text-gray-500"
-								>
-									Empty value
-								</div>
-								<div
-									v-else-if="deleted"
-									class="tw-italic tw-text-gray-500 tw-line-through"
-								>
-									{{ localValue }}
-								</div>
-							</div>
-							<div v-if="!forced" class="tw-flex tw-ml-3 tw-self-center">
-								<!-- revert -->
-								<q-separator inset vertical />
-								<q-btn
-									:disable="!revertEnabled"
-									flat
-									icon="sym_o_undo"
-									padding="sm"
-									@click="revert"
-								>
-									<q-tooltip v-if="revertEnabled"
-										>{{ deleted ? 'Recreate variable' : 'Undo changes' }}
-									</q-tooltip>
-								</q-btn>
-							</div>
-						</div>
-					</div>
-				</template>
-			</div>
-			<div
-				v-if="!deleted"
-				:class="{ 'tw-col-span-2': grid === 3 }"
-				class="tw-flex tw-self-center"
-			>
+			<div v-if="!deleted" class="tw:flex tw:self-center tw:items-center">
 				<!-- Type -->
 				<type-select
 					v-model="localType"
 					:disabled="forced"
-					class="tw-self-center"
+					class="tower-row__type tw:flex-none tw:self-center"
 				/>
 				<!-- value -->
-				<div class="tw-flex-grow tw-mx-2">
-					<!-- String -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.STRING
-						"
+				<div class="tower-row__value tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
+					<span
+						v-if="wasModified && !isConstantVariable && !deleted"
+						class="tower-modified"
 					>
-						<q-input
-							v-model="localValue as string"
-							:debounce="300"
-							:disable="forced"
-							:error="!!error"
-							:error-message="error"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
-							"
-							:hide-bottom-space="true"
-							color="secondary"
-							dense
-						/>
-					</template>
-					<!-- Password -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.PASSWORD
-						"
+						<span class="sr-only">Modified</span>
+						<q-tooltip>Modified</q-tooltip>
+					</span>
+					<!-- Values that cannot be edited here read as values, not as
+					     disabled editors -->
+					<div
+						v-if="forced"
+						:aria-label="`Value of ${localName}`"
+						class="tower-readonly-value"
+						role="group"
 					>
-						<q-input
-							v-model="localValue as string"
-							:debounce="300"
-							:disable="forced"
-							:error="!!error"
-							:error-message="error"
-							:hide-bottom-space="true"
-							:type="passwordVisible ? 'text' : 'password'"
-							autocomplete="off"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
-							"
-							color="secondary"
-							dense
-						>
-							<template #append>
-								<q-btn
-									:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
-									flat
-									padding="sm"
-									@click="passwordVisible = !passwordVisible"
-								></q-btn>
-							</template>
-						</q-input>
-					</template>
-					<!-- Number -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.NUMBER
-						"
-					>
-						<q-input
-							v-model="localValue"
-							:disable="forced"
-							:error="!!error"
-							:error-message="error"
-							:hide-bottom-space="true"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
-							"
-							color="secondary"
-							dense
-							input-debounce="300"
-							type="number"
-						/>
-					</template>
-					<!-- Boolean -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.BOOLEAN
-						"
-					>
-						<q-btn-toggle
-							v-model="localValue"
-							:disable="forced"
-							:options="[
-								{ label: 'True', value: true },
-								{ label: 'False', value: false },
-							]"
-							:toggle-color="!!error ? 'negative' : 'secondary'"
-							toggle-text-color="primary"
-							class="tw-mt-1.5"
-							dense
-							spread
-							unelevated
-						/>
-						<div
-							v-if="!!error"
-							class="tw-text-negative tw-pt-2 tw-pb-px booleanErrorField tw-break-words"
-						>
-							{{ error }}
-						</div>
-						<div
-							v-else-if="!!sourceBase && !!sourceModel && forced"
-							v-text="`Variable value forced by the ${sourceBase}`"
-							class="tw-text-disabled booleanErrorField tw-break-words"
-						></div>
-					</template>
-					<!-- Text -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.TEXT
-						"
-					>
-						<q-input
-							v-model="localValue"
-							:disable="forced"
-							:error="!!error"
-							:error-message="error"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
-							"
-							:hide-bottom-space="true"
-							color="secondary"
-							dense
-							type="textarea"
-						/>
-					</template>
-					<!-- List -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.LIST
-						"
-					>
-						<q-select
-							v-model="localValue"
-							:disable="forced"
-							:error="!!error"
-							:error-message="error"
+						<span
 							:class="{
-								configurationVariableSelectModified: wasModified && !error,
+								'tw:whitespace-pre-wrap':
+									(localType as typeInterface)?.value ===
+									ConfigurationVariableType.TEXT,
 							}"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
-							"
-							:hide-bottom-space="true"
-							color="secondary"
-							dense
-							hide-dropdown-icon
-							input-debounce="300"
-							multiple
-							new-value-mode="add"
-							use-chips
-							use-input
+							class="tower-readonly-value__text"
+							>{{ readOnlyText }}</span
 						>
-						</q-select>
-					</template>
-					<!-- Vault -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.VAULT
-						"
-					>
-						<q-input
-							v-model="localValue"
-							:disable="forced"
-							:error="!!error"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
+						<q-btn
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.PASSWORD
 							"
-							:error-message="error"
-							:hide-bottom-space="true"
-							color="secondary"
-							dense
-							input-debounce="300"
+							:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+							:icon="
+								passwordVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+							"
+							flat
+							padding="xs"
+							@click="passwordVisible = !passwordVisible"
 						/>
-					</template>
-					<!-- AWS -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.AWS
-						"
-					>
-						<div class="tw-flex tw-gap-1">
+						<!-- A forced constant can only be changed where it is set -->
+						<span
+							v-if="forcedByConstant"
+							aria-label="Cannot be changed here"
+							class="tower-row__lock"
+							role="img"
+							tabindex="0"
+						>
+							<q-icon name="sym_o_lock" />
+							<q-tooltip :delay="300" class="tw:max-w-xs">{{
+								constantExplanation
+							}}</q-tooltip>
+						</span>
+					</div>
+					<template v-else>
+						<!-- String -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.STRING
+							"
+						>
 							<q-input
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue as string"
+								:debounce="300"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:hide-bottom-space="true"
+								color="secondary"
+								dense
+							/>
+						</template>
+						<!-- Password -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.PASSWORD
+							"
+						>
+							<q-input
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue as string"
+								:debounce="300"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:hide-bottom-space="true"
+								:type="passwordVisible ? 'text' : 'password'"
+								autocomplete="off"
+								class="tower-password-field"
+								color="secondary"
+								dense
+							>
+								<template #append>
+									<q-btn
+										:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+										:icon="
+											passwordVisible
+												? 'sym_o_visibility_off'
+												: 'sym_o_visibility'
+										"
+										flat
+										padding="xs"
+										@click="passwordVisible = !passwordVisible"
+									></q-btn>
+								</template>
+							</q-input>
+						</template>
+						<!-- Number -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.NUMBER
+							"
+						>
+							<q-input
+								:aria-label="`Value of ${localName}`"
 								v-model="localValue"
-								class="tw-flex-grow"
 								:disable="forced"
-								:error="!!error"
-								label="Secret name"
-								:hint="
-									!!sourceBase && !!sourceModel && forced
-										? `Variable value forced by the ${sourceBase}`
-										: undefined
-								"
-								:error-message="error"
+								:error="!!shownError"
+								:error-message="shownError"
 								:hide-bottom-space="true"
 								color="secondary"
 								dense
 								input-debounce="300"
+								type="number"
 							/>
-							<q-input
-								v-model="localKey"
-								class="tw-flex-grow"
-								:disable="forced"
-								label="Key"
-								:hide-bottom-space="true"
-								color="secondary"
-								dense
-								input-debounce="300"
-							/>
-						</div>
-					</template>
-					<!-- Azure -->
-					<template
-						v-if="
-							(localType as typeInterface)?.value ===
-							ConfigurationVariableType.AZURE
-						"
-					>
-						<q-input
-							v-model="localValue"
-							:disable="forced"
-							:error="!!error"
-							:hint="
-								!!sourceBase && !!sourceModel && forced
-									? `Variable value forced by the ${sourceBase}`
-									: undefined
+						</template>
+						<!-- Boolean -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.BOOLEAN
 							"
-							:error-message="error"
-							:hide-bottom-space="true"
-							color="secondary"
-							dense
-							input-debounce="300"
-						/>
+						>
+							<q-btn-toggle
+								class="tower-boolean"
+								v-model="localValue"
+								:disable="forced"
+								:options="[
+									{ label: 'True', value: true },
+									{ label: 'False', value: false },
+								]"
+								:toggle-color="!!shownError ? 'negative' : 'secondary'"
+								toggle-text-color="primary"
+								dense
+								unelevated
+							/>
+							<div
+								v-if="!!shownError"
+								class="tw:text-negative tw:pt-2 tw:pb-px booleanErrorField tw:wrap-break-word"
+							>
+								{{ shownError }}
+							</div>
+						</template>
+						<!-- Text -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.TEXT
+							"
+						>
+							<q-input
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:hide-bottom-space="true"
+								color="secondary"
+								dense
+								type="textarea"
+							/>
+						</template>
+						<!-- List -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.LIST
+							"
+						>
+							<q-select
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:class="{
+									configurationVariableSelectModified:
+										wasModified && !shownError,
+								}"
+								:hide-bottom-space="true"
+								color="secondary"
+								dense
+								hide-dropdown-icon
+								input-debounce="300"
+								multiple
+								new-value-mode="add"
+								use-chips
+								use-input
+							>
+							</q-select>
+						</template>
+						<!-- Vault -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.VAULT
+							"
+						>
+							<q-input
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:hide-bottom-space="true"
+								color="secondary"
+								dense
+								input-debounce="300"
+							/>
+						</template>
+						<!-- AWS -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.AWS
+							"
+						>
+							<div class="tw:flex tw:gap-1">
+								<q-input
+									:aria-label="`Value of ${localName}`"
+									v-model="localValue"
+									class="tw:grow"
+									:disable="forced"
+									:error="!!shownError"
+									label="Secret name"
+									:error-message="shownError"
+									:hide-bottom-space="true"
+									color="secondary"
+									dense
+									input-debounce="300"
+								/>
+								<q-input
+									v-model="localKey"
+									class="tw:grow"
+									:disable="forced"
+									label="Key"
+									:hide-bottom-space="true"
+									color="secondary"
+									dense
+									input-debounce="300"
+								/>
+							</div>
+						</template>
+						<!-- Azure -->
+						<template
+							v-if="
+								(localType as typeInterface)?.value ===
+								ConfigurationVariableType.AZURE
+							"
+						>
+							<q-input
+								:aria-label="`Value of ${localName}`"
+								v-model="localValue"
+								:disable="forced"
+								:error="!!shownError"
+								:error-message="shownError"
+								:hide-bottom-space="true"
+								color="secondary"
+								dense
+								input-debounce="300"
+							/>
+						</template>
 					</template>
 				</div>
-				<!-- delete variable -->
-				<q-separator inset vertical />
-				<q-btn
-					:disable="!allowDelete"
-					flat
-					padding="sm"
-					:color="deleteButtonColor"
-					@mouseenter="allowDelete ? (deleteButtonColor = 'negative') : null"
-					@mouseleave="allowDelete ? (deleteButtonColor = undefined) : null"
-					@click="deleteDialog = true"
-				>
-					<q-icon name="sym_o_delete" :color="deleteButtonColor"></q-icon>
-				</q-btn>
+				<!-- Actions keep the same width in every row -->
+				<div class="tower-row__actions">
+					<!-- undo changes -->
+					<q-btn
+						v-if="!forced && currentArchive && revertEnabled"
+						aria-label="Undo changes"
+						flat
+						icon="sym_o_undo"
+						padding="xs"
+						@click="revert"
+					>
+						<q-tooltip :delay="500">Undo changes</q-tooltip>
+					</q-btn>
+					<!-- delete variable -->
+					<q-btn
+						:disable="!allowDelete"
+						flat
+						padding="xs"
+						:aria-label="`Remove ${localName}`"
+						class="tower-row__delete"
+						@click="deleteDialog = true"
+					>
+						<q-icon name="sym_o_delete" />
+					</q-btn>
+				</div>
 			</div>
 			<div
 				v-else
-				class="tw-text-center tw-self-center tw-italic tw-text-gray-500 tw-col-span-2"
+				class="tw:flex tw:items-center tw:gap-2 tw:self-center tw:text-muted tw:pl-2.5"
 			>
-				Deleted variable
+				<span class="tw:flex-1">Removed, will be deleted when you save</span>
+				<q-btn
+					aria-label="Recreate variable"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_undo"
+					label="Keep it"
+					@click="revert"
+				/>
 			</div>
 		</div>
-		<q-separator color="dark"></q-separator>
 	</div>
 </template>
 
@@ -492,10 +415,8 @@ import {
 	typeOptions,
 	valueAsString,
 	valueConverter,
-	valueExists,
 } from 'components/constantVariables/constantVariable';
 import TypeSelect from 'components/basic/typeSelect.vue';
-import { diffChars } from 'diff';
 import { isNil } from 'lodash';
 import { ConfigurationVariable } from 'components/configuration/configuration';
 
@@ -517,6 +438,7 @@ const props = defineProps<{
 	showDiff?: boolean;
 	sourceBase?: string;
 	sourceModel?: string;
+	constantForced?: boolean;
 	currentArchive?: ConfigurationVariable;
 }>();
 
@@ -539,8 +461,51 @@ const localType: Ref<typeInterface | string> = ref('');
 const localValue = ref(props.value);
 const localKey = ref(props.valueKey);
 const deleteDialog = ref(false);
-const deleteButtonColor: Ref<string | undefined> = ref(undefined);
 const passwordVisible = ref(false);
+
+/**
+ * The value comes from a constant variable that overrides the configuration
+ */
+const forcedByConstant = computed(() => {
+	return !!props.isConstantVariable && !!props.constantForced;
+});
+
+/**
+ * The value as text, for rows that cannot be edited
+ */
+const readOnlyText = computed(() => {
+	const type = (localType.value as typeInterface)?.value;
+	if (type === ConfigurationVariableType.PASSWORD && !passwordVisible.value) {
+		return '••••••••';
+	}
+	if (
+		type === ConfigurationVariableType.LIST &&
+		Array.isArray(localValue.value)
+	) {
+		return localValue.value.join(', ');
+	}
+	if (type === ConfigurationVariableType.AWS && localKey.value) {
+		return `${valueAsString(localValue.value)} : ${localKey.value}`;
+	}
+
+	return valueAsString(localValue.value);
+});
+
+const shownError = computed(() => props.error);
+
+/**
+ * Tooltip of the label of a constant variable
+ */
+const constantExplanation = computed(() => {
+	const source = [props.sourceBase, props.sourceModel]
+		.filter((el) => !!el)
+		.join(' ');
+	const where = source ? ` in the constant variables of ${source}` : '';
+
+	return forcedByConstant.value
+		? `Set${where}. It overrides the value of this configuration, so it can only be changed there.`
+		: `Set${where} and added because this configuration does not have it. Changing it here keeps a value for this configuration only.`;
+});
 
 //====================================================
 // Methods
@@ -632,28 +597,9 @@ const revert = () => {
 	}
 };
 
-/**
- * Calculates the difference between two strings.
- * @param current - The current string.
- * @param archive - The archive string.
- */
-const diffStrings = (current: string, archive: string) => {
-	return props.deleted ? diffChars(archive, '') : diffChars(archive, current);
-};
-
 //====================================================
 // Computed
 //====================================================
-/**
- * Computed property for the icon of the current archive type.
- */
-const currentArchiveTypeIcon = computed(() => {
-	if (props.currentArchive?.type) {
-		return getTypeIcon(props.currentArchive.type);
-	}
-	return undefined;
-});
-
 /**
  * Computed property indicating if revert functionality is enabled.
  */

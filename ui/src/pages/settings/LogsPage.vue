@@ -30,7 +30,7 @@
 				</q-card-section>
 
 				<q-card-section
-					class="fullWordWrap tw-overflow-auto tw-max-w-[80vw] tw-max-h-[70vh]"
+					class="fullWordWrap tw:overflow-auto tw:max-w-[80vw] tw:max-h-[70vh]"
 				>
 					{{ bodyToShow }}
 				</q-card-section>
@@ -70,12 +70,12 @@
 		>
 			<template v-slot:body-cell-query="props">
 				<q-td :props="props" v-if="!props.value">
-					<div class="text-grey-7">Empty</div>
+					<div class="tw:text-muted">Empty</div>
 				</q-td>
 				<q-td :props="props" v-else>
 					<template v-if="props.value.length > 50">
 						<div
-							class="tw-font-bold tw-cursor-pointer tw-underline"
+							class="tw:text-accent tw:cursor-pointer tw:underline"
 							@click="showQuery(props.value)"
 						>
 							Show query params
@@ -88,12 +88,12 @@
 			</template>
 			<template v-slot:body-cell-body="props">
 				<q-td :props="props" v-if="!props.value">
-					<div class="text-grey-7">Empty</div>
+					<div class="tw:text-muted">Empty</div>
 				</q-td>
 				<q-td :props="props" v-else>
 					<template v-if="props.value.length > 50">
 						<div
-							class="tw-font-bold tw-cursor-pointer tw-underline"
+							class="tw:text-accent tw:cursor-pointer tw:underline"
 							@click="showBody(props.value)"
 						>
 							Show body
@@ -105,14 +105,14 @@
 				</q-td>
 			</template>
 			<template v-slot:header="props">
-				<q-tr :props="props" class="tw-bg-darkPage">
+				<q-tr :props="props" class="tw:bg-workspace">
 					<th v-for="(col, index) in props.cols" :key="col.name" :props="props">
-						<div class="tw-inline-flex tw-items-center tw-w-full">
+						<div class="tw:inline-flex tw:items-center tw:w-full">
 							<q-input
 								filled
 								dense
 								color="secondary"
-								class="tw-flex-grow tw-mr-1"
+								class="tw:grow tw:mr-1"
 								v-model="filter[index].value"
 								:debounce="100"
 								:label="col.label"
@@ -125,7 +125,7 @@
 											: 'sym_o_arrow_upward'
 									"
 									size="sm"
-									class="tw-cursor-pointer"
+									class="tw:cursor-pointer"
 									@click="updateSort()"
 								/>
 							</template>
@@ -134,8 +134,8 @@
 									name="sym_o_sort_by_alpha"
 									size="sm"
 									@click="setSort(col.name)"
-									color="grey-7"
-									class="tw-cursor-pointer"
+									color="secondary"
+									class="tw:cursor-pointer"
 								/>
 							</template>
 						</div>
@@ -355,7 +355,6 @@ const getCurrentPage = async (page: number) => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting Audit data',
 		});

@@ -17,62 +17,109 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-max-h-full tw-flex tw-flex-col">
+	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
 		<div>
-			<base-toolbar @update:baseModels="onBaseModelChange" />
-			<transition
-				enter-active-class="animated fadeIn"
-				leave-active-class="animated fadeOut"
-			>
-				<search-toolbar
-					v-if="!isCurrentBaseModelEmpty && currentBaseModel"
-					v-model:filter="filter"
-					v-model:showDiff="showDiff"
-					:exportEnabled="exportEnabled"
-					:importEnabled="importEnabled"
-					:title="
-						basesCount !== Object.keys(baseModelComputed).length
-							? 'Constant variables'
-							: 'Configuration'
-					"
-					class="tw-mt-3"
-					@exportClicked="exportConfiguration"
-					@importClicked="importConfiguration"
-				>
-					<template #beforeImport>
-						<q-btn
-							v-if="
-								promotionCandidates.length > 0 &&
-								basesCount !== Object.keys(baseModelComputed).length &&
-								currentBaseModel
-							"
-							color="transparent"
-							flat
-							icon="sym_o_stairs"
-							padding="sm"
-							text-color="secondary"
-							@click="showPromotionCandidatesDialog"
-						>
-							<q-tooltip>Promotion candidates</q-tooltip>
-						</q-btn>
-					</template>
-				</search-toolbar>
-			</transition>
+			<h1>{{ title }}</h1>
+			<p class="tower-page-description">{{ description }}</p>
+			<base-toolbar context @update:baseModels="onBaseModelChange">
+				<template v-if="currentBaseModel" #footer>
+					<!-- Flashes when what is shown changes -->
+					<span :key="contextKey" class="tower-flash tower-meta">
+						<template v-if="versionSummary">
+							<span class="tower-meta__version"
+								>Version #{{ versionSummary.version }}</span
+							>
+							<span v-if="versionSummary.date" class="tower-meta__item">
+								<q-icon aria-hidden="true" name="sym_o_history" />
+								{{ versionSummary.date }}
+							</span>
+							<span v-if="versionSummary.author" class="tower-meta__item">
+								<q-icon aria-hidden="true" name="sym_o_person" />
+								<span class="sr-only">by</span>
+								{{ versionSummary.author }}
+							</span>
+						</template>
+						<span v-else class="tower-meta__item">Not saved yet</span>
+					</span>
+				</template>
+			</base-toolbar>
 		</div>
 		<transition
 			enter-active-class="animated fadeIn"
 			leave-active-class="animated fadeOut"
 		>
-			<div
+			<section
 				v-if="!isCurrentBaseModelEmpty"
-				class="tw-mt-3 tw-flex tw-flex-col tw-grow tw-overflow-auto"
+				:aria-label="title"
+				class="tower-data-card"
 			>
+				<search-toolbar
+					v-if="currentBaseModel"
+					v-model:filter="filter"
+					:showDiffEnabled="false"
+					:exportEnabled="exportEnabled"
+					:importEnabled="importEnabled"
+					:showTitle="false"
+					filter-label="Filter variables"
+					:title="title"
+					class="tower-data-card__header"
+					@exportClicked="exportConfiguration"
+					@importClicked="importConfiguration"
+				>
+					<template #afterFilter>
+						<span
+							v-if="variableCount.total > 0"
+							aria-live="polite"
+							class="tower-filter-count"
+						>
+							{{
+								filter
+									? `${variableCount.shown} of ${variableCount.total}`
+									: variableCount.total
+							}}
+							{{ variableCount.total === 1 ? 'variable' : 'variables' }}
+						</span>
+						<q-btn
+							v-if="canAddVariables"
+							class="tw:bg-action"
+							flat
+							icon="sym_o_add"
+							label="Add variable"
+							@click="startAdding"
+						/>
+					</template>
+					<template #beforeImport>
+						<q-btn
+							v-if="hasHistory"
+							:aria-pressed="historyOpen"
+							:class="{ 'tower-btn-secondary--on': historyOpen }"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_history"
+							label="History"
+							@click="toggleHistory"
+						/>
+						<q-btn
+							v-if="
+								promotionCandidates.length > 0 &&
+								basesCount === Object.keys(baseModelComputed).length &&
+								currentBaseModel
+							"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_stairs"
+							label="Promotion candidates"
+							@click="showPromotionCandidatesDialog"
+						/>
+					</template>
+				</search-toolbar>
 				<constant-variable-panel
 					v-if="
 						basesCount !== Object.keys(baseModelComputed).length &&
 						currentBaseModel
 					"
 					ref="constVariablePanel"
+					@clear-filter="filter = ''"
 					:config-model="currentBaseModels"
 					:filter="filter"
 					:showDiff="showDiff"
@@ -84,7 +131,12 @@
 					:filter="filter"
 					:showDiff="showDiff"
 					@update:promotion-candidates="setPromotionCandidates"
+					@clear-filter="filter = ''"
 				></configuration-panel>
+			</section>
+			<div v-else class="tower-empty-hint">
+				Choose {{ firstBaseName }} above to see its constant variables, or a
+				value of every base to see a configuration
 			</div>
 		</transition>
 	</div>
@@ -125,6 +177,87 @@ const baseSt = basesStore();
  */
 const onBaseModelChange = (value: Array<ConfigurationModel>) => {
 	currentBaseModels.value = [...value];
+};
+
+/**
+ * The user can add variables to the configuration shown
+ */
+const canAddVariables = computed(() => {
+	const panel = constVariablePanel.value ?? configurationPanel.value;
+	return !!panel?.userCanModify && !panel?.loadError;
+});
+
+/**
+ * Name of the first base, which must be chosen first
+ */
+const firstBaseName = computed(() => {
+	return baseSt.getBases[0]?.name ?? 'a value';
+});
+
+/**
+ * The panel shown: configuration or constant variables
+ */
+const currentPanel = computed(() => {
+	return constVariablePanel.value ?? configurationPanel.value;
+});
+
+/**
+ * The values chosen, as text
+ */
+const contextKey = computed(() => {
+	return currentBaseModels.value.map((el) => el?.name ?? '').join('/');
+});
+
+/**
+ * What the page shows, in a sentence
+ */
+const description = computed(() => {
+	const model = currentBaseModel.value as ConfigurationModel | null;
+	if (!model) {
+		return 'Choose values above to see the effective configuration or the constants of a level.';
+	}
+
+	return title.value === 'Configuration'
+		? 'Effective configuration for the selected hierarchy, including inherited constants.'
+		: `Manage constants defined at ${model.base}: ${model.name} and inherited by descendant configurations.`;
+});
+
+/**
+ * Number of variables shown and in all
+ */
+const variableCount = computed(() => {
+	return currentPanel.value?.variableCount ?? { shown: 0, total: 0 };
+});
+
+/**
+ * The latest saved version of what is shown
+ */
+const versionSummary = computed(
+	() => currentPanel.value?.versionSummary ?? null,
+);
+
+/**
+ * There are saved versions to show in the history
+ */
+const hasHistory = computed(() => !!currentPanel.value?.hasHistory);
+
+/**
+ * The history panel is open
+ */
+const historyOpen = computed(() => !!currentPanel.value?.historyOpen);
+
+/**
+ * Opens or closes the history panel
+ */
+const toggleHistory = () => {
+	currentPanel.value?.toggleHistory();
+};
+
+/**
+ * Opens the form adding a variable
+ */
+const startAdding = () => {
+	(constVariablePanel.value ?? configurationPanel.value)?.startAdding();
 };
 
 /**
@@ -256,6 +389,16 @@ const basesCount = computed(() => {
 	}
 
 	return baseSt.getBases.length;
+});
+
+/**
+ * title
+ */
+const title = computed(() => {
+	return !isCurrentBaseModelEmpty.value &&
+		basesCount.value !== Object.keys(baseModelComputed.value).length
+		? 'Constant variables'
+		: 'Configuration';
 });
 
 /**

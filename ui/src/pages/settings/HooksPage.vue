@@ -19,8 +19,8 @@
 <template>
 	<div>
 		<q-dialog v-model="deleteHookDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Delete {{ currentHookClone?.url }} hook</div>
 				</q-card-section>
 
@@ -42,14 +42,14 @@
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="headersDialog">
-			<q-card class="tw-min-w-[30rem]">
-				<q-card-section class="tw-bg-dark">
+			<q-card class="tw:min-w-120">
+				<q-card-section>
 					<div class="text-h6">Set headers</div>
 				</q-card-section>
 
-				<q-card-section class="tw-bg-darkPage">
+				<q-card-section>
 					<div
-						class="tw-grid tw-grid-cols-2 tw-gap-3"
+						class="tw:grid tw:grid-cols-2 tw:gap-3"
 						v-for="(header, index) of headersArray"
 						:key="index"
 					>
@@ -68,13 +68,13 @@
 							color="secondary"
 						>
 							<template #after>
-								<q-btn flat padding="0.25rem">
+								<q-btn aria-label="Delete" flat padding="0.25rem">
 									<q-icon name="sym_o_delete" size="sm" />
 								</q-btn>
 							</template>
 						</q-input>
 					</div>
-					<div class="tw-grid tw-grid-cols-2 tw-gap-3">
+					<div class="tw:grid tw:grid-cols-2 tw:gap-3">
 						<q-input
 							v-model="newHeaderName"
 							debounce="300"
@@ -92,7 +92,7 @@
 					</div>
 				</q-card-section>
 
-				<q-card-actions align="right" class="tw-bg-darkPage">
+				<q-card-actions align="right">
 					<q-btn v-close-popup color="secondary" flat label="Cancel" />
 					<q-btn
 						v-close-popup
@@ -104,8 +104,8 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex">
-			<div class="tw-grid tw-grid-cols-3 tw-gap-3 tw-flex-grow">
+		<div class="tw:flex">
+			<div class="tw:grid tw:grid-cols-3 tw:gap-3 tw:grow">
 				<tower-select
 					v-model="currentModel"
 					label="Model"
@@ -135,26 +135,28 @@
 				/>
 			</div>
 			<q-btn
+				aria-label="Add"
 				flat
 				padding="0.25rem"
-				class="tw-ml-3"
+				class="tw:ml-3"
 				@click="newHook"
 				:disable="!currentMethod || !currentModel"
 			>
 				<q-icon name="sym_o_add" size="sm" />
 			</q-btn>
 			<q-btn
+				aria-label="Delete"
 				flat
 				padding="0.25rem"
-				class="tw-ml-3"
+				class="tw:ml-3"
 				:disable="!currentHook"
 				@click="showRemoveHookDialog"
 			>
 				<q-icon name="sym_o_delete" size="sm" />
 			</q-btn>
 		</div>
-		<div v-if="currentHookClone" class="tw-mt-3">
-			<div class="tw-flex">
+		<div v-if="currentHookClone" class="tw:mt-3">
+			<div class="tw:flex">
 				<q-input
 					v-model="currentHookClone.url"
 					ref="currentHookUrlRef"
@@ -162,15 +164,15 @@
 					:rules="[nonEmptyUrlRule, invalidUrlRule, urlExistsRule]"
 					color="secondary"
 					dense
-					class="tw-flex-grow"
+					class="tw:grow"
 				/>
 			</div>
-			<div class="tw-flex">
-				<div class="tw-flex-grow tw-mt-1">
-					<div class="tw-p-1 tw-bg-dark tw-rounded">
+			<div class="tw:flex">
+				<div class="tw:grow tw:mt-1">
+					<div class="tw:p-1 tw:bg-subtle tw:rounded">
 						<v-ace-editor
 							v-model:value="currentHookClone.template"
-							class="tower-editor tw-flex-grow"
+							class="tower-editor tw:grow"
 							lang="liquid"
 							:theme="$q.dark.isActive ? 'monokai' : 'tomorrow'"
 							style="height: calc(100vh - 21rem)"
@@ -184,40 +186,37 @@
 						></v-ace-editor>
 					</div>
 				</div>
-				<div class="tw-w-[20rem] tw-ml-3">
+				<div class="tw:w-80 tw:flex-none tw:ml-3">
 					<div
-						class="tw-mt-1 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-darkPage tw-bg-dark"
+						class="tw:mt-1 tw:flex tw:flex-col tw:py-3 tw:self-start tw:rounded tw:border tw:border-workspace tw:bg-subtle"
 					>
-						<div class="tw-text-xl tw-font-medium tw-mx-3">Headers</div>
-						<div class="tw-text-gray-500 tw-mx-3">
+						<div class="tower-panel__title tw:mx-3">Headers</div>
+						<div class="tw:text-muted tw:mx-3">
 							Add or remove headers from hook request
 						</div>
-						<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+						<div class="tw:h-3"></div>
 						<q-btn
-							class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+							class="tw:bg-action tw:mx-3 tw:grow"
 							flat
 							text-color="primary"
 							@click="showHeadersDialog"
 						>
 							<q-icon
-								class="tw-mr-3"
-								color="primary"
+								class="tw:mr-3"
 								name="sym_o_send_time_extension"
 								size="sm"
 							/>
 							Headers
 						</q-btn>
 					</div>
-					<div
-						class="tw-mt-3 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-					>
-						<div class="tw-text-xl tw-font-medium tw-mx-3">HTTP method</div>
-						<div class="tw-text-gray-500 tw-mx-3">Set hook's HTTP method</div>
-						<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:mt-3 tw:flex tw:flex-col tw:py-3 tower-panel">
+						<div class="tower-panel__title tw:mx-3">HTTP method</div>
+						<div class="tw:text-muted tw:mx-3">Set hook's HTTP method</div>
+						<div class="tw:h-3"></div>
 						<q-select
 							v-model="currentHookClone.method"
 							label="HTTP method"
-							class="tw-mx-3"
+							class="tw:mx-3"
 							dense
 							color="secondary"
 							:options="['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT']"
@@ -225,7 +224,7 @@
 					</div>
 				</div>
 			</div>
-			<div class="tw-mt-3">
+			<div class="tw:mt-3">
 				<save-panel
 					:save-enabled="isDifferent"
 					@save-clicked="save"
@@ -250,7 +249,6 @@ import snippetsLiquidUrl from 'ace-builds/src-noconflict/snippets/html?url';
 import ace from 'ace-builds';
 import 'ace-builds/src-noconflict/ext-language_tools';
 import SavePanel from 'components/basic/savePanel.vue';
-import { ionWarning } from '@quasar/extras/ionicons-v6';
 import { navigationStore } from 'stores/navigation';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -436,7 +434,6 @@ const getAllHooks = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting hooks data',
 		});
@@ -551,15 +548,13 @@ const deleteHook = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: 'Hook configuration removed successfully',
 			});
 		} catch (e) {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
-				icon: ionWarning,
+				icon: 'sym_o_warning',
 				message: 'Error deleting removing configuration',
 			});
 		}
@@ -612,7 +607,6 @@ const save = async () => {
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					message: 'Hook configuration saved successfully',
 				});
 			}
@@ -620,8 +614,7 @@ const save = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
-				icon: ionWarning,
+				icon: 'sym_o_warning',
 				message: 'Error saving hook configuration',
 			});
 		}

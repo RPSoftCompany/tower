@@ -17,176 +17,32 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-flex tw-flex-col">
+	<div class="tw:h-full tw:flex tw:flex-col">
 		<div>
+			<h1 class="tw:mb-4">Settings</h1>
+			<q-tabs v-model="groupTab" align="left" class="tower-tabs" dense>
+				<q-tab label="Users and permissions" name="usersAndPermissions" />
+				<q-tab label="Configuration" name="configurationSettings" />
+				<q-tab label="API" name="api" />
+				<q-tab label="Connections" name="connections" />
+				<q-tab label="Audit" name="audit" />
+			</q-tabs>
 			<q-tabs
-				v-model="groupTab"
-				active-class="towerActiveFolderTab"
-				active-color="secondary"
-				animated
-				class="tw-text-gray-500 towerFolderTabs"
+				v-model="selectedNode"
+				align="left"
+				class="tower-subtabs"
 				dense
 				indicator-color="transparent"
-				keep-alive
-				narrow-indicator
 			>
 				<q-tab
-					class="towerFolderTab"
-					icon="sym_o_manage_accounts"
-					label="Users and permissions"
-					name="usersAndPermissions"
-				/>
-				<q-tab
-					class="towerFolderTab"
-					icon="sym_o_settings"
-					label="Configuration settings"
-					name="configurationSettings"
-				/>
-				<q-tab class="towerFolderTab" icon="sym_o_api" label="API" name="api" />
-				<q-tab
-					class="towerFolderTab"
-					icon="sym_o_link"
-					label="Connections"
-					name="connections"
-				/>
-				<q-tab
-					class="towerFolderTab"
-					icon="sym_o_quick_reference"
-					label="Audit"
-					name="audit"
+					v-for="tab of groups[groupTab] ?? []"
+					:key="tab.label"
+					:label="tab.label"
+					:name="tab.url"
 				/>
 			</q-tabs>
-			<q-tab-panels
-				v-model="groupTab"
-				animated
-				class="tw-bg-darkPage tw-text-sm tw-overflow-visible"
-				transition-next="jump-down"
-				transition-prev="jump-down"
-			>
-				<q-tab-panel
-					class="tw-p-0 tw-overflow-hidden"
-					name="usersAndPermissions"
-				>
-					<q-tabs
-						v-model="selectedNode"
-						active-class="towerActiveFolderTab"
-						active-color="secondary"
-						animated
-						class="tw-text-gray-500"
-						dense
-						indicator-color="transparent"
-						inline-label
-						keep-alive
-						narrow-indicator
-					>
-						<q-tab
-							v-for="tab of usersAndPermissions"
-							:key="tab.label"
-							:icon="tab.icon"
-							:label="tab.label"
-							:name="tab.url"
-							class="towerSubFolderTab"
-						/>
-					</q-tabs>
-				</q-tab-panel>
-				<q-tab-panel
-					class="tw-p-0 tw-overflow-hidden"
-					name="configurationSettings"
-				>
-					<q-tabs
-						v-model="selectedNode"
-						active-class="towerActiveFolderTab"
-						active-color="secondary"
-						animated
-						class="tw-text-gray-500 tw-overflow-hidden"
-						dense
-						indicator-color="secondary"
-						inline-label
-						keep-alive
-						narrow-indicator
-					>
-						<q-tab
-							v-for="tab of configurationSettings"
-							:key="tab.label"
-							:icon="tab.icon"
-							:label="tab.label"
-							:name="tab.url"
-							class="towerSubFolderTab"
-						/>
-					</q-tabs>
-				</q-tab-panel>
-				<q-tab-panel class="tw-p-0 tw-overflow-hidden" name="api">
-					<q-tabs
-						v-model="selectedNode"
-						active-class="towerActiveFolderTab"
-						active-color="secondary"
-						animated
-						class="tw-text-gray-500"
-						dense
-						indicator-color="secondary"
-						inline-label
-						keep-alive
-						narrow-indicator
-					>
-						<q-tab
-							v-for="tab of api"
-							:key="tab.label"
-							:icon="tab.icon"
-							:label="tab.label"
-							:name="tab.url"
-							class="towerSubFolderTab"
-						/>
-					</q-tabs>
-				</q-tab-panel>
-				<q-tab-panel class="tw-p-0 tw-overflow-hidden" name="audit">
-					<q-tabs
-						v-model="selectedNode"
-						active-class="towerActiveFolderTab"
-						active-color="secondary"
-						animated
-						class="tw-text-gray-500"
-						dense
-						indicator-color="secondary"
-						inline-label
-						keep-alive
-						narrow-indicator
-					>
-						<q-tab
-							v-for="tab of audit"
-							:key="tab.label"
-							:icon="tab.icon"
-							:label="tab.label"
-							:name="tab.url"
-							class="towerSubFolderTab"
-						/>
-					</q-tabs>
-				</q-tab-panel>
-				<q-tab-panel class="tw-p-0 tw-overflow-hidden" name="connections">
-					<q-tabs
-						v-model="selectedNode"
-						active-class="towerActiveFolderTab"
-						active-color="secondary"
-						animated
-						class="tw-text-gray-500"
-						dense
-						indicator-color="secondary"
-						inline-label
-						keep-alive
-						narrow-indicator
-					>
-						<q-tab
-							v-for="tab of connections"
-							:key="tab.label"
-							:icon="tab.icon"
-							:label="tab.label"
-							:name="tab.url"
-							class="towerSubFolderTab"
-						/>
-					</q-tabs>
-				</q-tab-panel>
-			</q-tab-panels>
 		</div>
-		<div class="tw-w-full tw-h-full tw-px-3 tw-pt-6">
+		<div class="tw:w-full tw:flex-1 tw:min-h-0 tw:pt-6">
 			<router-view v-slot="{ Component }">
 				<transition
 					enter-active-class="animated fadeIn"
@@ -211,7 +67,6 @@ import { navigationStore } from 'stores/navigation';
 interface Tab {
 	label: string;
 	url: string;
-	icon: string;
 }
 
 //====================================================
@@ -227,17 +82,14 @@ const usersAndPermissions: Array<Tab> = [
 	{
 		label: 'Users',
 		url: 'users',
-		icon: 'sym_o_manage_accounts',
 	},
 	{
 		label: 'Groups',
 		url: 'groups',
-		icon: 'sym_o_groups',
 	},
 	{
 		label: 'Custom permissions',
 		url: 'permissions',
-		icon: 'sym_o_settings_account_box',
 	},
 ];
 
@@ -245,12 +97,10 @@ const configurationSettings: Array<Tab> = [
 	{
 		label: 'Base models',
 		url: 'models',
-		icon: 'sym_o_settings_applications',
 	},
 	{
 		label: 'Promotions',
 		url: 'promotions',
-		icon: 'sym_o_grade',
 	},
 ];
 
@@ -258,12 +108,10 @@ const api: Array<Tab> = [
 	{
 		label: 'Hooks',
 		url: 'hooks',
-		icon: 'sym_o_webhook',
 	},
 	{
 		label: 'Endpoints and templates',
 		url: 'endpointsAndTemplates',
-		icon: 'sym_o_http',
 	},
 ];
 
@@ -271,7 +119,6 @@ const audit: Array<Tab> = [
 	{
 		label: 'Logs',
 		url: 'logs',
-		icon: 'sym_o_web_stories',
 	},
 ];
 
@@ -279,34 +126,36 @@ const connections: Array<Tab> = [
 	{
 		label: 'LDAP',
 		url: 'connections/ldap',
-		icon: 'sym_o_person_search',
 	},
 	{
 		label: 'Vault',
 		url: 'connections/vault',
-		icon: 'sym_o_sensors',
 	},
 	{
 		label: 'SCP',
 		url: 'connections/scp',
-		icon: 'sym_o_lan',
 	},
 	{
 		label: 'Secrets Manager',
 		url: 'connections/aws',
-		icon: 'mdi-aws',
 	},
 	{
 		label: 'Key Vault',
 		url: 'connections/azure',
-		icon: 'mdi-microsoft-azure',
 	},
 	{
 		label: 'Kubernetes',
 		url: 'connections/kubernetes',
-		icon: 'mdi-kubernetes',
 	},
 ];
+
+const groups: Record<string, Array<Tab>> = {
+	usersAndPermissions,
+	configurationSettings,
+	api,
+	connections,
+	audit,
+};
 
 //====================================================
 // onMounted
@@ -442,17 +291,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped>
-.towerFolderTabs {
-	border-bottom: solid 1px var(--q-dark);
-}
-
-.towerFolderTab {
-	border-radius: 0.375rem 0.375rem 0 0;
-}
-
-.towerSubFolderTab {
-	border-radius: 0 0 0.375rem 0.375rem;
-}
-</style>

@@ -17,80 +17,57 @@
   -->
 
 <template>
-	<q-page class="row items-center justify-evenly">
-		<div
-			class="tw-grid tw-grid-cols-1 tw-gap-1 tw-w-1/5 tw-justify-items-center animate__animated animate__bounce"
-		>
-			<q-img
-				alt="Tower configuration server logo"
-				class="tw-h-40 tw-w-40 tw-mb-10 tw-min-w-[10rem]"
-				spinner-color="secondary"
-				src="img/tower.png"
+	<auth-panel v-if="!checked" title="Connecting to Tower..." />
+	<auth-panel
+		v-else-if="!navigationSt.available"
+		description="The server is starting or is not available. This page will open Tower as soon as it is ready."
+		title="Cannot connect to Tower"
+	/>
+	<auth-panel
+		v-else-if="!canInitialize"
+		description="Set the SECRET environment variable of the server to the 32-character encryption key and restart Tower. If it is already set, it is different than the key of the database."
+		title="Tower is not configured"
+	>
+		<q-btn
+			class="tower-btn-secondary tower-btn-large tw:w-full"
+			flat
+			label="Try again"
+			@click="check"
+		/>
+	</auth-panel>
+	<auth-panel
+		v-else
+		description="Tower uses this 32-character key to encrypt secrets."
+		title="Set the encryption key"
+	>
+		<q-form autofocus class="tw:flex tw:flex-col" greedy @submit="initialize">
+			<q-input
+				v-model="token"
+				bottom-slots
+				class="tower-mono-input"
+				label="Encryption key"
+				lazy-rules
+			>
+				<template #counter>
+					<div :class="{ 'tw:text-negative': token.length !== 32 }">
+						{{ token.length }}/32
+					</div>
+				</template>
+			</q-input>
+			<q-btn
+				:disable="token?.length !== 32"
+				:loading="loading"
+				class="tw:bg-action tw:mt-2 tower-btn-large"
+				flat
+				label="Set encryption key"
+				type="submit"
 			/>
-			<div v-if="!checked" class="tw-text-center">Connecting to Tower...</div>
-			<div
-				v-else-if="!navigationSt.available"
-				class="tw-text-center tw-w-[25rem]"
-			>
-				<div class="tw-text-xl">Cannot connect to Tower</div>
-				<div class="tw-text-gray-500 tw-mt-3">
-					The server is starting or is not available. This page will open Tower
-					as soon as it is ready.
-				</div>
-			</div>
-			<div v-else-if="!canInitialize" class="tw-text-center tw-w-[25rem]">
-				<div class="tw-text-xl">Tower is not configured</div>
-				<div class="tw-text-gray-500 tw-mt-3">
-					Set the SECRET environment variable of the server to the 32-character
-					encryption key and restart Tower. If it is already set, it is
-					different than the key of the database.
-				</div>
-				<q-btn
-					class="tw-mt-5 tw-bg-secondary"
-					flat
-					label="Try again"
-					text-color="primary"
-					@click="check"
-				/>
-			</div>
-			<q-form
-				v-else
-				autofocus
-				class="tw-w-full tw-grid tw-grid-cols-1 tw-gap-1 tw-justify-items-center"
-				greedy
-				@submit="initialize"
-			>
-				<q-input
-					v-model="token"
-					class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
-					color="secondary"
-					label="Encryption key"
-					lazy-rules
-					bottom-slots
-				>
-					<template #counter>
-						<div :class="{ 'tw-text-negative': token.length !== 32 }">
-							{{ token.length }}/32
-						</div>
-					</template>
-				</q-input>
-				<q-btn
-					:loading="loading"
-					class="tw-mt-5 tw-bg-secondary"
-					:disable="token?.length !== 32"
-					flat
-					text-color="primary"
-					type="submit"
-				>
-					<q-icon class="tw-mr-3" color="dark" name="sym_o_key"></q-icon>
-					<div>Set encryption key</div>
-				</q-btn>
-			</q-form>
-		</div>
-	</q-page>
+		</q-form>
+	</auth-panel>
 </template>
 
 <script lang="ts" setup>
+import AuthPanel from 'components/basic/authPanel.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
@@ -201,7 +178,6 @@ const initialize = async () => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message:
 						(e as AxiosError<{ message: string }>).response?.data?.message ??

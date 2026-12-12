@@ -17,88 +17,67 @@
   -->
 
 <template>
-	<q-page class="row items-center justify-center">
-		<div
-			class="tw-grid tw-grid-cols-2 tw-gap-1 tw-justify-items-center animate__animated animate__bounce"
-		>
-			<q-img
-				alt="Tower configuration server logo"
-				class="tw-h-80 tw-w-80 tw-mr-20 tw-min-w-[10rem]"
-				spinner-color="secondary"
-				src="img/tower.png"
+	<auth-panel title="Log in">
+		<q-form autofocus class="tw:flex tw:flex-col" greedy @submit="loginMethod">
+			<q-input
+				v-model="login"
+				:rules="[
+					(val) => (val && val.length > 0) || 'Please type your username',
+				]"
+				autocomplete="username"
+				label="Username"
+				lazy-rules
 			/>
-			<q-form
-				autofocus
-				class="tw-w-full tw-grid tw-grid-cols-1 tw-gap-1 tw-justify-items-center tw-items-center"
-				greedy
-				@submit="loginMethod"
-			>
-				<div class="tw-w-full tw-grid tw-justify-items-center">
-					<q-input
-						v-model="login"
-						:rules="[
-							(val) => (val && val.length > 0) || 'Please type your username',
-						]"
-						class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
-						color="secondary"
-						label="Username"
-						autocomplete="towerUsername"
-						lazy-rules
-					/>
-					<q-input
-						v-model="password"
-						:rules="[
-							(val) => (val && val.length > 0) || 'Please type your password',
-						]"
-						class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
-						color="secondary"
-						label="Password"
-						lazy-rules
-						type="password"
-						autocomplete="towerPassword"
-					/>
-					<q-btn
-						:disable="!login || !password"
-						:loading="loading"
-						class="tw-mt-5 tw-bg-secondary"
-						flat
-						text-color="primary"
-						type="submit"
-					>
-						<q-icon class="tw-mr-3" color="dark" name="sym_o_login"></q-icon>
-						<div>Login</div>
-					</q-btn>
+			<q-input
+				v-model="password"
+				:rules="[
+					(val) => (val && val.length > 0) || 'Please type your password',
+				]"
+				autocomplete="current-password"
+				label="Password"
+				lazy-rules
+				type="password"
+			/>
+			<q-btn
+				:disable="!login || !password"
+				:loading="loading"
+				class="tw:bg-action tw:mt-2 tower-btn-large"
+				flat
+				label="Login"
+				type="submit"
+			/>
+			<template v-if="providers.length > 0">
+				<div
+					class="tw:flex tw:items-center tw:gap-3 tw:my-5 tw:text-xs tw:text-muted"
+				>
+					<q-separator class="tw:flex-1" />
+					or
+					<q-separator class="tw:flex-1" />
 				</div>
-				<template v-if="providers.length > 0">
-					<q-separator class="tw-bg-secondary tw-w-full"></q-separator>
-					<q-btn
-						v-for="provider of providers"
-						:key="provider"
-						:icon="providerDetails[provider].icon"
-						:label="providerDetails[provider].label"
-						class="tw-w-full tw-max-w-[15rem] tw-mt-2"
-						outline
-						@click="redirectToSSO(provider)"
-					/>
-				</template>
-			</q-form>
-		</div>
-	</q-page>
+				<q-btn
+					v-for="provider of providers"
+					:key="provider"
+					:icon="providerDetails[provider].icon"
+					:label="providerDetails[provider].label"
+					class="tower-btn-secondary tower-btn-large tw:mb-2"
+					flat
+					@click="redirectToSSO(provider)"
+				/>
+			</template>
+		</q-form>
+	</auth-panel>
 </template>
 
 <script lang="ts" setup>
 import { onMounted, Ref, ref, watch } from 'vue';
 import { towerAxios, towerAxios as axios } from 'boot/axios';
 import { useQuasar } from 'quasar';
-import {
-	ionLogoGithub,
-	ionLogoGoogle,
-	ionWarning,
-} from '@quasar/extras/ionicons-v6';
+import { ionLogoGithub, ionLogoGoogle } from '@quasar/extras/ionicons-v6';
 import { userStore } from 'stores/user';
 import { useRouter } from 'vue-router';
 import { AxiosError } from 'axios';
 import { navigationStore } from 'stores/navigation';
+import AuthPanel from 'components/basic/authPanel.vue';
 
 const $q = useQuasar();
 const router = useRouter();
@@ -183,8 +162,7 @@ const showSsoError = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
-			icon: ionWarning,
+			icon: 'sym_o_warning',
 			message: ssoErrors[error as string] ?? ssoErrors.failed,
 		});
 		await router.replace('/login');
@@ -244,8 +222,7 @@ const loginMethod = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
-			icon: ionWarning,
+			icon: 'sym_o_warning',
 			message: message,
 		});
 

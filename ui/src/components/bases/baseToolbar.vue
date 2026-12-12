@@ -17,16 +17,11 @@
   -->
 
 <template>
-	<div
-		:class="basesClasses"
-		class="tw-bg-darkPage tw-text-secondary tw-gap-3 tw-grid tw-px-4 tw-pb-3 tw-pt-3 tw-rounded"
-	>
+	<div :class="{ 'tower-context-bar': context }">
 		<q-dialog v-model="navigationPreventDialog" persistent>
-			<q-card class="tw-w-[30rem]">
-				<q-card-section
-					class="tw-text-sm tw-font-semibold tw-bg-warning tw-text-black"
-				>
-					<div>Unsaved changes</div>
+			<q-card class="tw:w-120">
+				<q-card-section>
+					<div class="text-h6">Unsaved changes</div>
 				</q-card-section>
 				<q-card-section>
 					There are unsaved changes, are you sure you want to leave this page?
@@ -34,52 +29,75 @@
 
 				<q-card-actions align="right">
 					<q-btn v-close-popup flat label="Cancel" @click="cancelNavigation" />
-					<q-btn
-						v-close-popup
-						class="tw-text-warning"
-						flat
-						label="Leave"
-						@click="leavePage"
-					/>
+					<q-btn v-close-popup flat label="Leave" @click="leavePage" />
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<tower-select
-			v-for="(base, index) of allBases"
-			:key="base.name"
-			v-model="bases.values[index]"
-			:disable="isSelectDisabled(index as number) || loading"
-			:label="base.name"
-			:loading="bases.loading[index]"
-			:options="bases.items[index]"
-			clearable
-			option-label="name"
-			@update:modelValue="baseChanged"
+		<!-- The pickers wrap on their own, apart from the footer -->
+		<div
+			:aria-label="context ? 'Chosen values' : undefined"
+			:class="
+				context
+					? 'tower-context-bar__pickers'
+					: 'tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-3'
+			"
+			:role="context ? 'group' : undefined"
 		>
-			<template v-slot:option="scope">
-				<q-item v-bind="scope.itemProps">
-					<q-item-section>
-						<q-item-label
-							v-if="scope.opt.name === '__NONE__'"
-							class="tw-text-gray-500"
-							>EMPTY
-						</q-item-label>
-						<q-item-label v-else>{{ scope.opt.name }}</q-item-label>
-					</q-item-section>
-				</q-item>
-			</template>
-			<template v-if="base.icon" v-slot:prepend>
-				<q-icon :name="base.icon" />
-			</template>
-			<template #selected-item="scope">
-				<template v-if="scope.opt.name === '__NONE__'"
-					><span class="tw-text-gray-500">EMPTY</span></template
+			<!-- A separator and its picker wrap together -->
+			<div
+				v-for="(base, index) of allBases"
+				:key="base.name"
+				:class="context ? 'tower-context-bar__step' : 'tw:contents'"
+			>
+				<q-icon
+					v-if="context && (index as number) > 0"
+					aria-hidden="true"
+					class="tower-context-bar__separator"
+					name="sym_o_chevron_right"
+				/>
+				<tower-select
+					:class="{
+						'tower-picker': context,
+						'tower-picker--current': context && index === deepestChosen,
+					}"
+					v-model="bases.values[index]"
+					:disable="isSelectDisabled(index as number) || loading"
+					:label="base.name"
+					:loading="bases.loading[index]"
+					:options="bases.items[index]"
+					clearable
+					option-label="name"
+					@update:modelValue="baseChanged"
 				>
-				<template v-else>
-					{{ scope.opt.name }}
-				</template>
-			</template>
-		</tower-select>
+					<template v-slot:option="scope">
+						<q-item v-bind="scope.itemProps">
+							<q-item-section>
+								<q-item-label
+									v-if="scope.opt.name === '__NONE__'"
+									class="tw:text-muted"
+									>EMPTY
+								</q-item-label>
+								<q-item-label v-else>{{ scope.opt.name }}</q-item-label>
+							</q-item-section>
+						</q-item>
+					</template>
+					<template v-if="base.icon" v-slot:prepend>
+						<q-icon :name="base.icon" />
+					</template>
+					<template #selected-item="scope">
+						<template v-if="scope.opt.name === '__NONE__'"
+							><span class="tw:text-muted">EMPTY</span></template
+						>
+						<span v-else class="tower-picker__value" :title="scope.opt.name">{{
+							scope.opt.name
+						}}</span>
+					</template>
+				</tower-select>
+			</div>
+		</div>
+		<div v-if="context && $slots.footer" class="tower-context-bar__footer">
+			<slot name="footer" />
+		</div>
 	</div>
 </template>
 
@@ -102,6 +120,17 @@ const router = useRouter();
 const route = useRoute();
 const navigationSt = navigationStore();
 const $q = useQuasar();
+
+//====================================================
+// Props
+//====================================================
+withDefaults(
+	defineProps<{
+		// Shown as a bar of compact pickers, telling what the page is about
+		context?: boolean;
+	}>(),
+	{ context: false },
+);
 
 //====================================================
 // Emits
@@ -134,6 +163,20 @@ onBeforeMount(async () => {
 // Computed
 //====================================================
 /**
+ * Position of the last picker with a value: the configuration being edited
+ */
+const deepestChosen = computed(() => {
+	let last = -1;
+	bases.value.values.forEach((value, index) => {
+		if (value) {
+			last = index;
+		}
+	});
+
+	return last;
+});
+
+/**
  * A computed property that determines the list of bases to be used based on specific conditions.
  * If the first value in the `bases.value.values` array exists and the `templateEnabled` option of its
  * corresponding `ConfigurationModel` is true, it filters the bases by checking against the `template` property
@@ -157,18 +200,6 @@ const allBases = computed(() => {
 	}
 
 	return baseSt.getBases;
-});
-
-/**
- * A computed property that dynamically generates a Tailwind CSS class string
- * for defining the number of grid columns based on the length of the `allBases` array.
- *
- * @constant {import('vue').ComputedRef<string>} basesClasses
- * @returns {string} A Tailwind CSS class in the format `tw-grid-cols-X`,
- * where `X` is the length of `allBases.value`.
- */
-const basesClasses = computed(() => {
-	return `tw-grid-cols-${allBases.value.length}`;
 });
 
 /**
@@ -294,7 +325,6 @@ const setBases = async (sequenceNumber: number) => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting base details',
 		});

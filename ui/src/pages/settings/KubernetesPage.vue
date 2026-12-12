@@ -17,16 +17,16 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full">
+	<div class="tw:flex tw:flex-col tw:h-full">
 		<q-dialog v-model="removeConnectionDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Remove connection</div>
 				</q-card-section>
 
 				<q-card-section>
 					Are you sure you want to remove
-					<span class="tw-italic" v-if="currentConnection">{{
+					<span class="tw:italic" v-if="currentConnection">{{
 						currentConnection.connectionName
 					}}</span>
 					connection?
@@ -44,21 +44,22 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-flex-col tw-items-center">
+		<div class="tw:flex tw:flex-col tw:items-start">
 			<tower-select
 				v-model="currentConnection"
 				:loading="loading"
 				:options="allConnections"
-				class="tw-w-[33.3%]"
+				class="tw:w-full tw:max-w-md"
 				label="Connection"
 				option-label="connectionName"
 				@update:modelValue="currentConnectionUpdated"
 			>
 				<template #after>
-					<q-btn flat padding="sm" @click="addNewConnection">
+					<q-btn aria-label="Add" flat padding="sm" @click="addNewConnection">
 						<q-icon name="sym_o_add" />
 					</q-btn>
 					<q-btn
+						aria-label="Delete"
 						v-if="currentConnection && currentConnection._id"
 						flat
 						padding="sm"
@@ -69,12 +70,21 @@
 				</template>
 			</tower-select>
 		</div>
+		<validation-summary
+			v-if="currentConnectionClone"
+			:problems="problems"
+			:scope="formArea"
+			class="tw:mt-5 tw:mb-0"
+			@reveal="revealProblems"
+		/>
 		<div
-			class="tw-mt-5 tw-flex tw-gap-3 tw-h-full"
+			ref="formArea"
+			class="tw:mt-5 tw:flex tw:gap-3 tw:h-full"
 			v-if="currentConnectionClone"
 		>
 			<q-form
-				class="tw-flex-grow"
+				ref="form"
+				class="tw:grow"
 				autocorrect="off"
 				autocapitalize="off"
 				autocomplete="off"
@@ -85,7 +95,7 @@
 					label="Cluster URL"
 					dense
 					color="secondary"
-					class="tw-flex-grow"
+					class="tw:grow"
 					:rules="[
 						(val) => !!val || 'URL can\'t be empty',
 						(val) => /^https*:\/\//.test(val) || 'Invalid Cluster URL',
@@ -99,13 +109,14 @@
 					color="secondary"
 					:type="tokenVisible ? 'text' : 'password'"
 					dense
-					class="tw-flex-grow"
+					class="tw:grow"
 					:rules="[(val) => !!val || 'Token can\'t be empty']"
 					:autofocus="false"
 				>
 					<template #append>
 						<q-btn
-							:icon="tokenVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
+							:aria-label="tokenVisible ? 'Hide value' : 'Show value'"
+							:icon="tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'"
 							flat
 							padding="sm"
 							@click="tokenVisible = !tokenVisible"
@@ -117,7 +128,7 @@
 					label="Namespace"
 					dense
 					color="secondary"
-					class="tw-flex-grow"
+					class="tw:grow"
 					:rules="[(val) => !!val || 'Namespace can\'t be empty']"
 					:autofocus="false"
 				/>
@@ -128,16 +139,26 @@
 					option-label="__name__"
 				>
 					<template #after>
-						<q-btn flat padding="sm" @click="addConnectionItem">
+						<q-btn
+							aria-label="Add"
+							flat
+							padding="sm"
+							@click="addConnectionItem"
+						>
 							<q-icon name="sym_o_add" />
 						</q-btn>
-						<q-btn flat padding="sm" @click="removeConnectionItem">
+						<q-btn
+							aria-label="Delete"
+							flat
+							padding="sm"
+							@click="removeConnectionItem"
+						>
 							<q-icon name="sym_o_delete" />
 						</q-btn>
 					</template>
 				</tower-select>
 				<template v-if="currentConnectionItem">
-					<div class="tw-flex tw-gap-3 tw-mt-3">
+					<div class="tw:flex tw:gap-3 tw:mt-3">
 						<tower-select
 							v-for="base of basesSt.getBases"
 							:key="base._id"
@@ -146,7 +167,7 @@
 							clearable
 							option-label="name"
 							displayAsEmpty="ANY"
-							class="tw-flex-grow"
+							class="tw:grow"
 							v-model="currentConnectionItem[base.name]"
 							@update:modelValue="changeCurrentConnectionItemName"
 						>
@@ -155,7 +176,7 @@
 					<tower-select
 						label="Mode"
 						:options="['Full', 'Variable']"
-						class="tw-mt-3"
+						class="tw:mt-3"
 						dense
 						v-model="currentConnectionItem.__mode__"
 						@update:modelValue="onItemModeChange"
@@ -164,7 +185,7 @@
 						v-if="currentConnectionItem.__mode__ === 'Variable'"
 						ref="variableNameRef"
 						v-model="currentConnectionItem.__variableName__"
-						class="animateMargin tw-mt-3"
+						class="animateMargin tw:mt-3"
 						dense
 						label="Variable name"
 						color="secondary"
@@ -179,7 +200,7 @@
 						option-label="url"
 						option-value="_id"
 						:class="{
-							'tw-mt-3':
+							'tw:mt-3':
 								currentConnectionItem.__mode__ === 'Variable' &&
 								!currentConnectionItem.__variableName__,
 						}"
@@ -192,7 +213,7 @@
 					<q-input
 						v-model="currentConnectionItem.__secretName__"
 						:class="{
-							'tw-mt-3':
+							'tw:mt-3':
 								(currentConnectionItem.__mode__ === 'Variable' &&
 									!currentConnectionItem.__template__) ||
 								currentConnectionItem.__mode__ === 'Full',
@@ -207,29 +228,22 @@
 					/>
 				</template>
 			</q-form>
-			<div class="tw-w-[20rem]">
-				<div
-					class="tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Test connection</div>
-					<div class="tw-text-gray-500 tw-mx-3">
+			<div class="tw:w-80 tw:flex-none">
+				<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
+					<div class="tower-panel__title tw:mx-3">Test connection</div>
+					<div class="tw:text-muted tw:mx-3">
 						Test provided connection details
 					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:h-3"></div>
 					<q-btn
-						class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+						class="tw:bg-action tw:mx-3 tw:grow"
 						flat
 						text-color="primary"
 						:disable="!!hasErrors || loading"
 						:loading="loading"
 						@click="testConnection"
 					>
-						<q-icon
-							class="tw-mr-3"
-							color="primary"
-							name="sym_o_cable"
-							size="sm"
-						/>
+						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
 						Test connection
 					</q-btn>
 				</div>
@@ -239,7 +253,7 @@
 			<save-panel
 				:save-enabled="isDifferent"
 				:has-errors="!!hasErrors"
-				:error-text="hasErrors"
+				:error-text="problemsText"
 				@save-clicked="saveConnection"
 			/>
 		</div>
@@ -247,12 +261,13 @@
 </template>
 
 <script setup lang="ts">
+import ValidationSummary from 'components/basic/validationSummary.vue';
 import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
 import SavePanel from 'components/basic/savePanel.vue';
-import { QInput, QSelect, useQuasar } from 'quasar';
+import { QInput, QSelect, useQuasar, QForm } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { AxiosError } from 'axios';
 import { navigationStore } from 'stores/navigation';
@@ -338,35 +353,70 @@ const isDifferent = computed(() => {
 /**
  * hasErrors
  */
-const hasErrors = computed(() => {
+const problems = computed(() => {
+	const list: Array<string> = [];
+	const add = (message: string) => {
+		if (!list.includes(message)) {
+			list.push(message);
+		}
+	};
+
 	if (!currentConnectionClone.value?.url) {
-		return 'Please provide the cluster URL';
+		add('Please provide the cluster URL');
 	} else if (!/https*:\/\//.test(currentConnectionClone.value?.url)) {
-		return 'Invalid Cluster URL';
+		add('Invalid Cluster URL');
+	}
+
+	if (!currentConnectionClone.value) {
+		return list;
 	}
 
 	if (currentConnectionClone.value.items.length === 0) {
-		return 'There must be at least one Connection Item configured';
+		add('There must be at least one Connection Item configured');
 	}
 
 	for (const item of currentConnectionClone.value.items) {
 		const validation = secretsValidationRule(item.__secretName__);
 		if (validation !== true) {
-			return validation;
+			add(validation);
 		}
 
 		if (item.__mode__ === 'Variable') {
 			if (!item.__variableName__) {
-				return "Variable name can't be empty";
+				add("Variable name can't be empty");
 			}
 			if (!item.__template__) {
-				return "Template can't be empty";
+				add("Template can't be empty");
 			}
 		}
 	}
 
-	return '';
+	return list;
 });
+
+const hasErrors = computed(() => problems.value[0] ?? '');
+
+//====================================================
+// Validation
+//====================================================
+const form: Ref<QForm | null> = ref(null);
+
+// Where the invalid fields are, for the summary
+const formArea: Ref<HTMLElement | null> = ref(null);
+
+// The reason shown in the save bar
+const problemsText = computed(() => {
+	return problems.value.length === 1
+		? (problems.value[0] ?? '')
+		: `${problems.value.length} problems to fix`;
+});
+
+/**
+ * Shows the error of every field, before the summary moves to one
+ */
+const revealProblems = () => {
+	void form.value?.validate(false);
+};
 
 //====================================================
 // Methods
@@ -414,7 +464,6 @@ const getAllConnections = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting Kubernetes connections details',
 		});
@@ -450,7 +499,6 @@ const getAllModels = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting Kubernetes connections details',
 		});
@@ -474,7 +522,6 @@ const getAllTemplates = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting Kubernetes connections details',
 		});
@@ -631,7 +678,6 @@ const removeSelectedConnection = async () => {
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					message: 'Connection removed successfully',
 				});
 
@@ -643,7 +689,6 @@ const removeSelectedConnection = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error deleting connection',
 		});
@@ -707,7 +752,6 @@ const saveConnection = async () => {
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					message: 'Connection saved successfully',
 				});
 			}
@@ -715,7 +759,6 @@ const saveConnection = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error saving connection',
 			});
@@ -741,7 +784,6 @@ const testConnection = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: 'Connection established successfully',
 			});
 		}
@@ -753,7 +795,6 @@ const testConnection = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: testConnectionMessage,
 		});

@@ -17,14 +17,14 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-justify-between tw-h-full">
-		<div class="tw-flex tw-flex-col tw-items-center tw-overflow-auto">
+	<div class="tw:flex tw:flex-col tw:justify-between tw:h-full">
+		<div class="tw:flex tw:flex-col tw:items-start tw:overflow-auto">
 			<tower-select
 				v-model="currentUser"
 				v-model:filter="inputValue"
 				:loading="loading"
 				:options="allUsers"
-				class="tw-w-[33.3%]"
+				class="tw:w-full tw:max-w-md"
 				label="User"
 				option-label="display"
 			>
@@ -32,7 +32,13 @@
 					<q-icon name="sym_o_person" size="sm" />
 				</template>
 				<template #after>
-					<q-btn v-if="inputValue" flat padding="sm" @click="addUser">
+					<q-btn
+						aria-label="Add"
+						v-if="inputValue"
+						flat
+						padding="sm"
+						@click="addUser"
+					>
 						<q-icon name="sym_o_add" />
 					</q-btn>
 				</template>
@@ -41,31 +47,27 @@
 				enter-active-class="animated fadeIn"
 				leave-active-class="animated fadeOut"
 			>
-				<div v-if="currentUserClone" class="tw-flex tw-w-full tw-gap-3">
-					<div class="tw-flex-grow">
-						<div
-							class="tw-mt-5 tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-						>
-							<div class="tw-text-xl tw-font-medium tw-mb-3 tw-px-3">
-								User details
-							</div>
-							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
-							<div class="tw-flex tw-pl-1">
+				<div v-if="currentUserClone" class="tw:flex tw:w-full tw:gap-3">
+					<div class="tw:grow">
+						<div class="tw:mt-5 tw:py-3 tower-panel">
+							<div class="tower-panel__title tw:mb-2 tw:px-3">User details</div>
+							<div class="tw:h-3"></div>
+							<div class="tw:flex tw:pl-1">
 								<q-icon
 									name="sym_o_account_circle"
-									class="filledLight"
-									size="4rem"
+									class="tw:text-secondary"
+									size="2rem"
 								/>
-								<div
-									class="tw-text-secondary tw-pl-3 tw-self-center tw-text-xl tw-font-extralight"
-								>
+								<div class="tw:pl-2 tw:self-center tw:font-medium">
 									{{ currentUserClone.display }}
 								</div>
 							</div>
-							<div class="tw-flex tw-flex-col tw-mx-3 tw-mt-1 tw-text-sm">
+							<div class="tw:flex tw:flex-col tw:mx-3 tw:mt-1 tw:text-sm">
 								<!-- Status -->
 								<div v-if="currentUserClone.username !== 'admin'">
-									<div class="tw-text-gray-500 tw-text-base">Status</div>
+									<div class="tw:text-xs tw:font-medium tw:text-secondary">
+										Status
+									</div>
 									<template
 										v-if="
 											!currentUser ||
@@ -73,10 +75,10 @@
 										"
 									>
 										<div
-											class="tw-ml-3"
+											class="tw:ml-3"
 											:class="{
-												'tw-text-negative': currentUserClone?.blocked,
-												'tw-text-positive': !currentUserClone?.blocked,
+												'tw:text-negative': currentUserClone?.blocked,
+												'tw:text-positive': !currentUserClone?.blocked,
 											}"
 										>
 											{{ currentUserClone?.blocked ? 'Blocked' : 'Active' }}
@@ -84,10 +86,10 @@
 									</template>
 									<template v-else>
 										<span
-											class="tw-ml-3"
+											class="tw:ml-3"
 											:class="{
-												'tw-text-negative': currentUser?.blocked,
-												'tw-text-positive': !currentUser?.blocked,
+												'tw:text-negative': currentUser?.blocked,
+												'tw:text-positive': !currentUser?.blocked,
 											}"
 										>
 											{{ currentUser?.blocked ? 'Blocked' : 'Active' }}
@@ -95,13 +97,13 @@
 										<q-icon
 											name="sym_o_arrow_forward"
 											size="0.875rem"
-											class="tw-mb-1 tw-ml-3"
+											class="tw:mb-1 tw:ml-3"
 										/>
 										<span
-											class="tw-ml-3"
+											class="tw:ml-3"
 											:class="{
-												'tw-text-negative': currentUserClone?.blocked,
-												'tw-text-positive': !currentUserClone?.blocked,
+												'tw:text-negative': currentUserClone?.blocked,
+												'tw:text-positive': !currentUserClone?.blocked,
 											}"
 										>
 											{{ currentUserClone?.blocked ? 'Blocked' : 'Active' }}
@@ -110,18 +112,28 @@
 								</div>
 								<!-- Type -->
 								<div>
-									<div class="tw-text-gray-500 tw-text-base tw-mt-2">Type</div>
-									<div class="tw-pl-3">{{ currentUserClone.type }}</div>
+									<div
+										class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
+									>
+										Type
+									</div>
+									<div class="tw:pl-3">{{ currentUserClone.type }}</div>
 								</div>
 								<template v-if="currentUserClone.type === UserType.LDAP">
 									<!-- dn -->
-									<div class="tw-text-gray-500 tw-text-base tw-mt-2">DN</div>
-									<div class="tw-pl-3">{{ currentUserClone.dn }}</div>
+									<div
+										class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
+									>
+										DN
+									</div>
+									<div class="tw:pl-3">{{ currentUserClone.dn }}</div>
 								</template>
 								<template v-else>
 									<!-- Technical user -->
 									<div v-if="currentUserClone.username !== 'admin'">
-										<div class="tw-text-gray-500 tw-text-base tw-mt-2">
+										<div
+											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
+										>
 											Technical user
 										</div>
 										<template
@@ -131,21 +143,21 @@
 													currentUserClone.technicalUser
 											"
 										>
-											<div class="tw-ml-3">
+											<div class="tw:ml-3">
 												{{ currentUserClone?.technicalUser ? 'Yes' : 'No' }}
 											</div>
 										</template>
 										<template v-else>
-											<div class="tw-text-warning">
-												<span class="tw-ml-3">{{
+											<div class="tw:text-warning">
+												<span class="tw:ml-3">{{
 													currentUser?.technicalUser ? 'Yes' : 'No'
 												}}</span>
 												<q-icon
 													name="sym_o_arrow_forward"
 													size="0.875rem"
-													class="tw-pb-1 tw-ml-3"
+													class="tw:pb-1 tw:ml-3"
 												/>
-												<span class="tw-ml-3">{{
+												<span class="tw:ml-3">{{
 													currentUserClone?.technicalUser ? 'Yes' : 'No'
 												}}</span>
 											</div>
@@ -153,7 +165,9 @@
 									</div>
 									<!-- Force password reset -->
 									<div>
-										<div class="tw-text-gray-500 tw-text-base tw-mt-2">
+										<div
+											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
+										>
 											Force password reset
 										</div>
 										<template
@@ -162,21 +176,21 @@
 												currentUser?.newUser === currentUserClone.newUser
 											"
 										>
-											<div class="tw-ml-3">
+											<div class="tw:ml-3">
 												{{ currentUserClone?.newUser ? 'Yes' : 'No' }}
 											</div>
 										</template>
 										<template v-else>
-											<div class="tw-text-warning">
-												<span class="tw-ml-3">{{
+											<div class="tw:text-warning">
+												<span class="tw:ml-3">{{
 													currentUser?.newUser ? 'Yes' : 'No'
 												}}</span>
 												<q-icon
 													name="sym_o_arrow_forward"
 													size="0.875rem"
-													class="tw-pb-1 tw-ml-3"
+													class="tw:pb-1 tw:ml-3"
 												/>
-												<span class="tw-ml-3">
+												<span class="tw:ml-3">
 													{{ currentUserClone?.newUser ? 'Yes' : 'No' }}
 												</span>
 											</div>
@@ -185,14 +199,17 @@
 								</template>
 								<template v-if="accessToken">
 									<div>
-										<div class="tw-text-gray-500 tw-text-base tw-mt-2">
+										<div
+											class="tw:text-xs tw:font-medium tw:text-secondary tw:mt-3"
+										>
 											Technical access token
 										</div>
 										<div
-											class="tw-inline-block tw-pl-3 tw-text-wrap tw-break-all"
+											class="tw:inline-block tw:pl-3 tw:text-wrap tw:break-all"
 										>
 											{{ accessToken }}
 											<q-btn
+												aria-label="Copy"
 												flat
 												size="xs"
 												class="q-px-xs"
@@ -208,16 +225,14 @@
 						</div>
 						<div
 							v-if="currentUserClone?.username !== 'admin'"
-							class="tw-mt-3 tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
+							class="tw:mt-3 tw:py-3 tower-panel"
 						>
-							<div class="tw-text-xl tw-font-medium tw-mb-3 tw-px-3">
-								User groups
-							</div>
-							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+							<div class="tower-panel__title tw:mb-2 tw:px-3">User groups</div>
+							<div class="tw:h-3"></div>
 							<tower-select
 								v-model="currentUserClone.groups"
 								:options="allGroups"
-								class="tw-w-full tw-my-2 tw-px-3"
+								class="tw:w-full tw:my-2 tw:px-3"
 								label="User groups"
 								multiple
 								use-chips
@@ -252,7 +267,7 @@
 												dense
 												color="dark"
 												text-color="secondary"
-												class="tw-px-3 tw-border tw-border-gray-500"
+												class="tw:px-3 tw:border tw:border-line"
 												>{{ group }}
 											</q-chip>
 										</template>
@@ -261,7 +276,7 @@
 												dense
 												color="secondary"
 												text-color="dark"
-												class="tw-px-3 tw-border tw-border-gray-500"
+												class="tw:px-3 tw:border tw:border-line"
 												>{{ group }}
 											</q-chip>
 										</template>
@@ -270,31 +285,24 @@
 							</tower-select>
 						</div>
 					</div>
-					<div class="tw-w-[20rem] tw-min-w-[17rem]">
+					<div class="tw:w-80 tw:flex-none tw:min-w-68">
 						<div
 							v-if="currentUserClone?.type !== UserType.LDAP && currentUser"
-							class="tw-mt-5 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
+							class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel"
 						>
-							<div class="tw-text-xl tw-font-medium tw-mx-3">
-								Reset password
-							</div>
-							<div class="tw-text-gray-500 tw-mx-3">
+							<div class="tower-panel__title tw:mx-3">Reset password</div>
+							<div class="tw:text-muted tw:mx-3">
 								User will get a random password, shown after saving, and will be
 								prompted to change it during the next login
 							</div>
-							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+							<div class="tw:h-3"></div>
 							<q-btn
-								class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+								class="tw:bg-action tw:mx-3 tw:grow"
 								flat
 								text-color="primary"
 								@click="resetPassword"
 							>
-								<q-icon
-									class="tw-mr-3"
-									color="primary"
-									name="sym_o_lock_reset"
-									size="sm"
-								/>
+								<q-icon class="tw:mr-3" name="sym_o_lock_reset" size="sm" />
 								{{
 									currentUserClone?.newUser
 										? 'Undo password reset'
@@ -305,29 +313,24 @@
 						<div
 							v-if="currentUserClone?.username !== 'admin'"
 							:class="{
-								'tw-mt-5':
+								'tw:mt-5':
 									currentUserClone?.type === UserType.LDAP || !currentUser,
-								'tw-mt-3':
+								'tw:mt-3':
 									currentUserClone?.type !== UserType.LDAP && currentUser,
 							}"
-							class="tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
+							class="tw:flex tw:flex-col tw:py-3 tower-panel"
 						>
-							<div class="tw-text-xl tw-mx-3 tw-font-medium">Block user</div>
-							<div class="tw-text-gray-500 tw-mx-3">Lock user account</div>
-							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+							<div class="tower-panel__title tw:mx-3">Block user</div>
+							<div class="tw:text-muted tw:mx-3">Lock user account</div>
+							<div class="tw:h-3"></div>
 							<q-btn
 								v-if="currentUserClone?.username !== 'admin'"
-								class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+								class="tw:bg-action tw:mx-3 tw:grow"
 								flat
 								text-color="primary"
 								@click="blockUser"
 							>
-								<q-icon
-									class="tw-mr-3"
-									color="primary"
-									name="sym_o_lock"
-									size="sm"
-								/>
+								<q-icon class="tw:mr-3" name="sym_o_lock" size="sm" />
 								{{ !currentUserClone?.blocked ? 'Block user' : 'Unblock user' }}
 							</q-btn>
 						</div>
@@ -336,31 +339,24 @@
 								currentUserClone?.type !== UserType.LDAP &&
 								currentUserClone?.username !== 'admin'
 							"
-							class="tw-mt-3 tw-py-3 tw-flex tw-flex-col tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
+							class="tw:mt-3 tw:py-3 tw:flex tw:flex-col tower-panel"
 						>
-							<div class="tw-text-xl tw-mx-3 tw-font-medium">
-								Technical user
-							</div>
-							<div class="tw-text-gray-500 tw-mx-3">
+							<div class="tower-panel__title tw:mx-3">Technical user</div>
+							<div class="tw:text-muted tw:mx-3">
 								<div>
 									Technical users access token never expire, but they're not
 									able to login to the user interface.
 								</div>
 								<div>Use this feature for your scripts and API execution</div>
 							</div>
-							<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+							<div class="tw:h-3"></div>
 							<q-btn
-								class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+								class="tw:bg-action tw:mx-3 tw:grow"
 								@click="setAsTechnical"
 								flat
 								text-color="primary"
 							>
-								<q-icon
-									class="tw-mr-3"
-									color="primary"
-									name="sym_o_api"
-									size="sm"
-								/>
+								<q-icon class="tw:mr-3" name="sym_o_api" size="sm" />
 								{{
 									currentUserClone?.technicalUser
 										? 'Revoke technical user'
@@ -581,7 +577,6 @@ const showTemporaryPassword = (username: string, password: string) => {
 	$q.notify({
 		color: 'dark',
 		position: 'top',
-		textColor: 'secondary',
 		timeout: 0,
 		message: `Temporary password of ${username}: ${password}`,
 		caption: 'It will not be shown again',
@@ -663,7 +658,6 @@ const saveUser = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error saving user data',
 		});
@@ -675,7 +669,6 @@ const saveUser = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'User data saved successfully',
 	});
 

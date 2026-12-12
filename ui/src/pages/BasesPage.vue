@@ -17,17 +17,15 @@
   -->
 
 <template>
-	<div class="flex tw-flex-col tw-h-full tw-max-h-full">
+	<div class="tw:flex tw:flex-col tw:h-full tw:max-h-full">
 		<q-dialog v-model="deleteDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6">
-						Delete {{ model?.name }} {{ route.params.base }}
-					</div>
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">Delete {{ model?.name }}</div>
 				</q-card-section>
 
 				<q-card-section>
-					Are you sure you want to remove {{ model?.name }}
+					Are you sure you want to delete <b>{{ model?.name }}</b> from
 					{{ route.params.base }}?
 				</q-card-section>
 
@@ -37,15 +35,15 @@
 						v-close-popup
 						color="negative"
 						flat
-						label="Yes"
+						label="Delete"
 						@click="deleteModel"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="deleteRuleDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
 					<div class="text-h6">Remove rule</div>
 				</q-card-section>
 
@@ -59,20 +57,20 @@
 						v-close-popup
 						color="negative"
 						flat
-						label="Yes"
+						label="Remove"
 						@click="deleteRule"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="deleteRestrictionDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6 tw-text-primary">Remove restriction</div>
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">Remove combination</div>
 				</q-card-section>
 
 				<q-card-section>
-					Are you sure you want to remove this restriction?
+					Are you sure you want to remove this allowed combination?
 				</q-card-section>
 
 				<q-card-actions align="right">
@@ -81,268 +79,427 @@
 						v-close-popup
 						color="negative"
 						flat
-						label="Yes"
+						label="Remove"
 						@click="deleteRestriction"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-justify-center tw-text-secondary tw-py-3">
-			<tower-select
-				v-model="model"
-				v-model:filter="modelFilter"
-				:clearable="false"
-				:disable="false"
-				:label="`Choose or create ${route.params.base}`"
-				:loading="loading"
-				:options="baseModels as Array<object>"
-				class="tw-w-[33.3%]"
-				option-label="name"
-				@input-value="inputValueChange"
-			>
-				<template #prepend>
-					<q-icon :name="currentIcon" />
-				</template>
-				<template v-if="userCanModify" #after>
+		<q-dialog v-model="discardDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">Unsaved changes</div>
+				</q-card-section>
+
+				<q-card-section>
+					<b>{{ model?.name }}</b> has changes that are not saved. Do you want
+					to discard them?
+				</q-card-section>
+
+				<q-card-actions align="right">
 					<q-btn
-						v-if="addOrDeleteIcon || modelFilter"
-						:disable="!enableAddDeleteButton"
+						v-close-popup
+						color="secondary"
 						flat
-						padding="sm"
-						@click="addOrDeleteModel"
-					>
-						<q-icon :name="addOrDeleteIcon as string" />
-					</q-btn>
-				</template>
-			</tower-select>
-		</div>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
+						label="Keep editing"
+						@click="pendingAction = null"
+					/>
+					<q-btn
+						v-close-popup
+						color="negative"
+						flat
+						label="Discard changes"
+						@click="discardChanges"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+		<q-dialog v-model="createDialog" @hide="newName = ''">
+			<q-card class="tw:w-100 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">New {{ route.params.base }} value</div>
+				</q-card-section>
+
+				<q-card-section>
+					<q-input
+						v-model="newName"
+						:error="!!newNameError"
+						:error-message="newNameError"
+						autofocus
+						dense
+						label="Name"
+						@keyup.enter="createModel"
+					/>
+				</q-card-section>
+
+				<q-card-actions align="right">
+					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn
+						:disable="!newName.trim() || !!newNameError"
+						:loading="creating"
+						flat
+						label="Create"
+						@click="createModel"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+
+		<h1 class="tw:mb-5">{{ route.params.base }}</h1>
+
+		<div
+			class="tw:flex tw:flex-col tw:md:flex-row tw:flex-1 tw:min-h-0 tw:gap-6"
 		>
-			<search-toolbar
-				v-if="model"
-				:export-enabled="false"
-				:filter="filter"
-				:import-enabled="false"
-				:showDiffEnabled="false"
-				:title="`${model.name} ${model.base}`"
-				class="tw-mt-3"
-			/>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<q-tabs
-				v-if="model"
-				v-model="tab"
-				active-color="secondary"
-				align="left"
-				animated
-				class="tw-mt-3 tw-text-gray-500"
-				dense
-				indicator-color="secondary"
-				keep-alive
-				narrow-indicator
+			<!-- Values of the base -->
+			<aside
+				:aria-label="`Values of ${route.params.base}`"
+				class="tw:flex tw:flex-col tw:gap-3 tw:md:w-48 tw:xl:w-60 tw:flex-none tw:md:min-h-0"
 			>
-				<q-tab class="tw-rounded" label="Rules" name="rules" />
-				<q-tab
-					v-if="model?.base !== baseSt.getBases[0]?.name"
-					class="tw-rounded"
-					label="Restrictions"
-					name="restrictions"
+				<q-btn
+					v-if="canCreate"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_add"
+					label="New value"
+					@click="askToLeave(openCreateDialog)"
 				/>
-				<q-tab class="tw-rounded" label="Other settings" name="other"></q-tab>
-				<q-tab
-					v-if="model?.base === baseSt.getBases[0]?.name"
-					class="tw-rounded"
-					label="Configuration Template"
-					name="template"
-				></q-tab>
-			</q-tabs>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<q-tab-panels
-				v-if="model"
-				v-model="tab"
-				animated
-				class="tw-bg-darkPage tw-flex tw-flex-col tw-flex-1 tw-items-center"
-			>
-				<q-tab-panel
-					name="rules"
-					class="tw-flex tw-flex-1 tw-flex-col overflow-auto"
-					:class="{
-						'items-center': model.rules.length === 0 && !loading,
-						'tw-justify-center': model.rules.length === 0 && !loading,
-						'tw-min-h-20': model.rules.length === 0 && !loading,
-						'tw-min-h-40': model.rules.length > 0 && !loading,
-					}"
+				<q-input
+					v-model="valueSearch"
+					:aria-label="`Search values of ${route.params.base}`"
+					clearable
+					clear-icon="sym_o_close"
+					dense
+					placeholder="Search values"
 				>
-					<div class="tw-flex tw-items-center tw-flex-col">
-						<rule-row
-							v-for="rule of model.rules"
-							:id="rule._id"
-							:key="rule._id"
-							v-model:condition-reg-ex="rule.conditionRegEx"
-							v-model:condition-type="rule.conditionType"
-							v-model:condition-value="rule.conditionValue"
-							v-model:error="rule.error"
-							v-model:target-reg-ex="rule.targetRegEx"
-							v-model:target-type="rule.targetType"
-							v-model:target-value="rule.targetValue"
-							:is-new="false"
-							:read-only="!userCanModify"
-							@deleteClicked="showDeleteDialog"
-						/>
-						<div
-							v-if="model.rules.length === 0 && !loading"
-							class="tw-w-full tw-flex tw-justify-center tw-items-center"
-						>
-							<div
-								class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-							>
-								There aren't any rules in this model
-								<div
-									class="tw-text-center tw-text-xs tw-text-gray-500"
-									v-if="userCanModify"
-								>
-									You can create one using panel below
-								</div>
-							</div>
-						</div>
+					<template #prepend>
+						<q-icon name="sym_o_search" />
+					</template>
+				</q-input>
+				<q-list
+					class="tower-value-list tw:overflow-auto tw:max-h-60 tw:md:max-h-none tw:md:flex-1"
+				>
+					<q-item
+						v-for="value of filteredModels"
+						:key="value._id ?? value.name"
+						:aria-current="model?._id === value._id"
+						:class="{
+							'tower-value-list__item--active': model?._id === value._id,
+						}"
+						clickable
+						@click="askToLeave(() => selectModel(value._id))"
+					>
+						<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+							<q-icon :name="currentIcon" size="1.125rem" />
+						</q-item-section>
+						<q-item-section class="fullWordWrap">{{
+							value.name
+						}}</q-item-section>
+					</q-item>
+					<div
+						v-if="
+							!loading && baseModels.length > 0 && filteredModels.length === 0
+						"
+						class="tw:px-2 tw:py-3 tw:text-xs tw:text-muted"
+					>
+						No values match "{{ valueSearch }}"
 					</div>
-				</q-tab-panel>
-				<q-tab-panel name="restrictions" class="tw-flex tw-flex-1 tw-flex-col">
-					<q-checkbox
-						v-if="tab === 'restrictions'"
-						v-model="model.options.hasRestrictions"
-						:disable="!userCanModify"
-						label="Enable restrictions"
+				</q-list>
+			</aside>
+
+			<!-- The chosen value -->
+			<section
+				class="tw:flex tw:flex-col tw:flex-1 tw:min-w-0 tw:min-h-0"
+				:aria-label="model ? model.name : undefined"
+			>
+				<div
+					v-if="!model && !loading"
+					class="tw:flex tw:flex-1 tw:flex-col tw:items-center tw:justify-center tw:text-center tw:gap-1 tw:py-12"
+				>
+					<template v-if="baseModels.length === 0">
+						<div class="tw:text-sm tw:font-medium">
+							{{ route.params.base }} has no values yet
+						</div>
+						<div class="tw:text-xs tw:text-muted tw:max-w-sm">
+							Configurations are made for a combination of values, such as an
+							environment called dev or prod.
+						</div>
+						<q-btn
+							v-if="canCreate"
+							class="tw:bg-action tw:mt-3"
+							flat
+							icon="sym_o_add"
+							label="New value"
+							@click="openCreateDialog"
+						/>
+					</template>
+					<template v-else>
+						<div class="tw:text-sm tw:font-medium">Choose a value</div>
+						<div class="tw:text-xs tw:text-muted">
+							Its rules and settings will be shown here
+						</div>
+					</template>
+				</div>
+
+				<template v-if="model">
+					<div class="tw:flex tw:items-start tw:gap-3">
+						<div class="tw:flex-1 tw:min-w-0">
+							<div class="tw:text-xs tw:text-muted">
+								{{ route.params.base }}
+							</div>
+							<h2 class="tower-value-title fullWordWrap">{{ model.name }}</h2>
+						</div>
+						<q-btn
+							v-if="userCanModify && model._id"
+							:aria-label="`Actions for ${model.name}`"
+							flat
+							icon="sym_o_more_horiz"
+							padding="xs"
+						>
+							<q-menu anchor="bottom right" self="top right">
+								<q-list dense class="tw:min-w-40">
+									<q-item v-close-popup clickable @click="deleteDialog = true">
+										<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+											<q-icon color="negative" name="sym_o_delete" />
+										</q-item-section>
+										<q-item-section class="tw:text-negative">
+											Delete value
+										</q-item-section>
+									</q-item>
+								</q-list>
+							</q-menu>
+						</q-btn>
+					</div>
+
+					<q-tabs
+						v-model="tab"
+						align="left"
+						class="tw:mt-4 tower-tabs"
+						:breakpoint="0"
+						dense
+						indicator-color="secondary"
+					>
+						<q-tab :label="`Rules (${model.rules.length})`" name="rules" />
+						<q-tab
+							v-if="model.base !== baseSt.getBases[0]?.name"
+							:label="`Restrictions (${model.restrictions.length})`"
+							name="restrictions"
+						/>
+						<q-tab label="Other settings" name="other" />
+						<q-tab
+							v-if="model.base === baseSt.getBases[0]?.name"
+							label="Configuration template"
+							name="template"
+						/>
+					</q-tabs>
+
+					<validation-summary
+						v-if="userCanModify"
+						:problems="problems"
+						:scope="tabContent"
+						class="tw:mt-3 tw:mb-0"
+						@reveal="revealProblems"
 					/>
 					<div
-						class="tw-flex tw-flex-1 tw-flex-col overflow-auto tw-min-h-40"
-						:class="{
-							'items-center': model.restrictions.length === 0 && !loading,
-							'tw-justify-center': model.restrictions.length === 0 && !loading,
-						}"
+						ref="tabContent"
+						class="tw:flex-1 tw:min-h-0 tw:overflow-auto tw:pt-4"
 					>
-						<div
-							v-if="tab === 'restrictions'"
-							:class="{
-								'tw-justify-center':
-									model.restrictions.length === 0 && !loading,
-							}"
-							class="tw-flex tw-flex-col"
-						>
+						<!-- Rules -->
+						<template v-if="tab === 'rules'">
+							<p class="tw:text-xs tw:text-muted tw:max-w-2xl tw:mb-3">
+								Rules are checked when a configuration using
+								<b>{{ model.name }}</b> is saved; a configuration that breaks
+								one is not saved and shows its message.
+							</p>
+							<div
+								v-if="model.rules.length > 0 || userCanModify"
+								class="tw:flex tw:items-center tw:gap-3 tw:mb-1"
+							>
+								<q-input
+									v-if="model.rules.length > 0"
+									v-model="filter"
+									aria-label="Filter rules"
+									class="tw:w-72"
+									clearable
+									clear-icon="sym_o_close"
+									dense
+									placeholder="Filter rules"
+								>
+									<template #prepend>
+										<q-icon name="sym_o_search" />
+									</template>
+								</q-input>
+								<q-space />
+								<q-btn
+									v-if="userCanModify"
+									class="tower-btn-secondary"
+									flat
+									icon="sym_o_add"
+									label="Add rule"
+									@click="addRule"
+								/>
+							</div>
+							<rule-row
+								v-for="(rule, index) of filteredRules"
+								:id="rule._id"
+								:key="rule._id"
+								ref="ruleRows"
+								v-model:condition-reg-ex="rule.conditionRegEx"
+								v-model:condition-type="rule.conditionType"
+								v-model:condition-value="rule.conditionValue"
+								v-model:error="rule.error"
+								v-model:target-reg-ex="rule.targetRegEx"
+								v-model:target-type="rule.targetType"
+								v-model:target-value="rule.targetValue"
+								:position="index + 1"
+								:read-only="!userCanModify"
+								:reveal-errors="revealErrors"
+								@deleteClicked="showDeleteDialog"
+							/>
+							<div
+								v-if="model.rules.length === 0"
+								class="tw:py-10 tw:text-center"
+							>
+								<div class="tw:text-sm tw:font-medium">No rules yet</div>
+								<div class="tw:text-xs tw:text-muted">
+									For example: variables whose name is app.port must have a
+									value that matches ^\d+$
+								</div>
+							</div>
+							<div
+								v-else-if="filteredRules.length === 0"
+								class="tw:py-6 tw:text-xs tw:text-muted"
+							>
+								No rules match "{{ filter }}"
+							</div>
+						</template>
+
+						<!-- Restrictions -->
+						<template v-if="tab === 'restrictions'">
+							<p class="tw:text-xs tw:text-muted tw:max-w-2xl tw:mb-2">
+								When restrictions are on, a configuration can use
+								<b>{{ model.name }}</b> only together with one of the
+								combinations below. "Any" matches every value.
+							</p>
+							<q-toggle
+								v-model="model.options.hasRestrictions"
+								:disable="!userCanModify"
+								label="Restrictions are on"
+							/>
+							<div
+								v-if="model.options.hasRestrictions"
+								class="tw:flex tw:items-center tw:gap-3 tw:mt-2 tw:mb-1"
+							>
+								<q-input
+									v-if="model.restrictions.length > 0"
+									v-model="filter"
+									aria-label="Filter combinations"
+									class="tw:w-72"
+									clearable
+									clear-icon="sym_o_close"
+									dense
+									placeholder="Filter combinations"
+								>
+									<template #prepend>
+										<q-icon name="sym_o_search" />
+									</template>
+								</q-input>
+								<q-space />
+								<q-btn
+									v-if="userCanModify"
+									class="tower-btn-secondary"
+									flat
+									icon="sym_o_add"
+									label="Add combination"
+									@click="addRestriction"
+								/>
+							</div>
 							<restriction-row
-								v-for="(restrict, index) of model.restrictions"
+								v-for="restrict of filteredRestrictions"
 								:key="restrict.__id"
-								v-model="model.restrictions[index]"
+								v-model="
+									model.restrictions[model.restrictions.indexOf(restrict)]
+								"
 								:base-models="previousBaseModels"
-								:is-new="false"
+								:position="model.restrictions.indexOf(restrict) + 1"
 								:read-only="!model.options.hasRestrictions || !userCanModify"
 								@deleteRestriction="showDeleteRestrictionDialog"
 							/>
 							<div
-								v-if="model.restrictions.length === 0 && !loading"
-								class="tw-w-full tw-flex tw-justify-center tw-justify-self-center tw-self-center tw-items-center"
+								v-if="
+									model.options.hasRestrictions &&
+									model.restrictions.length === 0
+								"
+								class="tw:py-10 tw:text-center"
 							>
-								<div
-									class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-								>
-									There aren't any restrictions in this model
-									<div
-										class="tw-text-center tw-text-xs tw-text-gray-500"
-										v-if="userCanModify"
-									>
-										You can create one using panel below
-									</div>
+								<div class="tw:text-sm tw:font-medium">
+									No allowed combinations yet
+								</div>
+								<div class="tw:text-xs tw:text-muted">
+									Add at least one, or configurations with
+									{{ model.name }} cannot be saved
 								</div>
 							</div>
-						</div>
+						</template>
+
+						<!-- Other settings -->
+						<template v-if="tab === 'other'">
+							<q-toggle
+								v-model="modelForceComment"
+								:disable="!userCanModify"
+								label="Require a comment"
+							/>
+							<p class="tw:text-xs tw:text-muted tw:max-w-2xl tw:mt-1">
+								Saving a configuration that uses
+								<b>{{ model.name }}</b> asks for a comment describing the
+								change.
+							</p>
+						</template>
+
+						<!-- Configuration template -->
+						<template v-if="tab === 'template'">
+							<q-toggle
+								v-model="modelTemplateEnabled"
+								:disable="!userCanModify"
+								label="Use a template"
+							/>
+							<p class="tw:text-xs tw:text-muted tw:max-w-2xl tw:mt-1 tw:mb-3">
+								Choose which bases configurations of
+								<b>{{ model.name }}</b> are made of.
+								{{ baseSt.getBases[0]?.name }} is always included.
+							</p>
+							<div class="tw:flex tw:flex-col">
+								<template v-for="(base, i) of baseSt.getBases" :key="base.name">
+									<q-toggle
+										v-model="templateValues[i]"
+										:disable="!modelTemplateEnabled || i == 0 || !userCanModify"
+										:label="base.name"
+									/>
+								</template>
+							</div>
+						</template>
 					</div>
-				</q-tab-panel>
-				<q-tab-panel name="other">
-					<div class="flex tw-flex-col tw-flex-1">
-						<q-checkbox
-							v-model="modelForceComment"
-							:disable="!userCanModify"
-							label="Force comment"
-							class="tower_checkbox"
-						/>
-					</div>
-				</q-tab-panel>
-				<q-tab-panel name="template">
-					<div class="flex tw-flex-col tw-flex-1">
-						<q-checkbox
-							v-model="modelTemplateEnabled"
-							:disable="!userCanModify"
-							label="Enable template"
-							class="tower_checkbox"
-						/>
-						<div class="flex tw-flex-col tw-flex-1">
-							<template v-for="(base, i) of baseSt.getBases" :key="base.id">
-								<q-toggle
-									color="accent"
-									:disable="!modelTemplateEnabled || i == 0"
-									v-model="templateValues[i]"
-									:label="base.name"
-								/>
-							</template>
-						</div>
-					</div>
-				</q-tab-panel>
-			</q-tab-panels>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<div v-if="model">
-				<rule-row
-					v-if="tab === 'rules' && userCanModify"
-					ref="newRuleRow"
-					v-model:condition-reg-ex="newRule.conditionRegEx"
-					v-model:condition-type="newRule.conditionType"
-					v-model:condition-value="newRule.conditionValue"
-					v-model:error="newRule.error"
-					v-model:target-reg-ex="newRule.targetRegEx"
-					v-model:target-type="newRule.targetType"
-					v-model:target-value="newRule.targetValue"
-					:is-new="true"
-					@addClicked="addNewRule"
-				/>
-				<restriction-row
-					v-if="tab === 'restrictions' && userCanModify"
-					v-model="newRestriction"
-					:base-models="previousBaseModels"
-					:is-new="true"
-					:read-only="!model?.options.hasRestrictions"
-					@addNewRestriction="addNewRestriction"
-				/>
-				<save-panel
-					v-if="userCanModify"
-					:has-errors="hasErrors"
-					:loading="loading"
-					:save-enabled="isDifferent"
-					@saveClicked="saveModel"
-				></save-panel>
-			</div>
-		</transition>
+
+					<save-panel
+						v-if="userCanModify"
+						:error-text="errorText"
+						:has-errors="hasErrors"
+						:loading="loading"
+						:save-enabled="isDifferent"
+						@saveClicked="saveModel"
+					/>
+				</template>
+			</section>
+		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
+import ValidationSummary from 'components/basic/validationSummary.vue';
 // This component manages the creation, modification, and deletion of Configuration Models.
 // It allows users to select a base type (e.g. 'device', 'interface'), then choose an existing
 // model or create a new one. Users can define rules, restrictions, and other settings for the model.
 
 import { useRoute } from 'vue-router';
-import TowerSelect from 'components/basic/towerSelect.vue';
 import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
@@ -352,7 +509,6 @@ import {
 	ConfigurationModelRuleConditionType,
 	ConfigurationModelRuleTargetType,
 } from 'components/configurationModel/configurationModel';
-import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import RuleRow from 'components/configurationModel/ruleRow.vue';
 import { v4 as uuidv4 } from 'uuid';
@@ -379,10 +535,6 @@ const navigationSt = navigationStore(); // Pinia store for navigation guards.
  * Null if no model is selected or being created.
  */
 const model: Ref<ConfigurationModel | null> = ref(null);
-/**
- * Filter string for the TowerSelect component, used when creating a new model.
- */
-const modelFilter = ref('');
 /**
  * A reactive copy of the rules from the loaded `model`. Used to detect changes.
  */
@@ -418,49 +570,30 @@ const baseModels: Ref<Array<ConfigurationModel>> = ref([]);
 const previousBaseModels: Ref<Array<Array<string>>> = ref([]);
 
 /**
- * Object holding the data for a new rule before it's added to the model.
- */
-const newRule = ref({
-	targetValue: '',
-	targetType: ConfigurationModelRuleTargetType.NAME,
-	targetRegEx: false,
-	conditionValue: '',
-	conditionType: ConfigurationModelRuleConditionType.TYPE,
-	conditionRegEx: false,
-	error: '',
-});
-
-/**
  * Loading state indicator, true when data is being fetched or saved.
  */
 const loading = ref(false);
 
 /**
- * Stores the current input value from the TowerSelect component.
- * Used to determine if a new model name is being typed.
- */
-const inputValue = ref('');
-
-/**
- * Filter string for the SearchToolbar. Currently, its value is not being updated by any user input in this component.
+ * Text filtering the rules or allowed combinations
  */
 const filter = ref('');
+
+const valueSearch = ref('');
+
+const ruleRows: Ref<Array<typeof RuleRow>> = ref([]);
+
+const createDialog = ref(false);
+const newName = ref('');
+const creating = ref(false);
+
+const discardDialog = ref(false);
+const pendingAction: Ref<(() => void) | null> = ref(null);
 
 /**
  * The currently active tab (e.g. 'rules', 'restrictions', 'other', 'template').
  */
 const tab = ref('rules');
-
-/**
- * Template ref for the RuleRow component used for adding new rules.
- * Allows calling methods on the child component (e.g. resetValidation).
- */
-const newRuleRow: Ref<typeof RuleRow | null> = ref(null);
-
-/**
- * Object holding the data for a new restriction before it's added to the model.
- */
-const newRestriction: any = ref({});
 
 /**
  * Controls the visibility of the rule deletion confirmation dialog.
@@ -515,35 +648,6 @@ const currentIcon = computed(() => {
 	}
 
 	return undefined;
-});
-
-/**
- * Computes the icon for the add/delete button next to the model selector.
- * Shows 'sym_o_add' if a new model name is typed.
- * Shows 'sym_o_delete' if an existing model is selected and no new name is typed.
- * @returns {string | null} The icon name or null if no icon should be shown.
- */
-const addOrDeleteIcon = computed(() => {
-	if (!inputValue.value) {
-		// If no text input in the selector
-		if (model.value) {
-			// And a model is selected
-			return 'sym_o_delete'; // Show delete icon
-		}
-		return null; // Otherwise, no icon
-	}
-
-	// If there is text input, check if it matches an existing model name
-	const found = baseModels.value.some((el) => {
-		return el.name === inputValue.value;
-	});
-
-	if (!found) {
-		// If not found, it's a new model name
-		return 'sym_o_add'; // Show add icon
-	}
-
-	return null; // Otherwise (name matches existing), no icon
 });
 
 /**
@@ -658,28 +762,75 @@ const isDifferent = computed(() => {
  * Currently, it only checks if restrictions are enabled, but no restrictions are defined.
  * @returns {boolean} True if there are errors, false otherwise.
  */
-const hasErrors = computed(() => {
+/**
+ * What is missing before the value can be saved, with the tab it is on
+ */
+const problemList = computed(() => {
+	const list: Array<{ message: string; tab: string }> = [];
 	if (!model.value) {
-		return false;
+		return list;
 	}
 
-	// If restrictions are enabled but there are no restrictions defined, it's considered an error.
-	if (model.value.options.hasRestrictions) {
-		if (model.value.restrictions.length > 0) {
-			// This logic seems to check if *all* restrictions are empty, which might be an error.
-			// It returns true (hasErrors = true) if *none* of the restrictions have at least one truthy value.
-			return !model.value.restrictions.some((el) => {
-				return Object.keys(el).some((key) => {
-					return !!el[key]; // Check if any property in the restriction object is truthy.
-				});
+	model.value.rules.forEach((rule, index) => {
+		if (!rule.targetValue || !rule.conditionValue || !rule.error) {
+			list.push({
+				message: `Rule ${index + 1} needs all of its fields filled in.`,
+				tab: 'rules',
 			});
 		}
-		// If hasRestrictions is true but length is 0, this implies an error state too.
-		// The current logic might need refinement if empty restrictions list with hasRestrictions=true is an error.
+	});
+
+	if (model.value.options.hasRestrictions) {
+		model.value.restrictions.forEach((restriction, index) => {
+			const empty = !Object.keys(restriction).some((key) => {
+				return key !== '__id' && !!restriction[key];
+			});
+			if (empty) {
+				list.push({
+					message: `Combination ${index + 1} needs at least one value chosen.`,
+					tab: 'restrictions',
+				});
+			}
+		});
 	}
 
-	return false; // No errors found by this logic.
+	return list;
 });
+
+const problems = computed(() => problemList.value.map((el) => el.message));
+
+const hasErrors = computed(() => problems.value.length > 0);
+
+// The reason shown in the save bar
+const errorText = computed(() => {
+	return problems.value.length === 1
+		? (problems.value[0] ?? '')
+		: `${problems.value.length} problems to fix`;
+});
+
+// Where the invalid fields are, for the summary
+const tabContent: Ref<HTMLElement | null> = ref(null);
+// Empty fields of rules show as errors before they are touched
+const revealErrors = ref(false);
+
+/**
+ * Shows every error, on the tab of the first problem if this tab has none
+ */
+const revealProblems = () => {
+	revealErrors.value = true;
+	filter.value = '';
+	if (!problemList.value.some((el) => el.tab === tab.value)) {
+		tab.value = problemList.value[0]?.tab ?? tab.value;
+	}
+};
+
+// A different value starts without revealed errors
+watch(
+	() => model.value?._id,
+	() => {
+		revealErrors.value = false;
+	},
+);
 
 /**
  * Determines if the current user has permission to modify the configuration model.
@@ -718,17 +869,76 @@ const userCanModify = computed(() => {
 });
 
 /**
- * Determines if the add/delete button next to the model selector should be enabled.
- * Enabled if a model is selected and has an ID (for delete), or if no model is selected but there's filter text (for add).
- * @returns {boolean} True if the button should be enabled, false otherwise.
+ * Users with the right to modify configuration models can create values
  */
-const enableAddDeleteButton = computed(() => {
+const canCreate = computed(() => {
 	return (
-		// Enable if a model is selected, has a name, and an ID (existing model, can be deleted)
-		!!(model.value && model.value.name && model.value._id) ||
-		// Or, enable if no model is selected, but there is text in the filter (new model, can be added)
-		(!model.value && modelFilter.value)
+		userSt.getRoles.includes('admin') ||
+		userSt.getRoles.includes('configurationModel.modify')
 	);
+});
+
+/**
+ * Values of the base matching the search field
+ */
+const filteredModels = computed(() => {
+	const search = (valueSearch.value ?? '').toLowerCase();
+	return baseModels.value.filter((el) => {
+		return el.name.toLowerCase().includes(search);
+	});
+});
+
+/**
+ * Rules of the chosen value matching the filter field
+ */
+const filteredRules = computed(() => {
+	if (!model.value) {
+		return [];
+	}
+
+	const search = (filter.value ?? '').toLowerCase();
+	return model.value.rules.filter((rule) => {
+		return [rule.targetValue, rule.conditionValue, rule.error].some((text) =>
+			(text ?? '').toLowerCase().includes(search),
+		);
+	});
+});
+
+/**
+ * Allowed combinations of the chosen value matching the filter field
+ */
+const filteredRestrictions = computed(() => {
+	if (!model.value) {
+		return [];
+	}
+
+	const search = (filter.value ?? '').toLowerCase();
+	if (!search) {
+		return model.value.restrictions;
+	}
+
+	return model.value.restrictions.filter((restriction) => {
+		return Object.keys(restriction).some((key) => {
+			return (
+				key !== '__id' &&
+				String(restriction[key] ?? '')
+					.toLowerCase()
+					.includes(search)
+			);
+		});
+	});
+});
+
+/**
+ * Error of the name typed in the "New value" dialog
+ */
+const newNameError = computed(() => {
+	const name = newName.value.trim();
+	if (name && baseModels.value.some((el) => el.name === name)) {
+		return `${route.params.base} already has a value called ${name}`;
+	}
+
+	return '';
 });
 
 //====================================================
@@ -812,54 +1022,141 @@ const getPreviousBaseModels = async () => {
 };
 
 /**
- * Updates the `inputValue` ref with the current text from the TowerSelect input field.
- * @param {string} value - The new input value from the select component.
+ * Runs `action` at once, or after the user agrees to discard unsaved changes
  */
-const inputValueChange = (value: string) => {
-	inputValue.value = value;
+const askToLeave = (action: () => void) => {
+	if (isDifferent.value) {
+		pendingAction.value = action;
+		discardDialog.value = true;
+	} else {
+		action();
+	}
 };
 
 /**
- * Adds the rule defined in `newRule` to the `model.rules` array.
- * Resets `newRule` and the validation state of the new rule row.
+ * Throws away unsaved changes, then runs the action waiting for it
  */
-const addNewRule = () => {
+const discardChanges = async () => {
+	const action = pendingAction.value;
+	pendingAction.value = null;
+	const id = model.value?._id;
+
+	// Edits are made on the loaded objects, so they are loaded again
+	model.value = null;
+	await getBaseModels();
+	navigationSt.allowNavigation();
+
+	if (action) {
+		action();
+	} else if (id) {
+		selectModel(id);
+	}
+};
+
+/**
+ * Shows the value with the given id
+ */
+const selectModel = (id: string | undefined) => {
+	const found = baseModels.value.find((el) => el._id === id);
+	if (found && found !== model.value) {
+		filter.value = '';
+		model.value = found;
+	}
+};
+
+/**
+ * Opens the dialog creating a new value
+ */
+const openCreateDialog = () => {
+	newName.value = '';
+	createDialog.value = true;
+};
+
+/**
+ * Creates and saves a value with the name from the dialog, then shows it
+ */
+const createModel = async () => {
+	const name = newName.value.trim();
+	if (!name || newNameError.value || creating.value) {
+		return;
+	}
+
+	creating.value = true;
+	try {
+		const toSave: ConfigurationModel = {
+			name,
+			base: route.params.base as string,
+			rules: [],
+			restrictions: [],
+			options: {
+				hasRestrictions: false,
+				forceComment: false,
+				templateEnabled: false,
+			},
+			template: [],
+		};
+
+		const response = await towerAxios.put('/configurationModels', toSave);
+
+		if (response.status === 200) {
+			createDialog.value = false;
+			await getBaseModels();
+			selectModel(response.data._id);
+			tab.value = 'rules';
+
+			$q.notify({
+				color: 'positive',
+				position: 'top',
+				message: `${name} created`,
+			});
+		}
+	} catch (e) {
+		console.error('Error creating model:', e);
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			icon: 'sym_o_error',
+			message: `Error creating ${name}`,
+		});
+	}
+	creating.value = false;
+};
+
+/**
+ * Adds an empty rule at the end and moves the focus to it
+ */
+const addRule = () => {
 	if (!model.value) {
 		return;
 	}
 
-	if (!model.value.rules) {
-		model.value.rules = [];
-	}
-
+	filter.value = '';
 	model.value.rules.push({
-		_id: uuidv4(), // Generate a unique ID for the new rule.
-		error: newRule.value.error,
-		conditionRegEx: newRule.value.conditionRegEx,
-		conditionType: newRule.value.conditionType,
-		conditionValue: newRule.value.conditionValue,
-		targetType: newRule.value.targetType,
-		targetRegEx: newRule.value.targetRegEx,
-		targetValue: newRule.value.targetValue,
-	});
-
-	// Reset the newRule object for the next entry.
-	newRule.value = {
+		_id: uuidv4(),
 		targetValue: '',
 		targetType: ConfigurationModelRuleTargetType.NAME,
 		targetRegEx: false,
 		conditionValue: '',
-		conditionType: ConfigurationModelRuleConditionType.TYPE,
+		conditionType: ConfigurationModelRuleConditionType.VALUE,
 		conditionRegEx: false,
 		error: '',
-	};
-
-	// Reset validation on the new rule input row.
-	nextTick(() => {
-		if (newRuleRow.value) {
-			newRuleRow.value.resetValidation();
-		}
 	});
+
+	nextTick(() => {
+		ruleRows.value[ruleRows.value.length - 1]?.focus();
+	});
+};
+
+/**
+ * Adds an empty allowed combination at the end
+ */
+const addRestriction = () => {
+	if (!model.value) {
+		return;
+	}
+
+	filter.value = '';
+	model.value.restrictions.push({ __id: uuidv4() });
 };
 
 /**
@@ -881,24 +1178,6 @@ const deleteRule = () => {
 		});
 	}
 	toDeleteRuleId.value = ''; // Clear the ID after deletion
-};
-
-/**
- * Adds the restriction defined in `newRestriction` to the `model.restrictions` array.
- * Resets `newRestriction`.
- */
-const addNewRestriction = () => {
-	if (model.value) {
-		if (!model.value.restrictions) {
-			model.value.restrictions = [];
-		}
-
-		const copy = { ...newRestriction.value };
-		copy.__id = uuidv4(); // Generate a unique ID for the new restriction.
-		model.value.restrictions.push(copy);
-
-		newRestriction.value = {}; // Reset the newRestriction object.
-	}
 };
 
 /**
@@ -976,7 +1255,6 @@ const saveModel = async () => {
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					message: `${model.value?.name} ${model.value?.base} saved successfully`,
 				});
 
@@ -990,7 +1268,6 @@ const saveModel = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: `Error saving ${model?.value?.name} ${model?.value?.base}`,
 			});
@@ -1031,37 +1308,6 @@ const updateCurrentData = (current: ConfigurationModel) => {
 };
 
 /**
- * Handles the action for the add/delete button next to the model selector.
- * If a model is selected and no filter text is present, it shows the model deletion dialog.
- * If a filter text is present (implying a new model name), it initializes `model.value`
- * with a new model structure.
- */
-const addOrDeleteModel = () => {
-	if (model.value && !modelFilter.value) {
-		// If a model is selected and no filter text (i.e., not typing a new name),
-		// assume the delete action for the currently selected model.
-		deleteDialog.value = true;
-	} else if (modelFilter.value) {
-		// If there is a filter text, assume add action for a new model.
-		// Initialize `model.value` with a new ConfigurationModel structure.
-		model.value = {
-			name: modelFilter.value, // Use the filter text as the new model's name.
-			base: route.params.base as string,
-			restrictions: [],
-			options: {
-				hasRestrictions: false,
-				forceComment: false,
-				// templateEnabled is not explicitly set here, will default or be handled by updateCurrentData/saveModel
-			},
-			rules: [],
-			// template will be initialized by updateCurrentData or default logic
-		};
-		// modelFilter.value = ''; // Optionally clear the filter after creating the new model structure
-		// inputValue.value = ''; // Optionally clear the input value
-	}
-};
-
-/**
  * Deletes the currently selected configuration model from the backend.
  * Clears the `model.value` and refreshes the list of base models.
  * Shows notifications for success or failure.
@@ -1082,7 +1328,6 @@ const deleteModel = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: `Model ${modelName} (${modelBase}) removed successfully`,
 			});
 			navigationSt.allowNavigation(); // Allow navigation as the model is deleted.
@@ -1094,7 +1339,6 @@ const deleteModel = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error deleting model',
 		});
@@ -1113,6 +1357,8 @@ watch(
 	() => route.path,
 	async () => {
 		model.value = null; // Clear the selected model.
+		valueSearch.value = '';
+		filter.value = '';
 		tab.value = 'rules'; // Reset to the default tab.
 		await getBaseModels(); // Fetch models for the new base type.
 	},

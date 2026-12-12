@@ -20,10 +20,8 @@
 	<router-view v-slot="{ Component }">
 		<q-dialog v-model="showDialog">
 			<q-card style="width: 30rem">
-				<q-card-section
-					class="tw-text-sm tw-font-semibold tw-bg-warning tw-text-black"
-				>
-					<div>Unsaved changes</div>
+				<q-card-section>
+					<div class="text-h6">Unsaved changes</div>
 				</q-card-section>
 				<q-card-section>
 					There are unsaved changes, are you sure you want to leave this page?
@@ -31,13 +29,7 @@
 
 				<q-card-actions align="right">
 					<q-btn v-close-popup flat label="Cancel" @click="preventNavigation" />
-					<q-btn
-						v-close-popup
-						class="tw-text-warning"
-						flat
-						label="Ok"
-						@click="followPath"
-					/>
+					<q-btn v-close-popup flat label="Leave" @click="followPath" />
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
@@ -52,13 +44,20 @@
 
 <script lang="ts" setup>
 import { navigationStore } from 'stores/navigation';
-import { computed } from 'vue';
+import { computed, onBeforeMount } from 'vue';
+import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 
 // Initialize the navigation store
 const navigationSt = navigationStore();
 // Initialize the Vue Router
 const router = useRouter();
+const $q = useQuasar();
+
+// Dark, unless the user has chosen otherwise
+onBeforeMount(() => {
+	$q.dark.set($q.localStorage.getItem('theme') !== 'light');
+});
 
 /**
  * Computed property to control the visibility of the "Unsaved changes" dialog.

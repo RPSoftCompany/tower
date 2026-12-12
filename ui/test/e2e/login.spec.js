@@ -34,7 +34,7 @@ test('keeps the session hidden from scripts and after a reload', async ({
 test('logs out', async ({ page, context }) => {
 	await loginAsAdmin(page);
 	await page.locator('.q-item', { hasText: 'admin' }).last().click();
-	await page.getByText('Logout').click();
+	await page.getByText('Logout', { exact: true }).click();
 	await expect(page).toHaveURL('/login');
 	expect(await context.cookies()).toEqual([]);
 

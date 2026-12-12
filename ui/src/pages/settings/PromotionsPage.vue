@@ -17,14 +17,14 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full">
-		<div class="tw-flex tw-justify-center">
+	<div class="tw:flex tw:flex-col tw:h-full">
+		<div class="tw:flex">
 			<tower-select
 				v-model="currentBase"
 				label="Base"
 				option-label="name"
 				:options="basesSt.getBases"
-				class="tw-w-[33.3%]"
+				class="tw:w-full tw:max-w-md"
 				:loading="loading"
 				@update:modelValue="getAllModels"
 			/>
@@ -34,17 +34,17 @@
 				label="Promote from"
 				option-label="name"
 				:options="allModels"
-				class="tw-w-[33.3%] tw-ml-3"
+				class="tw:w-full tw:max-w-md tw:ml-3"
 				:loading="loading"
 				@update:modelValue="getPromotions"
 			/>
 		</div>
 		<div
-			class="tw-mt-5 tw-flex tw-flex-col tw-h-full"
+			class="tw:mt-5 tw:flex tw:flex-col tw:h-full"
 			v-if="currentPromotionClone && currentModel"
 		>
 			<search-toolbar
-				class="tw-mb-3"
+				class="tw:mb-3"
 				:export-enabled="false"
 				:showDiffEnabled="false"
 				v-model:filter="filter"
@@ -82,7 +82,7 @@
 					</q-item-section>
 				</q-item>
 			</q-virtual-scroll>
-			<div class="tw-flex-grow" />
+			<div class="tw:grow" />
 			<save-panel :save-enabled="isDifferent" @save-clicked="save" />
 		</div>
 	</div>
@@ -201,7 +201,6 @@ const getAllModels = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting configuration model data',
 		});
@@ -262,7 +261,6 @@ const getPromotions = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting promotions data',
 		});
@@ -316,14 +314,12 @@ const save = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: 'Promotion data saved successfully',
 			});
 		} catch (e) {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error saving promotions data',
 			});

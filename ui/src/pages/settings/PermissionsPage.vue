@@ -17,24 +17,24 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full">
-		<div class="tw-grid tw-grid-cols-3">
+	<div class="tw:flex tw:flex-col tw:h-full">
+		<div class="tw:grid tw:grid-cols-3">
 			<tower-select
 				v-model="currentBase"
 				label="Base"
 				:options="basesSt.getBases"
 				option-label="name"
-				class="tw-col-start-2"
+				class="tw:col-start-2"
 				@update:modelValue="getAllModels"
 				:loading="loading"
 			/>
 		</div>
 		<div
-			class="tw-flex tw-flex-col tw-h-full tw-mt-6"
+			class="tw:flex tw:flex-col tw:h-full tw:mt-6"
 			v-if="currentConfigurationModels.length > 0"
 		>
 			<search-toolbar
-				class="tw-mb-3"
+				class="tw:mb-3"
 				:export-enabled="false"
 				:showDiffEnabled="false"
 				v-model:filter="filter"
@@ -75,8 +75,8 @@
 					</q-item-section>
 				</q-item>
 			</q-virtual-scroll>
-			<div class="tw-flex-grow" />
-			<div class="tw-justify-self-end">
+			<div class="tw:grow" />
+			<div class="tw:justify-self-end">
 				<save-panel
 					:save-enabled="isDifferent"
 					@save-clicked="savePermissions"
@@ -276,7 +276,6 @@ const savePermissions = async () => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message: 'Error saving permissions',
 				});
@@ -296,7 +295,6 @@ const savePermissions = async () => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message: 'Error saving permissions',
 				});
@@ -307,7 +305,6 @@ const savePermissions = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Configuration saved successfully',
 	});
 

@@ -1,0 +1,55 @@
+/*!
+ * Copyright RPSoft 2019,2023. All Rights Reserved.
+ * This file is part of RPSoft Tower.
+ *
+ * Tower is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Tower is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
+ */
+
+/*
+ * Utilities are not in a layer, because styles of Quasar, which are not in one
+ * either, would always win with them. reset.css replaces Tailwind's preflight.
+ */
+@layer theme;
+@import 'tailwindcss/theme.css' layer(theme) prefix(tw);
+@import 'tailwindcss/utilities.css' prefix(tw);
+
+@theme inline {
+	--color-app: var(--tower-surface-app);
+	--color-workspace: var(--tower-surface-workspace);
+	--color-sidebar: var(--tower-surface-sidebar);
+	--color-subtle: var(--tower-surface-subtle);
+	--color-elevated: var(--tower-surface-elevated);
+	--color-hover: var(--tower-surface-hover);
+	--color-selected: var(--tower-surface-selected);
+	--color-nav-active: var(--tower-surface-nav-active);
+
+	--color-ink: var(--tower-text);
+	--color-secondary: var(--tower-text-secondary);
+	--color-muted: var(--tower-text-muted);
+
+	--color-line: var(--tower-border);
+	--color-line-strong: var(--tower-border-strong);
+
+	--color-accent: var(--tower-accent);
+	--color-action: var(--tower-action);
+	--color-action-ink: var(--tower-action-text);
+
+	--color-positive: var(--tower-success);
+	--color-warning: var(--tower-warning);
+	--color-negative: var(--tower-error);
+	--color-negative-soft: var(--tower-error-soft);
+
+	--font-sans: var(--tower-font-sans);
+	--font-mono: var(--tower-font-mono);
+}

@@ -19,8 +19,8 @@
 <template>
 	<div>
 		<q-dialog v-model="deleteDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Delete {{ currentEndpoint?.url }}</div>
 				</q-card-section>
 
@@ -42,8 +42,8 @@
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="sequenceDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-darkPage">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Change endpoint sequence</div>
 				</q-card-section>
 
@@ -54,17 +54,17 @@
 						v-for="(endpoint, index) of allEndpointsClone"
 						:key="endpoint._id"
 						draggable="true"
-						class="tw-bg-darkPage"
-						:class="{ 'tw-opacity-20': draggedId === endpoint._id }"
+						class="tw:bg-workspace"
+						:class="{ 'tw:opacity-20': draggedId === endpoint._id }"
 						@dragstart="dragStart(endpoint._id)"
 						@dragenter="dragEnter(index)"
 						@dragend="dragEnd"
 					>
-						<q-card-section class="tw-flex tw-justify-between">
-							<div class="tw-flex tw-items-center">
+						<q-card-section class="tw:flex tw:justify-between">
+							<div class="tw:flex tw:items-center">
 								<q-icon
 									name="sym_o_drag_indicator"
-									class="tw-mr-3 tw-cursor-grab"
+									class="tw:mr-3 tw:cursor-grab"
 									size="sm"
 								></q-icon>
 								<span
@@ -73,6 +73,7 @@
 							</div>
 							<div>
 								<q-btn
+									aria-label="Move up"
 									flat
 									padding="0.25rem"
 									:disable="index === 0"
@@ -81,6 +82,7 @@
 									<q-icon name="sym_o_keyboard_arrow_up" size="sm"></q-icon>
 								</q-btn>
 								<q-btn
+									aria-label="Move down"
 									flat
 									padding="0.25rem"
 									:disabled="index >= allEndpointsClone.length - 1"
@@ -106,12 +108,12 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-justify-center">
+		<div class="tw:flex">
 			<tower-select
 				v-model="currentEndpoint"
 				:options="allEndpoints"
 				option-label="url"
-				class="tw-w-fit tw-min-w-[33.33%]"
+				class="tw:w-fit tw:min-w-[33.33%]"
 				label="Endpoint"
 				:loading="loading"
 				:disable="loading"
@@ -129,6 +131,7 @@
 				</template>
 				<template v-slot:after>
 					<q-btn
+						aria-label="Add"
 						flat
 						padding="0.25rem"
 						@click="newEndpoint"
@@ -138,6 +141,7 @@
 						<q-icon name="sym_o_add" size="sm" />
 					</q-btn>
 					<q-btn
+						aria-label="Delete"
 						flat
 						padding="0.25rem"
 						@click="deleteDialog = true"
@@ -148,6 +152,7 @@
 						<q-icon name="sym_o_delete" size="sm" />
 					</q-btn>
 					<q-btn
+						aria-label="Change order"
 						flat
 						padding="0.25rem"
 						@click="sequenceDialog = true"
@@ -159,7 +164,12 @@
 				</template>
 			</tower-select>
 		</div>
-		<div v-if="currentEndpointClone" class="tw-mt-3">
+		<div v-if="currentEndpointClone" ref="editor" class="tw:mt-3">
+			<validation-summary
+				:problems="problems"
+				:scope="editor"
+				@reveal="revealProblems"
+			/>
 			<q-input
 				ref="urlRef"
 				label="URL"
@@ -171,9 +181,9 @@
 				:prefix="`/v1/`"
 				:autofocus="false"
 			/>
-			<div class="tw-flex tw-mt-2">
-				<div class="tw-flex-grow">
-					<div class="tw-mr-3 tw-p-1 tw-bg-dark tw-rounded">
+			<div class="tw:flex tw:mt-2">
+				<div class="tw:grow">
+					<div class="tw:mr-3 tw:p-1 tw:bg-subtle tw:rounded">
 						<v-ace-editor
 							class="tower-editor"
 							v-model:value="currentEndpointClone.template"
@@ -191,37 +201,37 @@
 					</div>
 				</div>
 				<div>
-					<div
-						class="tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-					>
-						<div class="tw-text-xl tw-font-medium tw-mx-3">Return type</div>
-						<div class="tw-text-gray-500 tw-mx-3">
+					<div class="tw:flex tw:flex-col tw:py-3 tower-panel">
+						<div class="tower-panel__title tw:mx-3">Return type</div>
+						<div class="tw:text-muted tw:mx-3">
 							Determines the REST API contentType
 						</div>
-						<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+						<div class="tw:h-3"></div>
 						<q-select
 							v-model="currentEndpointClone.returnType"
 							label="Return type"
 							color="secondary"
 							:options="['json', 'xml', 'plain text']"
-							class="tw-mx-3"
+							class="tw:mx-3"
 						/>
 					</div>
 				</div>
 			</div>
 		</div>
-		<div v-if="currentEndpointClone" class="tw-mt-3">
+		<div v-if="currentEndpointClone" class="tw:mt-3">
 			<save-panel
 				:save-enabled="isDifferent"
 				@save-clicked="save"
 				:loading="loading"
 				:has-errors="hasErrors"
+				:error-text="problemsText"
 			/>
 		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
+import ValidationSummary from 'components/basic/validationSummary.vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
@@ -306,7 +316,6 @@ const getAllEndpoints = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting endpoints data',
 		});
@@ -335,7 +344,6 @@ const save = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error saving endpoint details',
 			});
@@ -358,7 +366,6 @@ const save = async () => {
 		$q.notify({
 			color: 'positive',
 			position: 'top',
-			textColor: 'secondary',
 			message: 'Configuration saved successfully',
 		});
 
@@ -475,7 +482,6 @@ const deleteEndpoint = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error deleting endpoint',
 			});
@@ -490,7 +496,6 @@ const deleteEndpoint = async () => {
 		$q.notify({
 			color: 'positive',
 			position: 'top',
-			textColor: 'secondary',
 			message: 'Endpoint deleted successfully',
 		});
 	}
@@ -577,7 +582,6 @@ const updateSequence = async () => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message: 'Error updating REST Configuration sequences',
 				});
@@ -594,7 +598,6 @@ const updateSequence = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'REST Configuration sequences saved successfully',
 	});
 
@@ -659,22 +662,44 @@ const urlExample = computed(() => {
 /**
  * hasErrors
  */
-const hasErrors = computed(() => {
-	if (!currentEndpointClone.value) {
-		return false;
+const problems = computed(() => {
+	const url = currentEndpointClone.value?.url;
+	if (url === undefined) {
+		return [];
 	}
 
-	return urlRules.value.some((func) => {
-		if (currentEndpointClone.value) {
-			const retValue = func(currentEndpointClone.value.url);
-			if (retValue !== true) {
-				return true;
+	const list: Array<string> = [];
+	urlRules.value.forEach((rule) => {
+		const result = rule(url);
+		if (result !== true) {
+			const message = typeof result === 'string' ? result : 'Invalid URL';
+			if (!list.includes(message)) {
+				list.push(message);
 			}
 		}
-
-		return false;
 	});
+
+	return list;
 });
+
+const hasErrors = computed(() => problems.value.length > 0);
+
+// The reason shown in the save bar
+const problemsText = computed(() => {
+	return problems.value.length === 1
+		? (problems.value[0] ?? '')
+		: `${problems.value.length} problems to fix`;
+});
+
+// Where the invalid field is, for the summary
+const editor: Ref<HTMLElement | null> = ref(null);
+
+/**
+ * Shows the error of the URL, before the summary moves to it
+ */
+const revealProblems = () => {
+	(urlRef.value as QInput | null)?.validate();
+};
 
 //====================================================
 // Watch

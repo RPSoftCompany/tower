@@ -5,10 +5,11 @@ test('saves the first version and serves it', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/configuration/TEST');
 
+	await expect(page.getByText('No variables yet')).toBeVisible();
+	await page.getByRole('button', { name: 'Add first variable' }).click();
 	await page.getByLabel('New variable name').fill('color');
 	await page.getByLabel('New variable value').fill('blue');
-	// Adds the variable
-	await page.getByRole('button').nth(-2).click();
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(page.getByText('Version #1')).toBeVisible();
 
@@ -23,13 +24,14 @@ test('warns about unsaved changes', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/configuration/PROD');
 
+	await page.getByRole('button', { name: 'Add variable' }).click();
 	await page.getByLabel('New variable name').fill('unsaved');
 	await page.getByLabel('New variable value').fill('value');
-	await page.getByRole('button').nth(-2).click();
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.locator('a[href="/settings"]').click();
 
 	await expect(
-		page.getByText('Unsaved changes', { exact: true }),
+		page.getByRole('dialog').getByText('Unsaved changes', { exact: true }),
 	).toBeVisible();
 	await expect(page).toHaveURL('/configuration/PROD');
 });

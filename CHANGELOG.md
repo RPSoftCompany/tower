@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.0.0
+
+### Before you update
+
+- **The UI needs a newer browser:** Chrome or Edge 111, Firefox 128, Safari 16.4.
+
+### Changed
+
+- New look of the UI, in both the light and the dark theme.
+- NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
+
 ## 3.8.0
 
 ### Before you update

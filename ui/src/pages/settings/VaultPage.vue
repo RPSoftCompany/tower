@@ -17,13 +17,13 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-flex tw-flex-col">
-		<div class="tw-flex tw-gap-3" v-if="currentConfigurationClone">
-			<div class="tw-flex-grow tw-mr-3">
+	<div class="tw:h-full tw:flex tw:flex-col">
+		<div class="tw:flex tw:gap-3" v-if="currentConfigurationClone">
+			<div class="tw:grow tw:mr-3">
 				<q-checkbox
 					v-model="currentConfigurationClone.enabled"
 					label="Enable Vault connection"
-					class="tw-mb-2"
+					class="tw:mb-2"
 				/>
 				<q-input
 					label="URL"
@@ -38,7 +38,7 @@
 					label="Global token"
 				/>
 				<div v-else>
-					<div class="tw-grid tw-grid-cols-2 tw-gap-3 tw-mt-3">
+					<div class="tw:grid tw:grid-cols-2 tw:gap-3 tw:mt-3">
 						<tower-select
 							v-model="currentBase"
 							:options="basesSt.getBases"
@@ -59,40 +59,31 @@
 					</div>
 				</div>
 			</div>
-			<div class="tw-w-[20rem]">
-				<div
-					class="tw-mt-5 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Test connection</div>
-					<div class="tw-text-gray-500 tw-mx-3">
+			<div class="tw:w-80 tw:flex-none">
+				<div class="tw:mt-5 tw:flex tw:flex-col tw:py-3 tower-panel">
+					<div class="tower-panel__title tw:mx-3">Test connection</div>
+					<div class="tw:text-muted tw:mx-3">
 						Test provided connection details
 					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:h-3"></div>
 					<q-btn
-						class="tw-bg-secondary tw-mx-3 tw-flex-grow"
+						class="tw:bg-action tw:mx-3 tw:grow"
 						flat
 						text-color="primary"
 						:disable="!currentConfigurationClone.enabled"
 						@click="testConnection"
 					>
-						<q-icon
-							class="tw-mr-3"
-							color="primary"
-							name="sym_o_cable"
-							size="sm"
-						/>
+						<q-icon class="tw:mr-3" name="sym_o_cable" size="sm" />
 						Test connection
 					</q-btn>
 				</div>
-				<div
-					class="tw-mt-3 tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Global token</div>
-					<div class="tw-text-gray-500 tw-mx-3">
+				<div class="tw:mt-3 tw:flex tw:flex-col tw:py-3 tower-panel">
+					<div class="tower-panel__title tw:mx-3">Global token</div>
+					<div class="tw:text-muted tw:mx-3">
 						Turning on this setting will force Tower to connect to Vault using
 						one token for all the connections
 					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
+					<div class="tw:h-3"></div>
 					<q-toggle
 						v-model="currentConfigurationClone.useGlobalToken"
 						color="accent"
@@ -100,7 +91,7 @@
 				</div>
 			</div>
 		</div>
-		<div class="tw-flex-grow" />
+		<div class="tw:grow" />
 		<save-panel :save-enabled="isDifferent" @save-clicked="save" />
 	</div>
 </template>
@@ -295,7 +286,6 @@ const getConfigurationData = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting Vault details',
 		});
@@ -347,7 +337,6 @@ const testConnection = async () => {
 			$q.notify({
 				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
 				message: 'Connection established successfully',
 			});
 		}
@@ -360,7 +349,6 @@ const testConnection = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: testConnectionMessage,
 		});
@@ -383,14 +371,12 @@ const save = async () => {
 		$q.notify({
 			color: 'positive',
 			position: 'top',
-			textColor: 'secondary',
 			message: 'Connection details saved successfully',
 		});
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error saving connection details',
 		});

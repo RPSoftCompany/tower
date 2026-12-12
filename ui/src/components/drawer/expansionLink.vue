@@ -18,59 +18,42 @@
 
 <template>
 	<q-item
-		:class="{
-			'tw-bg-secondary': hasCurrentRoute,
-			'tw-text-darkPage': hasCurrentRoute,
-			'tw-bg-dark': !hasCurrentRoute,
-		}"
-		class="tw-px-2 2xl:tw-py-1 tw-py-0 tw-mb-1 2xl:tw-mx-2 tw-mx-3 tw-rounded 2xl:tw-min-h-[2.25rem] tw-min-h-[2rem]"
+		:aria-expanded="opened"
+		:aria-label="label"
+		class="tower-nav-item"
 		clickable
-		tag="div"
+		role="button"
+		@click="opened = !opened"
 	>
-		<div class="tw-w-full tw-flex tw-items-stretch" @click="opened = !opened">
-			<q-icon
-				:color="hasCurrentRoute ? 'primary' : undefined"
-				:name="icon"
-				class="tw-self-center"
-				size="xs"
-			/>
-			<div
-				class="tw-ml-2 tw-basis-auto tw-grow tw-self-center 2xl:tw-block tw-hidden"
-			>
-				{{ label }}
-			</div>
-			<div
-				class="tw-bg-darkPage tw-self-center tw-ml-1 2xl:tw-ml-0 tw-rounded-full tw-pa-1 tw-flex tw-justify-center"
-			>
-				<q-icon
-					:class="{ 'rotate-90': opened }"
-					:style="!opened ? 'transform: translate(1px, 0)' : undefined"
-					class="tw-self-center tw-transition-all tw-text-secondary"
-					name="sym_o_chevron_right"
-					size="xs"
-				/>
-			</div>
-		</div>
+		<q-icon :name="icon" size="1.125rem" />
+		<div class="tw:hidden tw:lg:block tw:grow">{{ label }}</div>
+		<q-icon
+			:class="{ 'rotate-90': opened }"
+			class="tw:transition-transform tw:duration-150 tw:text-secondary"
+			name="sym_o_chevron_right"
+			size="1rem"
+		/>
 	</q-item>
 	<transition
-		:enter-active-class="`animated ${transitionIn}`"
-		:leave-active-class="`animated ${transitionOut}`"
+		enter-active-class="animated fadeIn"
+		leave-active-class="animated fadeOut"
 	>
-		<div v-if="opened" class="tw-ml-2 tw-mr-1">
-			<drawer-link
-				v-for="item of items"
-				:key="item.link"
-				:check-reg-ex="item.checkRegEx"
-				:icon="item.icon"
-				:link="item.link"
-				:title="item.title"
-			/>
+		<div v-if="opened" class="tower-nav-group">
+			<template v-for="item of items" :key="item?.link">
+				<drawer-link
+					v-if="item"
+					:check-reg-ex="item.checkRegEx"
+					:icon="item.icon"
+					:link="item.link"
+					:title="item.title"
+				/>
+			</template>
 		</div>
 	</transition>
 </template>
 
 <script lang="ts" setup>
-import { computed, PropType, ref } from 'vue';
+import { computed, PropType, ref, watch } from 'vue';
 import { LinkProps } from 'components/drawer/types';
 import DrawerLink from 'components/drawer/drawerLink.vue';
 import { useRoute } from 'vue-router';
@@ -84,14 +67,7 @@ const props = defineProps({
 	items: { type: Array as PropType<Array<LinkProps>> },
 	label: { type: String },
 	icon: { type: String },
-	transitionIn: { type: String, default: 'slideInLeft' },
-	transitionOut: { type: String, default: 'slideOutLeft' },
 });
-
-/**
- * Data
- */
-const opened = ref(false);
 
 /**
  * Computed
@@ -104,5 +80,24 @@ const hasCurrentRoute = computed(() => {
 	}
 
 	return false;
+});
+
+/**
+ * Data
+ */
+// Groups stay opened or closed as the user left them, also after a reload
+const storageKey = `tower.navigation.${props.label ?? ''}.opened`;
+const stored = localStorage.getItem(storageKey);
+
+// The current page is always visible
+const opened = ref(stored === null ? hasCurrentRoute.value : stored === 'true');
+if (hasCurrentRoute.value) {
+	opened.value = true;
+}
+watch(hasCurrentRoute, (current) => {
+	opened.value = opened.value || current;
+});
+watch(opened, (current) => {
+	localStorage.setItem(storageKey, String(current));
 });
 </script>

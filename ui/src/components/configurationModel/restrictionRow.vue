@@ -17,53 +17,52 @@
   -->
 
 <template>
-	<div class="tw-flex">
-		<div :class="`tw-grid-cols-${baseModels.length}`" class="tw-grid tw-w-full">
+	<div
+		class="tower-rule"
+		role="group"
+		:aria-label="`Allowed combination ${position}`"
+	>
+		<div
+			class="tw:grid tw:flex-1 tw:gap-3 tw:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
+		>
 			<tower-select
 				v-for="(base, index) of basesInThisRestriction"
 				:key="base.name"
-				ref="allBases"
 				v-model="localModel[base.name]"
 				:clearable="true"
 				:disable="readOnly"
 				:label="base.name"
 				:loading="false"
 				:options="baseModels[index]"
-				:rules="[
-					() => isValid || isNew || 'At least one model has to be chosen',
-				]"
-				class="tw-mr-2"
-				displayAsEmpty="ANY"
-				@blur="onBlur"
+				displayAsEmpty="Any"
 			/>
 		</div>
 		<q-btn
-			:disable="readOnly || (isNew && !isValid)"
-			class="tw-mt-2 tw-mb-3 tw-max-w-[2rem] tw-place-self-end"
+			v-if="!readOnly"
+			aria-label="Remove combination"
+			class="tw:self-end tw:mb-0.5"
 			flat
-			padding="sm"
-			@click="addOrDelete"
+			icon="sym_o_delete"
+			padding="xs"
+			@click="emit('deleteRestriction', localModel.__id)"
 		>
-			<q-icon :name="isNew ? 'sym_o_add' : 'sym_o_delete'" size="sm"></q-icon>
+			<q-tooltip :delay="500">Remove combination</q-tooltip>
 		</q-btn>
 	</div>
 </template>
 
 <script lang="ts" setup>
 /**
- * Component that represents a single row in the restriction configuration.
- * It allows users to select models for each base and provides functionality
- * to add new restrictions or delete existing ones.
+ * One restriction of a configuration model: a combination of values of the
+ * bases before it. An empty field ("Any") matches every value.
  */
 import { basesStore } from 'stores/bases';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
-import { QSelect } from 'quasar';
 
 //====================================================
 // Const
 //====================================================
-/** Store instance for managing bases data */
 const basesSt = basesStore();
 
 //====================================================
@@ -72,79 +71,30 @@ const basesSt = basesStore();
 const props = defineProps<{
 	baseModels: Array<Array<string>>;
 	readOnly?: boolean;
-	isNew?: boolean;
+	position?: number;
 	modelValue: any;
 }>();
 
 //====================================================
-// Data
-//====================================================
-const allBases = ref([]);
-
-//====================================================
 // Emit
 //====================================================
-const emit = defineEmits([
-	'update:modelValue',
-	'addNewRestriction',
-	'deleteRestriction',
-]);
+const emit = defineEmits(['update:modelValue', 'deleteRestriction']);
 
 //====================================================
 // Computed
 //====================================================
 /**
- * Returns array of bases that are used in this restriction row
- * Limited by the number of base models provided
+ * Bases before the current one: a restriction combines their values
  */
 const basesInThisRestriction = computed(() => {
 	return [...basesSt.getBases].splice(0, props.baseModels.length);
 });
 
 /**
- * Two-way binding for the model value
- * Allows getting and setting the model data while emitting changes to parent
+ * Two-way binding for the restriction
  */
 const localModel = computed({
 	get: () => props.modelValue,
 	set: (value) => emit('update:modelValue', value),
 });
-
-/**
- * Checks if the current restriction is valid
- * At least one model must be selected across all bases
- */
-const isValid = computed(() => {
-	return basesInThisRestriction.value.some((el) => {
-		return localModel.value[el.name];
-	});
-});
-
-//====================================================
-// Methods
-//====================================================
-/**
- * Handles the add/delete button click
- * If this is a new restriction row, it emits add event
- * Otherwise, it emits delete event with the restriction ID
- */
-const addOrDelete = () => {
-	if (props.isNew) {
-		emit('addNewRestriction');
-	} else {
-		emit('deleteRestriction', localModel.value.__id);
-	}
-};
-
-/**
- * Validates all base selects when focus is lost
- * Ensures proper validation state for all select components
- */
-const onBlur = () => {
-	allBases.value.forEach((el) => {
-		(el as QSelect).validate();
-	});
-};
 </script>
-
-<style scoped></style>

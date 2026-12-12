@@ -29,7 +29,15 @@ export default defineConfig(async (ctx) => {
 		boot: ['axios'],
 
 		// https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
-		css: ['app.scss'],
+		css: [
+			'~@fontsource-variable/inter',
+			'~@fontsource/ibm-plex-mono/400.css',
+			'~@fontsource/ibm-plex-mono/500.css',
+			'~@fontsource/ibm-plex-mono/600.css',
+			'tokens.css',
+			'app.scss',
+			'tailwind.css',
+		],
 
 		// https://github.com/quasarframework/quasar/tree/dev/extras
 		extras: [
@@ -41,7 +49,6 @@ export default defineConfig(async (ctx) => {
 			// 'line-awesome',
 			// 'roboto-font-latin-ext', // this or either 'roboto-font', NEVER both!
 
-			'roboto-font', // optional, you are not bound to it
 			'material-symbols-outlined',
 			'mdi-v7',
 			// 'material-icons', // optional, you are not bound to it
@@ -51,7 +58,7 @@ export default defineConfig(async (ctx) => {
 		// Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#build
 		build: {
 			target: {
-				browser: ['es2019', 'edge88', 'firefox78', 'chrome87', 'safari13.1'],
+				browser: ['es2022', 'edge111', 'firefox128', 'chrome111', 'safari16.4'],
 				node: 'node26',
 			},
 
@@ -87,7 +94,7 @@ export default defineConfig(async (ctx) => {
 			// extendViteConf (viteConf) {},
 			// viteVuePluginOptions: {},
 
-			vitePlugins: [[tailwindcss, { config: './tailwind.config.js' }]],
+			vitePlugins: [[tailwindcss, {}]],
 		},
 
 		// Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#devServer
@@ -100,6 +107,7 @@ export default defineConfig(async (ctx) => {
 		framework: {
 			config: {
 				dark: false,
+				ripple: false,
 			},
 
 			iconSet: 'svg-material-symbols-outlined', // Quasar icon set

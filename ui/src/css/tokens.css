@@ -1,0 +1,177 @@
+/*!
+ * Copyright RPSoft 2019,2023. All Rights Reserved.
+ * This file is part of RPSoft Tower.
+ *
+ * Tower is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Tower is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
+ */
+
+/*
+ * Tokens of the design system: the only place where colors, sizes and
+ * durations are defined. See ui/DESIGN.md.
+ */
+:root {
+	--tower-font-sans:
+		'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--tower-font-mono:
+		'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+	--tower-text-page-title: 1.625rem;
+	--tower-text-dialog-title: 1.25rem;
+	--tower-text-heading: 1rem;
+	--tower-text-body: 0.875rem;
+	--tower-text-control: 0.8125rem;
+	--tower-text-label: 0.75rem;
+	--tower-text-overline: 0.6875rem;
+
+	--tower-control-height: 2rem;
+	--tower-control-height-large: 2.5rem;
+	--tower-row-height: 2.25rem;
+	--tower-nav-height: 2.125rem;
+
+	--tower-radius-label: 3px;
+	--tower-radius-control: 6px;
+	--tower-radius-menu: 8px;
+	--tower-radius-bar: 10px;
+	--tower-radius-dialog: 12px;
+
+	--tower-motion-hover: 100ms ease-out;
+	--tower-motion-button: 120ms ease-out;
+	--tower-motion-expand: 160ms ease-out;
+	--tower-motion-panel: 180ms ease-out;
+	--tower-motion-bar: 200ms ease-out;
+}
+
+body.body--light {
+	--tower-surface-app: #f8f7f5;
+	--tower-surface-workspace: #ffffff;
+	--tower-surface-sidebar: #f3f2ef;
+	--tower-surface-subtle: #fafaf9;
+	--tower-surface-elevated: #ffffff;
+	--tower-surface-hover: #efefec;
+	--tower-surface-selected: #ebeff6;
+	--tower-surface-nav-active: #e7e6e2;
+
+	--tower-text: #20211f;
+	--tower-text-secondary: #626560;
+	/* Darker than the specified #71756f, to be readable on every surface */
+	--tower-text-muted: #696d67;
+
+	--tower-border: #e7e6e2;
+	--tower-border-strong: #d4d4d0;
+	/* Edges of controls that have no other indication, at least 3:1 */
+	--tower-border-control: #8b8e88;
+
+	--tower-accent: #395a9f;
+	--tower-action: #252724;
+	--tower-action-hover: #3a3c38;
+	--tower-action-text: #ffffff;
+
+	--tower-success: #28764f;
+	--tower-warning: #8f601a;
+	--tower-error: #b83d3d;
+	--tower-info: #395a9f;
+	--tower-success-soft: #e9f3ed;
+	--tower-error-soft: #fbeeee;
+	--tower-error-border: #b83d3d;
+	--tower-invalid-row: #fdf4f4;
+	--tower-error-summary: #fdf0f0;
+
+	--tower-switch-off: #82857f;
+
+	--tower-bar: #252724;
+	--tower-bar-border: #252724;
+	--tower-bar-text: #ededeb;
+	--tower-bar-warning: #e0b25c;
+	--tower-bar-error: #f0a3a3;
+	--tower-bar-action: #ffffff;
+	--tower-bar-action-text: #20211f;
+
+	--tower-backdrop: rgba(32, 33, 31, 0.32);
+	--tower-shadow-small: 0 2px 6px rgba(0, 0, 0, 0.06);
+	--tower-shadow-medium: 0 8px 24px rgba(0, 0, 0, 0.1);
+	--tower-shadow-large: 0 16px 48px rgba(0, 0, 0, 0.14);
+}
+
+body.body--dark {
+	--tower-surface-app: #131414;
+	--tower-surface-workspace: #191a1a;
+	--tower-surface-sidebar: #161717;
+	--tower-surface-subtle: #1d1e1e;
+	--tower-surface-elevated: #242525;
+	--tower-surface-hover: #252726;
+	--tower-surface-selected: #222c3a;
+	--tower-surface-nav-active: #252726;
+
+	--tower-text: #ededeb;
+	--tower-text-secondary: #b5b8b2;
+	--tower-text-muted: #a3a6a1;
+
+	--tower-border: #353735;
+	--tower-border-strong: #3c3e3b;
+	--tower-border-control: #7b7e79;
+
+	--tower-accent: #8ca9e8;
+	--tower-action: #ededeb;
+	--tower-action-hover: #d8d8d5;
+	--tower-action-text: #191a1a;
+
+	--tower-success: #78bd96;
+	--tower-warning: #d4ad67;
+	--tower-error: #eb9090;
+	--tower-info: #8ca9e8;
+	--tower-success-soft: #1d2a23;
+	--tower-error-soft: #322121;
+	--tower-error-border: #c96a6a;
+	--tower-invalid-row: #291f20;
+	--tower-error-summary: #352426;
+
+	--tower-switch-off: #858883;
+
+	--tower-bar: #242525;
+	--tower-bar-border: #3c3e3b;
+	--tower-bar-text: #ededeb;
+	--tower-bar-warning: #d4ad67;
+	--tower-bar-error: #eb9090;
+	--tower-bar-action: #ededeb;
+	--tower-bar-action-text: #191a1a;
+
+	--tower-backdrop: rgba(0, 0, 0, 0.56);
+	--tower-shadow-small: none;
+	--tower-shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.32);
+	--tower-shadow-large: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* Quasar's own color names, used by its color="..." properties */
+body.body--light,
+body.body--dark {
+	--q-primary: var(--tower-action-text);
+	--q-secondary: var(--tower-text);
+	--q-accent: var(--tower-accent);
+	--q-dark: var(--tower-border);
+	--q-dark-page: var(--tower-surface-workspace);
+	--q-positive: var(--tower-success);
+	--q-negative: var(--tower-error);
+	--q-warning: var(--tower-warning);
+	--q-info: var(--tower-info);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}

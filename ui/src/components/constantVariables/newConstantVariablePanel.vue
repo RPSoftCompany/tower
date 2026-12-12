@@ -17,11 +17,15 @@
   -->
 
 <template>
-	<q-card
-		class="tw-bg-darkPage tw-text-secondary tw-px-4 tw-pb-1 tw-pt-1 tw-rounded"
-		flat
+	<div
+		class="tw:p-3 tw:mb-2 tw:rounded-lg tw:border tw:border-line tw:bg-subtle"
+		role="group"
+		aria-label="New constant variable"
+		@keyup.esc="emit('close')"
 	>
-		<div class="tw-w-full tw-grid tw-grid-cols-3 tw-gap-3 tw-content-center">
+		<div
+			class="tw:w-full tw:grid tw:grid-cols-[minmax(0,2fr)_9rem_minmax(0,3fr)] tw:gap-3 tw:items-start"
+		>
 			<!-- Name -->
 			<q-input
 				ref="nameRef"
@@ -43,12 +47,13 @@
 				:withLabel="true"
 			></type-select>
 			<!-- value -->
-			<div class="tw-flex">
-				<div class="tw-flex-grow tw-mx-2">
+			<div class="tw:flex tw:items-start tw:gap-2">
+				<div class="tw:grow tw:min-w-0">
 					<!-- String -->
 					<template v-if="type?.value === ConfigurationVariableType.STRING">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							:autofocus="false"
 							color="secondary"
 							dense
@@ -59,6 +64,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.PASSWORD">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							:autofocus="false"
 							:type="passwordVisible ? 'text' : 'password'"
 							color="secondary"
@@ -67,7 +73,12 @@
 						>
 							<template #append>
 								<q-btn
-									:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
+									:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+									:icon="
+										passwordVisible
+											? 'sym_o_visibility_off'
+											: 'sym_o_visibility'
+									"
 									flat
 									padding="sm"
 									@click="passwordVisible = !passwordVisible"
@@ -79,6 +90,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.NUMBER">
 						<q-input
 							v-model="value as number"
+							@keyup.enter="addIfValid"
 							:autofocus="false"
 							color="secondary"
 							dense
@@ -94,9 +106,8 @@
 								{ label: 'True', value: true },
 								{ label: 'False', value: false },
 							]"
-							class="tw-mt-1.5"
+							class="tower-boolean tw:mt-[1.375rem]"
 							dense
-							spread
 							toggle-color="secondary"
 							toggle-text-color="primary"
 						/>
@@ -131,6 +142,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.VAULT">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							:autofocus="false"
 							color="secondary"
 							dense
@@ -139,19 +151,20 @@
 					</template>
 					<!-- AWS -->
 					<template v-if="type?.value === ConfigurationVariableType.AWS">
-						<div class="flex tw-gap-1">
+						<div class="flex tw:gap-1">
 							<q-input
 								v-model="value as string"
+								@keyup.enter="addIfValid"
 								:autofocus="false"
 								color="secondary"
-								class="tw-flex-grow"
+								class="tw:grow"
 								dense
 								label="New constant variable secret name"
 							/>
 							<q-input
 								v-model="valueKey as string"
 								:autofocus="false"
-								class="tw-flex-grow"
+								class="tw:grow"
 								color="secondary"
 								dense
 								label="New constant variable key"
@@ -160,11 +173,12 @@
 					</template>
 					<!-- Azure -->
 					<template v-if="type?.value === ConfigurationVariableType.AZURE">
-						<div class="flex tw-gap-1">
+						<div class="flex tw:gap-1">
 							<q-input
 								v-model="value as string"
+								@keyup.enter="addIfValid"
 								:autofocus="false"
-								class="tw-flex-grow"
+								class="tw:grow"
 								color="secondary"
 								dense
 								label="New constant variable value"
@@ -173,43 +187,56 @@
 					</template>
 				</div>
 				<!-- Forced -->
-				<q-checkbox
+				<q-toggle
 					v-model="forced"
-					checked-icon="sym_o_edit_off"
-					size="lg"
-					color="secondary"
-					keep-color
-					unchecked-icon="sym_o_edit"
+					class="tw:mt-[1.375rem] tw:flex-none"
+					dense
+					label="Forced"
 				>
-					<q-tooltip>Editable in configuration</q-tooltip>
-				</q-checkbox>
+					<q-tooltip :delay="300" class="tw:max-w-xs"
+						>Replaces the value and type of this variable in every configuration
+						below this level that defines it</q-tooltip
+					>
+				</q-toggle>
 				<!-- Add if absent -->
-				<q-checkbox
+				<q-toggle
 					v-model="addIfAbsent"
-					checked-icon="sym_o_share"
-					size="lg"
-					color="secondary"
-					keep-color
-					unchecked-icon="sym_o_share_off"
+					class="tw:mt-[1.375rem] tw:flex-none"
+					dense
+					label="Add if missing"
 				>
-					<q-tooltip>Add variable if not in configuration</q-tooltip>
-				</q-checkbox>
-				<!-- delete variable -->
-				<q-separator inset vertical />
+					<q-tooltip :delay="300" class="tw:max-w-xs"
+						>Adds this variable to every configuration below this level that
+						does not define it</q-tooltip
+					>
+				</q-toggle>
+				<!-- add variable -->
 				<q-btn
 					:disable="!name || nameRef?.hasError"
 					flat
 					icon="sym_o_add"
-					padding="sm"
-					@click="addNewVariable"
+					class="tower-btn-secondary tw:mt-[1.375rem] tw:flex-none"
+					label="Add"
+					@click="addIfValid"
 				>
 					<q-tooltip v-if="name && !nameRef?.hasError"
 						>Add new constant variable
 					</q-tooltip>
 				</q-btn>
+				<q-btn
+					v-if="closable"
+					aria-label="Close"
+					class="tw:mt-[1.375rem] tw:flex-none"
+					flat
+					icon="sym_o_close"
+					padding="xs"
+					@click="emit('close')"
+				>
+					<q-tooltip :delay="500">Close</q-tooltip>
+				</q-btn>
 			</div>
 		</div>
-	</q-card>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -231,8 +258,10 @@ import { QInput } from 'quasar';
 withDefaults(
 	defineProps<{
 		existingVariableNames?: Array<string>;
+		closable?: boolean;
 	}>(),
 	{
+		closable: true,
 		existingVariableNames: () => [],
 	},
 );
@@ -253,7 +282,7 @@ const nameRef: Ref<QInput | null> = ref(null);
 //====================================================
 // Emits
 //====================================================
-const emit = defineEmits(['addNewConstantVariable']);
+const emit = defineEmits(['addNewConstantVariable', 'close']);
 
 //====================================================
 // Methods
@@ -280,6 +309,27 @@ const addNewVariable = () => {
 	forced.value = true;
 	addIfAbsent.value = true;
 };
+
+/**
+ * Adds the variable when its name is filled in and valid (Enter key)
+ */
+const addIfValid = () => {
+	if (name.value && !nameRef.value?.hasError) {
+		addNewVariable();
+		nameRef.value?.focus();
+	}
+};
+
+/**
+ * Moves the focus to the name field
+ */
+const focus = () => {
+	nameRef.value?.focus();
+};
+
+defineExpose({
+	focus,
+});
 
 //====================================================
 // Watch

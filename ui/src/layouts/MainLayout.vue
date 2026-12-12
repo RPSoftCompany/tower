@@ -17,41 +17,57 @@
   -->
 
 <template>
-	<q-layout class="tw-flex tw-flex-row tw-h-full" view="hHh lpR fFf">
-		<div class="tw-w-20 2xl:tw-w-40 tw-h-screen tw-flex tw-flex-col tw-pb-2">
-			<img
-				alt="Tower configuration server"
-				class="tw-w-full 2xl:tw-px-5 tw-px-3 tw-pt-5 2xl:tw-mb-9 tw-mb-5"
-				height="384"
-				src="../assets/tower.png"
-				width="384"
-			/>
+	<q-layout class="tw:flex tw:flex-row tw:h-full" view="hHh lpR fFf">
+		<aside
+			class="tw:w-16 tw:lg:w-60 tw:flex-none tw:h-screen tw:flex tw:flex-col tw:bg-sidebar tw:border-r tw:border-line"
+		>
+			<div
+				class="tw:flex tw:items-center tw:justify-center tw:lg:justify-start tw:gap-3 tw:px-3 tw:lg:px-5 tw:pt-5 tw:pb-6"
+			>
+				<img
+					alt=""
+					class="tw:size-8 tw:flex-none"
+					height="384"
+					src="../assets/tower.png"
+					width="384"
+				/>
+				<div class="tw:hidden tw:lg:block tw:leading-tight">
+					<div class="tw:text-sm tw:font-semibold">Tower</div>
+					<div class="tw:text-xs tw:text-secondary">Configuration server</div>
+				</div>
+			</div>
 
-			<drawer-link
-				:check-reg-ex="/^\/configuration(\/)*.*/"
-				icon="sym_o_settings"
-				link="/configuration"
-				title="Configuration"
-			/>
-			<expansion-link
-				:items="archiveLinks"
-				icon="sym_o_archive"
-				label="Archive"
-			/>
-			<expansion-link :items="allBases" icon="sym_o_domain" label="Bases" />
-			<div class="tw-flex-1"></div>
-			<drawer-link
-				v-if="hasAdminRights"
-				:check-reg-ex="/^\/settings(\/)*.*/"
-				icon="sym_o_tune"
-				link="/settings"
-				title="Settings"
-			/>
-			<user-link />
-		</div>
+			<nav
+				aria-label="Main"
+				class="tw:flex-1 tw:min-h-0 tw:overflow-y-auto tw:flex tw:flex-col tw:px-3"
+			>
+				<drawer-link
+					:check-reg-ex="/^\/configuration(\/)*.*/"
+					icon="sym_o_settings"
+					link="/configuration"
+					title="Configuration"
+				/>
+				<expansion-link
+					:items="archiveLinks"
+					icon="sym_o_archive"
+					label="Archive"
+				/>
+				<expansion-link :items="allBases" icon="sym_o_domain" label="Bases" />
+			</nav>
+			<div class="tw:border-t tw:border-line tw:px-3 tw:py-3">
+				<drawer-link
+					v-if="hasAdminRights"
+					:check-reg-ex="/^\/settings(\/)*.*/"
+					icon="sym_o_tune"
+					link="/settings"
+					title="Settings"
+				/>
+				<user-link />
+			</div>
+		</aside>
 
 		<q-page-container
-			class="tw-w-full tw-h-screen tw-py-4 tw-px-3 tw-flex tw-flex-col"
+			class="tw:flex-1 tw:min-w-0 tw:h-screen tw:bg-app tw:py-6 tw:px-4 tw:lg:px-8 tw:flex tw:flex-col"
 		>
 			<router-view v-slot="{ Component }">
 				<transition
@@ -71,18 +87,16 @@ import DrawerLink from 'components/drawer/drawerLink.vue';
 import { LinkProps } from 'components/drawer/types';
 import ExpansionLink from 'components/drawer/expansionLink.vue';
 import { basesStore } from 'stores/bases';
-import { computed, onBeforeMount } from 'vue';
+import { computed } from 'vue';
 import { Base } from 'components/bases/base';
 import UserLink from 'components/drawer/userLink.vue';
 import { userStore } from 'stores/user';
-import { useQuasar } from 'quasar';
 
 //====================================================
 // Const
 //====================================================
 const basesSt = basesStore();
 const userSt = userStore();
-const $q = useQuasar();
 
 const archiveLinks: LinkProps[] = [
 	{
@@ -131,16 +145,5 @@ const allBases = computed((): Array<LinkProps> => {
  */
 const hasAdminRights = computed(() => {
 	return userSt.hasAdminRights;
-});
-
-//====================================================
-// Mount
-//====================================================
-onBeforeMount(() => {
-	if ($q.localStorage.has('theme')) {
-		$q.dark.set($q.localStorage.getItem('theme') === 'dark');
-	} else {
-		$q.dark.set(true);
-	}
 });
 </script>

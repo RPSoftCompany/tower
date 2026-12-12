@@ -17,23 +17,23 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full tw-justify-between">
+	<div class="tw:flex tw:flex-col tw:h-full tw:justify-between">
 		<q-dialog v-model="deleteDialog" persistent>
-			<q-card class="tw-w-[40rem]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:w-160">
+				<q-card-section>
 					<div class="text-h6">Delete base model</div>
 				</q-card-section>
 
-				<q-card-section class="tw-bg-dark">
+				<q-card-section>
 					Are you sure you want to delete <b>{{ deleteModel?.name }}</b> base
 					model?<br />
 					Removing it will also delete all the configuration models related to
 					it.<br />
 					Additionally configurations created with this base model will be
-					<b class="tw-text-negative">inaccessible</b>.
+					<b class="tw:text-negative">inaccessible</b>.
 				</q-card-section>
 
-				<q-card-actions align="right" class="tw-bg-dark">
+				<q-card-actions align="right">
 					<q-btn v-close-popup color="secondary" flat label="Cancel" />
 					<q-btn
 						v-close-popup
@@ -46,15 +46,15 @@
 			</q-card>
 		</q-dialog>
 		<q-dialog v-model="chooseIconDialog" persistent>
-			<q-card class="tw-w-[60rem] tw-max-w-full">
-				<q-card-section class="tw-bg-dark">
+			<q-card class="tw:w-240 tw:max-w-full">
+				<q-card-section>
 					<div class="text-h6">
 						Choose icon for
 						<b>{{ currentBases[chooseIconIndex]?.name }}</b> model
 					</div>
 				</q-card-section>
 
-				<q-card-section class="tw-bg-darkPage">
+				<q-card-section>
 					<q-input
 						:debounce="300"
 						color="secondary"
@@ -65,24 +65,23 @@
 				</q-card-section>
 
 				<q-card-section
-					class="tw-bg-darkPage tw-gap-3 tw-grid tw-grid-cols-6 tw-h-[60vh] tw-content-start tw-overflow-auto tw-justify-items-center"
+					class="tw:gap-3 tw:grid tw:grid-cols-6 tw:h-[60vh] tw:content-start tw:overflow-auto tw:justify-items-center"
 					v-if="filteredIcons.length > 0"
 				>
 					<div
 						v-for="icon of filteredIcons"
 						:key="icon"
-						class="tw-grid tw-justify-items-center tw-rounded tw-px-3 tw-py-2 tw-w-[9rem] tw-cursor-pointer hover:tw-bg-dark"
+						class="tw:grid tw:justify-items-center tw:rounded tw:px-3 tw:py-2 tw:w-36 tw:cursor-pointer tw:hover:bg-hover"
 						@click="chosenIcon = icon"
-						:class="{ 'tw-bg-dark': chosenIcon === icon }"
+						:class="{ 'tw:bg-subtle': chosenIcon === icon }"
 					>
 						<q-icon class="light" :name="`sym_o_${icon}`" size="3rem" />
-						<div class="tw-text-center">{{ icon.replaceAll('_', ' ') }}</div>
+						<div class="tw:text-center">{{ icon.replaceAll('_', ' ') }}</div>
 					</div>
 				</q-card-section>
-				<q-card-section v-else class="tw-bg-darkPage tw-h-[60vh]">
-				</q-card-section>
+				<q-card-section v-else class="tw:h-[60vh]"> </q-card-section>
 
-				<q-card-actions align="right" class="tw-bg-darkPage">
+				<q-card-actions align="right">
 					<q-btn v-close-popup color="secondary" flat label="Cancel" />
 					<q-btn
 						v-close-popup
@@ -95,11 +94,11 @@
 			</q-card>
 		</q-dialog>
 		<div>
-			<div class="tw-flex tw-flex-grow tw-justify-center tw-mb-3">
+			<div class="tw:flex tw:grow tw:mb-3">
 				<q-input
 					ref="input"
 					color="secondary"
-					class="tw-w-[33.3%]"
+					class="tw:w-full tw:max-w-md"
 					dense
 					v-model="newBaseModel"
 					label="New base model"
@@ -113,6 +112,7 @@
 				>
 					<template #after v-if="newBaseModel">
 						<q-btn
+							aria-label="Add"
 							:disable="inputHasErrors"
 							flat
 							padding="0.25rem"
@@ -127,23 +127,21 @@
 				v-for="(base, index) of currentBases"
 				:key="base.name"
 				:draggable="canBeDruggedId === base._id ? 'true' : 'false'"
-				class="tw-m-1"
-				:class="{ 'tw-opacity-20': draggedId === base._id }"
+				class="tw:bg-transparent"
+				:class="{ 'tw:opacity-20': draggedId === base._id }"
 				@dragstart="dragStart(base._id)"
 				@dragend="dragEnd"
 				@dragenter="dragEnter(index)"
 			>
 				<q-card-section
-					:class="{ 'tw-opacity-0': draggedId === base._id }"
-					class="tw-p-0"
+					:class="{ 'tw:opacity-0': draggedId === base._id }"
+					class="tw:p-0"
 				>
-					<div
-						class="tw-flex tw-justify-between tw-p-2 tw-border tw-border-dark"
-					>
-						<div class="tw-flex tw-items-center">
+					<div class="tower-row tw:flex tw:justify-between tw:items-center">
+						<div class="tw:flex tw:items-center">
 							<q-icon
 								name="sym_o_drag_indicator"
-								class="tw-mr-3 tw-cursor-grab"
+								class="tw:mr-3 tw:cursor-grab"
 								@mouseover="canBeDruggedId = base._id"
 								@mouseleave="canBeDruggedId = ''"
 								size="sm"
@@ -151,13 +149,18 @@
 							<q-icon
 								:name="base.icon"
 								size="sm"
-								class="tw-mr-2 tw-cursor-pointer"
+								class="tw:mr-2 tw:cursor-pointer"
 								@click="showChooseIconDialog(index)"
 							/>
 							<span>{{ base.name }}</span>
 						</div>
 						<div>
-							<q-btn flat padding="0.25rem" @click="showDeleteDialog(base)">
+							<q-btn
+								aria-label="Delete"
+								flat
+								padding="0.25rem"
+								@click="showDeleteDialog(base)"
+							>
 								<q-icon name="sym_o_delete" size="sm"></q-icon>
 							</q-btn>
 						</div>
@@ -167,11 +170,11 @@
 		</div>
 		<div
 			v-if="currentBases.length === 0"
-			class="tw-w-full tw-h-full tw-flex tw-justify-center tw-items-center"
+			class="tw:w-full tw:h-full tw:flex tw:justify-center tw:items-center"
 		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
+			<div class="tw:text-sm tw:font-medium tw:text-center tw:max-w-md">
 				You have no <b>Base models</b> configured
-				<div class="tw-text-center tw-text-xs tw-text-gray-500">
+				<div class="tw:mt-1 tw:text-xs tw:font-normal tw:text-muted">
 					Please use the input above to create one
 				</div>
 			</div>
@@ -195,7 +198,6 @@ import { Base } from 'components/bases/base';
 import { towerAxios } from 'boot/axios';
 import { AxiosError } from 'axios';
 import { QSelect, useQuasar } from 'quasar';
-import { ionWarning } from '@quasar/extras/ionicons-v6';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
@@ -391,8 +393,7 @@ const saveBases = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
-				icon: ionWarning,
+				icon: 'sym_o_warning',
 				message: ((e as AxiosError).response?.data as any)?.message
 					? ((e as AxiosError).response?.data as any)?.message
 					: (e as AxiosError).message,
@@ -409,7 +410,6 @@ const saveBases = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Base models updated successfully',
 	});
 

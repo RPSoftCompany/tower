@@ -17,48 +17,40 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-flex tw-flex-col">
-		<div class="tw-flex tw-justify-center tw-text-secondary tw-py-3">
-			<div class="tw-flex tw-w-[33.3%]">
+	<div class="tw:h-full tw:flex tw:flex-col">
+		<h1 class="tw:mb-5">Find variable</h1>
+		<div class="tw:flex tw:text-ink">
+			<div class="tw:flex tw:items-end tw:gap-2 tw:w-full tw:max-w-2xl">
 				<q-select
 					v-model="targetType"
 					:options="Object.values(['name', 'value'])"
-					borderless
-					class="tw-mr-1"
+					class="tw:w-28 tw:flex-none"
+					label="Search in"
 					color="secondary"
 					dense
 					options-dense
 					:disable="loading"
-					popup-content-class="shadow-black"
 				>
 					<template v-slot:selected>
-						<q-icon
-							:name="targetType === 'name' ? 'sym_o_badge' : 'sym_o_variables'"
-							size="sm"
-						/>
+						{{ targetType === 'name' ? 'Names' : 'Values' }}
 					</template>
 					<template v-slot:option="{ itemProps, opt }">
-						<q-item class="tw-text-secondary" v-bind="itemProps">
-							<q-item-section class="tw-flex">
-								<q-icon
-									:name="
-										opt === NameValue.NAME ? 'sym_o_badge' : 'sym_o_variables'
-									"
-									size="sm"
-								/>
-							</q-item-section>
+						<q-item class="tw:text-ink" v-bind="itemProps">
 							<q-item-section>
-								<q-item-label class="tw-min-w-[5rem]">{{ opt }}</q-item-label>
+								<q-item-label>{{
+									opt === NameValue.NAME ? 'Names' : 'Values'
+								}}</q-item-label>
 							</q-item-section>
 						</q-item>
 					</template>
 				</q-select>
 				<q-input
 					v-model="searchValue"
-					:label="`Find all variables with ${
+					aria-label="Search"
+					:label="`Variables with ${
 						targetType === 'name' ? 'name' : 'value'
 					}${isRegex ? ' using regular expression' : ''}`"
-					class="tw-flex-grow"
+					class="tw:grow tower-mono-input"
 					dense
 					:loading="loading"
 					:disable="loading"
@@ -66,34 +58,31 @@
 					@keyup.enter="search"
 				>
 					<template #append>
-						<q-icon
-							v-if="!isRegex"
-							class="tw-cursor-pointer"
-							name="sym_o_text_fields"
+						<q-btn
+							:aria-pressed="isRegex"
+							:class="{ 'tw:bg-selected tw:text-accent': isRegex }"
+							aria-label="Regular expression"
+							flat
+							icon="sym_o_function"
 							@click="isRegex = !isRegex"
 						>
-							<q-tooltip>Switch to regular expression</q-tooltip>
-						</q-icon>
-						<q-icon
-							v-else
-							class="tw-cursor-pointer"
-							name="sym_o_function"
-							@click="isRegex = !isRegex"
-						>
-							<q-tooltip>Switch to text</q-tooltip>
-						</q-icon>
+							<q-tooltip>Regular expression</q-tooltip>
+						</q-btn>
 					</template>
 				</q-input>
-				<q-btn flat dense class="tw-ml-3" :disable="loading" @click="search">
-					<q-icon name="sym_o_search" />
-					<div class="tw-ml-1.5">Search</div>
-				</q-btn>
+				<q-btn
+					:disable="loading"
+					class="tw:bg-action"
+					flat
+					label="Search"
+					@click="search"
+				/>
 			</div>
 		</div>
 		<q-splitter
 			v-if="treeNodes.length > 0 && !loading"
 			v-model="splitterModel"
-			class="tw-flex tw-h-full tw-mt-3"
+			class="tw:flex tw:h-full tw:mt-3"
 		>
 			<template v-slot:before>
 				<q-tree
@@ -101,16 +90,17 @@
 					:nodes="treeNodes"
 					node-key="id"
 					selected-color="accent"
+					class="tower-tree"
 					v-model:selected="selectedTreeNode"
 				>
 					<template #default-header="{ node }">
 						<q-icon v-if="node.icon" :name="node.icon" size="sm" />
 						<div
-							class="tw-ml-2"
+							class="tw:ml-2"
 							:class="{
-								'tw-font-semibold': !!node.value,
-								'tw-text-disabled': node.name === '__NONE__',
-								'tw-italic': node.name === '__NONE__',
+								'tw:font-semibold': !!node.value,
+								'tw:text-muted': node.name === '__NONE__',
+								'tw:italic': node.name === '__NONE__',
 							}"
 						>
 							{{ node.name === '__NONE__' ? 'EMPTY' : node.name }}
@@ -127,25 +117,25 @@
 				"
 			>
 				<div
-					class="tw-grid tw-grid-cols-2 tw-px-2 tw-gap-3 tw-justify-items-stretch tw-place-items-center tw-text-sm tw-font-semibold tw-min-h-[2.5rem]"
+					class="tower-table-header tw:grid tw:grid-cols-2 tw:px-2 tw:gap-3 tw:items-center"
 				>
-					<div class="tw-text-center">Name</div>
-					<div class="tw-text-center">Value</div>
+					<div>Name</div>
+					<div>Value</div>
 				</div>
 				<q-intersection
 					v-for="(value, index) of treeRef?.getNodeByKey(selectedTreeNode)
 						?.value"
 					:key="`${value.name}_${value.value}_${index}`"
-					class="tw-min-h-[2rem]"
+					class="tw:min-h-8"
 					ssr-prerender
 				>
 					<div
-						class="tw-grid tw-grid-cols-2 tw-gap-3 tw-ml-3 tw-justify-items-stretch tw-place-items-center"
+						class="tower-row tw:grid tw:grid-cols-2 tw:gap-3 tw:items-center"
 					>
-						<div class="fullWordWrap">
+						<div class="fullWordWrap tower-mono">
 							<q-icon
 								v-if="value.global"
-								class="tw-pr-2 filled tw-self-center"
+								class="tw:pr-2 filled tw:self-center"
 								name="sym_o_bookmark"
 								size="sm"
 							>
@@ -153,13 +143,11 @@
 							</q-icon>
 							{{ value.name }}
 						</div>
-						<div
-							class="tw-min-h-[2rem] tw-flex tw-items-center tw-gap-3 tw-text-center"
-						>
-							<q-icon :name="currentTypeIcon(value.type)" size="sm">
-								<q-tooltip>{{ currentTypeText(value.type) }}</q-tooltip>
-							</q-icon>
-							<div class="fullWordWrap tw-flex-grow">
+						<div class="tw:flex tw:items-center tw:gap-3">
+							<div class="tw:w-20 tw:flex-none tw:text-secondary">
+								{{ currentTypeText(value.type) }}
+							</div>
+							<div class="fullWordWrap tower-mono tw:grow">
 								{{ value.value }}
 							</div>
 						</div>
@@ -169,11 +157,11 @@
 		</q-splitter>
 		<div
 			v-else-if="!loading && !emptyOutput"
-			class="tw-w-full tw-flex tw-justify-center tw-items-center tower-max-height"
+			class="tw:w-full tw:flex tw:justify-center tw:items-center tower-max-height"
 		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
+			<div class="tw:text-sm tw:font-medium tw:text-center tw:max-w-md">
 				Use input at the top of the page to find the variable you need
-				<div class="tw-text-center tw-text-xs tw-text-gray-500">
+				<div class="tw:mt-1 tw:text-xs tw:font-normal tw:text-muted">
 					Don't forget to hit the Enter key or click the Search button after you
 					set your criteria
 				</div>
@@ -181,11 +169,11 @@
 		</div>
 		<div
 			v-else-if="!loading && emptyOutput"
-			class="tw-w-full tw-flex tw-justify-center tw-items-center tower-max-height"
+			class="tw:w-full tw:flex tw:justify-center tw:items-center tower-max-height"
 		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
+			<div class="tw:text-sm tw:font-medium tw:text-center tw:max-w-md">
 				It looks like there aren't any variable that fulfill your criteria
-				<div class="tw-text-center tw-text-xs tw-text-gray-500">
+				<div class="tw:mt-1 tw:text-xs tw:font-normal tw:text-muted">
 					Please make sure your criteria are correct
 				</div>
 			</div>
@@ -487,25 +475,6 @@ const sortTree = (tree: Array<QTreeNode>): Array<QTreeNode> => {
 		});
 	}
 	return []; // Return empty array if input tree is empty or null.
-};
-
-/**
- * Retrieves the icon name associated with a given variable type.
- * @param {string} currentType - The type of the variable (e.g., 'string', 'integer').
- * @returns {string | undefined} The icon name if found, otherwise undefined.
- */
-const currentTypeIcon = (currentType: string): string | undefined => {
-	if (currentType) {
-		// Find the type option that matches the currentType.
-		const found = typeOptions.find((el) => {
-			return el.value === currentType;
-		});
-
-		if (found) {
-			return found.icon; // Return the icon string.
-		}
-	}
-	return undefined; // Return undefined if type is not found or input is invalid.
 };
 
 /**

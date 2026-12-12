@@ -17,10 +17,10 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col justify-between tw-h-full">
+	<div class="tw:flex tw:flex-col justify-between tw:h-full">
 		<q-dialog v-model="deleteGroupDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Delete {{ currentGroup?.name }}</div>
 				</q-card-section>
 
@@ -40,10 +40,10 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-h-full tw-flex tw-flex-col tw-items-center tw-overflow-auto">
+		<div class="tw:flex tw:flex-col tw:items-start tw:overflow-auto">
 			<tower-select
 				label="Group name"
-				class="tw-w-[33.3%]"
+				class="tw:w-full tw:max-w-md"
 				option-label="name"
 				:options="allGroups"
 				v-model="currentGroup"
@@ -54,6 +54,7 @@
 				</template>
 				<template #after>
 					<q-btn
+						:aria-label="currentGroup?._id ? 'Delete' : 'Add'"
 						v-if="inputValue || currentGroup"
 						flat
 						padding="sm"
@@ -65,9 +66,9 @@
 				</template>
 			</tower-select>
 		</div>
-		<div class="tw-mt-6 tower-min-height" v-if="currentGroup">
+		<div class="tw:mt-6 tower-min-height" v-if="currentGroup">
 			<search-toolbar
-				class="tw-mb-3"
+				class="tw:mb-3"
 				:export-enabled="false"
 				:showDiffEnabled="false"
 				v-model:filter="filter"
@@ -256,7 +257,6 @@ const saveChanges = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Group data saved successfully',
 	});
 
@@ -295,7 +295,6 @@ const deleteGroup = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error deleting group',
 		});
@@ -306,7 +305,6 @@ const deleteGroup = async () => {
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Group removed successfully',
 	});
 
