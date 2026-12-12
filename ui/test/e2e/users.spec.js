@@ -167,7 +167,7 @@ test('adds a user with a temporary password', async ({ page }) => {
 	await page.getByRole('button', { name: 'Add user' }).click();
 	await page.getByLabel('Username').fill(local);
 	await expect(
-		page.getByText('A user with this username exists already'),
+		page.getByText('A user with this username exists already').first(),
 	).toBeVisible();
 	await expect(
 		page.getByRole('button', { name: 'Save changes' }),

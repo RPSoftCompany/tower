@@ -231,12 +231,16 @@ comparison table (`.tower-data-card__scroll`), or an empty state.
   `components/settings/settingsContextNav.vue`, a 12 rem vertical list with
   icons and `aria-current="page"`. A category with one section (Audit) has no
   list. Under 900 px the list wraps into a row above the content.
-- **Master-detail** (Users): `.tower-master-detail` with a 22 rem
+- **Master-detail** (Users, Groups): `.tower-master-detail` with a 22 rem
   `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
   search, `.tower-entity-item` rows with icon, name, type and a status label)
   and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px accent edge.
   Up and down move between rows. Under 1100 px the list and the details take
   turns, with "All users" to go back.
+- **Shared pieces**: `settingsEntityList.vue` (header, count, search, loading,
+  error, empty and no-match states, arrow keys), `settingsEntityItem.vue`
+  (a row), `unsavedSwitchDialog.vue` (Keep editing / Discard changes / Save
+  changes before another entity is opened).
 - **Sections** (`settingsSection.vue`): icon, title, one-line purpose, body.
   Read-only properties use `.tower-meta-grid` (`dl`); operations use
   `settingsActionRow.vue` (what it does on the left, its control on the right).
@@ -271,3 +275,38 @@ Deviations from the Users specification:
 - Temporarily blocked accounts (too many failed logins) show "Temporarily
   blocked"; the page cannot lift that state, as before.
 - The search filters the list in the browser; the API returns every user.
+
+Groups:
+
+- The permission editor (`components/settings/permissionEditor.vue`) lists
+  every permission once, in categories: Administration, Configuration, Base
+  values, Constant variables, one per base for the permissions made on the
+  Custom permissions page ("Environment values": View PROD, Modify PROD,
+  Modify constants of PROD), then Other permissions. Labels and categories
+  come from `pages/settings/types/permissions.ts` and are presentation only;
+  unknown permissions show their identifier as the label. Permissions a group
+  still has after the permission itself was deleted are listed too.
+- Rows: a native checkbox (`.tower-checkbox`; the reset removes the native
+  look, `appearance: auto` restores it), the label, the identifier in mono,
+  what it allows. An unsaved change has an accent edge and "Will be granted" /
+  "Will be revoked". Category headers (`.tower-permission-category`) toggle
+  the category and show "n of m granted", and "n unsaved" when closed. While
+  filtering every matching category is open.
+- Granted only also keeps permissions changed and not saved, so a revoked one
+  does not vanish under the pointer.
+- Granting or revoking Administrator is confirmed when saving, not while
+  editing. Permissions are read from a user's groups on every request, so the
+  confirmation says the change applies from the members' next request.
+
+Deviations from the Groups specification:
+
+- Saving sends one request per granted or revoked permission, as before. If one
+  fails, the page reloads the group and keeps the changes that were not saved.
+  There is no conflict detection: another administrator's changes to the same
+  group are not detected.
+- Settings is only for administrators, so the editor has no read-only state.
+- The overflow menu holds Delete group, which existed before; groups cannot be
+  renamed. Deleting a group does not remove its name from its members, so a
+  group created later with the same name applies to them again.
+- The group list shows the saved count; the selected group adds "unsaved
+  changes" while it has some.

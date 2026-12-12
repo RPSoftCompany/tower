@@ -18,29 +18,14 @@
 
 <template>
 	<div class="tower-master-detail">
-		<!-- Unsaved changes, before another user is shown -->
-		<q-dialog v-model="switchDialog">
-			<q-card class="tw:w-110 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Unsaved changes</div>
-				</q-card-section>
-				<q-card-section>
-					The changes to <strong>{{ currentUserClone?.display }}</strong> have
-					not been saved. Discard them and open
-					<strong>{{ pendingUser?.display ?? 'the new user' }}</strong>?
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Keep editing" />
-					<q-btn
-						v-close-popup
-						class="tw:bg-action"
-						flat
-						label="Discard changes"
-						@click="confirmSwitch"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="!saveBlockedText"
+			:current="currentUserClone?.display || 'the new user'"
+			:next="pendingUser?.display ?? 'the new user'"
+			@discard="confirmSwitch"
+			@save="saveAndSwitch"
+		/>
 
 		<!-- Consequential operations are confirmed -->
 		<q-dialog v-model="confirmDialog.open">
@@ -80,122 +65,40 @@
 		</q-dialog>
 
 		<!-- Users -->
-		<section
+		<settings-entity-list
 			v-show="!narrow || !detailOpen"
-			aria-labelledby="tower-users-title"
-			class="tower-entity-list"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading"
+			:shown="filteredUsers.length"
+			:total="allUsers.length"
+			add-label="Add user"
+			empty-icon="sym_o_person_off"
+			empty-text="Add a user to give someone access to Tower."
+			empty-title="No users yet"
+			search-label="Find user"
+			title="Users"
+			@add="requestSelect('new')"
+			@retry="getUsers"
 		>
-			<header class="tower-entity-list__header">
-				<div class="tw:flex tw:items-baseline tw:gap-2 tw:min-w-0">
-					<h2 id="tower-users-title" class="tower-entity-list__title">Users</h2>
-					<span v-if="!loading && !loadError" class="tower-entity-list__count">
-						{{ countText }}
-					</span>
-				</div>
-				<q-btn
-					class="tw:bg-action tw:ml-auto"
-					flat
-					icon="sym_o_add"
-					label="Add user"
-					no-caps
-					@click="requestSelect('new')"
-				/>
-			</header>
-			<div class="tower-entity-list__search">
-				<q-input
-					v-model="search"
-					aria-label="Find user"
-					clear-icon="sym_o_close"
-					clearable
-					dense
-					outlined
-					placeholder="Find user..."
+			<settings-entity-item
+				v-for="user of filteredUsers"
+				:key="user._id ?? user.username"
+				:active="user._id === selectedId"
+				:icon="userIcon(user)"
+				:meta="user.technicalUser ? 'Technical' : authLabel(user.type)"
+				:name="user.display ?? user.username"
+				@select="requestSelect(user._id ?? '')"
+			>
+				<span
+					:class="`tower-status--${statusOf(user).tone}`"
+					class="tower-status"
 				>
-					<template #prepend>
-						<q-icon name="sym_o_search" size="1rem" />
-					</template>
-				</q-input>
-			</div>
-
-			<div class="tower-entity-list__items">
-				<div
-					v-if="loading && allUsers.length === 0"
-					class="tower-entity-list__state"
-				>
-					<q-spinner size="1.25rem" />
-					<span>Loading users…</span>
-				</div>
-				<empty-state
-					v-else-if="loadError"
-					error
-					icon="sym_o_error"
-					text="Check your connection and try again."
-					title="Users could not be loaded"
-				>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_refresh"
-						label="Try again"
-						@click="getUsers"
-					/>
-				</empty-state>
-				<empty-state
-					v-else-if="allUsers.length === 0"
-					icon="sym_o_person_off"
-					text="Add a user to give someone access to Tower."
-					title="No users yet"
-				/>
-				<empty-state
-					v-else-if="filteredUsers.length === 0"
-					icon="sym_o_search_off"
-					title="No users match your search."
-				>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						label="Clear search"
-						@click="search = ''"
-					/>
-				</empty-state>
-				<ul v-else aria-label="Users" class="tower-entity-list__list">
-					<li v-for="user of filteredUsers" :key="user._id">
-						<button
-							:aria-current="user._id === selectedId ? 'true' : undefined"
-							:class="{
-								'tower-entity-item--active': user._id === selectedId,
-							}"
-							class="tower-entity-item"
-							type="button"
-							@click="requestSelect(user._id ?? '')"
-							@keydown.down.prevent="moveFocus($event, 1)"
-							@keydown.up.prevent="moveFocus($event, -1)"
-						>
-							<q-icon
-								:name="userIcon(user)"
-								aria-hidden="true"
-								class="tower-entity-item__icon"
-								size="1.125rem"
-							/>
-							<span class="tw:flex-1 tw:min-w-0">
-								<span :title="user.display" class="tower-entity-item__name">{{
-									user.display
-								}}</span>
-								<span class="tower-entity-item__meta">{{
-									user.technicalUser ? 'Technical' : authLabel(user.type)
-								}}</span>
-							</span>
-							<span
-								:class="`tower-status--${statusOf(user).tone}`"
-								class="tower-status"
-							>
-								{{ statusOf(user).label }}
-							</span>
-						</button>
-					</li>
-				</ul>
-			</div>
-		</section>
+					{{ statusOf(user).label }}
+				</span>
+			</settings-entity-item>
+		</settings-entity-list>
 
 		<!-- The chosen user -->
 		<section
@@ -570,11 +473,7 @@
 			</template>
 			<save-panel
 				v-if="currentUserClone"
-				:blocked-text="
-					isNew && usernameRule(currentUserClone.username) !== true
-						? String(usernameRule(currentUserClone.username))
-						: ''
-				"
+				:blocked-text="saveBlockedText"
 				:change-count="changeCount"
 				:loading="saving"
 				:save-enabled="isDifferent"
@@ -594,6 +493,9 @@ import { towerAxios } from 'boot/axios';
 import { Group } from 'pages/settings/types/group';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import SettingsActionRow from 'components/settings/settingsActionRow.vue';
 import { copyToClipboard, useQuasar } from 'quasar';
@@ -734,6 +636,15 @@ const changeCount = computed(() => {
 	].filter(Boolean).length;
 });
 
+const saveBlockedText = computed(() => {
+	if (!isNew.value || !currentUserClone.value) {
+		return '';
+	}
+
+	const result = usernameRule(currentUserClone.value.username);
+	return result === true ? '' : result;
+});
+
 const isDifferent = computed(() => {
 	if (isNew.value) {
 		return !!currentUserClone.value;
@@ -794,19 +705,6 @@ const usernameRule = (value: string) => {
 	}
 
 	return true;
-};
-
-/**
- * Up and down move between users without leaving the list
- */
-const moveFocus = (event: KeyboardEvent, step: number) => {
-	const buttons = Array.from(
-		(event.currentTarget as HTMLElement)
-			.closest('ul')
-			?.querySelectorAll<HTMLElement>('button.tower-entity-item') ?? [],
-	);
-	const index = buttons.indexOf(event.currentTarget as HTMLElement);
-	buttons[index + step]?.focus();
 };
 
 const filterGroups = (
@@ -887,6 +785,15 @@ const requestSelect = (id: string) => {
 	}
 
 	select(id);
+};
+
+const saveAndSwitch = async () => {
+	const next = pendingId.value;
+	if (await saveUser()) {
+		if (next) {
+			select(next);
+		}
+	}
 };
 
 const confirmSwitch = () => {
@@ -1053,8 +960,8 @@ const showTemporaryPassword = (username: string, password: string) => {
  * saveUser
  */
 const saveUser = async () => {
-	if (!currentUserClone.value) {
-		return;
+	if (!currentUserClone.value || saving.value) {
+		return false;
 	}
 
 	const creating = isNew.value;
@@ -1122,7 +1029,7 @@ const saveUser = async () => {
 		});
 
 		saving.value = false;
-		return;
+		return false;
 	}
 
 	$q.notify({
@@ -1133,6 +1040,7 @@ const saveUser = async () => {
 
 	saving.value = false;
 	await nextTick();
+	return true;
 };
 
 //====================================================
