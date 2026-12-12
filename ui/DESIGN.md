@@ -424,3 +424,62 @@ Deviations from the Promotions specification:
 - Settings is only for administrators, so there is no read-only state.
 - If a source has more than one promotion document (there is no unique index),
   the first one is shown and saved, as before.
+
+## Hooks
+
+Master-detail: models with their events (lifecycle methods) on the left, then
+the hooks of one event, each an expandable editor.
+
+What the backend does: each model and event is one document, created at
+startup, holding its hooks in calling order. Hooks are called one after
+another in that order. A `before…` hook gets the submitted data; if it fails or
+answers with an error, the change is rejected and the hooks after it are not
+called. An `after…` hook is called once the change is made; a failure is only
+logged. Configuration · After create is also called for the configurations a
+changed constant variable applies to. The event descriptions say only this.
+
+- All events and their hooks are read in one request (`GET /hooks`), so the
+  counts in the list are exact. Models and events are named from their
+  identifiers (`ConfigurationModel` → Configuration model, `beforeCreate` →
+  Before create), and the identifier is shown under the event's name.
+- A hook shows its HTTP method, URL and header count when closed; open, it
+  has the HTTP method, Destination URL, HTTP headers (inline table, Add header
+  focuses the new name) and Request body (the Liquid template, sent with POST,
+  PUT and PATCH only, as the backend does). All properties the page had are
+  kept; the Set headers dialog is gone.
+- Adding, changing and deleting hooks of one event are staged and saved
+  together with the existing requests, one per hook: deletions, then changes
+  and additions in order. A new hook goes at the end, as the backend appends
+  it. After a failure the page reloads the event and keeps what was not saved.
+- URL rules are the ones the page had: not empty, starting with http:// or
+  https://, not twice in the event. They are checked on new and changed hooks;
+  the save bar says how many hooks need fixing and each hook shows its error
+  when closed.
+- Switching events with unsaved hooks asks to keep editing, discard or save.
+- "Variables you can use" under the request body lists what the template of
+  the event gets (`templateVariables`), checked against a running backend:
+  before an event, the submitted data (base model values, `variables`, …);
+  after it, the saved record too (`id`, `version`, `effectiveDate`,
+  `createdBy`, …). A missing value renders as nothing. It links to the
+  LiquidJS documentation (introduction and filters): hooks use plain LiquidJS,
+  without the `tower_*` filters of endpoints. The URL and header
+  values are not templates: the backend sends them as entered, and the page
+  says so.
+
+Deviations from the Hooks specification:
+
+- Hooks have no name, so a hook is identified by its HTTP method and URL.
+- Deleting a saved hook was immediate; it is now confirmed and staged until
+  Save (with Undo), like the other Settings pages.
+- Header values are stored and returned in plain text; Tower has no secret
+  handling for them, so they are shown as entered. They are not put in
+  summaries, dialogs or notifications.
+- No header rules were added: names may be empty or repeated, as before. When
+  a name repeats, the backend sends the last value.
+- Settings is only for administrators, so there is no read-only state.
+
+Fixed along the way: the delete button of the Set headers dialog did nothing,
+and the Liquid editors (here and in Endpoints and templates) were empty in
+builds, because Quasar turns off Vue's Options API, which vue3-ace-editor uses
+to start (`vueOptionsAPI: true` in `quasar.config.js`). The Settings context
+navigation wraps long labels instead of cutting them.
