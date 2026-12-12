@@ -595,10 +595,40 @@ Deviations from the Connections specification:
   credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- Vault tokens are a list of base model values with a remove button, and an
-  add row, instead of one select per base model.
 - SCP, Secrets Manager, Key Vault and Kubernetes keep their connection
   selector, items and validation; only their layout, credential fields and
   test changed. They have no activation switch, because the backend has none
   for them, and no Discard.
 - Settings is only for administrators, so there is no read-only state.
+
+### Vault
+
+- Token configuration is a radio group, Shared token or Per-base-value
+  tokens, stored as `useGlobalToken` as before. Both modes keep their
+  settings: switching shows the other editor and changes nothing else, and
+  changes made to the table stay pending, with a note in shared mode.
+- Token assignments are a table (Base with its icon, Value, Token, actions)
+  in the order they are saved. Vault tries the configuration's base values
+  one after another, so the order of the table is not an evaluation order and
+  the page does not suggest one.
+- Add token opens an inline form: Base (in hierarchy order, with icons),
+  Value (loaded for the chosen base; a late answer for another base is
+  dropped) and the token. A base value has one token, as before: a second
+  one is refused with a message, never replaced silently.
+- Replace opens an empty token field under the row, so changing a token does
+  not show the old one. Remove of a saved token keeps the row, struck
+  through, with "Removed when you save" and Keep; remove of a new one just
+  takes it away. Rows show "New token" or "Replacement pending".
+- Every added, replaced or removed token counts as one change in the save
+  bar.
+- The test result says "Vault server responded" and that token validity and
+  access to secrets were not checked, which is all the test does.
+
+Deviations from the Vault specification:
+
+- The backend sends saved tokens to the page decrypted (see Connections), so
+  the table shows a fixed mask for a token that is there and "No token" for
+  an empty one; the shared token keeps its reveal button.
+- No read-only state: Settings is only for administrators.
+- No base value is preselected and nothing is sorted beyond what the backend
+  returns: values come in name order, as before.

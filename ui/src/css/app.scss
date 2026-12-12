@@ -3396,7 +3396,7 @@ textarea:-webkit-autofill {
 
 .tower-hook-event__id {
 	color: var(--tower-text-secondary);
-	font-family: var(--tower-font-mono, monospace);
+	font-family: var(--tower-font-mono);
 	font-size: var(--tower-text-label);
 }
 
@@ -3485,7 +3485,7 @@ textarea:-webkit-autofill {
 	padding: 0.125rem 0.375rem;
 	border: 1px solid var(--tower-border);
 	border-radius: 0.25rem;
-	font-family: var(--tower-font-mono, monospace);
+	font-family: var(--tower-font-mono);
 	font-size: var(--tower-text-label);
 	font-weight: 600;
 	text-align: center;
@@ -3499,7 +3499,7 @@ textarea:-webkit-autofill {
 
 .tower-hook__url {
 	overflow: hidden;
-	font-family: var(--tower-font-mono, monospace);
+	font-family: var(--tower-font-mono);
 	font-size: var(--tower-text-control);
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -4218,6 +4218,15 @@ textarea:-webkit-autofill {
 	overflow-wrap: anywhere;
 }
 
+.tower-connection-result__note {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	margin-top: 0.125rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
 .tower-connection-result__time {
 	margin-top: 0.125rem;
 	color: var(--tower-text-muted);
@@ -4238,54 +4247,199 @@ textarea:-webkit-autofill {
 	}
 }
 
-.tower-token-list {
-	margin: 0.75rem 0 0;
-	padding: 0;
-	border: 1px solid var(--tower-border);
-	border-radius: var(--tower-radius-control);
-	list-style: none;
+// Vault: how tokens are chosen, then the shared token or the table
+.tower-token-mode {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.25rem;
+	padding-bottom: 1rem;
+	border-bottom: 1px solid var(--tower-border);
 }
 
-.tower-token-list__row {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+.tower-token-mode__title {
+	margin-bottom: 0.25rem;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
 
-	& + & {
-		border-top: 1px solid var(--tower-border);
+.tower-token-mode__option {
+	align-items: flex-start;
+
+	.q-radio__label {
+		display: flex;
+		flex-direction: column;
+		padding-top: 0.3125rem;
 	}
 }
 
-.tower-token-list__model {
-	display: flex;
-	flex: 0 0 12rem;
-	flex-direction: column;
-	min-width: 0;
+.tower-token-mode__label {
+	font-size: var(--tower-text-control);
+	font-weight: 500;
 }
 
-.tower-token-list__base {
+.tower-token-mode__text,
+.tower-token-assignments__count {
 	color: var(--tower-text-secondary);
 	font-size: var(--tower-text-label);
 }
 
-.tower-token-list__name {
-	overflow: hidden;
-	font-size: var(--tower-text-control);
-	font-weight: 500;
-	text-overflow: ellipsis;
+.tower-token-shared {
+	display: flex;
+	flex-direction: column;
+	padding-top: 1rem;
 }
 
-.tower-token-add {
+.tower-token-assignments {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding-top: 1rem;
+}
+
+.tower-token-assignments__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 0.75rem;
+}
+
+.tower-token-assignments__title {
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
+
+.tower-token-assignments__empty {
+	padding: 1rem;
+	border: 1px dashed var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	text-align: center;
+}
+
+.tower-token-assignments__note {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+
+	.q-icon {
+		margin-top: 0.0625rem;
+	}
+}
+
+.tower-token-create {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0.875rem 1rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-token-create__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+.tower-token-table {
+	width: 100%;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: var(--tower-text-control);
+
+	th {
+		height: 2rem;
+		padding: 0 0.75rem;
+		border-bottom: 1px solid var(--tower-border);
+		background-color: var(--tower-surface-subtle);
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+		font-weight: 600;
+		text-align: left;
+
+		&:first-child {
+			border-top-left-radius: var(--tower-radius-control);
+		}
+
+		&:last-child {
+			border-top-right-radius: var(--tower-radius-control);
+		}
+	}
+
+	td {
+		height: 2.5rem;
+		padding: 0.25rem 0.75rem;
+		vertical-align: middle;
+		overflow-wrap: break-word;
+	}
+
+	tbody tr + tr td {
+		border-top: 1px solid var(--tower-border);
+	}
+
+	// The editor belongs to the row above it
+	tbody tr.tower-token-table__editor td {
+		border-top: 0;
+		padding-top: 0;
+	}
+}
+
+.tower-token-table__base {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.tower-token-table__icon {
+	color: var(--tower-text-secondary);
+}
+
+.tower-token-table__value {
+	font-family: var(--tower-font-mono);
+}
+
+.tower-token-table__mask {
+	letter-spacing: 0.125em;
+}
+
+.tower-token-table__none {
+	color: var(--tower-text-muted);
+}
+
+.tower-token-table__state {
+	margin: 0 0 0 0.75rem;
+}
+
+.tower-token-table__action {
+	color: var(--tower-text-secondary);
+}
+
+.tower-token-table__actions {
+	width: 1%;
+	white-space: nowrap;
+	text-align: right;
+}
+
+.tower-token-table__row--removed
+	td:not(.tower-token-table__actions)
+	> *:not(.tower-pending) {
+	color: var(--tower-text-muted);
+	text-decoration: line-through;
+}
+
+.tower-token-replace {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.75rem;
-	margin-top: 0.75rem;
-}
-
-.tower-token-add__field {
-	flex: 1 1 12rem;
+	gap: 0.5rem;
 }
 
 // The sections of the selected connection, on pages with several connections

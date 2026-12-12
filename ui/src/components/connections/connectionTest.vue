@@ -69,7 +69,7 @@
 							outdated
 								? 'Result out of date'
 								: result.ok
-									? 'Connection successful'
+									? (successTitle ?? 'Connection successful')
 									: 'Connection failed'
 						}}
 					</div>
@@ -79,6 +79,13 @@
 							check the current ones.
 						</template>
 						<template v-else>{{ result.message }}</template>
+					</div>
+					<div
+						v-if="result.ok && !outdated && successNote"
+						class="tower-connection-result__note"
+					>
+						<q-icon name="sym_o_info" size="0.875rem" />
+						<span>{{ successNote }}</span>
 					</div>
 					<div class="tower-connection-result__time">
 						Tested at {{ result.time }}
@@ -105,6 +112,9 @@ const props = defineProps<{
 	successText: string;
 	// Why testing is not possible now, if it is not
 	blockedText?: string | undefined;
+	// Shown with a success, for what the test does not check
+	successTitle?: string | undefined;
+	successNote?: string | undefined;
 }>();
 
 interface Result {

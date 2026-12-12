@@ -123,41 +123,157 @@ test('saves and discards LDAP changes', async ({ page }) => {
 	await expect(saveBar(page)).toBeHidden();
 });
 
-test('adds and removes Vault tokens', async ({ page }) => {
+const vaultOf = async (token) =>
+	(await connectionsOf(token)).find((el) => el.system === 'Vault');
+
+// Two values of the first base, with a clean Vault in per-value mode
+const openVault = async (page, tokens = []) => {
 	const token = await getAdminToken();
+	const base = (await api('GET', '/baseConfigurations', null, token))[0].name;
+	const values = (await api('GET', '/configurationModels', null, token))
+		.filter((el) => el.base === base)
+		.map((el) => el.name)
+		.slice(0, 2);
+	const vault = await vaultOf(token);
+	await api(
+		'PATCH',
+		'/connections',
+		{
+			...vault,
+			useGlobalToken: false,
+			globalToken: '',
+			tokens: tokens.map((value, index) => ({
+				base,
+				name: values[index],
+				token: value,
+			})),
+		},
+		token,
+	);
 	await loginAsAdmin(page);
 	await page.goto('/settings/connections/vault');
-	await expect(page.getByRole('heading', { name: 'Vault' })).toBeVisible();
+	await expect(page.getByText('Token assignments')).toBeVisible();
+	return { token, base, values };
+};
 
-	const useGlobal = page.getByRole('switch', {
-		name: 'Use one token for all requests',
-	});
-	if ((await useGlobal.getAttribute('aria-checked')) === 'true') {
-		await useGlobal.click();
-	}
-	const bases = await api('GET', '/baseConfigurations', null, token);
-	const base = bases[0].name;
-	const model = (await api('GET', '/configurationModels', null, token)).find(
-		(el) => el.base === base,
-	).name;
+test('adds a Vault token with the inline form', async ({ page }) => {
+	const { token, base, values } = await openVault(page, ['qa-saved']);
+	await expect(page.getByText('1 configured token')).toBeVisible();
 
-	await page.getByRole('combobox', { name: 'Base', exact: true }).click();
-	await page.getByRole('option', { name: base, exact: true }).click();
-	await page.getByRole('combobox', { name: 'Value', exact: true }).click();
-	await page.getByRole('option', { name: model, exact: true }).click();
 	await page.getByRole('button', { name: 'Add token' }).click();
-	const input = page.locator(`input[data-token="${base}/${model}"]`);
-	await expect(input).toBeFocused();
-	await input.fill('qa-token');
+	await expect(
+		page.getByRole('combobox', { name: 'Base', exact: true }),
+	).toBeFocused();
+	await expect(saveBar(page)).toBeHidden();
+	const form = page.locator('.tower-token-create');
+	const choose = async (value) => {
+		await page.getByRole('combobox', { name: 'Base', exact: true }).click();
+		await page.getByRole('option', { name: base, exact: true }).click();
+		await page.getByRole('combobox', { name: 'Value', exact: true }).click();
+		await page.getByRole('option', { name: value, exact: true }).click();
+	};
+	await choose(values[0]);
+	await expect(
+		form.getByText('This base value has a token already'),
+	).toBeVisible();
+	await form.getByLabel('Vault token', { exact: true }).fill('qa-new');
+	await expect(form.getByRole('button', { name: 'Add token' })).toBeDisabled();
+
+	await choose(values[1]);
+	await form.getByRole('button', { name: 'Add token' }).click();
+	await expect(form).toBeHidden();
+	await expect(page.getByText('2 configured tokens')).toBeVisible();
+	await expect(page.getByText('New token', { exact: true })).toBeVisible();
+	await expect(page.getByText('qa-new')).toBeHidden();
 
 	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
 	await expect(saveBar(page)).toBeHidden();
-	const vault = (await connectionsOf(token)).find(
-		(el) => el.system === 'Vault',
+	expect((await vaultOf(token)).tokens).toEqual([
+		expect.objectContaining({ base, name: values[0], token: 'qa-saved' }),
+		expect.objectContaining({ base, name: values[1], token: 'qa-new' }),
+	]);
+});
+
+test('replaces and removes Vault tokens until saved', async ({ page }) => {
+	const { token, base, values } = await openVault(page, ['qa-one', 'qa-two']);
+
+	await page
+		.getByRole('button', {
+			name: `Replace the Vault token for ${base}: ${values[0]}`,
+		})
+		.click();
+	const replacement = page.getByLabel(
+		`New Vault token for ${base}: ${values[0]}`,
+		{ exact: true },
 	);
-	expect(vault.tokens).toContainEqual(
-		expect.objectContaining({ base, name: model, token: 'qa-token' }),
+	await expect(replacement).toBeFocused();
+	await expect(replacement).toHaveValue('');
+	await replacement.fill('qa-replaced');
+	await page.getByRole('button', { name: 'Replace token' }).click();
+	await expect(page.getByText('Replacement pending')).toBeVisible();
+
+	await page
+		.getByRole('button', {
+			name: `Remove Vault token for ${base}: ${values[1]}`,
+		})
+		.click();
+	await expect(page.getByText('Removed when you save')).toBeVisible();
+	await expect(saveBar(page)).toContainText('2 unsaved changes');
+	await page
+		.getByRole('button', {
+			name: `Keep the Vault token for ${base}: ${values[1]}`,
+		})
+		.click();
+	await expect(page.getByText('Removed when you save')).toBeHidden();
+	await page
+		.getByRole('button', {
+			name: `Remove Vault token for ${base}: ${values[1]}`,
+		})
+		.click();
+
+	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	await expect(saveBar(page)).toBeHidden();
+	expect((await vaultOf(token)).tokens).toEqual([
+		expect.objectContaining({ base, name: values[0], token: 'qa-replaced' }),
+	]);
+});
+
+test('keeps the tokens of the other mode', async ({ page }) => {
+	const { token } = await openVault(page, ['qa-one']);
+
+	await page.getByRole('radio', { name: /^Shared token/ }).click();
+	await expect(page.getByText('Changes when you save')).toBeVisible();
+	await expect(page.getByText('No token configured.')).toBeVisible();
+	await page.getByLabel('Vault token', { exact: true }).fill('qa-shared');
+	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	await expect(saveBar(page)).toBeHidden();
+
+	const vault = await vaultOf(token);
+	expect(vault.useGlobalToken).toBe(true);
+	expect(vault.globalToken).toBe('qa-shared');
+	expect(vault.tokens).toHaveLength(1);
+
+	await page.getByRole('radio', { name: /^Per-base-value tokens/ }).click();
+	await expect(page.getByText('1 configured token')).toBeVisible();
+	await saveBar(page).getByRole('button', { name: 'Discard' }).click();
+	await expect(page.getByLabel('Vault token', { exact: true })).toHaveValue(
+		'qa-shared',
 	);
+});
+
+test('says what a Vault test does not check', async ({ page }) => {
+	await openVault(page);
+	await page.route('**/connections/testConnection?type=Vault', (route) =>
+		route.fulfill({ status: 204 }),
+	);
+	await page.getByRole('button', { name: 'Test connection' }).click();
+	await expect(page.getByText('Vault server responded')).toBeVisible();
+	await expect(
+		page.getByText(
+			'Token validity and access to Vault secrets have not been verified.',
+		),
+	).toBeVisible();
+	await expect(saveBar(page)).toBeHidden();
 });
 
 test('tests a new Kubernetes connection inline', async ({ page }) => {
