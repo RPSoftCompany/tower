@@ -343,3 +343,44 @@ Deviations from the Custom permissions specification:
   one fails, the page reloads the permissions and keeps the changes not saved
   yet. There is no conflict detection.
 - Settings is only for administrators, so there is no read-only state.
+
+## Base models
+
+Not a master-detail: the ordered list is the object being edited. One
+container of at most 62 rem (`.tower-hierarchy`) with the title, "n hierarchy
+levels", the description and Add base model; an inline form for a new one; a
+table (handle, Level 01…, icon and name, Changes, actions); a removal list; and
+a note on what the order means.
+
+- Everything is staged until Save, as before: adding, deleting, reordering and
+  changing icons. Discard restores the saved hierarchy.
+- New base models go at the end with a random icon, as before; the icon can be
+  changed with the icon button (picker with a filter, keyboard accessible). The
+  naming rule is the existing one (letters and spaces); a name already in the
+  list is reported before saving, since the backend rejects it.
+- Reordering: drag the handle (the row is the drag image; a 2 px accent line
+  shows where it goes, before or after the row under the pointer; ending
+  without a drop changes nothing), or Move up / Move down, which keep the focus
+  on the arrow and announce the new level. "Moved from level n" marks only the
+  base models moved on purpose (`movedKeys`, longest run still in saved order,
+  preferring the ones the user moved), not those shifted by others.
+- Deleting a saved base model is confirmed and staged ("Deleted when you
+  save", with Undo). Removing an unsaved one needs no confirmation.
+- Saving with deletions or reordered saved levels shows the previous and the
+  updated order first.
+
+Deviations from the Base models specification:
+
+- The deletion dialog no longer says the values of the base model are deleted:
+  the backend deletes only the base model and its index, so its values stay
+  stored but are not shown. Configurations saved with it can no longer be
+  chosen by it.
+- The note under the table states what the order is used for: constant
+  variables are inherited along it, so changing it changes which constants
+  apply to which configurations.
+- Saving is not atomic, as before: deletions, then every base model with its
+  level, one request each. If one fails, the page reloads the hierarchy and
+  keeps the changes not saved yet.
+- Settings is only for administrators, so there is no read-only state.
+- Two existing bugs are fixed: removing one unsaved base model removed every
+  unsaved one, and a failed save left the page saving forever.
