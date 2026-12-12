@@ -282,7 +282,7 @@ Groups:
   every permission once, in categories: Administration, Configuration, Base
   values, Constant variables, one per base for the permissions made on the
   Custom permissions page ("Environment values": View PROD, Modify PROD,
-  Modify constants of PROD), then Other permissions. Labels and categories
+  Modify constants of PROD, each saying what it allows), then Other permissions. Labels and categories
   come from `pages/settings/types/permissions.ts` and are presentation only;
   unknown permissions show their identifier as the label. Permissions a group
   still has after the permission itself was deleted are listed too.
@@ -310,3 +310,36 @@ Deviations from the Groups specification:
   group created later with the same name applies to them again.
 - The group list shows the saved count; the selected group adds "unsaved
   changes" while it has some.
+
+Custom permissions:
+
+- Bases in the order of the configuration model, with their own icons and
+  "n selected" (saved, counted from the permissions loaded once, not one
+  request per base) and "· n unsaved". No search and no Add: bases are managed
+  elsewhere.
+- Selecting a value creates its three permissions (View, Modify, Modify
+  constants); deselecting deletes them, as before. The section description
+  says what that means: once its View permission exists, a value is hidden
+  from every non-administrator who does not have it (`getHiddenModels` in the
+  backend).
+- Values: a list with a header band (Base value / Changes), a native checkbox
+  next to each name, a filter and a segmented control
+  (`components/basic/segmentedControl.vue`, native radio buttons) for All /
+  Selected / Not selected, counting the current state. Changed values have the
+  selection tint and "Newly selected" / "Deselected", and stay visible under
+  Selected and Not selected until saved or undone.
+- Saving is confirmed, listing the values selected and deselected and what
+  follows; groups that still list the permissions of a value being selected
+  are named, since they get them again.
+
+Deviations from the Custom permissions specification:
+
+- Unsaved selections are kept when switching bases, as before, so switching
+  does not ask; the base list shows which bases have unsaved changes, and Save
+  and Discard apply to all of them. The save bar therefore shows no base name.
+- The selected count in the base list is the saved one; the header and the
+  segmented control count the current state.
+- Saving creates and deletes permissions one request at a time, as before. If
+  one fails, the page reloads the permissions and keeps the changes not saved
+  yet. There is no conflict detection.
+- Settings is only for administrators, so there is no read-only state.

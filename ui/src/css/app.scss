@@ -2779,3 +2779,120 @@ textarea:-webkit-autofill {
 .q-item.tower-menu-destructive {
 	color: var(--tower-error);
 }
+
+// A list without a search: the header carries the separator
+.tower-entity-list__header:has(+ .tower-entity-list__items) {
+	padding-bottom: 0.875rem;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+/**
+	Segmented control: one of a few options
+ */
+.tower-segmented {
+	display: inline-flex;
+	flex: none;
+	padding: 0.1875rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-segmented__option {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.75rem;
+	padding: 0 0.75rem;
+	border-radius: calc(var(--tower-radius-control) - 2px);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+	white-space: nowrap;
+	cursor: pointer;
+
+	&:hover {
+		color: var(--tower-text);
+	}
+
+	&:has(input:focus-visible) {
+		outline: 2px solid var(--tower-accent);
+		outline-offset: 1px;
+	}
+}
+
+.tower-segmented__option--active {
+	background-color: var(--tower-surface-selected);
+	color: var(--tower-text);
+	font-weight: 500;
+}
+
+/**
+	Values of a base, each with a checkbox next to its name
+ */
+.tower-value-table {
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+}
+
+.tower-value-table__head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	justify-content: space-between;
+	min-height: 2rem;
+	align-items: center;
+	padding: 0 0.75rem;
+	border-bottom: 1px solid var(--tower-border);
+	border-top-left-radius: var(--tower-radius-control);
+	border-top-right-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-value-row {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	min-height: 2.375rem;
+	padding: 0.25rem 0.75rem;
+	border-bottom: 1px solid var(--tower-border);
+
+	&:last-child {
+		border-bottom: 0;
+	}
+
+	&:hover {
+		background-color: var(--tower-surface-hover);
+	}
+
+	.tower-pending {
+		margin: 0 0 0 auto;
+	}
+}
+
+// Changed and not saved: a tint and the words, no colour alone
+.tower-value-row--changed,
+.tower-value-row--changed:hover {
+	background-color: var(--tower-surface-selected);
+}
+
+.tower-value-row__main {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	min-width: 0;
+	cursor: pointer;
+}
+
+.tower-value-row__name {
+	font-size: var(--tower-text-body);
+	overflow-wrap: anywhere;
+}

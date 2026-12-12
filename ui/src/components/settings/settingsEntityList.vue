@@ -40,7 +40,7 @@
 				@click="emit('add')"
 			/>
 		</header>
-		<div class="tower-entity-list__search">
+		<div v-if="searchable" class="tower-entity-list__search">
 			<q-input
 				:aria-label="searchLabel"
 				:model-value="search"
@@ -116,8 +116,9 @@ withDefaults(
 	defineProps<{
 		title: string;
 		countText: string;
-		searchLabel: string;
-		search: string;
+		searchLabel?: string;
+		search?: string;
+		searchable?: boolean;
 		total: number;
 		shown: number;
 		emptyTitle: string;
@@ -128,6 +129,9 @@ withDefaults(
 		error?: boolean;
 	}>(),
 	{
+		searchLabel: '',
+		search: '',
+		searchable: true,
 		emptyText: '',
 		emptyIcon: 'sym_o_inbox',
 		addLabel: '',

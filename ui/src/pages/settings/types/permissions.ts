@@ -93,11 +93,18 @@ export const describePermission = (name: string): PermissionInfo => {
 	const custom = CUSTOM.exec(name);
 	if (custom) {
 		const [, kind, base, value, action] = custom;
+		const where = `${base}: ${value}`;
 		let label = '';
+		let description = '';
 		if (kind === 'constantVariable') {
 			label = `Modify constants of ${value}`;
+			description = `Add and change constant variables set at ${where}, with Modify constant variables. Needs View ${value} too.`;
+		} else if (action === 'view') {
+			label = `View ${value}`;
+			description = `See ${where}, its configurations and constants. Other users, except administrators, do not see the value at all.`;
 		} else {
-			label = action === 'view' ? `View ${value}` : `Modify ${value}`;
+			label = `Modify ${value}`;
+			description = `Change or delete ${where} and its rules, and edit its configurations with Modify configurations. Needs View ${value} too.`;
 		}
 
 		return {
@@ -105,6 +112,7 @@ export const describePermission = (name: string): PermissionInfo => {
 			known: true,
 			category: `${base} values`,
 			label,
+			description,
 		};
 	}
 

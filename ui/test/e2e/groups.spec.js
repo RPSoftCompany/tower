@@ -210,6 +210,7 @@ test('confirms administrator access before saving it', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await page.getByRole('button', { name: 'Grant and save' }).click();
+	await expect(page.getByText('Group data saved successfully')).toBeVisible();
 	await expect(page.getByText(/unsaved change/)).toHaveCount(0);
 	expect(await rolesOf(token, readers)).toEqual(['admin']);
 });
