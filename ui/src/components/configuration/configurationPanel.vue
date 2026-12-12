@@ -1034,17 +1034,18 @@ const getConfiguration = async () => {
 
 				if (configurationVariablesArchive.value.length > 0) {
 					version.value = count.data - 1;
-
-					if (userCanModify.value) {
-						getPromotionCandidates()
-							.then(() => {
-								// Ignore async
-							})
-							.catch(() => {
-								// Ignore errors
-							});
-					}
 				}
+			}
+
+			// A configuration without versions yet can start from a candidate too
+			if (userCanModify.value) {
+				getPromotionCandidates()
+					.then(() => {
+						// Ignore async
+					})
+					.catch(() => {
+						// Ignore errors
+					});
 			}
 		}
 
@@ -1668,6 +1669,20 @@ const promote = () => {
 			if (promoteFrom) {
 				break;
 			}
+		}
+
+		// A configuration without versions yet starts empty, as when adding a variable
+		if (promoteFrom && !configurationVariables.value) {
+			configurationVariables.value = {
+				createdBy: undefined,
+				description: '',
+				draft: false,
+				effectiveDate: new Date(),
+				version: -1,
+				id: '',
+				promoted: false,
+				variables: [],
+			};
 		}
 
 		if (promoteFrom && configurationVariables.value) {
