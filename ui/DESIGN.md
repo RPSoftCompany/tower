@@ -595,7 +595,7 @@ Deviations from the Connections specification:
   credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- Secrets Manager, Key Vault and Kubernetes keep their connection
+- Key Vault and Kubernetes keep their connection
   selector, items and validation; only their layout, credential fields and
   test changed. They have no activation switch, because the backend has none
   for them, and no Discard.
@@ -684,4 +684,50 @@ Deviations from the SCP specification:
   the browser even though the page does not show them.
 - No upload count for a new connection, no overflow menu, no read-only
   state (Settings is only for administrators); deleting a server is
+  immediate, after a confirmation, as before.
+
+### Secrets Manager
+
+- The same master-detail layout as SCP. A connection has no name, so the
+  list shows its AWS region, then the last four characters of the access key
+  ID and the number of rules; two connections in one region differ by key.
+  "Find connection" matches the region and the access key ID, never the
+  secret. The list keeps the order of the backend, which is the order in
+  which connections are tried.
+- Credentials: AWS region (named so, as a base may be called Region), the
+  access key ID in full and in monospace, and the secret access key as a
+  credential row with Replace key, as for SCP. Changing the access key ID
+  while keeping the saved secret says so, as the backend accepts it.
+- The test keeps its meaning: a request for a made-up secret, where "not
+  found" counts as success. A note under it, before and after testing, says
+  that access to actual secrets is not verified.
+- Connection items are shown as "Configuration rules" in
+  `components/connections/configurationRules.vue`, which Key Vault can use
+  too: its items have the same shape and matching. A collapsed rule lists
+  its restricted bases and "All other bases: Any value"; a rule with no
+  restriction says "All configurations", in the warning color, since it is
+  valid and broad. An empty base reads "Any value", and is saved as a
+  missing key, as before.
+- Matching, as the backend does it, is explained under the rules: an empty
+  base matches any value, the first connection with a matching rule is used,
+  and the others are not tried, even if the secret is missing there. A
+  connection without rules is not used.
+
+- Added after the redesign, as a feature: an authentication method per
+  connection. "Access key" is the old behaviour and the default of saved
+  connections; "OIDC web identity" assumes a role with AWS STS
+  AssumeRoleWithWebIdentity, using the OIDC token in a file on the Tower
+  server (by default the one named by `AWS_WEB_IDENTITY_TOKEN_FILE`);
+  "Environment credentials" uses the default credential chain of the AWS
+  SDK. Clients are kept per connection settings, so temporary credentials
+  are reused until they expire.
+
+Deviations from the Secrets Manager specification:
+
+- Regions are listed by code only: Tower's list has no names, and the
+  specification asks not to keep a second catalog.
+- The backend keeps the old list when the list of rules is empty, so the
+  last rule cannot be removed: the page says so and blocks saving.
+- The backend sends the secret access key to the page decrypted.
+- No overlap detection, no read-only state, no overflow menu; deleting is
   immediate, after a confirmation, as before.

@@ -17,259 +17,382 @@
   -->
 
 <template>
-	<div class="tower-connection">
-		<header class="tower-connection__header">
-			<h2 class="tower-connection__title">Secrets Manager</h2>
-			<p class="tower-connection__description">
-				Configure the AWS Secrets Manager accounts that AWS SM variables are
-				read from.
-			</p>
-		</header>
-		<q-dialog v-model="connectionItemRemoveDialog" persistent>
-			<q-card class="tw:min-w-[30%]">
-				<q-card-section>
-					<div class="text-h6">Remove connection item</div>
-				</q-card-section>
+	<div class="tower-master-detail">
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="problems.length === 0"
+			:current="titleOf(draft)"
+			:next="pendingTitle"
+			@discard="confirmSwitch"
+			@save="saveAndSwitch"
+		/>
 
+		<q-dialog v-model="deleteDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw:italic" v-if="currentConnectionItem">{{
-						currentConnectionItem._name
-					}}</span>
-					connection item?
+					<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
 				</q-card-section>
-
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>
+						This deletes the connection to region {{ saved?.region }} using
+						{{ credentialText(saved).toLowerCase() }}, and its
+						{{ rulesText(saved?.items.length ?? 0) }}, right away.
+					</div>
+					<div>
+						AWS SM variables of the configurations it served get no value until
+						another connection matches them. Credentials, roles and secrets in
+						AWS are not changed.
+					</div>
+				</q-card-section>
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Yes"
-						@click="removeConnectionItem"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-		<q-dialog v-model="connectionRemoveDialog" persistent>
-			<q-card class="tw:min-w-[30%]">
-				<q-card-section>
-					<div class="text-h6">Remove connection</div>
-				</q-card-section>
-
-				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw:italic" v-if="currentConnection">{{
-						currentConnection.connectionName
-					}}</span>
-					connection?
-				</q-card-section>
-
-				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						color="negative"
-						flat
-						label="Yes"
-						@click="removeConnection"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-		<settings-section
-			description="Each connection is an access key, with the configurations it serves."
-			title="Connections"
-		>
-			<tower-select
-				outlined
-				v-model="currentConnection"
-				:loading="loading"
-				:options="allConnections"
-				class="tw:w-full"
-				label="Connection"
-				option-label="connectionName"
-				@update:modelValue="currentConnectionUpdated"
-			>
-				<template #after>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_add"
-						label="Add connection"
+						label="Delete connection"
 						no-caps
-						@click="addNewConnection"
+						@click="deleteConnection"
 					/>
-					<q-btn
-						aria-label="Delete"
-						v-if="
-							currentConnectionClone &&
-							currentConnectionClone.connectionName !== 'New connection'
-						"
-						flat
-						padding="sm"
-						@click="connectionRemoveDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
-				</template>
-			</tower-select>
-		</settings-section>
-		<div class="tower-connection__group" v-if="currentConnectionClone">
-			<div class="tw:grow">
-				<settings-section
-					description="Configure the region and the access key Tower signs in with."
-					title="Credentials"
-					><div class="tower-connection-fields">
-						<tower-select
-							outlined
-							v-model="currentConnectionClone.region"
-							:options="allRegions"
-							label="Region"
-							:rules="[(val) => !!val || 'Region can\'t be empty']"
-						/>
-						<div class="tw:grow">
-							<q-input
-								outlined
-								v-model="currentConnectionClone.accessKeyId"
-								:rules="[(val) => !!val || 'Access key ID can\'t be empty']"
-								label="Access key ID"
-							/>
-						</div>
-						<div class="tw:grow">
-							<q-input
-								outlined
-								v-model="currentConnectionClone.secretAccessKey"
-								:rules="[(val) => !!val || 'Secret key can\'t be empty']"
-								:type="passwordVisible ? 'text' : 'password'"
-								label="Access key secret"
-								autocomplete="off"
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+
+		<settings-entity-list
+			v-show="!narrow || !detailOpen"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading && connections.length === 0"
+			:shown="shownConnections.length"
+			:total="connections.length"
+			add-label="Add connection"
+			empty-icon="sym_o_cloud"
+			empty-text="Add a connection to read AWS SM variables from Secrets Manager."
+			empty-title="No AWS Secrets Manager connections configured."
+			search-label="Find connection"
+			title="Connections"
+			@add="requestSelect('new')"
+			@retry="load"
+		>
+			<settings-entity-item
+				v-if="selectedId === 'new'"
+				:active="true"
+				:meta="metaOf(draft, null)"
+				:name="draft?.region || 'New connection'"
+				icon="sym_o_cloud"
+			>
+				<span class="tower-pending tw:mt-0">New</span>
+			</settings-entity-item>
+			<settings-entity-item
+				v-for="connection of shownConnections"
+				:key="connection._id ?? ''"
+				:active="connection._id === selectedId"
+				:meta="metaOf(connection, connection.items.length)"
+				:name="connection.region || 'No region'"
+				icon="sym_o_cloud"
+				@select="requestSelect(connection._id ?? '')"
+			>
+				<span
+					v-if="connection._id === selectedId && changeCount > 0"
+					class="tower-pending tw:mt-0"
+					>Modified</span
+				>
+			</settings-entity-item>
+		</settings-entity-list>
+
+		<!-- The chosen connection -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="AWS Secrets Manager connection"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All connections"
+				no-caps
+				@click="detailOpen = false"
+			/>
+			<empty-state
+				v-if="!draft || !saved"
+				icon="sym_o_cloud"
+				title="Select a connection to view and manage its credentials and configuration rules."
+			/>
+			<div v-else ref="formArea" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon aria-hidden="true" name="sym_o_cloud" size="1.5rem" />
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<div
+							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+						>
+							<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
+							<span v-if="isNew" class="tower-pending tw:mt-0"
+								>New connection, not saved yet</span
 							>
-								<template #append>
-									<q-btn
-										:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-										:icon="
-											passwordVisible
-												? 'sym_o_visibility_off'
-												: 'sym_o_visibility'
-										"
-										flat
-										padding="sm"
-										@click="passwordVisible = !passwordVisible"
-									></q-btn>
-								</template>
-							</q-input>
+						</div>
+						<div class="tower-entity-header__meta">
+							AWS Secrets Manager · {{ credentialText(draft) }}
 						</div>
 					</div>
-					<connection-test
-						:key="currentConnectionClone._id ?? 'new'"
-						:blocked-text="
-							!currentConnectionClone.region ||
-							!currentConnectionClone.accessKeyId ||
-							!currentConnectionClone.secretAccessKey
-								? 'Fill in the fields above to test the connection.'
-								: undefined
+					<q-btn
+						:aria-label="
+							isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
 						"
-						:payload="currentConnectionClone"
-						:relevant="[
-							currentConnectionClone.region,
-							currentConnectionClone.accessKeyId,
-							currentConnectionClone.secretAccessKey,
-						]"
-						description="Requests a made-up secret from Secrets Manager in the region with the access key. An answer that it does not exist counts as success, so access to real secrets is not checked."
-						success-text="Secrets Manager accepted the access key."
-						type="AWSConnection"
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_delete"
+						padding="sm"
+						@click="askDelete"
 					/>
-				</settings-section>
+				</header>
+
+				<validation-summary
+					v-if="showSummary"
+					:problems="problems"
+					:scope="formArea"
+					@reveal="showErrors = true"
+				/>
+
 				<settings-section
-					description="AWS SM variables of configurations that match an item are read through this connection. An empty base model matches any value."
-					title="Configurations"
-					><div class="tower-connection-fields">
-						<div class="tw:grow">
-							<tower-select
-								outlined
-								v-model="currentConnectionItem"
-								:options="currentConnectionClone.items"
-								label="Connection items"
-								option-label="_name"
-							>
-								<template #after>
-									<q-btn
-										aria-label="Add"
-										flat
-										padding="sm"
-										@click="addConnectionItem"
-									>
-										<q-icon name="sym_o_add" />
-									</q-btn>
-									<q-btn
-										aria-label="Delete"
-										flat
-										padding="sm"
-										@click="connectionItemRemoveDialog = true"
-									>
-										<q-icon name="sym_o_delete" />
-									</q-btn>
-								</template>
-							</tower-select>
+					description="Configure the AWS region and access credentials used to retrieve secrets."
+					title="Credentials"
+				>
+					<div class="tower-connection-fields">
+						<tower-select
+							v-model="draft.region"
+							:error="!!errorOf('region')"
+							:error-message="errorOf('region')"
+							:options="REGIONS"
+							hide-bottom-space
+							label="AWS region"
+							outlined
+							@blur="touch('region')"
+						/>
+					</div>
+
+					<div
+						aria-label="Authentication method"
+						class="tower-scp__methods"
+						role="radiogroup"
+					>
+						<q-radio
+							v-for="method of METHODS"
+							:key="method.value"
+							v-model="draft.authType"
+							:label="method.label"
+							:val="method.value"
+							color="accent"
+						/>
+					</div>
+
+					<div
+						v-if="draft.authType === 'accessKey'"
+						class="tower-connection-fields"
+					>
+						<q-input
+							v-model="draft.accessKeyId"
+							:error="!!errorOf('accessKeyId')"
+							:error-message="errorOf('accessKeyId')"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Access key ID"
+							outlined
+							spellcheck="false"
+							@blur="touch('accessKeyId')"
+						/>
+						<credential-field
+							v-model="draft.secretAccessKey"
+							:error="errorOf('secretAccessKey')"
+							:saved="saved.secretAccessKey"
+							hidden-text="The credential is hidden."
+							label="Secret access key"
+							noun="key"
+							@blur="touch('secretAccessKey')"
+						/>
+						<div v-if="secretKept" class="tower-settings-note tw:mt-0">
+							The access key ID changed, but the saved secret access key is
+							kept. Replace it too if it belongs to the previous access key.
 						</div>
-						<div
-							v-if="currentConnectionItem"
-							class="tw:rounded tw:mt-3 tw:pb-3 tw:px-3 tw:border tw:border-line tw:bg-subtle"
-						>
-							<div
-								v-for="base of allBases"
-								:key="base._id"
-								class="tw:grow tw:py-1"
+					</div>
+
+					<div
+						v-else-if="draft.authType === 'webIdentity'"
+						class="tower-connection-fields"
+					>
+						<q-input
+							v-model="draft.roleArn"
+							:error="!!errorOf('roleArn')"
+							:error-message="errorOf('roleArn')"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Role ARN"
+							outlined
+							placeholder="arn:aws:iam::123456789012:role/name"
+							spellcheck="false"
+							@blur="touch('roleArn')"
+						/>
+						<q-input
+							v-model="draft.webIdentityTokenFile"
+							autocomplete="off"
+							class="tower-mono-input"
+							hint="A file on the Tower server. Leave empty to use the file named by AWS_WEB_IDENTITY_TOKEN_FILE."
+							label="Web identity token file"
+							outlined
+							placeholder="/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
+							spellcheck="false"
+						/>
+						<q-input
+							v-model="draft.roleSessionName"
+							autocomplete="off"
+							class="tower-mono-input"
+							hint="Shown in AWS CloudTrail. Leave empty to use tower."
+							label="Role session name"
+							outlined
+							placeholder="tower"
+							spellcheck="false"
+						/>
+						<div class="tower-scp__identity-note">
+							<q-icon name="sym_o_info" size="1rem" />
+							<span
+								>Tower reads the OIDC token from the file and exchanges it with
+								AWS STS for temporary credentials of the role. The role must
+								trust the identity provider that issued the token.</span
 							>
-								<tower-select
-									outlined
-									:label="base.name"
-									v-model="currentConnectionItem[base.name]"
-									:options="allModels.get(base.name)"
-									displayAsEmpty="ANY"
-									clearable
-									@update:model-value="updateConnectionItemName"
-								>
-								</tower-select>
-							</div>
-						</div></div
-				></settings-section>
+						</div>
+					</div>
+
+					<div v-else class="tower-scp__identity-note">
+						<q-icon name="sym_o_info" size="1rem" />
+						<span
+							>Tower uses the AWS credentials of the environment it runs in:
+							environment variables, the shared credentials file, an EKS service
+							account role or Pod Identity, or the instance role. Every
+							connection with this method uses the same credentials.</span
+						>
+					</div>
+
+					<div v-if="accessKeyKept" class="tower-settings-note tw:mt-0">
+						The saved access key is kept, but not used.
+					</div>
+
+					<div>
+						<connection-test
+							:key="selectedId ?? ''"
+							:blocked-text="
+								testBlocked
+									? 'Complete the required credential fields to test the connection.'
+									: undefined
+							"
+							:payload="testPayload"
+							:relevant="[
+								draft.region,
+								draft.authType,
+								draft.accessKeyId,
+								draft.secretAccessKey,
+								draft.roleArn,
+								draft.webIdentityTokenFile,
+								draft.roleSessionName,
+							]"
+							:success-text="testSuccessText"
+							description="Send a test secret request using the configured AWS credentials."
+							success-title="Connection test successful"
+							type="AWSConnection"
+						/>
+						<div class="tower-scp__identity-note tw:mt-2">
+							<q-icon name="sym_o_info" size="1rem" />
+							<span
+								>The test requests a non-existent secret. Access to actual
+								secrets is not verified.</span
+							>
+						</div>
+					</div>
+				</settings-section>
+
+				<connection-rules
+					ref="rulesSection"
+					v-model:rules="rules"
+					:bases="basesSt.getBases"
+					:models="models"
+					description="Define which configurations use this AWS Secrets Manager connection."
+					variables="AWS SM"
+				/>
+
+				<save-panel
+					v-if="changeCount > 0 || saving"
+					:blocked-text="saveBlockedText ?? ''"
+					:change-count="isNew ? 0 : changeCount"
+					:has-errors="problems.length > 0"
+					:incomplete="!showSummary"
+					:loading="saving"
+					:save-enabled="changeCount > 0"
+					:context="`Connection ${titleOf(draft)}`"
+					class="tower-connection__save"
+					discardable
+					@discard="discard"
+					@save-clicked="save"
+				/>
 			</div>
-		</div>
-		<div class="tower-connection__save" v-if="currentConnection">
-			<save-panel
-				:save-enabled="isDifferent"
-				:has-errors="!!hasErrors"
-				:error-text="hasErrors"
-				@save-clicked="saveConnection"
-			/>
-		</div>
+		</section>
 	</div>
 </template>
 
-<script setup lang="ts">
-import { computed, onMounted, ref, Ref, watch } from 'vue';
+<script lang="ts" setup>
+import { computed } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
-import SettingsSection from 'components/settings/settingsSection.vue';
-import ConnectionTest from 'components/connections/connectionTest.vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import { useQuasar } from 'quasar';
-import { navigationStore } from 'stores/navigation';
-import { towerAxios } from 'boot/axios';
-import { cloneDeep, isEqual } from 'lodash';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { basesStore } from 'stores/bases';
-import { v4 as uuidv4 } from 'uuid';
+import EmptyState from 'components/basic/emptyState.vue';
+import ValidationSummary from 'components/basic/validationSummary.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+import ConnectionRules from 'components/connections/connectionRules.vue';
+import { RuleItem } from 'components/connections/configurationRules';
+import {
+	rulesText,
+	same,
+	shortId,
+	useRuleConnections,
+} from 'components/connections/useRuleConnections';
+
+//====================================================
+// Interfaces
+//====================================================
+interface AWSConnection {
+	_id?: string;
+	system: string;
+	enabled: boolean;
+	region: string;
+	authType: string;
+	secretAccessKey: string;
+	accessKeyId: string;
+	roleArn?: string;
+	webIdentityTokenFile?: string;
+	roleSessionName?: string;
+	items: Array<RuleItem>;
+}
 
 //====================================================
 // Const
 //====================================================
-const $q = useQuasar();
-const navigationSt = navigationStore();
-const baseSt = basesStore();
+const METHODS = [
+	{ value: 'accessKey', label: 'Access key' },
+	{ value: 'webIdentity', label: 'OIDC web identity' },
+	{ value: 'environment', label: 'Environment credentials' },
+];
 
-const allRegions = [
+const ROLE_ARN = /^arn:aws[a-z-]*:iam::\d{12}:role\/.+/;
+
+const REGIONS = [
 	'us-east-2',
 	'us-east-1',
 	'us-west-1',
@@ -303,349 +426,180 @@ const allRegions = [
 ];
 
 //====================================================
-// Interfaces
+// Methods
 //====================================================
-interface AWSConnection {
-	_id?: string;
-	__v?: string;
-	connectionName: string;
-	system: string;
-	enabled: boolean;
-	region: string;
-	secretAccessKey: string;
-	accessKeyId: string;
-	items: AWSConnectionItem[];
-}
+const titleOf = (connection: AWSConnection | null) =>
+	connection?.region || 'New connection';
 
-interface AWSConnectionItem {
-	[x: string]: unknown;
-}
+const shortKey = (id: string | undefined) => shortId(id) || 'not set';
 
-//====================================================
-// Data
-//====================================================
-const currentConnection: Ref<AWSConnection | null> = ref(null);
-const currentConnectionClone: Ref<AWSConnection | null> = ref(null);
-const currentConnectionItem: Ref<AWSConnectionItem | null> = ref(null);
-const allConnections: Ref<Array<AWSConnection>> = ref([]);
-const allModels: Ref<Map<string, Array<string>>> = ref(new Map());
+// How a connection signs in, without its secrets
+const credentialText = (connection: AWSConnection | null) => {
+	if (connection?.authType === 'webIdentity') {
+		const role = connection.roleArn?.split('/').pop();
+		return role ? `Role ${role}` : 'No role';
+	}
+	if (connection?.authType === 'environment') {
+		return 'Environment credentials';
+	}
+	return connection?.accessKeyId
+		? `Access key ${shortKey(connection.accessKeyId)}`
+		: 'No access key';
+};
 
-const connectionItemRemoveDialog = ref(false);
-const connectionRemoveDialog = ref(false);
-
-const passwordVisible = ref(false);
-
-const loading = ref(false);
+const metaOf = (connection: AWSConnection | null, count: number | null) => {
+	const parts = [credentialText(connection)];
+	if (count !== null) {
+		parts.push(rulesText(count));
+	}
+	return parts.join(' · ');
+};
 
 //====================================================
-// onMounted
+// Editing
 //====================================================
-onMounted(async () => {
-	await getAllModels();
-	await getAllConnections();
+const {
+	basesSt,
+	connections,
+	models,
+	loading,
+	loadError,
+	saving,
+	search,
+	selectedId,
+	saved,
+	draft,
+	rules,
+	rulesSection,
+	showErrors,
+	detailOpen,
+	switchDialog,
+	deleteDialog,
+	formArea,
+	narrow,
+	isNew,
+	countText,
+	shownConnections,
+	pendingTitle,
+	changeCount,
+	problems,
+	showSummary,
+	saveBlockedText,
+	errorOf,
+	touch,
+	load,
+	requestSelect,
+	confirmSwitch,
+	saveAndSwitch,
+	discard,
+	save,
+	askDelete,
+	deleteConnection,
+} = useRuleConnections<AWSConnection>({
+	system: 'AWSConnection',
+	blank: () => ({
+		system: 'AWSConnection',
+		enabled: true,
+		region: '',
+		authType: 'accessKey',
+		accessKeyId: '',
+		secretAccessKey: '',
+		roleArn: '',
+		webIdentityTokenFile: '',
+		roleSessionName: '',
+		items: [],
+	}),
+	normalize: (el) => ({ ...el, authType: el.authType || 'accessKey' }),
+	changes: (now, then) =>
+		[
+			!same(now.region, then.region),
+			now.authType !== then.authType,
+			!same(now.accessKeyId, then.accessKeyId),
+			!same(now.secretAccessKey, then.secretAccessKey),
+			!same(now.roleArn, then.roleArn),
+			!same(now.webIdentityTokenFile, then.webIdentityTokenFile),
+			!same(now.roleSessionName, then.roleSessionName),
+		].filter(Boolean).length,
+	errors: (now) => {
+		const result = new Map<string, string>();
+		if (!now.region) {
+			result.set('region', "AWS region can't be empty");
+		}
+		if (now.authType === 'accessKey') {
+			if (!now.accessKeyId) {
+				result.set('accessKeyId', "Access key ID can't be empty");
+			}
+			if (!now.secretAccessKey) {
+				result.set('secretAccessKey', "Secret access key can't be empty");
+			}
+		}
+		if (now.authType === 'webIdentity') {
+			if (!now.roleArn) {
+				result.set('roleArn', "Role ARN can't be empty");
+			} else if (!ROLE_ARN.test(now.roleArn)) {
+				result.set(
+					'roleArn',
+					'Enter a role ARN, such as arn:aws:iam::123456789012:role/name',
+				);
+			}
+		}
+		return result;
+	},
+	title: titleOf,
+	// The secret access key is never searched
+	searchable: (el) => [el.region, el.accessKeyId, el.roleArn],
+	incompleteText: 'Complete the required credential fields.',
 });
 
 //====================================================
 // Computed
 //====================================================
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	return !isEqual(currentConnection.value, currentConnectionClone.value);
-});
-
-/**
- * hasErrors
- */
-const hasErrors = computed(() => {
-	return '';
-});
-
-/**
- * allBases
- */
-const allBases = computed(() => baseSt.getBases);
-
-//====================================================
-// Methods
-//====================================================
-/**
- * getAllConnections
- */
-const getAllConnections = async () => {
-	loading.value = true;
-
-	const filter = {
-		where: {
-			system: 'AWSConnection',
-		},
-	};
-
-	allConnections.value = [];
-
-	try {
-		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-
-		if (response?.status === 200 && response.data.length > 0) {
-			response.data.forEach((connection: AWSConnection) => {
-				const tempConnection = {
-					...connection,
-					connectionName: `${connection.region} - ${connection.accessKeyId}`,
-				};
-
-				delete tempConnection.__v;
-
-				if (tempConnection.items) {
-					tempConnection.items = tempConnection.items.map((item) => {
-						item._name = setConnectionItemName(item);
-						item._id = uuidv4();
-						return item;
-					});
-				}
-
-				allConnections.value.push(tempConnection);
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting AWS Secrets Manager details',
-		});
-	}
-	loading.value = false;
-};
-
-/**
- * getAllModels
- */
-const getAllModels = async () => {
-	loading.value = true;
-
-	const filter = {
-		order: 'name ASC',
-	};
-
-	try {
-		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			response.data.forEach((el: ConfigurationModel) => {
-				if (allModels.value.has(el.base)) {
-					allModels.value.get(el.base)?.push(el.name);
-				} else {
-					allModels.value.set(el.base, [el.name]);
-				}
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting SCP details',
-		});
-	}
-
-	loading.value = false;
-};
-
-/**
- * currentConnectionUpdated
- */
-const currentConnectionUpdated = () => {
-	passwordVisible.value = false;
-	currentConnectionClone.value = cloneDeep(currentConnection.value);
-	currentConnectionItem.value = null;
-};
-
-/**
- * addNewConnection
- */
-const addNewConnection = () => {
-	currentConnectionClone.value = {
-		connectionName: 'New connection',
-		items: [],
-		region: '',
-		system: 'AWSConnection',
-		enabled: true,
-		accessKeyId: '',
-		secretAccessKey: '',
-	};
-
-	currentConnection.value = {
-		connectionName: 'New connection',
-		items: [],
-		region: '',
-		system: 'AWSConnection',
-		enabled: true,
-		accessKeyId: '',
-		secretAccessKey: '',
-	};
-
-	currentConnectionItem.value = null;
-
-	passwordVisible.value = false;
-};
-
-/**
- * addConnectionItem
- */
-const addConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		const temp: AWSConnectionItem = { _id: uuidv4() };
-		temp._name = setConnectionItemName(temp);
-
-		currentConnectionClone.value?.items.push(temp);
-
-		currentConnectionItem.value = temp;
-	}
-};
-
-/**
- * removeConnectionItem
- */
-const removeConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionClone.value.items =
-			currentConnectionClone.value.items.filter((el) => {
-				return el._id !== currentConnectionItem.value?._id;
-			});
-
-		currentConnectionItem.value = null;
-	}
-};
-
-/**
- * removeConnection
- */
-const removeConnection = async () => {
-	if (currentConnection.value) {
-		try {
-			if (currentConnection.value?._id) {
-				const response = await towerAxios.delete(
-					`/connections/${currentConnection.value._id}`,
-				);
-
-				if (response.status === 204) {
-					$q.notify({
-						color: 'positive',
-						position: 'top',
-						message: 'Connection removed successfully',
-					});
-
-					currentConnection.value = null;
-					currentConnectionClone.value = null;
-				}
-			}
-
-			await getAllConnections();
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Error deleting connection',
-			});
-		}
-	}
-
-	connectionRemoveDialog.value = false;
-};
-
-/**
- * setConnectionItemName
- */
-const setConnectionItemName = (item: AWSConnectionItem) => {
-	let _name = '';
-	for (let i = 0; i < allBases.value.length; i++) {
-		const base = allBases.value[i];
-		if (item[base.name]) {
-			_name += `${item[base.name]}`;
-		} else {
-			_name += '<<ANY>>';
-		}
-
-		if (i + 1 < allBases.value.length) {
-			_name += '/';
-		}
-	}
-
-	return _name;
-};
-
-/**
- * updateConnectionItemName
- */
-const updateConnectionItemName = () => {
-	if (currentConnectionItem.value) {
-		currentConnectionItem.value._name = setConnectionItemName(
-			currentConnectionItem.value,
-		);
-	}
-};
-
-/**
- * saveConnection
- */
-const saveConnection = async () => {
-	if (currentConnectionClone.value) {
-		loading.value = true;
-
-		const temp = cloneDeep(currentConnectionClone.value);
-		temp.items = [];
-		currentConnectionClone.value.items.forEach((item) => {
-			const tempItem: AWSConnectionItem = {};
-			for (const base of allBases.value) {
-				tempItem[base.name] = item[base.name];
-			}
-			temp.items.push(tempItem);
-		});
-
-		try {
-			const response = await towerAxios.patch('/connections', temp);
-			if (response.status === 200) {
-				await getAllConnections();
-				currentConnection.value = cloneDeep(currentConnectionClone.value);
-				currentConnection.value.connectionName = `${currentConnection.value.region} - ${currentConnection.value.accessKeyId}`;
-
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					message: 'Connection saved successfully',
-				});
-			}
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Error saving connection',
-			});
-		}
-	}
-
-	loading.value = false;
-};
-
-//====================================================
-// Watch
-//====================================================
-watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current && !loading.value) {
-			navigationSt.preventNavigation();
-		} else {
-			navigationSt.allowNavigation();
-		}
-	},
+const secretKept = computed(
+	() =>
+		!isNew.value &&
+		!!saved.value &&
+		!!draft.value &&
+		!same(draft.value.accessKeyId, saved.value.accessKeyId) &&
+		same(draft.value.secretAccessKey, saved.value.secretAccessKey),
 );
-</script>
 
-<style scoped></style>
+// The access key of another method is kept by the backend
+const accessKeyKept = computed(
+	() =>
+		!!draft.value &&
+		draft.value.authType !== 'accessKey' &&
+		!!saved.value?.secretAccessKey,
+);
+
+const testBlocked = computed(() => {
+	const now = draft.value;
+	if (!now?.region) {
+		return true;
+	}
+	if (now.authType === 'accessKey') {
+		return !now.accessKeyId || !now.secretAccessKey;
+	}
+	return now.authType === 'webIdentity' && !now.roleArn;
+});
+
+const testPayload = computed(() => ({
+	system: 'AWSConnection',
+	region: draft.value?.region,
+	authType: draft.value?.authType,
+	accessKeyId: draft.value?.accessKeyId,
+	secretAccessKey: draft.value?.secretAccessKey,
+	roleArn: draft.value?.roleArn,
+	webIdentityTokenFile: draft.value?.webIdentityTokenFile,
+	roleSessionName: draft.value?.roleSessionName,
+}));
+
+const testSuccessText = computed(() => {
+	if (draft.value?.authType === 'webIdentity') {
+		return 'AWS STS issued temporary credentials for the role, and AWS Secrets Manager returned an expected response to the test request.';
+	}
+	if (draft.value?.authType === 'environment') {
+		return "AWS Secrets Manager returned an expected response to a request with the credentials of Tower's environment.";
+	}
+	return 'AWS Secrets Manager returned an expected response to the test request.';
+});
+</script>

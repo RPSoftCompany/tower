@@ -43,6 +43,7 @@ import {
   BaseConfigurationDocument,
 } from '../base-configurations/base-configurations.schema';
 import { AWSConnection } from './AWSConnection.schema';
+import { awsClientConfig, awsClientOf } from './awsCredentials';
 import {
   GetSecretValueCommand,
   SecretsManagerClient,
@@ -456,13 +457,8 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Connection not provided');
       }
 
-      const client = new SecretsManagerClient({
-        region: awsConnection.region,
-        credentials: {
-          secretAccessKey: awsConnection.secretAccessKey,
-          accessKeyId: awsConnection.accessKeyId,
-        },
-      });
+      // Not cached: the settings tested may never be saved
+      const client = new SecretsManagerClient(awsClientConfig(awsConnection));
 
       try {
         // Try random secret ID
@@ -613,13 +609,7 @@ export class ConnectionsService implements OnModuleInit {
         }
 
         if (valid) {
-          const client = new SecretsManagerClient({
-            region: connection.region,
-            credentials: {
-              secretAccessKey: connection.secretAccessKey,
-              accessKeyId: connection.accessKeyId,
-            },
-          });
+          const client = awsClientOf(connection);
 
           try {
             const command = new GetSecretValueCommand({

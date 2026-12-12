@@ -1,0 +1,280 @@
+<!--
+  - Copyright RPSoft 2019,2023. All Rights Reserved.
+  - This file is part of RPSoft Tower.
+  -
+  - Tower is free software: you can redistribute it and/or modify
+  - it under the terms of the GNU General Public License as published by
+  - the Free Software Foundation; either version 3 of the License, or
+  - (at your option) any later version.
+  -
+  - Tower is distributed in the hope that it will be useful,
+  - but WITHOUT ANY WARRANTY; without even the implied warranty of
+  - MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  - GNU General Public License for more details.
+  -
+  - You should have received a copy of the GNU General Public License
+  - along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
+  -->
+
+<template>
+	<div class="tower-rules">
+		<div v-if="rules.length === 0" class="tower-token-assignments__empty">
+			<div class="tw:font-medium">No configuration rules configured.</div>
+			<div class="tower-token-assignments__count">
+				Add a rule to associate configurations with this connection. Without
+				rules, the connection is not used.
+			</div>
+		</div>
+		<ul v-else aria-label="Configuration rules" class="tower-upload-list">
+			<li
+				v-for="rule of rules"
+				:key="rule.key"
+				:class="{
+					'tower-upload--removed': rule.removed,
+					'tower-upload--open': expanded.has(rule.key),
+				}"
+				:data-rule="rule.key"
+				class="tower-upload"
+			>
+				<div class="tower-upload__row">
+					<q-btn
+						:aria-controls="`tower-rule-${rule.key}`"
+						:aria-expanded="expanded.has(rule.key) ? 'true' : 'false'"
+						:aria-label="`${expanded.has(rule.key) ? 'Collapse' : 'Expand'} rule for ${nameOf(rule.item)}`"
+						:disable="rule.removed"
+						:icon="
+							expanded.has(rule.key)
+								? 'sym_o_expand_more'
+								: 'sym_o_chevron_right'
+						"
+						flat
+						padding="xs"
+						@click="toggle(rule.key)"
+					/>
+					<q-icon
+						class="tower-upload__icon"
+						name="sym_o_filter_alt"
+						size="1.125rem"
+					/>
+					<div class="tw:flex-1 tw:min-w-0">
+						<template v-if="restricted(rule.item).length > 0">
+							<div class="tower-rule__summary">
+								<span
+									v-for="base of restricted(rule.item)"
+									:key="base"
+									class="tower-rule__condition"
+									>{{ base }}:
+									<span class="tower-rule__value">{{
+										rule.item[base]
+									}}</span></span
+								>
+							</div>
+							<div
+								v-if="restricted(rule.item).length < bases.length"
+								class="tower-upload__scope"
+							>
+								All other bases: Any value
+							</div>
+						</template>
+						<template v-else>
+							<div class="tower-rule__summary">All configurations</div>
+							<div class="tower-rule__broad">
+								<q-icon name="sym_o_warning" size="0.875rem" />
+								All bases match any value.
+							</div>
+						</template>
+					</div>
+					<span
+						v-if="stateOf(rule) !== 'saved'"
+						class="tower-pending tw:mt-0"
+						>{{ STATE[stateOf(rule)] }}</span
+					>
+					<q-btn
+						v-if="rule.removed"
+						:aria-label="`Keep the rule for ${nameOf(rule.item)}`"
+						class="tower-btn-secondary"
+						flat
+						label="Keep"
+						no-caps
+						padding="xs sm"
+						@click="rule.removed = false"
+					/>
+					<q-btn
+						v-else
+						:aria-label="`Remove rule for ${nameOf(rule.item)}`"
+						class="tower-token-table__action"
+						flat
+						icon="sym_o_delete"
+						padding="xs"
+						@click="remove(rule)"
+					/>
+				</div>
+
+				<div
+					v-if="expanded.has(rule.key) && !rule.removed"
+					:id="`tower-rule-${rule.key}`"
+					class="tower-upload__editor"
+				>
+					<div>
+						<div class="tower-scp__subtitle">Configuration scope</div>
+						<div class="tower-connection__description">
+							Choose a value to restrict a base. A base left at Any value does
+							not restrict the match.
+						</div>
+					</div>
+					<div class="tower-upload__scope-fields">
+						<tower-select
+							v-for="base of bases"
+							:key="base.name"
+							:label="base.name"
+							:model-value="(rule.item[base.name] as string) ?? null"
+							:options="models.get(base.name) ?? []"
+							clearable
+							display-as-empty="Any value"
+							outlined
+							@update:model-value="rule.item[base.name] = $event || null"
+						>
+							<template #prepend>
+								<q-icon
+									:name="base.icon || 'sym_o_domain'"
+									class="tower-token-table__icon"
+									size="1rem"
+								/>
+							</template>
+						</tower-select>
+					</div>
+					<div class="tower-rule__match" role="status">
+						<span class="tw:font-medium">Matches:</span>
+						{{ matchText(rule.item) }}
+					</div>
+				</div>
+			</li>
+		</ul>
+	</div>
+</template>
+
+<script lang="ts" setup>
+import { nextTick, Ref, ref } from 'vue';
+import TowerSelect from 'components/basic/towerSelect.vue';
+import {
+	Rule,
+	RuleItem,
+	RuleState,
+	ruleStateOf,
+} from 'components/connections/configurationRules';
+
+const props = defineProps<{
+	rules: Array<Rule>;
+	bases: Array<{ name: string; icon?: string }>;
+	models: Map<string, Array<string>>;
+}>();
+
+const emit = defineEmits(['update:rules']);
+
+//====================================================
+// Const
+//====================================================
+const STATE: Record<RuleState, string> = {
+	saved: '',
+	new: 'New rule',
+	modified: 'Modified',
+	removed: 'Removed when you save',
+};
+
+//====================================================
+// Data
+//====================================================
+const expanded: Ref<Set<string>> = ref(new Set());
+let ruleKey = 0;
+
+//====================================================
+// Methods
+//====================================================
+const restricted = (item: RuleItem) =>
+	props.bases.map((base) => base.name).filter((name) => !!item[name]);
+
+const nameOf = (item: RuleItem) => {
+	const names = restricted(item);
+	return names.length === 0
+		? 'all configurations'
+		: names.map((name) => `${name}: ${item[name]}`).join(', ');
+};
+
+const matchText = (item: RuleItem) => {
+	const names = restricted(item);
+	if (names.length === 0) {
+		return 'every configuration, whatever its base values.';
+	}
+	const conditions = names
+		.map((name) => `${name} is ${item[name]}`)
+		.join(' and ');
+	return names.length === props.bases.length
+		? `configurations where ${conditions}.`
+		: `configurations where ${conditions}, with any value of the other bases.`;
+};
+
+const stateOf = (rule: Rule) => ruleStateOf(rule, props.bases);
+
+const toggle = (key: string) => {
+	const next = new Set(expanded.value);
+	if (next.has(key)) {
+		next.delete(key);
+	} else {
+		next.add(key);
+	}
+	expanded.value = next;
+};
+
+// A saved rule stays until saving; a new one just goes
+const remove = (rule: Rule) => {
+	if (rule.saved) {
+		rule.removed = true;
+	} else {
+		emit(
+			'update:rules',
+			props.rules.filter((el) => el !== rule),
+		);
+	}
+};
+
+/**
+ * Starts the editing of saved rules, opening the only one
+ */
+const reset = (items: Array<RuleItem>): Array<Rule> => {
+	const rules = items.map((item) => ({
+		key: `r${++ruleKey}`,
+		item: { ...item },
+		saved: { ...item },
+		removed: false,
+	}));
+	const first = rules[0];
+	expanded.value = new Set(rules.length === 1 && first ? [first.key] : []);
+	return rules;
+};
+
+/**
+ * Adds a rule that matches everything until a base is chosen
+ */
+const add = async () => {
+	const item: RuleItem = {};
+	for (const base of props.bases) {
+		item[base.name] = null;
+	}
+	const rule: Rule = {
+		key: `r${++ruleKey}`,
+		item,
+		saved: null,
+		removed: false,
+	};
+	emit('update:rules', [...props.rules, rule]);
+	expanded.value = new Set(expanded.value).add(rule.key);
+	await nextTick();
+	const editor = document.querySelector<HTMLElement>(
+		`[data-rule="${rule.key}"] .tower-upload__editor`,
+	);
+	editor?.scrollIntoView({ block: 'nearest' });
+	editor?.querySelector<HTMLInputElement>('input')?.focus();
+};
+
+defineExpose({ add, reset });
+</script>

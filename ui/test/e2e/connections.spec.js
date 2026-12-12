@@ -498,3 +498,293 @@ test.describe('SCP', () => {
 		await expect(page.getByText('Result out of date')).toBeVisible();
 	});
 });
+
+//====================================================
+// Secrets Manager
+//====================================================
+const awsOf = async (token) =>
+	(await api('GET', '/connections', null, token)).filter(
+		(el) => el.system === 'AWSConnection' && el.accessKeyId.startsWith('QA'),
+	);
+
+test.describe('Secrets Manager', () => {
+	let bases;
+	let models;
+
+	test.beforeEach(async () => {
+		const token = await getAdminToken();
+		bases = (await api('GET', '/baseConfigurations', null, token)).sort(
+			(a, b) => a.sequenceNumber - b.sequenceNumber,
+		);
+		models = await api('GET', '/configurationModels', null, token);
+	});
+
+	test.afterEach(async () => {
+		const token = await getAdminToken();
+		for (const connection of await awsOf(token)) {
+			await api('DELETE', `/connections/${connection._id}`, null, token);
+		}
+	});
+
+	const valueOf = (base) => models.find((el) => el.base === base.name).name;
+
+	const seed = async (accessKeyId, extra = {}) =>
+		api(
+			'PATCH',
+			'/connections',
+			{
+				system: 'AWSConnection',
+				enabled: true,
+				region: 'eu-west-1',
+				accessKeyId,
+				secretAccessKey: 'qa-secret',
+				items: [{ [bases[0].name]: valueOf(bases[0]) }],
+				...extra,
+			},
+			await getAdminToken(),
+		);
+
+	const open = async (page) => {
+		await loginAsAdmin(page);
+		await page.goto('/settings/connections/aws');
+		await expect(
+			page.getByRole('heading', { name: 'Connections' }),
+		).toBeVisible();
+	};
+
+	const item = (page, text) =>
+		page.locator('.tower-entity-item', { hasText: text });
+
+	test('adds a connection with a rule', async ({ page }) => {
+		const token = await getAdminToken();
+		await open(page);
+		await page.getByRole('button', { name: 'Add connection' }).click();
+		const region = page.getByRole('combobox', { name: 'AWS region' });
+		await expect(region).toBeFocused();
+		await expect(page.locator('.tower-validation-summary')).toBeHidden();
+		await expect(saveBar(page)).toContainText(
+			'Complete the required credential fields.',
+		);
+		await expect(
+			page.getByText('Complete the required credential fields to test'),
+		).toBeVisible();
+
+		await region.fill('eu-central-1');
+		await page
+			.getByRole('option', { name: 'eu-central-1', exact: true })
+			.click();
+		await page.getByLabel('Access key ID').fill('QANEWKEY0001');
+		await page
+			.getByRole('textbox', { name: 'Secret access key', exact: true })
+			.fill('qa-new-secret');
+
+		await page.getByRole('button', { name: 'Add rule' }).click();
+		const rule = page.locator('.tower-upload').first();
+		await expect(rule.getByText('New rule')).toBeVisible();
+		await expect(rule.getByText('All configurations')).toBeVisible();
+		await expect(rule.getByText('Any value').first()).toBeVisible();
+		await rule
+			.getByRole('combobox', { name: bases[0].name, exact: true })
+			.click();
+		await page
+			.getByRole('option', { name: valueOf(bases[0]), exact: true })
+			.click();
+		await expect(rule.locator('.tower-rule__summary')).toHaveText(
+			`${bases[0].name}: ${valueOf(bases[0])}`,
+		);
+		await expect(rule.getByText('All other bases: Any value')).toBeVisible({
+			visible: bases.length > 1,
+		});
+
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Connection saved successfully')).toBeVisible();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await awsOf(token);
+		expect(saved.region).toBe('eu-central-1');
+		expect(saved.secretAccessKey).toBe('qa-new-secret');
+		expect(saved.items).toEqual([{ [bases[0].name]: valueOf(bases[0]) }]);
+		await expect(item(page, '…0001')).toHaveAttribute('aria-current', 'true');
+	});
+
+	test('tells same-region connections apart and finds them', async ({
+		page,
+	}) => {
+		await seed('QAFIRSTKEYAAAA');
+		await seed('QASECONDKEYBBBB', { items: [] });
+		await open(page);
+		await expect(
+			item(page, 'Access key …AAAA · 1 configuration rule'),
+		).toBeVisible();
+		await expect(
+			item(page, 'Access key …BBBB · 0 configuration rules'),
+		).toBeVisible();
+
+		await page.getByLabel('Find connection').fill('qasecond');
+		await expect(item(page, '…AAAA')).toBeHidden();
+		await item(page, '…BBBB').click();
+		await expect(
+			page.getByText('No configuration rules configured.'),
+		).toBeVisible();
+		await expect(page.getByText('the connection is not used')).toBeVisible();
+		await page.getByLabel('Find connection').fill('nothing-like-this');
+		await expect(
+			page.getByText('No connections match your search.'),
+		).toBeVisible();
+	});
+
+	test('replaces the secret only when asked', async ({ page }) => {
+		const token = await getAdminToken();
+		await seed('QAREPLACEKEY');
+		await open(page);
+		await item(page, '…EKEY').click();
+		await expect(page.getByText('Secret access key configured')).toBeVisible();
+		await expect(page.getByText('qa-secret')).toBeHidden();
+
+		await page.getByRole('button', { name: 'Replace key' }).click();
+		const secret = page.getByRole('textbox', {
+			name: 'Secret access key',
+			exact: true,
+		});
+		await expect(secret).toHaveValue('');
+		await secret.fill('qa-other-secret');
+		await page.getByRole('button', { name: 'Cancel replacement' }).click();
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByLabel('Access key ID').fill('QAREPLACEKEY2');
+		await expect(
+			page.getByText('the saved secret access key is kept'),
+		).toBeVisible();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await awsOf(token);
+		expect(saved.accessKeyId).toBe('QAREPLACEKEY2');
+		expect(saved.secretAccessKey).toBe('qa-secret');
+	});
+
+	test('stages rule removal and asks before switching', async ({ page }) => {
+		await seed('QAFIRSTKEY1111');
+		await seed('QASECONDKEY2222');
+		await open(page);
+		await item(page, '…1111').click();
+		const name = `${bases[0].name}: ${valueOf(bases[0])}`;
+
+		await page.getByRole('button', { name: `Remove rule for ${name}` }).click();
+		await expect(page.getByText('Removed when you save')).toBeVisible();
+		await expect(
+			page.getByText('The last rule cannot be removed').first(),
+		).toBeVisible();
+		await page
+			.getByRole('button', { name: `Keep the rule for ${name}` })
+			.click();
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByLabel('Access key ID').fill('QAFIRSTKEY1112');
+		await item(page, '…2222').click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(page.getByLabel('Access key ID')).toHaveValue(
+			'QAFIRSTKEY1112',
+		);
+		await item(page, '…2222').click();
+		await dialog.getByRole('button', { name: 'Discard changes' }).click();
+		await expect(page.getByLabel('Access key ID')).toHaveValue(
+			'QASECONDKEY2222',
+		);
+	});
+
+	test('signs in with an OIDC web identity or the environment', async ({
+		page,
+	}) => {
+		const token = await getAdminToken();
+		await seed('QAOIDCKEY7777');
+		await open(page);
+		await item(page, '…7777').click();
+		await page.getByRole('radio', { name: 'OIDC web identity' }).click();
+		await expect(page.getByLabel('Access key ID')).toBeHidden();
+		await expect(
+			page.getByText('The saved access key is kept, but not used.'),
+		).toBeVisible();
+
+		const role = page.getByLabel('Role ARN');
+		await role.fill('tower');
+		await role.blur();
+		await expect(
+			page.getByText('Enter a role ARN, such as').first(),
+		).toBeVisible();
+		await role.fill('arn:aws:iam::123456789012:role/qa-tower');
+		await page
+			.getByLabel('Web identity token file')
+			.fill('/var/run/secrets/qa/token');
+
+		let body;
+		await page.route(
+			'**/connections/testConnection?type=AWSConnection',
+			(route) => {
+				body = route.request().postDataJSON();
+				return route.fulfill({ status: 204 });
+			},
+		);
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(
+			page.getByText('AWS STS issued temporary credentials for the role'),
+		).toBeVisible();
+		expect(body).toEqual(
+			expect.objectContaining({
+				authType: 'webIdentity',
+				roleArn: 'arn:aws:iam::123456789012:role/qa-tower',
+				webIdentityTokenFile: '/var/run/secrets/qa/token',
+			}),
+		);
+
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		await expect(item(page, 'Role qa-tower')).toBeVisible();
+		let [saved] = await awsOf(token);
+		expect(saved).toEqual(
+			expect.objectContaining({
+				authType: 'webIdentity',
+				roleArn: 'arn:aws:iam::123456789012:role/qa-tower',
+				webIdentityTokenFile: '/var/run/secrets/qa/token',
+			}),
+		);
+
+		await page.getByRole('radio', { name: 'Environment credentials' }).click();
+		await expect(page.getByLabel('Role ARN')).toBeHidden();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		await expect(item(page, 'Environment credentials')).toBeVisible();
+		[saved] = await awsOf(token);
+		expect(saved.authType).toBe('environment');
+	});
+
+	test('tests the credentials and says what is not checked', async ({
+		page,
+	}) => {
+		await seed('QATESTKEY9999');
+		await open(page);
+		await item(page, '…9999').click();
+		await expect(
+			page.getByText('The test requests a non-existent secret.'),
+		).toBeVisible();
+		let body;
+		await page.route(
+			'**/connections/testConnection?type=AWSConnection',
+			(route) => {
+				body = route.request().postDataJSON();
+				return route.fulfill({ status: 204 });
+			},
+		);
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(page.getByText('Connection test successful')).toBeVisible();
+		expect(body).toEqual(
+			expect.objectContaining({
+				region: 'eu-west-1',
+				secretAccessKey: 'qa-secret',
+			}),
+		);
+		await expect(saveBar(page)).toBeHidden();
+
+		await page.getByLabel('Access key ID').fill('QATESTKEY9998');
+		await expect(page.getByText('Result out of date')).toBeVisible();
+	});
+});

@@ -70,8 +70,13 @@ export class CreateAWSConnectionDto {
 
 class AWSConnectionItemDto {
   region: string;
+  // accessKey (default), webIdentity or environment
+  authType?: string;
   secretAccessKey: string;
   accessKeyId: string;
+  roleArn?: string;
+  webIdentityTokenFile?: string;
+  roleSessionName?: string;
 
   [x: string]: unknown;
 }

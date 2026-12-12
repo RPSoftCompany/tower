@@ -20,7 +20,7 @@
 	<!-- A searchable list of entities: users, groups… -->
 	<section :aria-labelledby="titleId" class="tower-entity-list">
 		<header class="tower-entity-list__header">
-			<div class="tw:flex tw:items-baseline tw:gap-2 tw:min-w-0">
+			<div class="tw:flex tw:flex-col tw:min-w-0">
 				<h2 :id="titleId" class="tower-entity-list__title">{{ title }}</h2>
 				<span
 					v-if="!loading && !error"
