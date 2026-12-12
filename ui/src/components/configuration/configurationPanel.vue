@@ -24,6 +24,7 @@
 			</q-card-section>
 			<q-card-section class="tw:max-h-[70vh] tw:overflow-auto">
 				<q-input
+					aria-required="true"
 					type="textarea"
 					color="secondary"
 					v-model="comment"

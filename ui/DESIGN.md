@@ -43,7 +43,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   `.tower-mono-input`.
 - Scale: page title 26 px, dialog title 20 px, section heading 16 px, body
   14 px, controls 13 px, labels 12 px, overline 11 px.
-- One `<h1>` per page. Field labels sit above their controls.
+- One `<h1>` per page. Field labels sit above their controls (see Forms).
 
 ## Layout and sizes
 
@@ -162,6 +162,55 @@ Ripple is off. Everything is disabled under `prefers-reduced-motion`.
 - Zoom is allowed (`index.html` has no `maximum-scale`).
 - Toggle buttons use `aria-pressed`; expanding navigation uses
   `aria-expanded`; the current page link has `aria-current="page"`.
+
+## Forms
+
+Visually minimal, structurally explicit, accessible by design.
+
+- **Labels**: every field has a persistent, visible label above it (Quasar's
+  `label`, which Tower's CSS places above the box: no floating, no animation,
+  never inside the border). The accessible name contains the visible label
+  (WCAG 2.5.3).
+- **No placeholders.** ESLint rejects `placeholder` and `:placeholder` in
+  `.vue` files (`vue/no-restricted-static-attribute`,
+  `vue/no-restricted-v-bind`). There are no exceptions today; a new one is
+  disabled on its line with the reason.
+- **Help text** (`components/basic/fieldHelp.vue`) goes under the field,
+  stays visible while the field has a value or an error, and is linked with
+  `aria-describedby` from its default slot's `describedBy`. Examples are
+  marked "Example:" and set in `<code>`. Quasar's `hint` is not used: it is
+  hidden by an error and not linked to the field. Quasar links the error
+  message itself (`aria-invalid`, `aria-describedby`, `role="alert"`).
+- **Required fields** carry `aria-required="true"` on the control (attributes
+  pass through `q-input`, `q-select`, `tower-select`, `secret-input` and
+  `credential-field` to the input). The label then shows a muted "Required"
+  drawn from that attribute in CSS, left out of the accessible name, so the
+  two cannot disagree. Optional fields among required ones say "(optional)" in
+  the label. A sign-in form is all required, and is marked the same way.
+- **Search and filter fields** use `components/basic/searchField.vue`: a
+  `<label for>` above the field, or before it with `inline` in a toolbar,
+  where the field moves under its label when there is no room. The search
+  icon is decoration (`aria-hidden`). The input is also given its label as
+  `aria-label`, because Quasar's own `<label>` around the input would add the
+  clear button to the name.
+- **Selections** keep their label when a value is chosen; "Any value" is a
+  real value, shown as text, not a placeholder.
+- **Tooltips** repeat what a label or the text says; never the only
+  instruction.
+- **Exceptions, justified**:
+  - Dense editors in rows (configuration and constant values, hook headers)
+    have no label per field: the row shows the variable or header name, the
+    table has visible column headings, and each input is named with both, such
+    as "Value of app.port" or "Value of header Authorization".
+  - Rule rows read as a sentence ("Variables whose [name] [is] [ ] must have
+    a …"); the words before each control are its visible label and each
+    control has an accessible name built from them. One example sentence
+    under the rule, linked to its three inputs, follows the current choices.
+  - The Time archive date and time pickers are calendars, not fields: each is
+    a `role="group"` named by the visible "Date" or "Time" above it.
+- Tests: `test/e2e/form-labels.spec.js` visits every page and fails on a
+  placeholder, a field without a name or a description pointing to nothing,
+  and checks the required marker, help text and search labels.
 
 ## Deviations from the specification
 

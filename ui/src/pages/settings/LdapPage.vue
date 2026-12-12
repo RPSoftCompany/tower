@@ -58,32 +58,54 @@
 				title="Connection details"
 			>
 				<div class="tower-connection-fields">
-					<q-input
-						v-model="draft.url"
-						class="tower-mono-input"
-						hide-bottom-space
-						label="URL"
-						outlined
-						placeholder="ldap://ldap.example.com:389"
-					/>
-					<q-input
-						v-model="draft.searchBase"
-						class="tower-mono-input"
-						hide-bottom-space
-						hint="Where users are searched for."
-						label="Base DN"
-						outlined
-						placeholder="dc=example,dc=com"
-					/>
-					<q-input
-						v-model="draft.bindDN"
-						class="tower-mono-input"
-						hide-bottom-space
-						hint="The account Tower signs in with to search for users."
-						label="User DN"
-						outlined
-						placeholder="cn=admin,dc=example,dc=com"
-					/>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								v-model="draft.url"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="URL"
+								outlined
+							/>
+						</template>
+						<template #help
+							>The address of the directory. Example:
+							<code>ldap://ldap.example.com:389</code></template
+						>
+					</field-help>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								v-model="draft.searchBase"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Base DN"
+								outlined
+							/>
+						</template>
+						<template #help
+							>Where users are searched for. Example:
+							<code>dc=example,dc=com</code></template
+						>
+					</field-help>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								v-model="draft.bindDN"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="User DN"
+								outlined
+							/>
+						</template>
+						<template #help
+							>The account Tower signs in with to search for users. Example:
+							<code>cn=admin,dc=example,dc=com</code></template
+						>
+					</field-help>
 					<secret-input
 						v-model="draft.bindCredentials"
 						label="User DN password"
@@ -104,34 +126,56 @@
 			>
 				<div class="tower-connection-fields">
 					<div class="tower-connection-fields__pair">
-						<q-input
-							v-model="draft.usernameAttribute"
-							class="tower-mono-input"
-							hide-bottom-space
-							hint="Matched with the name entered to sign in."
-							label="Username attribute"
-							outlined
-							placeholder="uid"
-						/>
-						<q-input
-							v-model="draft.displayAttribute"
-							class="tower-mono-input"
-							hide-bottom-space
-							hint="Shown as the user's name in Tower."
-							label="Display attribute"
-							outlined
-							placeholder="cn"
-						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									v-model="draft.usernameAttribute"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Username attribute"
+									outlined
+								/>
+							</template>
+							<template #help
+								>Matched with the name entered to sign in. Example:
+								<code>uid</code></template
+							>
+						</field-help>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									v-model="draft.displayAttribute"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Display attribute"
+									outlined
+								/>
+							</template>
+							<template #help
+								>Shown as the user's name in Tower. Example:
+								<code>cn</code></template
+							>
+						</field-help>
 					</div>
-					<q-select
-						v-model="draft.defaultGroups"
-						:options="allGroups"
-						hint="Given to an LDAP user when their Tower account is created, at their first sign-in."
-						label="Default LDAP user groups"
-						multiple
-						outlined
-						use-chips
-					/>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-select
+								:aria-describedby="describedBy"
+								v-model="draft.defaultGroups"
+								:options="allGroups"
+								label="Default LDAP user groups (optional)"
+								multiple
+								outlined
+								use-chips
+							/>
+						</template>
+						<template #help
+							>Given to an LDAP user when their Tower account is created, at
+							their first sign-in.</template
+						>
+					</field-help>
 				</div>
 			</settings-section>
 
@@ -151,6 +195,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, onMounted, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';

@@ -41,20 +41,11 @@
 			/>
 		</header>
 		<div v-if="searchable" class="tower-entity-list__search">
-			<q-input
-				:aria-label="searchLabel"
+			<search-field
+				:label="searchLabel"
 				:model-value="search"
-				:placeholder="`${searchLabel}...`"
-				clear-icon="sym_o_close"
-				clearable
-				dense
-				outlined
-				@update:model-value="emit('update:search', String($event ?? ''))"
-			>
-				<template #prepend>
-					<q-icon name="sym_o_search" size="1rem" />
-				</template>
-			</q-input>
+				@update:model-value="emit('update:search', $event)"
+			/>
 		</div>
 		<!-- Actions on the whole list, such as reordering -->
 		<div v-if="$slots.tools" class="tower-entity-list__tools">
@@ -113,6 +104,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { useId } from 'vue';
 import EmptyState from 'components/basic/emptyState.vue';
 

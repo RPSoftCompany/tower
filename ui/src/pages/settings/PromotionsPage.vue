@@ -173,19 +173,10 @@
 										title="No promotion destinations are available for this source."
 									/>
 									<template v-else>
-										<q-input
+										<search-field
 											v-model="filter"
-											aria-label="Filter destinations"
-											clear-icon="sym_o_close"
-											clearable
-											dense
-											outlined
-											placeholder="Filter destinations..."
-										>
-											<template #prepend>
-												<q-icon name="sym_o_search" size="1rem" />
-											</template>
-										</q-input>
+											label="Filter destinations"
+										/>
 										<segmented-control
 											v-model="show"
 											:options="[
@@ -275,20 +266,12 @@
 						<!-- Overview: every route of the base -->
 						<div v-else class="tower-route-overview tw:w-full">
 							<div class="tower-permissions__toolbar tw:flex-wrap">
-								<q-input
+								<search-field
 									v-model="overviewFilter"
-									aria-label="Filter sources"
 									class="tw:flex-1 tw:min-w-60"
-									clear-icon="sym_o_close"
-									clearable
-									dense
-									outlined
-									placeholder="Filter sources..."
-								>
-									<template #prepend>
-										<q-icon name="sym_o_search" size="1rem" />
-									</template>
-								</q-input>
+									label="Filter sources"
+									inline
+								/>
 								<segmented-control
 									v-model="overviewShow"
 									:options="[
@@ -417,6 +400,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { computed, onMounted, ref, Ref, watch } from 'vue';
 import { Base } from 'components/bases/base';
 import TowerSelect from 'components/basic/towerSelect.vue';

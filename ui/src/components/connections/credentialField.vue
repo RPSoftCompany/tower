@@ -35,6 +35,8 @@
 		<template v-else>
 			<q-input
 				ref="input"
+				v-bind="$attrs"
+				:aria-describedby="describedBy"
 				:aria-label="label"
 				:autogrow="multiline"
 				:class="{ 'tower-credential__input--hidden': multiline && !visible }"
@@ -66,7 +68,7 @@
 				<span v-if="modelValue !== saved" class="tower-pending tw:mt-0"
 					>Replacement pending</span
 				>
-				<span v-else class="tower-credential__text"
+				<span v-else :id="noteId" class="tower-credential__text"
 					>Enter the new {{ noun }}. The saved one stays until you save.</span
 				>
 				<q-btn
@@ -83,7 +85,7 @@
 </template>
 
 <script lang="ts" setup>
-import { nextTick, Ref, ref, watch } from 'vue';
+import { computed, nextTick, Ref, ref, useAttrs, useId, watch } from 'vue';
 import { QInput } from 'quasar';
 
 const props = defineProps<{
@@ -99,6 +101,23 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits(['update:modelValue', 'blur']);
+
+// Attributes such as aria-required go to the input, not to the wrapper
+defineOptions({ inheritAttrs: false });
+
+const attrs = useAttrs();
+const noteId = `tower-credential-${useId()}`;
+
+// The help of the page, then what replacing means
+const describedBy = computed(
+	() =>
+		[
+			attrs['aria-describedby'],
+			props.saved && props.modelValue === props.saved ? noteId : undefined,
+		]
+			.filter(Boolean)
+			.join(' ') || undefined,
+);
 
 const replacing = ref(false);
 const entry = ref('');

@@ -42,6 +42,7 @@
 	>
 		<q-form autofocus class="tw:flex tw:flex-col" greedy @submit="initialize">
 			<q-input
+				aria-required="true"
 				v-model="token"
 				bottom-slots
 				class="tower-mono-input"

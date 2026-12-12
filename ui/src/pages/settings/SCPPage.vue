@@ -158,6 +158,7 @@
 				>
 					<div class="tower-connection-fields">
 						<q-input
+							aria-required="true"
 							ref="hostInput"
 							v-model="draft.host"
 							:error="!!errorOf('host')"
@@ -170,6 +171,7 @@
 						/>
 						<div class="tower-scp__account">
 							<q-input
+								aria-required="true"
 								v-model="draft.username"
 								:error="!!errorOf('username')"
 								:error-message="errorOf('username')"
@@ -180,6 +182,7 @@
 								@blur="touch('username')"
 							/>
 							<q-input
+								aria-required="true"
 								v-model.number="draft.port"
 								:error="!!errorOf('port')"
 								:error-message="errorOf('port')"
@@ -218,6 +221,7 @@
 						/>
 					</div>
 					<credential-field
+						aria-required="true"
 						v-if="draft.authType === 'key'"
 						v-model="draft.key"
 						:error="errorOf('key')"
@@ -229,6 +233,7 @@
 						@blur="touch('key')"
 					/>
 					<credential-field
+						aria-required="true"
 						v-else
 						v-model="draft.password"
 						:error="errorOf('password')"
@@ -251,15 +256,25 @@
 							Verify the identity of the remote SSH server.
 						</div>
 						<div class="tower-scp__identity">
-							<q-input
-								v-model="draft.hostKey"
-								class="tower-mono-input tw:flex-1 tw:min-w-0"
-								hide-bottom-space
-								label="Server key fingerprint"
-								outlined
-								placeholder="SHA256:…"
-								spellcheck="false"
-							/>
+							<field-help>
+								<template #default="{ describedBy }">
+									<q-input
+										:aria-describedby="describedBy"
+										v-model="draft.hostKey"
+										class="tower-mono-input tw:flex-1 tw:min-w-0"
+										hide-bottom-space
+										label="Server key fingerprint (optional)"
+										outlined
+										spellcheck="false"
+									/>
+								</template>
+								<template #help
+									>Example:
+									<code
+										>SHA256:K7eRz9mP4vN8dTqYw2cZ6xQ2aLb0Fh3Js5Uv1Ww9Xy</code
+									></template
+								>
+							</field-help>
 							<q-btn
 								v-if="saved.hostKey && draft.hostKey"
 								class="tower-btn-destructive"
@@ -422,6 +437,7 @@
 								</div>
 								<div class="tower-upload__scope-fields">
 									<q-select
+										aria-required="true"
 										v-for="base of basesSt.getBases"
 										:key="base._id ?? base.name"
 										:error="!!errorOf(`${upload.key}:${base.name}`)"
@@ -443,37 +459,51 @@
 										</template>
 									</q-select>
 								</div>
-								<q-input
-									v-model="upload.item.path"
-									:data-path="upload.key"
-									:error="!!errorOf(`${upload.key}:path`)"
-									:error-message="errorOf(`${upload.key}:path`)"
-									class="tower-mono-input"
-									hide-bottom-space
-									hint="The file on the server. It is replaced on every upload."
-									label="Destination path"
-									outlined
-									placeholder="/etc/app/config.json"
-									spellcheck="false"
-									@blur="touch(`${upload.key}:path`)"
-								/>
-								<q-select
-									:error="!!errorOf(`${upload.key}:template`)"
-									:error-message="errorOf(`${upload.key}:template`)"
-									:model-value="upload.item.template?.id ?? null"
-									:options="templates"
-									class="tower-mono-input"
-									emit-value
-									hide-bottom-space
-									label="Template"
-									map-options
-									option-label="url"
-									option-value="_id"
-									outlined
-									@blur="touch(`${upload.key}:template`)"
-									@update:model-value="setTemplate(upload, $event)"
-								>
-									<template #hint>
+								<field-help>
+									<template #default="{ describedBy }">
+										<q-input
+											:aria-describedby="describedBy"
+											aria-required="true"
+											v-model="upload.item.path"
+											:data-path="upload.key"
+											:error="!!errorOf(`${upload.key}:path`)"
+											:error-message="errorOf(`${upload.key}:path`)"
+											class="tower-mono-input"
+											hide-bottom-space
+											label="Destination path"
+											outlined
+											spellcheck="false"
+											@blur="touch(`${upload.key}:path`)"
+										/>
+									</template>
+									<template #help
+										>The file on the server. It is replaced on every upload.
+										Example: <code>/etc/app/config.json</code></template
+									>
+								</field-help>
+								<field-help>
+									<template #default="{ describedBy }">
+										<q-select
+											:aria-describedby="describedBy"
+											aria-required="true"
+											:error="!!errorOf(`${upload.key}:template`)"
+											:error-message="errorOf(`${upload.key}:template`)"
+											:model-value="upload.item.template?.id ?? null"
+											:options="templates"
+											class="tower-mono-input"
+											emit-value
+											hide-bottom-space
+											label="Template"
+											map-options
+											option-label="url"
+											option-value="_id"
+											outlined
+											@blur="touch(`${upload.key}:template`)"
+											@update:model-value="setTemplate(upload, $event)"
+										>
+										</q-select>
+									</template>
+									<template #help>
 										The response template of this endpoint is rendered for the
 										configuration and written to the file.
 										<router-link
@@ -482,7 +512,7 @@
 											>Edit templates</router-link
 										>
 									</template>
-								</q-select>
+								</field-help>
 							</div>
 						</li>
 					</ul>
@@ -508,6 +538,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, nextTick, onMounted, reactive, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';

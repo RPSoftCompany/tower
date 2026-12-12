@@ -57,14 +57,22 @@
 				description="Configure the address of the Vault server."
 				title="Connection details"
 			>
-				<q-input
-					v-model="draft.url"
-					class="tower-mono-input"
-					hide-bottom-space
-					label="URL"
-					outlined
-					placeholder="https://vault.example.com:8200"
-				/>
+				<field-help>
+					<template #default="{ describedBy }">
+						<q-input
+							:aria-describedby="describedBy"
+							v-model="draft.url"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="URL"
+							outlined
+						/>
+					</template>
+					<template #help
+						>The address of the Vault server. Example:
+						<code>https://vault.example.com:8200</code></template
+					>
+				</field-help>
 				<connection-test
 					:payload="draft"
 					:relevant="[draft.url]"
@@ -106,15 +114,21 @@
 
 				<!-- One token for everything -->
 				<div v-if="mode === 'shared'" class="tower-token-shared">
-					<secret-input
-						v-model="draft.globalToken"
-						:hint="
+					<field-help
+						:text="
 							draft.globalToken
 								? 'This token is used for all Vault requests.'
 								: 'No token configured. This token is used for all Vault requests.'
 						"
-						label="Vault token"
-					/>
+					>
+						<template #default="{ describedBy }">
+							<secret-input
+								v-model="draft.globalToken"
+								:aria-describedby="describedBy"
+								label="Vault token"
+							/>
+						</template>
+					</field-help>
 					<span v-if="globalTokenChanged" class="tower-pending"
 						>{{ saved.globalToken ? 'Replacement pending' : 'New token' }}
 					</span>
@@ -167,6 +181,7 @@
 						</div>
 						<div class="tower-connection-fields__pair">
 							<q-select
+								aria-required="true"
 								ref="baseSelect"
 								v-model="newBase"
 								:options="basesSt.getBases"
@@ -188,19 +203,28 @@
 									</q-item>
 								</template>
 							</q-select>
-							<q-select
-								v-model="newValue"
-								:disable="!newBase"
-								:error="!!duplicate"
-								:error-message="duplicate"
-								:hint="newBase ? undefined : 'Choose a base first.'"
-								:loading="loadingValues"
-								:options="valueNames"
-								label="Value"
-								outlined
-							/>
+							<field-help :text="newBase ? undefined : 'Choose a base first.'">
+								<template #default="{ describedBy }">
+									<q-select
+										:aria-describedby="describedBy"
+										aria-required="true"
+										v-model="newValue"
+										:disable="!newBase"
+										:error="!!duplicate"
+										:error-message="duplicate"
+										:loading="loadingValues"
+										:options="valueNames"
+										label="Value"
+										outlined
+									/>
+								</template>
+							</field-help>
 						</div>
-						<secret-input v-model="newToken" label="Vault token" />
+						<secret-input
+							v-model="newToken"
+							aria-required="true"
+							label="Vault token"
+						/>
 						<div class="tower-token-create__actions">
 							<q-btn flat label="Cancel" no-caps @click="closeCreate" />
 							<q-btn
@@ -364,6 +388,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { QSelect, useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';

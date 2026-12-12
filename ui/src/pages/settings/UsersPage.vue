@@ -163,6 +163,7 @@
 						title="New user"
 					>
 						<q-input
+							aria-required="true"
 							ref="usernameInput"
 							v-model="currentUserClone.username"
 							:rules="[usernameRule]"
@@ -242,62 +243,69 @@
 							The administrator has every permission; groups do not apply to it.
 						</p>
 						<template v-else>
-							<q-select
-								v-model="currentUserClone.groups"
-								:options="groupOptions"
-								aria-label="Groups"
-								clearable
-								dense
-								multiple
-								outlined
-								placeholder="Add a group"
-								use-input
-								@filter="filterGroups"
-							>
-								<template #selected-item="scope">
-									<q-chip
-										:class="{
-											'tower-group-chip--added': !currentUser?.groups.includes(
-												scope.opt,
-											),
-										}"
-										:remove-aria-label="`Remove ${scope.opt}`"
-										class="tower-group-chip"
+							<field-help>
+								<template #default="{ describedBy }">
+									<q-select
+										:aria-describedby="describedBy"
+										label="Groups"
+										v-model="currentUserClone.groups"
+										:options="groupOptions"
+										clearable
 										dense
-										removable
-										@remove="scope.removeAtIndex(scope.index)"
+										multiple
+										outlined
+										use-input
+										@filter="filterGroups"
 									>
-										<span class="tw:truncate">{{ scope.opt }}</span>
-										<span
-											v-if="!currentUser?.groups.includes(scope.opt)"
-											class="tower-group-chip__new"
-											>new</span
-										>
-									</q-chip>
+										<template #selected-item="scope">
+											<q-chip
+												:class="{
+													'tower-group-chip--added':
+														!currentUser?.groups.includes(scope.opt),
+												}"
+												:remove-aria-label="`Remove ${scope.opt}`"
+												class="tower-group-chip"
+												dense
+												removable
+												@remove="scope.removeAtIndex(scope.index)"
+											>
+												<span class="tw:truncate">{{ scope.opt }}</span>
+												<span
+													v-if="!currentUser?.groups.includes(scope.opt)"
+													class="tower-group-chip__new"
+													>new</span
+												>
+											</q-chip>
+										</template>
+										<template #option="scope">
+											<q-item v-bind="scope.itemProps">
+												<q-item-section side>
+													<q-icon
+														:name="
+															scope.selected
+																? 'sym_o_check_box'
+																: 'sym_o_check_box_outline_blank'
+														"
+														size="1.125rem"
+													/>
+												</q-item-section>
+												<q-item-section>{{ scope.opt }}</q-item-section>
+											</q-item>
+										</template>
+										<template #no-option>
+											<q-item>
+												<q-item-section class="tw:text-muted"
+													>No groups match</q-item-section
+												>
+											</q-item>
+										</template>
+									</q-select>
 								</template>
-								<template #option="scope">
-									<q-item v-bind="scope.itemProps">
-										<q-item-section side>
-											<q-icon
-												:name="
-													scope.selected
-														? 'sym_o_check_box'
-														: 'sym_o_check_box_outline_blank'
-												"
-												size="1.125rem"
-											/>
-										</q-item-section>
-										<q-item-section>{{ scope.opt }}</q-item-section>
-									</q-item>
-								</template>
-								<template #no-option>
-									<q-item>
-										<q-item-section class="tw:text-muted"
-											>No groups match</q-item-section
-										>
-									</q-item>
-								</template>
-							</q-select>
+								<template #help
+									>Type part of a group name to find it, then choose the group
+									to add it.</template
+								>
+							</field-help>
 							<p
 								v-if="currentUserClone.groups.length === 0"
 								class="tower-settings-note"
@@ -487,6 +495,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, nextTick, onMounted, reactive, ref, Ref, watch } from 'vue';
 import { User, UserType } from 'pages/settings/types/user';
 import { towerAxios } from 'boot/axios';

@@ -122,6 +122,7 @@
 
 				<q-card-section>
 					<q-input
+						aria-required="true"
 						v-model="newName"
 						:error="!!newNameError"
 						:error-message="newNameError"
@@ -163,18 +164,7 @@
 					label="New value"
 					@click="askToLeave(openCreateDialog)"
 				/>
-				<q-input
-					v-model="valueSearch"
-					:aria-label="`Search values of ${route.params.base}`"
-					clearable
-					clear-icon="sym_o_close"
-					dense
-					placeholder="Search values"
-				>
-					<template #prepend>
-						<q-icon name="sym_o_search" />
-					</template>
-				</q-input>
+				<search-field v-model="valueSearch" label="Search values" />
 				<q-list
 					class="tower-value-list tw:overflow-auto tw:max-h-60 tw:md:max-h-none tw:md:flex-1"
 				>
@@ -314,20 +304,13 @@
 								v-if="model.rules.length > 0 || userCanModify"
 								class="tw:flex tw:items-center tw:gap-3 tw:mb-1"
 							>
-								<q-input
+								<search-field
 									v-if="model.rules.length > 0"
 									v-model="filter"
-									aria-label="Filter rules"
 									class="tw:w-72"
-									clearable
-									clear-icon="sym_o_close"
-									dense
-									placeholder="Filter rules"
-								>
-									<template #prepend>
-										<q-icon name="sym_o_search" />
-									</template>
-								</q-input>
+									label="Filter rules"
+									inline
+								/>
 								<q-space />
 								<q-btn
 									v-if="userCanModify"
@@ -389,20 +372,13 @@
 								v-if="model.options.hasRestrictions"
 								class="tw:flex tw:items-center tw:gap-3 tw:mt-2 tw:mb-1"
 							>
-								<q-input
+								<search-field
 									v-if="model.restrictions.length > 0"
 									v-model="filter"
-									aria-label="Filter combinations"
 									class="tw:w-72"
-									clearable
-									clear-icon="sym_o_close"
-									dense
-									placeholder="Filter combinations"
-								>
-									<template #prepend>
-										<q-icon name="sym_o_search" />
-									</template>
-								</q-input>
+									label="Filter combinations"
+									inline
+								/>
 								<q-space />
 								<q-btn
 									v-if="userCanModify"
@@ -494,6 +470,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 // This component manages the creation, modification, and deletion of Configuration Models.
 // It allows users to select a base type (e.g. 'device', 'interface'), then choose an existing

@@ -28,6 +28,7 @@
 		>
 			<!-- Name -->
 			<q-input
+				aria-required="true"
 				ref="nameRef"
 				:autofocus="false"
 				v-model="name"

@@ -20,6 +20,7 @@
 	<auth-panel title="Log in">
 		<q-form autofocus class="tw:flex tw:flex-col" greedy @submit="loginMethod">
 			<q-input
+				aria-required="true"
 				v-model="login"
 				:rules="[
 					(val) => (val && val.length > 0) || 'Please type your username',
@@ -29,6 +30,7 @@
 				lazy-rules
 			/>
 			<q-input
+				aria-required="true"
 				v-model="password"
 				:rules="[
 					(val) => (val && val.length > 0) || 'Please type your password',

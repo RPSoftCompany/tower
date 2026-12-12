@@ -210,6 +210,7 @@
 				</div>
 				<div class="tw:flex tw:flex-wrap tw:items-start tw:gap-2">
 					<q-input
+						aria-required="true"
 						ref="nameInput"
 						v-model="newName"
 						:error="!!nameError"

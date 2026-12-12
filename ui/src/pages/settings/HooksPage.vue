@@ -301,6 +301,7 @@
 												outlined
 											/>
 											<q-input
+												aria-required="true"
 												v-model="hook.url"
 												:error="!!urlError(hook)"
 												:error-message="urlError(hook)"
@@ -363,7 +364,6 @@
 														class="tower-mono-input"
 														dense
 														outlined
-														placeholder="Header"
 													/>
 													<q-input
 														v-model="header.value"
@@ -371,7 +371,6 @@
 														class="tower-mono-input"
 														dense
 														outlined
-														placeholder="Value"
 													/>
 													<q-btn
 														:aria-label="`Remove ${header.name || 'unnamed'} header`"

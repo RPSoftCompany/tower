@@ -28,6 +28,7 @@
 		>
 			<!-- Name -->
 			<q-input
+				aria-required="true"
 				ref="nameRef"
 				v-model="name"
 				@keyup.enter="addIfValid"

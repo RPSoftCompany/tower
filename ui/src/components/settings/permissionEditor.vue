@@ -20,20 +20,13 @@
 	<!-- Which permissions a group has: categories of checkboxes -->
 	<div class="tower-permissions">
 		<div class="tower-permissions__toolbar">
-			<q-input
+			<search-field
 				v-model="filter"
-				aria-label="Filter permissions"
 				class="tw:flex-1"
-				clear-icon="sym_o_close"
-				clearable
-				dense
-				outlined
-				placeholder="Filter permissions..."
-			>
-				<template #prepend>
-					<q-icon name="sym_o_filter_list" size="1rem" />
-				</template>
-			</q-input>
+				label="Filter permissions"
+				inline
+				icon="sym_o_filter_list"
+			/>
 			<label class="tower-permissions__granted">
 				<input v-model="grantedOnly" class="tower-checkbox" type="checkbox" />
 				Granted only
@@ -166,6 +159,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { computed, reactive, ref, useId } from 'vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import {

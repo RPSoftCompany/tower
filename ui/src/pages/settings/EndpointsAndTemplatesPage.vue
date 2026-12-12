@@ -303,21 +303,30 @@
 						Endpoint definition
 					</h3>
 					<div class="tower-endpoint__fields">
-						<q-input
-							ref="urlInput"
-							:disable="removed.has(current.key)"
-							:error="currentProblems.length > 0"
-							:error-message="currentProblems.join('. ')"
-							:model-value="current.url"
-							class="tower-mono-input tw:flex-1 tw:min-w-0"
-							data-url
-							hide-bottom-space
-							hint="Each placeholder takes its value from the same place in the request URL."
-							label="Endpoint URL pattern"
-							outlined
-							prefix="/v1/"
-							@update:model-value="current.url = String($event ?? '')"
-						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									aria-required="true"
+									ref="urlInput"
+									:disable="removed.has(current.key)"
+									:error="currentProblems.length > 0"
+									:error-message="currentProblems.join('. ')"
+									:model-value="current.url"
+									class="tower-mono-input tw:flex-1 tw:min-w-0"
+									data-url
+									hide-bottom-space
+									label="Endpoint URL pattern"
+									outlined
+									prefix="/v1/"
+									@update:model-value="current.url = String($event ?? '')"
+								/>
+							</template>
+							<template #help
+								>Each placeholder takes its value from the same place in the
+								request URL.</template
+							>
+						</field-help>
 						<q-select
 							:disable="removed.has(current.key)"
 							:model-value="current.returnType"
@@ -596,6 +605,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, nextTick, onMounted, reactive, Ref, ref, watch } from 'vue';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
 import {

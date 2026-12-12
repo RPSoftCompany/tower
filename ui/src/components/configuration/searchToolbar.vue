@@ -66,20 +66,13 @@
 			{{ title }}
 		</h2>
 		<div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-			<q-input
+			<search-field
 				v-model="localFilter"
 				:debounce="300"
-				:aria-label="filterLabel"
 				class="tw:w-80 tw:max-w-full tw:min-w-0"
-				clear-icon="sym_o_close"
-				clearable
-				dense
-				:placeholder="filterLabel"
-			>
-				<template v-slot:prepend>
-					<q-icon name="sym_o_search" />
-				</template>
-			</q-input>
+				:label="filterLabel"
+				inline
+			/>
 			<tower-toggle-icon
 				v-if="showDiffEnabled"
 				v-model:toggled="localDiff"
@@ -134,6 +127,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { computed, Ref, ref, watch } from 'vue';
 import { Import } from 'components/models';
 import { useQuasar } from 'quasar';

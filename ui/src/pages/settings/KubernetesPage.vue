@@ -110,6 +110,7 @@
 					title="Cluster"
 					><div class="tower-connection-fields">
 						<q-input
+							aria-required="true"
 							outlined
 							v-model="currentConnectionClone.url"
 							label="Cluster URL"
@@ -121,6 +122,7 @@
 							:autofocus="false"
 						/>
 						<q-input
+							aria-required="true"
 							outlined
 							v-model="currentConnectionClone.token"
 							autocomplete="new-password"
@@ -143,6 +145,7 @@
 							</template>
 						</q-input>
 						<q-input
+							aria-required="true"
 							outlined
 							v-model="currentConnectionClone.namespace"
 							label="Namespace"
@@ -227,6 +230,7 @@
 								@update:modelValue="onItemModeChange"
 							></tower-select>
 							<q-input
+								aria-required="true"
 								outlined
 								v-if="currentConnectionItem.__mode__ === 'Variable'"
 								ref="variableNameRef"
@@ -237,6 +241,7 @@
 								:autofocus="false"
 							></q-input>
 							<tower-select
+								aria-required="true"
 								outlined
 								v-if="currentConnectionItem.__mode__ === 'Variable'"
 								ref="templateRef"
@@ -253,23 +258,33 @@
 								label="Template"
 								:rules="[(val) => !!val || 'Template can\'t be empty']"
 							></tower-select>
-							<q-input
-								outlined
-								v-model="currentConnectionItem.__secretName__"
-								:class="{
-									'tw:mt-3':
-										(currentConnectionItem.__mode__ === 'Variable' &&
-											!currentConnectionItem.__template__) ||
-										currentConnectionItem.__mode__ === 'Full',
-								}"
-								class="animateMargin"
-								label="Secret name (optional)"
-								:rules="[secretsValidationRule]"
-								:hint="`You can use base names, e.g. {${basesSt.getBases[0].name}}. If not specified, it will be set to {${basesSt.getBases[basesSt.getBases.length - 1].name}}`"
-								:autofocus="false"
-							/>
-						</template></div
-				></settings-section>
+							<field-help>
+								<template #default="{ describedBy }">
+									<q-input
+										:aria-describedby="describedBy"
+										outlined
+										v-model="currentConnectionItem.__secretName__"
+										:class="{
+											'tw:mt-3':
+												(currentConnectionItem.__mode__ === 'Variable' &&
+													!currentConnectionItem.__template__) ||
+												currentConnectionItem.__mode__ === 'Full',
+										}"
+										class="animateMargin"
+										label="Secret name (optional)"
+										:rules="[secretsValidationRule]"
+										:autofocus="false"
+									/>
+								</template>
+								<template #help
+									>Base names in braces are replaced with their values. Leave
+									empty to use <code>{{ defaultSecretName }}</code>. Example:
+									<code>{{ exampleSecretName }}</code></template
+								>
+							</field-help>
+						</template>
+					</div></settings-section
+				>
 			</q-form>
 		</div>
 		<div class="tower-connection__save" v-if="currentConnectionClone">
@@ -284,6 +299,7 @@
 </template>
 
 <script setup lang="ts">
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
@@ -815,6 +831,12 @@ const onItemModeChange = (val: string) => {
  *
  * @param val
  */
+// The secret name used when none is given, and an example of one
+const defaultSecretName = computed(
+	() => `{${basesSt.getBases[basesSt.getBases.length - 1]?.name}}`,
+);
+const exampleSecretName = computed(() => `app-{${basesSt.getBases[0]?.name}}`);
+
 const secretsValidationRule = (val: string) => {
 	if (!val) {
 		return true;

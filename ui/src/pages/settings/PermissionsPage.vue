@@ -167,20 +167,12 @@
 						/>
 						<template v-else>
 							<div class="tower-permissions__toolbar tw:flex-wrap">
-								<q-input
+								<search-field
 									v-model="filter"
-									aria-label="Filter values"
 									class="tw:flex-1 tw:min-w-60"
-									clear-icon="sym_o_close"
-									clearable
-									dense
-									outlined
-									placeholder="Filter values..."
-								>
-									<template #prepend>
-										<q-icon name="sym_o_search" size="1rem" />
-									</template>
-								</q-input>
+									label="Filter values"
+									inline
+								/>
 								<segmented-control
 									v-model="show"
 									:options="[
@@ -263,6 +255,7 @@
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { Role } from 'pages/settings/types/Role';
 import { Group } from 'pages/settings/types/group';
 import { computed, onMounted, ref, Ref, watch } from 'vue';

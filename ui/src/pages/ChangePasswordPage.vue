@@ -28,6 +28,7 @@
 			@submit="changePasswordMethod"
 		>
 			<q-input
+				aria-required="true"
 				v-model="newPassword"
 				:rules="[
 					(val) =>
@@ -39,6 +40,7 @@
 				type="password"
 			/>
 			<q-input
+				aria-required="true"
 				v-model="newPasswordAgain"
 				:debounce="300"
 				:rules="[

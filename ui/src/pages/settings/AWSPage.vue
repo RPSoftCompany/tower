@@ -164,6 +164,7 @@
 				>
 					<div class="tower-connection-fields">
 						<tower-select
+							aria-required="true"
 							v-model="draft.region"
 							:error="!!errorOf('region')"
 							:error-message="errorOf('region')"
@@ -195,6 +196,7 @@
 						class="tower-connection-fields"
 					>
 						<q-input
+							aria-required="true"
 							v-model="draft.accessKeyId"
 							:error="!!errorOf('accessKeyId')"
 							:error-message="errorOf('accessKeyId')"
@@ -207,6 +209,7 @@
 							@blur="touch('accessKeyId')"
 						/>
 						<credential-field
+							aria-required="true"
 							v-model="draft.secretAccessKey"
 							:error="errorOf('secretAccessKey')"
 							:saved="saved.secretAccessKey"
@@ -225,39 +228,65 @@
 						v-else-if="draft.authType === 'webIdentity'"
 						class="tower-connection-fields"
 					>
-						<q-input
-							v-model="draft.roleArn"
-							:error="!!errorOf('roleArn')"
-							:error-message="errorOf('roleArn')"
-							autocomplete="off"
-							class="tower-mono-input"
-							hide-bottom-space
-							label="Role ARN"
-							outlined
-							placeholder="arn:aws:iam::123456789012:role/name"
-							spellcheck="false"
-							@blur="touch('roleArn')"
-						/>
-						<q-input
-							v-model="draft.webIdentityTokenFile"
-							autocomplete="off"
-							class="tower-mono-input"
-							hint="A file on the Tower server. Leave empty to use the file named by AWS_WEB_IDENTITY_TOKEN_FILE."
-							label="Web identity token file"
-							outlined
-							placeholder="/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
-							spellcheck="false"
-						/>
-						<q-input
-							v-model="draft.roleSessionName"
-							autocomplete="off"
-							class="tower-mono-input"
-							hint="Shown in AWS CloudTrail. Leave empty to use tower."
-							label="Role session name"
-							outlined
-							placeholder="tower"
-							spellcheck="false"
-						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									aria-required="true"
+									v-model="draft.roleArn"
+									:error="!!errorOf('roleArn')"
+									:error-message="errorOf('roleArn')"
+									autocomplete="off"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Role ARN"
+									outlined
+									spellcheck="false"
+									@blur="touch('roleArn')"
+								/>
+							</template>
+							<template #help
+								>Example:
+								<code>arn:aws:iam::123456789012:role/name</code></template
+							>
+						</field-help>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									v-model="draft.webIdentityTokenFile"
+									autocomplete="off"
+									class="tower-mono-input"
+									label="Web identity token file (optional)"
+									outlined
+									spellcheck="false"
+								/>
+							</template>
+							<template #help
+								>A file on the Tower server. Leave empty to use the file named
+								by <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>. Example:
+								<code
+									>/var/run/secrets/eks.amazonaws.com/serviceaccount/token</code
+								></template
+							>
+						</field-help>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									v-model="draft.roleSessionName"
+									autocomplete="off"
+									class="tower-mono-input"
+									label="Role session name (optional)"
+									outlined
+									spellcheck="false"
+								/>
+							</template>
+							<template #help
+								>Shown in AWS CloudTrail. Leave empty to use
+								<code>tower</code>.</template
+							>
+						</field-help>
 						<div class="tower-scp__identity-note">
 							<q-icon name="sym_o_info" size="1rem" />
 							<span
@@ -344,6 +373,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import SavePanel from 'components/basic/savePanel.vue';

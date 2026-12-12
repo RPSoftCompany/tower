@@ -25,23 +25,37 @@
 				</q-card-section>
 
 				<q-card-section class="tw:grid tw:grid-cols-2 tw:gap-3">
-					<q-date
-						v-model="dateToChoose"
-						mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
-						flat
-						color="secondary"
-						text-color="primary"
-						class="tw:border tw:border-line"
-					/>
-					<q-time
-						v-model="dateToChoose"
-						class="tw:border tw:border-line"
-						mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
-						color="secondary"
-						text-color="primary"
-						with-seconds
-						flat
-					/>
+					<div class="tw:flex tw:flex-col tw:gap-1.5">
+						<span id="tower-archive-date" class="tower-search__label"
+							>Date</span
+						>
+						<q-date
+							v-model="dateToChoose"
+							aria-labelledby="tower-archive-date"
+							role="group"
+							mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
+							flat
+							color="secondary"
+							text-color="primary"
+							class="tw:border tw:border-line"
+						/>
+					</div>
+					<div class="tw:flex tw:flex-col tw:gap-1.5">
+						<span id="tower-archive-time" class="tower-search__label"
+							>Time</span
+						>
+						<q-time
+							v-model="dateToChoose"
+							aria-labelledby="tower-archive-time"
+							role="group"
+							class="tw:border tw:border-line"
+							mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
+							color="secondary"
+							text-color="primary"
+							with-seconds
+							flat
+						/>
+					</div>
 				</q-card-section>
 
 				<q-card-actions align="right">

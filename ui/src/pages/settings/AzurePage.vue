@@ -146,6 +146,7 @@
 				>
 					<div class="tower-kv__resource">
 						<q-input
+							aria-required="true"
 							v-model="draft.vaultName"
 							:error="!!errorOf('vaultName')"
 							:error-message="errorOf('vaultName')"
@@ -157,19 +158,27 @@
 							spellcheck="false"
 							@blur="touch('vaultName')"
 						/>
-						<q-input
-							v-model="draft.url"
-							:error="!!errorOf('url')"
-							:error-message="errorOf('url')"
-							autocomplete="off"
-							class="tower-mono-input tower-kv__url"
-							hint="The endpoint Tower uses to access this Key Vault."
-							label="Key Vault URL"
-							outlined
-							placeholder="https://name.vault.azure.net"
-							spellcheck="false"
-							@blur="touch('url')"
-						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									aria-required="true"
+									v-model="draft.url"
+									:error="!!errorOf('url')"
+									:error-message="errorOf('url')"
+									autocomplete="off"
+									class="tower-mono-input tower-kv__url"
+									label="Key Vault URL"
+									outlined
+									spellcheck="false"
+									@blur="touch('url')"
+								/>
+							</template>
+							<template #help
+								>The endpoint Tower uses to access this Key Vault. Example:
+								<code>https://name.vault.azure.net</code></template
+							>
+						</field-help>
 					</div>
 					<div v-if="standardUrl" class="tower-kv__generate">
 						<span class="tower-settings-note tw:mt-0">
@@ -193,6 +202,7 @@
 				>
 					<div class="tower-kv__pair">
 						<q-input
+							aria-required="true"
 							v-model="draft.tenantId"
 							:error="!!errorOf('tenantId')"
 							:error-message="errorOf('tenantId')"
@@ -205,6 +215,7 @@
 							@blur="touch('tenantId')"
 						/>
 						<q-input
+							aria-required="true"
 							v-model="draft.clientId"
 							:error="!!errorOf('clientId')"
 							:error-message="errorOf('clientId')"
@@ -217,18 +228,27 @@
 							@blur="touch('clientId')"
 						/>
 					</div>
-					<credential-field
-						v-model="draft.clientSecret"
-						:error="errorOf('clientSecret')"
-						:saved="saved.clientSecret"
-						hidden-text="The credential is hidden."
-						label="Client secret"
-						noun="secret"
-						@blur="touch('clientSecret')"
-					/>
-					<div v-if="!saved.clientSecret" class="tower-settings-note tw:mt-0">
-						Use the client secret value, not its identifier.
-					</div>
+					<field-help
+						:text="
+							saved.clientSecret
+								? undefined
+								: 'Use the client secret value, not its identifier.'
+						"
+					>
+						<template #default="{ describedBy }">
+							<credential-field
+								:aria-describedby="describedBy"
+								aria-required="true"
+								v-model="draft.clientSecret"
+								:error="errorOf('clientSecret')"
+								:saved="saved.clientSecret"
+								hidden-text="The credential is hidden."
+								label="Client secret"
+								noun="secret"
+								@blur="touch('clientSecret')"
+							/>
+						</template>
+					</field-help>
 					<div v-if="secretKept" class="tower-settings-note tw:mt-0">
 						The application changed, but the saved client secret is kept.
 						Replace it too if it belongs to the previous application.
@@ -293,6 +313,7 @@
 </template>
 
 <script lang="ts" setup>
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed } from 'vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';

@@ -176,6 +176,7 @@
 						title="New group"
 					>
 						<q-input
+							aria-required="true"
 							v-model="newName"
 							:rules="[() => !nameError || nameError]"
 							autofocus

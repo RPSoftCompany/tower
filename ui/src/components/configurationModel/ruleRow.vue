@@ -49,7 +49,7 @@
 					:disable="readOnly"
 					:aria-label="`Variable ${localTargetType}`"
 					:error="(touched.target || !!revealErrors) && !localTargetValue"
-					:placeholder="placeholder(localTargetType, localTargetRegEx)"
+					:aria-describedby="helpId"
 					class="tw:flex-1 tw:min-w-32 tower-mono-input"
 					dense
 					hide-bottom-space
@@ -86,7 +86,7 @@
 					:disable="readOnly"
 					:aria-label="`Required ${localConditionType}`"
 					:error="(touched.condition || !!revealErrors) && !localConditionValue"
-					:placeholder="placeholder(localConditionType, localConditionRegEx)"
+					:aria-describedby="helpId"
 					class="tw:flex-1 tw:min-w-32 tower-mono-input"
 					dense
 					hide-bottom-space
@@ -104,11 +104,20 @@
 					class="tw:flex-1"
 					dense
 					hide-bottom-space
-					placeholder="Error message, e.g. Port must be a number"
+					:aria-describedby="helpId"
 					@blur="touched.error = true"
 					@update:model-value="touched.error = true"
 				/>
 			</div>
+			<p v-if="!readOnly" :id="helpId" class="tower-field-help tw:m-0">
+				Example: variables whose {{ localTargetType }}
+				{{ localTargetRegEx ? 'matches' : 'is' }}
+				<code>{{ example(localTargetType, localTargetRegEx) }}</code> must have
+				a {{ localConditionType }}
+				{{ localConditionRegEx ? 'that matches' : 'of' }}
+				<code>{{ example(localConditionType, localConditionRegEx) }}</code>,
+				otherwise show <code>Port must be a number</code>.
+			</p>
 		</div>
 		<q-btn
 			v-if="!readOnly"
@@ -134,7 +143,7 @@ import {
 	ConfigurationModelRuleConditionType,
 	ConfigurationModelRuleTargetType,
 } from 'components/configurationModel/configurationModel';
-import { computed, reactive, Ref, ref } from 'vue';
+import { computed, reactive, Ref, ref, useId } from 'vue';
 import { QInput } from 'quasar';
 
 //====================================================
@@ -239,21 +248,21 @@ const localError = computed({
 // Methods
 //====================================================
 /**
- * Example shown in an empty field
+ * An example value for a field of the rule
  */
-const placeholder = (what: string, regEx: boolean) => {
+const example = (what: string, regEx: boolean) => {
 	if (regEx) {
-		return (
-			'Regular expression, e.g. ' + (what === 'name' ? '^app\\.' : '^\\d+$')
-		);
+		return what === 'name' ? '^app\\.' : '^\\d+$';
 	}
 
 	if (what === 'type') {
-		return 'Type, e.g. number';
+		return 'number';
 	}
 
-	return what === 'name' ? 'Name, e.g. app.port' : 'Value';
+	return what === 'name' ? 'app.port' : '8080';
 };
+
+const helpId = `tower-rule-help-${useId()}`;
 
 /**
  * Moves the focus to the first field, used right after the rule is added
