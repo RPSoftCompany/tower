@@ -483,3 +483,78 @@ and the Liquid editors (here and in Endpoints and templates) were empty in
 builds, because Quasar turns off Vue's Options API, which vue3-ace-editor uses
 to start (`vueOptionsAPI: true` in `quasar.config.js`). The Settings context
 navigation wraps long labels instead of cutting them.
+
+## Endpoints and templates
+
+Master-detail: the endpoints in matching order on the left; the selected
+endpoint's definition, then its response template, which takes the remaining
+height of the page.
+
+What the backend does: an endpoint is a URL pattern under `/v1/`, a response
+type and a LiquidJS template. Requests are checked against the endpoints in
+`sequenceNumber` order; each `{Base}` placeholder takes its value from the
+same place in the request URL, and the first endpoint that matches and finds a
+configuration renders it. If the values of the first matching endpoint do not
+name existing base model values, the request ends with 404 without trying the
+next endpoints. The response type sets the content type (JSON:
+`application/json`, XML: `text/xml`, Plain text: `text/plain`).
+
+- The endpoint dropdown, the sequence dialog and the icon buttons are replaced
+  by a searchable list with the position (`01`), URL pattern and state of
+  each endpoint. A pattern wraps to three lines. "Add endpoint" is the main
+  action of the list.
+- All changes are staged across endpoints and saved together: deletions, then
+  every endpoint in list order, with `POST` for new ones and
+  `PUT /restConfigurations/:id` for changed ones and for those whose
+  `sequenceNumber` is not their position. The page used `PATCH`, which skips
+  falsy fields, so an endpoint could never be moved to position 0. Saving
+  stops at the first failure: what was saved becomes the new baseline, the
+  rest stays pending. Edits made while saving stay pending as well.
+- Since drafts of every endpoint are kept, switching endpoints needs no
+  confirmation. Each endpoint has its own editor session, so its undo history,
+  cursor and scroll survive switching, and a discard recreates them.
+- A new endpoint is added at the end with what the page gave it before: the
+  whole hierarchy as URL (`{A}/{B}/…`), JSON, and the sample template.
+  Removing a new endpoint cancels it at once; deleting a saved one is
+  confirmed and staged until Save, with "Keep endpoint" to undo.
+- Reorder mode (from "Reorder endpoints") shows handles and up and down
+  arrows; drag and drop works as in Base models. It shows the whole list and
+  clears the search. "Position changed" marks only endpoints that moved
+  relative to the other saved endpoints (as in Base models), not the ones an
+  addition or deletion shifted.
+- URL rules are the ones the page had: not empty, unique, with at least one
+  base placeholder, and no placeholders next to each other. A saved URL that
+  is not changed does not conflict with one being edited: the duplicate error
+  goes to the endpoint being edited. Errors show under the field and in the
+  list, and the save bar says how many endpoints need fixing.
+- Placeholders come from the base models, in hierarchy order. A placeholder
+  goes in at the cursor or replaces the selection, and the focus stays in the
+  field. "Use full configuration hierarchy" fills an empty field and asks
+  before replacing a pattern.
+- Template tools: Find (Ace's search box, also Ctrl+F), word wrap (kept in
+  `localStorage`, not a change), Copy (the current draft), Reference, and
+  full screen. Full screen is the same editor with a class, so nothing is
+  lost; Esc leaves it once the editor no longer has the focus. The status bar
+  shows the cursor, the indentation setting of the editor and the line count.
+  The editor uses Ace's keyboard accessibility mode: Tab moves past it, Enter
+  starts editing, Esc stops.
+- Template reference (closed by default, remembered) lists what the template
+  gets, checked against a running backend: each base model value, `variables`
+  (constant variables merged, secrets from connections resolved and written
+  in plain text), `version`, `effectiveDate`, `createdBy`, `promoted`,
+  `draft`, `id`; the variable properties and types; the four `tower_*`
+  filters; and the escaping: for JSON, double quotes in string, password and
+  list values are escaped before rendering, other characters such as line
+  breaks are not, and the `json` filter escapes those quotes again. For XML
+  and Plain text nothing is escaped.
+
+Deviations from the Endpoints and templates specification:
+
+- No Preview response: there is no way to render a draft template. It needs a
+  new backend endpoint with its own authorization, a separate feature.
+- No template diagnostics: the page checks nothing in the template, and the
+  backend reports Liquid errors only when a request is made.
+- Endpoints have no name, so the URL pattern is the identity; the response
+  type, which the mockup leaves out, stays next to the URL pattern.
+- No overflow menu: the only secondary action is delete.
+- Settings is only for administrators, so there is no read-only state.

@@ -56,6 +56,10 @@
 				</template>
 			</q-input>
 		</div>
+		<!-- Actions on the whole list, such as reordering -->
+		<div v-if="$slots.tools" class="tower-entity-list__tools">
+			<slot name="tools" />
+		</div>
 
 		<div class="tower-entity-list__items">
 			<div v-if="loading && total === 0" class="tower-entity-list__state">
