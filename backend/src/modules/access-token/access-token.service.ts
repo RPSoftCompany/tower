@@ -7,6 +7,7 @@ import { jwtSigningKey, jwtVerificationKey } from '../../crypto/keys';
 import { Statement } from '../../helpers/clauses';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { Cron } from '@nestjs/schedule';
+import { errorForLog } from '../../helpers/errorForLog';
 
 /**
  * A token signed with the active JWT key of the keyring, which it names.
@@ -64,7 +65,7 @@ export class AccessTokenService {
       try {
         await this.accessTokenModel.findByIdAndDelete(el._id);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
       }
     }
 

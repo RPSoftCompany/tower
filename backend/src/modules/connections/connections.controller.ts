@@ -45,6 +45,7 @@ import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.inte
 import { AWSConnection } from './AWSConnection.schema';
 import { AzureConnection } from './AzureConnection.schema';
 import { KubernetesConnection } from './KubernetesConnection.schema';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Connections')
 @UseGuards(TowerAuthGuard)
@@ -127,7 +128,7 @@ export class ConnectionsController {
         const jFilter = JSON.parse(filter);
         return this.connectionsService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

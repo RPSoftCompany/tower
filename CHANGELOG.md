@@ -52,6 +52,8 @@
 - NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
 - SCP, Kubernetes, Secrets Manager and Key Vault connections with `enabled: false` are not used; ones without the flag are.
 - Kubernetes requests time out after 30 seconds.
+- Find variable: a search in values no longer looks at passwords (it compared their encrypted values, which matched nothing useful); a search in names still finds them, without values.
+- The server log shows errors as their class, code and message, with credentials removed from the message, and the stack only for unexpected errors; error objects, which can hold requests, headers or the values that failed, are no longer logged whole.
 
 ### Fixed
 

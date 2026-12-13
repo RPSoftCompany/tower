@@ -24,6 +24,7 @@ import { AuditsModule } from '../modules/audits/audits.module';
 import { getSessionToken } from './sessionCookie';
 import { saveAudit } from '../helpers/auditHelper';
 import { JwtPayload } from 'jsonwebtoken';
+import { errorForLog, messageForLog } from '../helpers/errorForLog';
 
 @Injectable({ scope: Scope.REQUEST })
 export class TowerAuthGuard implements CanActivate {
@@ -180,7 +181,9 @@ export class TowerAuthGuard implements CanActivate {
 
       return null;
     } catch (e) {
-      this.logger.error(`Error validating request headers: ${e}`);
+      this.logger.error(
+        `Error validating request headers: ${messageForLog(e)}`,
+      );
       return null;
     }
   }
@@ -213,7 +216,7 @@ export class TowerAuthGuard implements CanActivate {
         throw e;
       }
 
-      this.logger.error(e.message);
+      this.logger.error(errorForLog(e));
     }
   }
 

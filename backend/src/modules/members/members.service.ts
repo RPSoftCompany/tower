@@ -32,6 +32,7 @@ import { UpsertMemberDto } from './dto/upsert-member.dto';
 import { Connection } from '../connections/connections.schema';
 import { ConnectionsModule } from '../connections/connections.module';
 import process from 'process';
+import { errorForLog, messageForLog } from '../../helpers/errorForLog';
 
 const INVALID_PASSWORD =
   'The password must be at most 1024 bytes of valid text';
@@ -71,7 +72,7 @@ export class MembersService implements OnModuleInit {
     this.ldapConnection = null;
     this.ldapInitialized = false;
 
-    this.initializeLdap().catch((e) => this.logger.error(e));
+    this.initializeLdap().catch((e) => this.logger.error(errorForLog(e)));
   }
 
   /**
@@ -514,7 +515,7 @@ export class MembersService implements OnModuleInit {
           `LDAP login output: ${JSON.stringify(validLdapAuth)}`,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
       }
     }
 
@@ -644,7 +645,7 @@ export class MembersService implements OnModuleInit {
       member.password = hash;
     } catch (e) {
       this.logger.error(
-        `Cannot update the password hash of ${member.username}: ${e.message}`,
+        `Cannot update the password hash of ${member.username}: ${messageForLog(e)}`,
       );
     }
   }

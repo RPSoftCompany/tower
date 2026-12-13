@@ -20,6 +20,7 @@ import {
 import { TowerAuthGuard } from '../../auth/towerAuthGuard';
 import { Roles } from '../../auth/roles.decorator';
 import { MAX_LIMIT, parseAuditQuery } from './auditQuery';
+import { errorForLog } from '../../helpers/errorForLog';
 
 const LEGACY_FILTER =
   'A filter as for other lists. `where` and `order` accept only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; `limit` is at most 1000. Request bodies, query parameters and errors are returned without credentials and cannot be matched.';
@@ -105,7 +106,7 @@ export class AuditsController {
     try {
       return JSON.parse(filter);
     } catch (e) {
-      this.logger.error(e);
+      this.logger.error(errorForLog(e));
       throw new BadRequestException('Invalid filter', { cause: e });
     }
   }

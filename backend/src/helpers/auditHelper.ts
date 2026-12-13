@@ -8,6 +8,7 @@ import {
   serializeForAudit,
   STRUCTURED_ERROR,
 } from './auditSanitizer';
+import { messageForLog } from './errorForLog';
 
 export { serializeForAudit } from './auditSanitizer';
 
@@ -58,6 +59,6 @@ export const saveAudit = async (
       },
     });
   } catch (e) {
-    logger.error(`Error saving audit: ${e.message}`);
+    logger.error(`Error saving audit: ${messageForLog(e)}`);
   }
 };

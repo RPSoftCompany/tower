@@ -32,6 +32,7 @@ import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 import { UpdateFullBaseConfigurationDto } from './dto/update-full-base-configuration.dto';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
 import { BaseConfiguration } from './base-configurations.schema';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Base Configurations')
 @ApiBearerAuth()
@@ -119,7 +120,7 @@ export class BaseConfigurationsController {
           const jFilter = JSON.parse(filter);
           return this.baseConfigurationsService.find(jFilter);
         } catch (e) {
-          this.logger.error(e);
+          this.logger.error(errorForLog(e));
           throw new HttpException('Invalid filter', 400, { cause: e });
         }
       } else {
@@ -143,7 +144,7 @@ export class BaseConfigurationsController {
           const jFilter = JSON.parse(filter);
           return this.baseConfigurationsService.count(jFilter);
         } catch (e) {
-          this.logger.error(e);
+          this.logger.error(errorForLog(e));
           throw new HttpException('Invalid filter', 400, { cause: e });
         }
       } else {

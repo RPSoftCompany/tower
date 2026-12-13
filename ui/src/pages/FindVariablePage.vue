@@ -79,6 +79,10 @@
 				/>
 			</div>
 		</div>
+		<!-- Values of passwords are encrypted, and not searched -->
+		<p v-if="targetType === 'value'" class="tw:text-secondary tw:mt-2 tw:mb-0">
+			Values of passwords are not searched.
+		</p>
 		<q-splitter
 			v-if="treeNodes.length > 0 && !loading"
 			v-model="splitterModel"

@@ -12,6 +12,7 @@ import { Model } from 'mongoose';
 import { Audit } from '../modules/audits/audits.schema';
 import { AuditsModule } from '../modules/audits/audits.module';
 import { saveAudit } from '../helpers/auditHelper';
+import { errorForLog } from '../helpers/errorForLog';
 
 @Injectable({ scope: Scope.REQUEST })
 export class AuditInterceptor implements NestInterceptor {
@@ -42,7 +43,7 @@ export class AuditInterceptor implements NestInterceptor {
           error: err,
         });
 
-        this.logger.error(err);
+        this.logger.error(errorForLog(err));
 
         throw err;
       }),

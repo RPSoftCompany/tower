@@ -31,6 +31,7 @@ import {
 } from '../../helpers/modelRestrictions';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { Statement } from '../../helpers/clauses';
+import { messageForLog } from '../../helpers/errorForLog';
 
 // How long an instance holds a destination without renewing it
 export const LEASE_MS = 120_000;
@@ -190,7 +191,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
   private kick() {
     setImmediate(() =>
       this.drain().catch((e) =>
-        this.logger.error(`Deliveries could not run: ${e.message}`),
+        this.logger.error(`Deliveries could not run: ${messageForLog(e)}`),
       ),
     );
   }
@@ -198,7 +199,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
   @Interval(POLL_MS)
   async poll() {
     await this.drain().catch((e) =>
-      this.logger.error(`Deliveries could not run: ${e.message}`),
+      this.logger.error(`Deliveries could not run: ${messageForLog(e)}`),
     );
   }
 

@@ -7,6 +7,7 @@ import * as process from 'process';
 import { setSessionCookie } from '../../auth/sessionCookie';
 import { getBaseUrl, getUiUrl } from './sso.urls';
 import { SsoService } from './sso.service';
+import { messageForLog } from '../../helpers/errorForLog';
 
 const logger = new Logger('SSO');
 
@@ -274,7 +275,7 @@ export const setupOAuth = (app: INestApplication) => {
         res.redirect(`${getUiUrl()}/sso/callback`);
       } catch (e) {
         // Only the message, the error contains also the client secret
-        logger.error(`Login with ${name} failed: ${e.message}`);
+        logger.error(`Login with ${name} failed: ${messageForLog(e)}`);
         // Only its class and code are saved, never its message
         await ssoService.audit(name, {
           username: account?.username,

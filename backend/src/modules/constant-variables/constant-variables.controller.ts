@@ -42,6 +42,7 @@ import { ExportVariablesDto } from '../../crypto/export-variables.dto';
 import { REQUEST } from '@nestjs/core';
 import { Statement } from '../../helpers/clauses';
 import { Request } from 'express';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Constant Variables')
 @UseGuards(TowerAuthGuard)
@@ -86,7 +87,7 @@ export class ConstantVariablesController {
           jFilter,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -110,7 +111,7 @@ export class ConstantVariablesController {
           jFilter,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -141,7 +142,7 @@ export class ConstantVariablesController {
         date = new Date(date);
       }
     } catch (e) {
-      this.logger.error(e);
+      this.logger.error(errorForLog(e));
       throw new HttpException('Invalid date parameter', 400, { cause: e });
     }
 
@@ -155,7 +156,7 @@ export class ConstantVariablesController {
         );
       });
     } catch (e) {
-      this.logger.error(e);
+      this.logger.error(errorForLog(e));
       throw new HttpException('Invalid filter', 400, { cause: e });
     }
   }
@@ -177,7 +178,7 @@ export class ConstantVariablesController {
           );
         });
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

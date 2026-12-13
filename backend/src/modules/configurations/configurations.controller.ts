@@ -42,6 +42,7 @@ import { BaseModelStatementDto } from './dto/base-model-statement.dto';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
 import { REQUEST } from '@nestjs/core';
 import { Request } from 'express';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Configurations')
 @UseInterceptors(AuditInterceptor, PasswordValuesInterceptor)
@@ -129,7 +130,7 @@ export class ConfigurationsController {
           jFilter,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -155,7 +156,7 @@ export class ConfigurationsController {
           jFilter,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -180,7 +181,7 @@ export class ConfigurationsController {
         date = new Date(date);
       }
     } catch (e) {
-      this.logger.error(e);
+      this.logger.error(errorForLog(e));
       throw new HttpException('Invalid date parameter', 400, { cause: e });
     }
 
@@ -194,7 +195,7 @@ export class ConfigurationsController {
         );
       });
     } catch (e) {
-      this.logger.error(e);
+      this.logger.error(errorForLog(e));
       throw new HttpException('Invalid filter', 400, { cause: e });
     }
   }

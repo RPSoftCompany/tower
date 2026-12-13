@@ -530,9 +530,22 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
   must be replaced or removed before saving. Values of passwords are not
   compared (D-12): Archive, history and conflicts mask them.
 
+### Phase D, part 2: export and import (implemented)
+
+See `docs/import-export-4.0.md`.
+
+### Phase D, part 3: Find variable, logs (implemented)
+
+- `ConfigurationsService.findVariable`: a search in values leaves out
+  passwords; a search in names finds them, redacted like every read. Phase F
+  adds searching their values through the password index.
+- `helpers/errorForLog.ts`: every error the server logs is its class, code
+  and message, the message through the audit log's text rules
+  (`sanitizeText`), plus the stack frames when unexpected. Error objects are
+  never logged. `helpers/logged-exception.filter.ts` does the same for
+  errors Nest would log itself, and answers the same 500.
+
 ### Left for later phases
 
-- Phase D: Find variable value searches skip passwords; the review of logs
-  and errors. (Export and import: done, `docs/import-export-4.0.md`.)
 - Phase E: `tower-keys`, instance heartbeats (section 9.2), rotation.
 - Phase F: the password index; the search key exists but is not used yet.

@@ -25,6 +25,7 @@ import {
   requestHeaders,
   secretsOf,
 } from './hookSecrets';
+import { messageForLog } from '../../helpers/errorForLog';
 
 @Injectable()
 export class HooksService implements OnModuleInit {
@@ -377,7 +378,7 @@ export class HooksService implements OnModuleInit {
         body = await this.bodyOf(hookObject, objectVariables);
       } catch (e) {
         this.logger.error(
-          `Error parsing body for ${model} ${method} hook: ${e.message}`,
+          `Error parsing body for ${model} ${method} hook: ${messageForLog(e)}`,
         );
       }
 
@@ -386,7 +387,7 @@ export class HooksService implements OnModuleInit {
       } catch (e) {
         if (method.startsWith('after')) {
           this.logger.error(
-            `Error executing ${model} ${method} hook: ${e.message}`,
+            `Error executing ${model} ${method} hook: ${messageForLog(e)}`,
           );
         } else {
           throw new BadRequestException(

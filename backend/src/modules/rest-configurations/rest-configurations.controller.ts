@@ -30,6 +30,7 @@ import { PartialUpdateRestConfigurationDto } from './dto/partial-update-rest-con
 import { RestConfiguration } from './rest-configurations.schema';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 import { FullUpdateRestConfigurationDto } from './dto/full-update-rest-configuration.dto';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('RestConfigurations')
 @UseGuards(TowerAuthGuard)
@@ -60,7 +61,7 @@ export class RestConfigurationsController {
         const jFilter = JSON.parse(filter);
         return this.restConfigurationsService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

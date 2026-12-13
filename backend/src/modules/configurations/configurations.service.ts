@@ -53,6 +53,7 @@ import {
   ranked,
   termsFilter,
 } from './configurationPaths';
+import { messageForLog } from '../../helpers/errorForLog';
 
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
@@ -591,7 +592,9 @@ export class ConfigurationsService implements OnModuleInit {
           userId,
         );
       } catch (e) {
-        this.logger.error(`Deliveries could not be started: ${e.message}`);
+        this.logger.error(
+          `Deliveries could not be started: ${messageForLog(e)}`,
+        );
       }
 
       return {
@@ -1125,7 +1128,7 @@ export class ConfigurationsService implements OnModuleInit {
       await this.baseConfigurationModel.find();
 
     const valOrName = valueOrName === true ? 'stringVariable' : 'name';
-    const cond =
+    const matches =
       isRegex === true
         ? {
             $regexMatch: {
@@ -1135,6 +1138,12 @@ export class ConfigurationsService implements OnModuleInit {
             },
           }
         : { $eq: [`$$variable.${valOrName}`, `${searchText}`] };
+    // Values of passwords are encrypted: a value search does not look at them
+    // (searching them needs the password index, docs/cryptography-4.0.md)
+    const cond =
+      valueOrName === true
+        ? { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
+        : matches;
 
     const groupId = {};
     const addFields = {};

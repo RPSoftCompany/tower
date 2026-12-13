@@ -166,6 +166,21 @@ describe('Passwords of configurations and constants (e2e)', () => {
       expect(text).toContain('"valueConfigured":true');
       expect(text).not.toMatch(/rev-pw-1|tv3\./);
     }
+
+    // A value search does not look at passwords: neither at what they
+    // encrypt nor at their ciphertext
+    for (const [searchText, isRegex] of [
+      ['rev-pw-1', false],
+      ['rev-pw', true],
+      ['tv3', true],
+    ]) {
+      const found = await call(
+        'get',
+        `/configurations/findVariable?searchText=${searchText}&valueOrName=true&isRegex=${isRegex}`,
+      );
+      expect(found.status).toBe(200);
+      expect(found.data.variables).toEqual([]);
+    }
   });
 
   it('reveals one password of a version', async () => {

@@ -3,7 +3,7 @@
  * Handles SSL, Swagger, OIDC, static file serving, and CORS configurations.
  */
 
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger, ValidationPipe } from '@nestjs/common';
@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import { securityHeaders } from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
 import { loadKeyring, startupErrorOf } from './crypto/startup';
+import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -80,6 +81,9 @@ async function bootstrap() {
   }
 
   app.useGlobalPipes(new ValidationPipe());
+  app.useGlobalFilters(
+    new LoggedExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
+  );
 
   // Configure Swagger documentation, it is not public in production by default
   if (

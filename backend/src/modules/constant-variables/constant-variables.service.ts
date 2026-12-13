@@ -43,6 +43,7 @@ import { MaxConstantVariable } from '../max-constant-variable/max-constant-varia
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
 import { MaxConfigurationModule } from '../max-configuration/max-configuration.module';
+import { messageForLog } from '../../helpers/errorForLog';
 
 @Injectable()
 export class ConstantVariablesService implements OnModuleInit {
@@ -805,7 +806,7 @@ export class ConstantVariablesService implements OnModuleInit {
     try {
       await this.executionsService.enqueue(all, 'constantVariables', userId);
     } catch (e) {
-      this.logger.error(`Deliveries could not be started: ${e.message}`);
+      this.logger.error(`Deliveries could not be started: ${messageForLog(e)}`);
     }
   }
 
