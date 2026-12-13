@@ -132,7 +132,6 @@ describe('Deliveries of configurations (e2e)', () => {
       enabled: true,
       namespace: 'shop',
       token: encryptCredential(cluster, 'token', 'test-cluster-token'),
-      matching: 2,
       items: [
         {
           Project: null,

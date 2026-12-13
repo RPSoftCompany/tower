@@ -35,14 +35,14 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
   a message was left out. A test checks that every fixed message in the code is
   on the permitted list.
 - **Everything is sanitized again when read**, in `GET /audits/events/:id`
-  and in the legacy `GET /audits`, also for records saved before 4.0. What
-  cannot be checked is withheld, not guessed at.
-- **Free-text error descriptions are withheld.** Error descriptions saved
-  before 4.0 (without the structured-summary marker) are never returned, by
-  either API: the inspector says "Error details withheld. This historical error
-  description may contain sensitive information and cannot be safely
-  displayed." The outcome and HTTP status code stay visible. There is no
-  reveal action and no API returning the withheld value.
+  and in the legacy `GET /audits`. What cannot be checked is withheld, not
+  guessed at: an error description without the structured-summary marker is
+  never returned, by either API. The outcome and HTTP status code stay
+  visible. There is no reveal action and no API returning a withheld value.
+- **No records of Tower 3.x.** Tower 4.0 does not use databases of 3.x (see
+  above), so audit records saved before 4.0, which could hold credentials,
+  never reach it. Databases and backups of 3.x keep them: protect or delete
+  those.
 - **Only administrators** can read the audit log.
 
 ### Intentional restrictions
@@ -52,8 +52,7 @@ These are deliberate, not defects:
 - Search, filters, sorting and facets use metadata only (path, entity, user,
   method, outcome, status code, time). Request bodies, query parameters and
   error descriptions cannot be searched, filtered, sorted or listed, as that
-  would reveal what they contain. Paths of records saved before 3.7 that may
-  hold credentials are left out of searches.
+  would reveal what they contain.
 - The legacy `GET /audits` and `/audits/count` refuse filters and sorting on
   `body`, `query`, `errorDescription` and other fields that are not metadata,
   with 400. This was a breaking change of 4.0; it will not be relaxed.
@@ -61,28 +60,12 @@ These are deliberate, not defects:
   the audit log does not show why such a request failed. The server log does.
 - There is no export of audit records.
 
-### Historical data: remediation awaiting approval
-
-Before 3.7, the audit log saved requests as they came: request bodies and
-query parameters may contain plaintext passwords, tokens, connection
-credentials and values of password variables. Before 4.0, error descriptions
-were saved as free text and may repeat such values.
-
-The records in the database are unchanged: they are protected when read, as
-described above, but not rewritten. A migration that would remove sensitive
-information from them, keeping each event, its time, user, outcome and status
-code, has been proposed and is not part of this release. Until it is approved
-and run, the values remain in the `audit` collection.
-
 ### Remaining risks
 
-- **Backups.** Every backup of the database made while such records existed
-  may contain these credentials. A migration, or `AUDIT_TTL`, changes the
-  database, never its backups. Protect, or expire, backups accordingly.
 - **Previously exposed credentials.** Credentials entered or changed through
   Tower before 3.7, and values that appeared in error messages before 4.0,
-  may have been readable through the audit API of those versions. Review them
-  and rotate those that matter.
+  may have been readable through the audit API of those versions, and stay in
+  their databases and backups. Review them and rotate those that matter.
 - **Server logs.** Failed requests are logged by the server with their full
   error, which may repeat request values. Protect the logs like the database.
 

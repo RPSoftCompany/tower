@@ -231,30 +231,3 @@ export const payloadOf = (data: any, policy: PayloadPolicy | undefined) => {
 
   return result;
 };
-
-/**
- * Hooks saved before 4.0.0: every header becomes sensitive, its value
- * encrypted, and the payload has no sensitive values.
- */
-export const migratedHookObject = (hook: any, hookId: unknown) => {
-  let changed = false;
-  const result = { ...hook };
-  if (!PAYLOAD_POLICIES.includes(result.payload)) {
-    result.payload = 'nonSensitive';
-    changed = true;
-  }
-  result.headers = (hook.headers ?? []).map((header: any) => {
-    if (typeof header.sensitive === 'boolean') {
-      return header;
-    }
-    changed = true;
-    return {
-      name: header.name,
-      sensitive: true,
-      value: header.value
-        ? encryptHeader(hookContextOf(hookId, hook), header.name, header.value)
-        : header.value,
-    };
-  });
-  return changed ? result : null;
-};

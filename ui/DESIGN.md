@@ -1190,10 +1190,9 @@ description may contain sensitive information and cannot be safely
 displayed."; "Error message not recorded." when only the message existed; and
 a note when the message of a summary was left out.
 
-**Older records.** Records saved before Tower 3.7 may hold credentials in
-plain text, and error descriptions before 4.0 free text. They are not rewritten
-or deleted; they are protected when read. A migration removing the values from
-the database awaits approval (see `SECURITY.md`).
+**Older records.** Tower 4.0 does not use databases of 3.x, so it has no
+audit records saved before 4.0; a record without the structured marker is
+still withheld.
 
 **API**, admin only:
 

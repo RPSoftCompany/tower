@@ -78,8 +78,6 @@ import {
   kubernetesSecretName,
   kubernetesSecretsUrl,
   matchesDefinition,
-  MATCHING_VERSION,
-  migratedDefinition,
 } from './delivery';
 import {
   allowsSecret,
@@ -149,42 +147,8 @@ export class ConnectionsService implements OnModuleInit {
   async onModuleInit() {
     await this.checkIfLDAPExists();
     await this.checkIfVaultExists();
-    await this.migrateMatching();
 
     this.logger.debug('Connections check finished');
-  }
-
-  /**
-   * Rewrites definitions saved with the matching rules before 4.0.0, once per
-   * connection (see migratedDefinition). Each connection is marked when
-   * rewritten, so running it again, or on several instances, changes nothing.
-   */
-  async migrateMatching() {
-    const baseNames = (await this.baseConfigurationModel.find()).map(
-      (el) => el.name,
-    );
-    const old = await this.connectionModel.collection
-      .find({
-        system: { $in: ITEM_SYSTEMS },
-        matching: { $ne: MATCHING_VERSION },
-      })
-      .toArray();
-
-    for (const connection of old) {
-      const items = (connection.items ?? []).map((item: any) =>
-        migratedDefinition(connection.system, item, baseNames),
-      );
-      await this.connectionModel.collection.updateOne(
-        { _id: connection._id, matching: { $ne: MATCHING_VERSION } },
-        { $set: { items, matching: MATCHING_VERSION } },
-      );
-    }
-
-    if (old.length > 0) {
-      this.logger.log(
-        `Matching rules of ${old.length} connections updated to version ${MATCHING_VERSION}`,
-      );
-    }
   }
 
   /**
@@ -276,10 +240,7 @@ export class ConnectionsService implements OnModuleInit {
 
       this.normalizePrefixes(values);
       return publicConnection(
-        await this.connectionModel.create({
-          ...secretsOfNew(values),
-          matching: MATCHING_VERSION,
-        }),
+        await this.connectionModel.create(secretsOfNew(values)),
       );
     }
 
@@ -308,10 +269,6 @@ export class ConnectionsService implements OnModuleInit {
       values.items.length > 0
     ) {
       existingConnection.set('items', values.items);
-    }
-
-    if (ITEM_SYSTEMS.includes(values.system)) {
-      existingConnection.set('matching', MATCHING_VERSION);
     }
 
     for (const field of SECRET_FIELDS[values.system]) {

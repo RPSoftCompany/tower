@@ -18,7 +18,6 @@ import { deliveryErrorOf, isAmbiguousError } from '../connections/delivery';
 import {
   hookContextOf,
   mergeHeaders,
-  migratedHookObject,
   PAYLOAD_POLICIES,
   payloadOf,
   publicHook,
@@ -97,32 +96,7 @@ export class HooksService implements OnModuleInit {
       }
     }
 
-    await this.migrateHooks();
-
     this.logger.debug('Hooks check finished');
-  }
-
-  /**
-   * Hooks saved before 4.0.0 get sensitive, encrypted headers and a payload
-   * without sensitive values (see hookSecrets.ts).
-   */
-  async migrateHooks() {
-    const all: any[] = await this.hookModel.collection.find().toArray();
-    for (const hook of all) {
-      const objects = (hook.hooks ?? []).map((el: any) =>
-        migratedHookObject(el, hook._id),
-      );
-      if (objects.some((el: any) => el)) {
-        await this.hookModel.collection.updateOne(
-          { _id: hook._id },
-          {
-            $set: {
-              hooks: hook.hooks.map((el: any, i: number) => objects[i] ?? el),
-            },
-          },
-        );
-      }
-    }
   }
 
   /**

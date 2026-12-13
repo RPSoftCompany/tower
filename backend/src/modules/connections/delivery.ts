@@ -93,47 +93,6 @@ export const matchesDefinition = (
     return value === bases[base];
   });
 
-/**
- * Version of the matching rules that definitions of a connection are saved
- * with. Connections without it were saved with the rules before 4.0.0.
- */
-export const MATCHING_VERSION = 2;
-
-/**
- * Rewrites a definition saved with the rules before 4.0.0 so that it matches
- * the same configurations with the current rules, where they can express it:
- *
- * - SCP: null meant "no value"; it becomes missing.
- * - AWS, Azure: a missing or empty value meant any value; it becomes null. A
- *   value also matched configurations without a value for that base; that
- *   cannot be expressed and is not kept.
- * - Kubernetes: unchanged; a missing value matched nothing and now matches
- *   configurations without a value.
- */
-export const migratedDefinition = (
-  system: string,
-  item: Record<string, unknown>,
-  baseNames: string[],
-) => {
-  const result = { ...item };
-  for (const base of baseNames) {
-    if (system === 'SCP' && result[base] === null) {
-      delete result[base];
-    }
-
-    if (
-      ['AWSConnection', 'AzureConnection'].includes(system) &&
-      (result[base] === undefined ||
-        result[base] === null ||
-        result[base] === '')
-    ) {
-      result[base] = null;
-    }
-  }
-
-  return result;
-};
-
 // https://kubernetes.io/docs/concepts/overview/working-with-objects/names/
 const DNS_LABEL = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const DNS_SUBDOMAIN =

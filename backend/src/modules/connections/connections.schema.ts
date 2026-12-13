@@ -23,10 +23,6 @@ export class Connection {
     ],
   })
   system: string;
-
-  // Version of the matching rules of the definitions (see migrateMatching)
-  @Prop({ required: false })
-  matching?: number;
 }
 
 const ConnectionSchema = SchemaFactory.createForClass(Connection);

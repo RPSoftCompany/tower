@@ -4,7 +4,6 @@ import { decryptHeader, encryptHeader } from '../src/crypto/secrets';
 import {
   hookContextOf,
   mergeHeaders,
-  migratedHookObject,
   payloadOf,
   publicHookObject,
   requestHeaders,
@@ -143,21 +142,6 @@ describe('Sensitive headers of Hooks', () => {
     expect(() =>
       requestHeaders(headers, hookContextOf('h1', { _id: 'o2', url: URL })),
     ).toThrow('cannot be decrypted');
-  });
-
-  it('saved before 4.0.0 become sensitive and encrypted, once', () => {
-    const migrated = migratedHookObject(
-      {
-        _id: 'o1',
-        url: URL,
-        headers: [{ name: 'X-Token', value: 'old' }],
-      },
-      'h1',
-    );
-    expect(migrated.payload).toBe('nonSensitive');
-    expect(migrated.headers[0].sensitive).toBe(true);
-    expect(decrypted(migrated.headers[0])).toBe('old');
-    expect(migratedHookObject(migrated, 'h1')).toBeNull();
   });
 });
 

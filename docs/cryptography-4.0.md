@@ -1,6 +1,6 @@
 # Tower 4.0 cryptographic architecture — Phase A specification
 
-Status: **approved**, with decisions D-1 to D-11 as proposed (section 14).
+Status: **approved**, with decisions D-1 to D-11 as in section 14.
 Phase B (cryptographic foundation) is implemented; section 16 says what it
 covers and what later phases add. **[Open D-n]** marks where a decision was
 taken.
@@ -278,9 +278,9 @@ Phase C.
   directly. See the upgrade guide." Tower exits; nothing is written.
 - A 4.0 database in which a value is not valid `tv3` (for example copied in
   by hand) fails only where that value is used (section 10).
-- **Consequence:** until a conversion utility is approved (separate
-  proposal), 3.x users can only start 4.0 on a new database and re-enter
-  their data. **[Open D-8]**
+- **Consequence (D-8, decided):** there is no conversion utility. 3.x users
+  start 4.0 on a new database and enter their data again. Tower 4.0 has no
+  migrations of 3.x data (Hooks, matching rules of definitions) either.
 
 ## 9. Offline administration CLI (`tower-keys`)
 
@@ -425,14 +425,18 @@ Approved as proposed.
 | D-5 | Bind connection credentials and Hook headers to their target | Yes; re-entry required when the target changes |
 | D-6 | Fail-closed behaviour | Exit the process (no locked 503 mode) |
 | D-7 | JWT rotation and technical tokens | Retired JWT keys verify until explicitly revoked |
-| D-8 | Path for 3.x users | Release 4.0 without conversion (new database), or approve the conversion-utility proposal before release |
+| D-8 | Path for 3.x users | Decided: release 4.0 without conversion; 3.x users start with a new database |
 | D-9 | Definition of an "empty" database for first initialization | None of `configuration`, `constantVariable`, `connection`, `hook`, `member`, `v1` holds a document |
 | D-10 | CLI distribution | Same image, `node dist/cli/keys.js`, documented in the deployment guide |
-| D-11 | 3.x security patch | See section 15 |
+| D-11 | 3.x security patch | Decided: none. 4.0 fixes these issues (section 15) |
 
-## 15. Tower 3.x security patch (proposal)
+## 15. Tower 3.x security patch (not made)
 
-Applicable to 3.x without the new architecture:
+Decided: no separate patch for 3.x; work continues on 4.0, which fixes each
+issue (Phase B: decryption failures, ciphertext injection, `"null"` key,
+initialization key in URLs, OIDC example; Phase C: token expiry; Phase D:
+ciphertext in save responses, `no-store`). The fixes a 3.x patch would have
+had, for reference:
 
 | Issue | 3.x fix |
 |---|---|

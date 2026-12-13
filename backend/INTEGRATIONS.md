@@ -187,9 +187,8 @@ base: a specific value, Any value, and Empty value only. Empty value only is a
 valid choice, not an error. Execution order, precedence and delivery behaviour
 of each integration stay as they are.
 
-Implemented, with the migration and its effects described in Definitions
-saved before 4.0.0. Hooks have no matching conditions, so this does not apply
-to them.
+Implemented. Hooks have no matching conditions, so this does not apply to
+them.
 
 ### 3. The whole effective configuration is authorized
 
@@ -356,15 +355,11 @@ review.
 
 1. **Retention of execution records.** Done: 30 days by default,
    `EXECUTION_TTL` days (a TTL index, as for the audit log).
-2. **Migration of Hook headers.** Proposed: every existing header becomes
-   sensitive and is encrypted at startup. Administrators reclassify ordinary
-   ones by entering their value again. Done.
-3. **Migration of Hook payload policies.** Proposed: existing Hooks get
-   "non-sensitive variables only". Sensitive variables are those of type
-   `password`, `Vault`, `AWS SM` and `AZURE keyVault`; in such payloads they are
-   left out. This narrows what existing receivers get today (encrypted values
-   after a configuration save, decrypted ones after a constant save); an
-   administrator restores it per Hook. Done.
+2. **Migration of Hook headers.** Not needed: Tower 4.0 does not use
+   databases of 3.x (docs/cryptography-4.0.md).
+3. **Payload policy of Hooks.** "Non-sensitive variables only" by default.
+   Sensitive variables are those of type `password`, `Vault`, `AWS SM` and
+   `AZURE keyVault`; in such payloads they are left out. Done.
 4. **Destination identity and coordination.** Proposed: a normalized key per
    destination (Kubernetes: scheme, host, port and path of the cluster URL,
    namespace, Secret name; SCP: host, port, path) and the execution-record
