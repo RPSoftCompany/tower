@@ -39,6 +39,10 @@ export interface RuleConnection {
 // What the rules section of a page exposes
 export interface RulesSection {
 	reset: (items: Array<RuleItem>) => Array<Rule>;
+	// Opens items, such as the ones with errors
+	expand?: (keys: Array<string>) => void;
+	// Adds an item and opens it
+	add?: () => void;
 }
 
 export interface RuleConnectionOptions<T extends RuleConnection> {
@@ -55,6 +59,15 @@ export interface RuleConnectionOptions<T extends RuleConnection> {
 	searchable: (connection: T) => Array<unknown>;
 	// Shown on the save bar while a new connection is incomplete
 	incompleteText?: string;
+	// The item saved for a rule; by default only its restricted bases, as a
+	// missing base matches any value
+	itemOf?: (rule: Rule) => RuleItem;
+	// Problems of one rule, such as a missing field besides its bases
+	ruleErrors?: (rule: Rule) => Array<string>;
+	// Set when a connection needs at least one item: the problem shown
+	requiredItemsText?: string;
+	// Any value is null, and a base missing from an item matches nothing
+	strictAny?: boolean;
 }
 
 export const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
@@ -143,8 +156,10 @@ export const useRuleConnections = <T extends RuleConnection>(
 		}
 		return (
 			options.changes(now, then) +
-			rules.value.filter((el) => ruleStateOf(el, basesSt.getBases) !== 'saved')
-				.length
+			rules.value.filter(
+				(el) =>
+					ruleStateOf(el, basesSt.getBases, !!options.strictAny) !== 'saved',
+			).length
 		);
 	});
 
@@ -152,10 +167,24 @@ export const useRuleConnections = <T extends RuleConnection>(
 		draft.value ? options.errors(draft.value) : new Map<string, string>(),
 	);
 
+	const ruleErrorsOf = (rule: Rule) =>
+		rule.removed ? [] : (options.ruleErrors?.(rule) ?? []);
+
 	const problems = computed(() => {
 		const list = [...errors.value.values()];
-		// An empty list is not saved by the backend, so the last rule would stay
-		if (
+		for (const rule of activeRules.value) {
+			for (const problem of ruleErrorsOf(rule)) {
+				if (!list.includes(problem)) {
+					list.push(problem);
+				}
+			}
+		}
+		if (options.requiredItemsText) {
+			if (activeRules.value.length === 0) {
+				list.push(options.requiredItemsText);
+			}
+		} else if (
+			// An empty list is not saved by the backend, so the last rule would stay
 			!isNew.value &&
 			(saved.value?.items.length ?? 0) > 0 &&
 			activeRules.value.length === 0
@@ -291,6 +320,8 @@ export const useRuleConnections = <T extends RuleConnection>(
 		return item;
 	};
 
+	const toItem = options.itemOf ?? itemOf;
+
 	const save = async (): Promise<boolean> => {
 		const now = draft.value;
 		if (!now || saving.value || problems.value.length > 0) {
@@ -300,7 +331,7 @@ export const useRuleConnections = <T extends RuleConnection>(
 		try {
 			const response = await towerAxios.patch('/connections', {
 				...now,
-				items: activeRules.value.map(itemOf),
+				items: activeRules.value.map(toItem),
 			});
 			const id = `${response.data?._id ?? now._id ?? ''}`;
 			await load();
@@ -406,6 +437,7 @@ export const useRuleConnections = <T extends RuleConnection>(
 		showSummary,
 		saveBlockedText,
 		errorOf,
+		ruleErrorsOf,
 		touch,
 		load,
 		requestSelect,

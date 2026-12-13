@@ -644,9 +644,8 @@ Deviations from the Connections specification:
   credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- Kubernetes keeps its connection selector, items and validation; only its
-  layout, credential fields and test changed. It has no activation switch,
-  because the backend has none for it, and no Discard.
+- Kubernetes has no activation switch, because the backend has none for it
+  (see Kubernetes).
 - Settings is only for administrators, so there is no read-only state.
 
 ### Vault
@@ -811,3 +810,63 @@ Deviations from the Key Vault specification:
 - The same limits as Secrets Manager: the last rule cannot be removed, the
   client secret reaches the page decrypted, no overlap detection, no
   read-only state, and deleting is immediate after a confirmation.
+
+### Kubernetes
+
+Kubernetes uses the Secrets Manager and Key Vault workspace
+(`useRuleConnections`, `connection-rules`, `configuration-rules`), with
+Secret definitions as its rules.
+
+- The list names a connection by its namespace, with the cluster address
+  without its scheme in mono (`detail` on `settings-entity-item`) and the
+  number of Secret definitions. Two connections to the same namespace of the
+  same cluster also show the end of their ids. The filter, "Filter
+  connections", matches the namespace and the cluster URL, never the token.
+- Sections: Cluster destination (Cluster URL, wider, and Namespace, side by
+  side when there is room), Authentication (the access token in
+  `credential-field`, then the test), and Secrets.
+- The test lists the Secrets of the namespace with the token and sends only
+  the URL, namespace and token. It says, before and after a test, that no
+  Secret is written and that permission to create or update Secrets is not
+  checked.
+- Each Secret definition is a row: the Secret name pattern in mono, or the
+  default `{LastBase}` with "Default name", what is written ("All variables",
+  or the key and template), then the scope summary. Expanded: Destination
+  (Secret name, with the namespace it inherits from the connection, and the
+  saved one while a namespace change is unsaved), Secret data (two radios,
+  "All variables" and "One key from a template", the existing Full and
+  Variable modes, with Key and Template for the second), then the scope, and
+  a sentence naming the Secret and namespace written to.
+- The matching text is what the backend does: every matching definition of
+  every Kubernetes connection writes, in list order, when a configuration or
+  one of its constant variables is saved; writes to the same Secret overwrite
+  each other ("All variables" replaces the Secret's data, a template key is
+  merged into it); saving the settings writes nothing; removing a definition
+  or connection deletes no Secret.
+- Any value is saved as `null`, which the backend matches with any value. A
+  base missing from a definition (one added after the definition was saved)
+  matches nothing, as before: the row says "Matches no configuration", the
+  selector shows "Not set", and saving leaves it missing until a value or Any
+  value is chosen (`strictAny` on the rule components).
+- At least one Secret definition is required, as before. A new connection
+  without one shows a neutral empty state with Add Secret; the requirement is
+  listed once a field is touched or a save is tried, and "Go to error" leads
+  to the empty state (`data-error-target`, read by `validation-summary`). A
+  collapsed definition with a problem shows it on its row; going to the
+  error opens the definition.
+- Removing a saved definition is pending until saving ("Keep" restores it);
+  removing a new one just drops it. Deleting the connection is immediate after
+  a confirmation that names the namespace, cluster and number of definitions.
+
+Deviations from the Kubernetes specification and its mockup:
+
+- No chevron on list rows, as on the other connection lists.
+- The Secret definition's other existing fields (Secret data, Key, Template)
+  are shown; the mockup has none.
+- The save bar counts changes ("1 unsaved change") as on the other
+  connection pages, instead of naming the kind of change.
+- No new validation: Cluster URL must contain `http://` or `https://`,
+  Namespace and Access token must not be empty, Secret names keep the old
+  rule, and a template definition needs its key and template.
+- The same limits as Secrets Manager: the token reaches the page decrypted,
+  no overlap detection, no read-only state.

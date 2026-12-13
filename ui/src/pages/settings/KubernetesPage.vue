@@ -17,864 +17,750 @@
   -->
 
 <template>
-	<div class="tower-connection">
-		<header class="tower-connection__header">
-			<h2 class="tower-connection__title">Kubernetes</h2>
-			<p class="tower-connection__description">
-				Configure the clusters Tower writes configurations to as secrets.
-			</p>
-		</header>
-		<q-dialog v-model="removeConnectionDialog" persistent>
-			<q-card class="tw:min-w-[30%]">
-				<q-card-section>
-					<div class="text-h6">Remove connection</div>
-				</q-card-section>
+	<div class="tower-master-detail">
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="problems.length === 0"
+			:current="titleOf(draft)"
+			:next="pendingTitle"
+			@discard="confirmSwitch"
+			@save="saveAndSwitch"
+		/>
 
+		<q-dialog v-model="deleteDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw:italic" v-if="currentConnection">{{
-						currentConnection.connectionName
-					}}</span>
-					connection?
+					<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
 				</q-card-section>
-
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>
+						This deletes the connection to namespace
+						<b>{{ saved?.namespace }}</b> on
+						<span class="tower-mono">{{ saved?.url }}</span>, and its
+						{{ definitionsText(saved?.items.length ?? 0) }}, right away.
+					</div>
+					<div>
+						Tower stops writing configurations through it. Secrets already
+						written to the namespace are not deleted, and the cluster, namespace
+						and token are not changed.
+					</div>
+				</q-card-section>
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Yes"
-						@click="removeSelectedConnection"
+						label="Delete connection"
+						no-caps
+						@click="deleteConnection"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<settings-section
-			description="Each connection is a cluster namespace, with the secrets it receives."
+
+		<settings-entity-list
+			v-show="!narrow || !detailOpen"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading && connections.length === 0"
+			:shown="shownConnections.length"
+			:total="connections.length"
+			add-label="Add connection"
+			empty-icon="sym_o_deployed_code"
+			empty-text="Add a connection to write configurations to Kubernetes Secrets."
+			empty-title="No Kubernetes connections configured."
+			search-label="Filter connections"
 			title="Connections"
+			@add="requestSelect('new')"
+			@retry="load"
 		>
-			<tower-select
-				outlined
-				v-model="currentConnection"
-				:loading="loading"
-				:options="allConnections"
-				class="tw:w-full"
-				label="Connection"
-				option-label="connectionName"
-				@update:modelValue="currentConnectionUpdated"
+			<settings-entity-item
+				v-if="selectedId === 'new'"
+				:active="true"
+				:detail="hostOf(draft)"
+				:meta="definitionsText(activeRules.length)"
+				:name="draft?.namespace || 'New connection'"
+				icon="sym_o_deployed_code"
 			>
-				<template #after>
+				<span class="tower-pending tw:mt-0">New</span>
+			</settings-entity-item>
+			<settings-entity-item
+				v-for="connection of shownConnections"
+				:key="connection._id ?? ''"
+				:active="connection._id === selectedId"
+				:detail="hostOf(connection)"
+				:meta="metaOf(connection)"
+				:name="connection.namespace || 'No namespace'"
+				icon="sym_o_deployed_code"
+				@select="requestSelect(connection._id ?? '')"
+			>
+				<span
+					v-if="connection._id === selectedId && changeCount > 0"
+					class="tower-pending tw:mt-0"
+					>Modified</span
+				>
+			</settings-entity-item>
+		</settings-entity-list>
+
+		<!-- The chosen connection -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="Kubernetes connection"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All connections"
+				no-caps
+				@click="detailOpen = false"
+			/>
+			<empty-state
+				v-if="!draft || !saved"
+				icon="sym_o_deployed_code"
+				title="Select a connection to view and manage its destination, authentication and Secret definitions."
+			/>
+			<div v-else ref="formArea" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon
+							aria-hidden="true"
+							name="sym_o_deployed_code"
+							size="1.5rem"
+						/>
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<div
+							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+						>
+							<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
+							<span v-if="isNew" class="tower-pending tw:mt-0"
+								>New connection, not saved yet</span
+							>
+						</div>
+						<div class="tower-entity-header__meta">
+							Kubernetes connection ·
+							{{ definitionsText(activeRules.length) }}
+						</div>
+					</div>
 					<q-btn
+						:aria-label="
+							isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
+						"
+						:label="isNew ? 'Remove' : 'Delete connection'"
 						class="tower-btn-secondary"
 						flat
-						icon="sym_o_add"
-						label="Add connection"
+						icon="sym_o_delete"
 						no-caps
-						@click="addNewConnection"
+						@click="askDelete"
 					/>
-					<q-btn
-						aria-label="Delete"
-						v-if="currentConnection && currentConnection._id"
-						flat
-						padding="sm"
-						@click="removeConnectionDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
-				</template>
-			</tower-select>
-		</settings-section>
-		<validation-summary
-			v-if="currentConnectionClone"
-			:problems="problems"
-			:scope="formArea"
-			class="tw:mb-0"
-			@reveal="revealProblems"
-		/>
-		<div
-			ref="formArea"
-			class="tower-connection__group"
-			v-if="currentConnectionClone"
-		>
-			<q-form
-				ref="form"
-				class="tw:grow"
-				autocorrect="off"
-				autocapitalize="off"
-				autocomplete="off"
-				spellcheck="false"
-			>
+				</header>
+
+				<validation-summary
+					v-if="showSummary"
+					:problems="problems"
+					:scope="formArea"
+					@reveal="reveal"
+				/>
+
 				<settings-section
-					description="Configure the cluster, the access token and the namespace."
-					title="Cluster"
-					><div class="tower-connection-fields">
-						<q-input
-							aria-required="true"
-							outlined
-							v-model="currentConnectionClone.url"
-							label="Cluster URL"
-							class="tw:grow"
-							:rules="[
-								(val) => !!val || 'URL can\'t be empty',
-								(val) => /^https*:\/\//.test(val) || 'Invalid Cluster URL',
-							]"
-							:autofocus="false"
-						/>
-						<q-input
-							aria-required="true"
-							outlined
-							v-model="currentConnectionClone.token"
-							autocomplete="new-password"
-							label="Access Token"
-							:type="tokenVisible ? 'text' : 'password'"
-							class="tw:grow"
-							:rules="[(val) => !!val || 'Token can\'t be empty']"
-							:autofocus="false"
-						>
-							<template #append>
-								<q-btn
-									:aria-label="tokenVisible ? 'Hide value' : 'Show value'"
-									:icon="
-										tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
-									"
-									flat
-									padding="sm"
-									@click="tokenVisible = !tokenVisible"
-								></q-btn>
+					description="Configure the cluster and namespace where Tower writes Kubernetes Secrets."
+					title="Cluster destination"
+				>
+					<div class="tower-k8s__destination">
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									v-model="draft.url"
+									:aria-describedby="describedBy"
+									:error="!!errorOf('url')"
+									:error-message="errorOf('url')"
+									aria-required="true"
+									autocomplete="off"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Cluster URL"
+									outlined
+									spellcheck="false"
+									@blur="touch('url')"
+								/>
 							</template>
-						</q-input>
+							<template #help
+								>The address of the Kubernetes API. Example:
+								<code>https://api.example.com:6443</code></template
+							>
+						</field-help>
 						<q-input
+							v-model="draft.namespace"
+							:error="!!errorOf('namespace')"
+							:error-message="errorOf('namespace')"
 							aria-required="true"
-							outlined
-							v-model="currentConnectionClone.namespace"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
 							label="Namespace"
-							class="tw:grow"
-							:rules="[(val) => !!val || 'Namespace can\'t be empty']"
-							:autofocus="false"
+							outlined
+							spellcheck="false"
+							@blur="touch('namespace')"
 						/>
 					</div>
-					<connection-test
-						:key="currentConnectionClone._id ?? 'new'"
-						:blocked-text="
-							!currentConnectionClone.url ||
-							!currentConnectionClone.token ||
-							!currentConnectionClone.namespace
-								? 'Fill in the fields above to test the connection.'
-								: undefined
-						"
-						:payload="currentConnectionClone"
-						:relevant="[
-							currentConnectionClone.url,
-							currentConnectionClone.token,
-							currentConnectionClone.namespace,
-						]"
-						description="Lists the secrets of the namespace on the cluster with the access token. Nothing is written."
-						success-text="The cluster listed the secrets of the namespace."
-						type="KubernetesConnection"
-					/>
 				</settings-section>
+
 				<settings-section
-					description="When a configuration that matches an item is saved, Tower writes it to a secret. An empty base model matches any value."
+					description="Configure the access token used to authenticate with the Kubernetes cluster."
+					title="Authentication"
+				>
+					<credential-field
+						v-model="draft.token"
+						:error="errorOf('token')"
+						:saved="saved.token"
+						aria-required="true"
+						hidden-text="The credential is hidden."
+						label="Access token"
+						noun="token"
+						@blur="touch('token')"
+					/>
+					<div>
+						<connection-test
+							:key="selectedId ?? ''"
+							:blocked-text="
+								!draft.url || !draft.namespace || !draft.token
+									? 'Complete the cluster destination and access token fields to test the connection.'
+									: undefined
+							"
+							:payload="testPayload"
+							:relevant="[draft.url, draft.namespace, draft.token]"
+							description="List Secrets in the configured namespace using the access token."
+							success-note="No Secrets were written. Permissions to create or update Secrets have not been verified."
+							success-text="The Kubernetes API responded and Secret listing succeeded."
+							success-title="Connection test successful"
+							type="KubernetesConnection"
+						/>
+						<div class="tower-scp__identity-note tw:mt-2">
+							<q-icon name="sym_o_info" size="1rem" />
+							<span
+								>No Secrets are written. Permissions to create or update Secrets
+								are not verified.</span
+							>
+						</div>
+					</div>
+				</settings-section>
+
+				<connection-rules
+					ref="rulesSection"
+					v-model:rules="rules"
+					:bases="basesSt.getBases"
+					:count-of="definitionsText"
+					:item-options="itemOptions"
+					:models="models"
+					add-label="Add Secret"
+					description="Define which configurations are written to Kubernetes Secrets when saved."
 					title="Secrets"
-					><div class="tower-connection-fields">
-						<tower-select
-							outlined
-							v-model="currentConnectionItem"
-							:options="currentConnectionClone.items"
-							label="Connection item"
-							option-label="__name__"
-						>
-							<template #after>
-								<q-btn
-									aria-label="Add"
-									flat
-									padding="sm"
-									@click="addConnectionItem"
-								>
-									<q-icon name="sym_o_add" />
-								</q-btn>
-								<q-btn
-									aria-label="Delete"
-									flat
-									padding="sm"
-									@click="removeConnectionItem"
-								>
-									<q-icon name="sym_o_delete" />
-								</q-btn>
-							</template>
-						</tower-select>
-						<template v-if="currentConnectionItem">
-							<div class="tw:flex tw:gap-3 tw:mt-3">
-								<tower-select
-									outlined
-									v-for="base of basesSt.getBases"
-									:key="base._id"
-									:label="base.name"
-									:options="allModels.get(base.name)"
-									clearable
-									option-label="name"
-									displayAsEmpty="ANY"
-									class="tw:grow"
-									v-model="currentConnectionItem[base.name]"
-									@update:modelValue="changeCurrentConnectionItemName"
-								>
-								</tower-select>
+				>
+					<template #empty>
+						<div data-error-target class="tw:flex tw:flex-col tw:gap-1">
+							<div class="tw:font-medium">
+								No Secret definitions configured.
 							</div>
-							<tower-select
-								outlined
-								label="Mode"
-								:options="['Full', 'Variable']"
-								class="tw:mt-3"
-								v-model="currentConnectionItem.__mode__"
-								@update:modelValue="onItemModeChange"
-							></tower-select>
+							<div class="tower-token-assignments__count">
+								Add at least one Secret definition to complete this connection.
+							</div>
+							<q-btn
+								class="tower-btn-secondary tw:self-start tw:mt-1"
+								flat
+								icon="sym_o_add"
+								label="Add Secret"
+								no-caps
+								@click="rulesSection?.add?.()"
+							/>
+						</div>
+					</template>
+
+					<template #title="{ rule }">
+						<div class="tower-k8s__secret">{{ secretTitle(rule) }}</div>
+						<div class="tower-k8s__secret-data">{{ dataText(rule) }}</div>
+					</template>
+
+					<template #editor="{ rule }">
+						<div>
+							<div class="tower-scp__subtitle">Destination</div>
+							<div class="tower-connection__description">
+								The Secret written when a matching configuration is saved.
+							</div>
+						</div>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									:error="!!itemError(rule, 'secretName')"
+									:error-message="itemError(rule, 'secretName')"
+									:model-value="(rule.item.__secretName__ as string) ?? ''"
+									autocomplete="off"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Secret name (optional)"
+									outlined
+									spellcheck="false"
+									@blur="touch(`${rule.key}.secretName`)"
+									@update:model-value="
+										rule.item.__secretName__ = String($event ?? '') || null
+									"
+								/>
+							</template>
+							<template #help
+								>Lower case letters, numbers and dashes. Base names in braces
+								are replaced with the configuration's values. Leave empty to use
+								the value of <code>{{ defaultSecretName }}</code>. Example:
+								<code>{{ exampleSecretName }}</code></template
+							>
+						</field-help>
+						<dl class="tower-k8s__context">
+							<dt>Namespace</dt>
+							<dd>
+								<span class="tower-mono">{{ draft.namespace || '—' }}</span>
+								· From this connection<template
+									v-if="!isNew && draft.namespace !== saved.namespace"
+									>; not saved yet, Secrets are written to
+									<span class="tower-mono">{{ saved.namespace }}</span> until
+									you save</template
+								>
+							</dd>
+						</dl>
+
+						<div>
+							<div
+								:id="`tower-k8s-data-${rule.key}`"
+								class="tower-scp__subtitle"
+							>
+								Secret data
+							</div>
+							<div
+								:aria-labelledby="`tower-k8s-data-${rule.key}`"
+								class="tower-scp__methods"
+								role="radiogroup"
+							>
+								<q-radio
+									:model-value="rule.item.__mode__"
+									color="accent"
+									label="All variables"
+									val="Full"
+									@update:model-value="rule.item.__mode__ = $event"
+								/>
+								<q-radio
+									:model-value="rule.item.__mode__"
+									color="accent"
+									label="One key from a template"
+									val="Variable"
+									@update:model-value="rule.item.__mode__ = $event"
+								/>
+							</div>
+							<div class="tower-connection__description">
+								{{
+									rule.item.__mode__ === 'Full'
+										? "Each variable of the configuration becomes a key. The Secret's data is replaced on every write."
+										: 'The template, rendered with the configuration, is written to one key. Other keys of the Secret are kept.'
+								}}
+							</div>
+						</div>
+						<div
+							v-if="rule.item.__mode__ !== 'Full'"
+							class="tower-connection-fields"
+						>
 							<q-input
+								:error="!!itemError(rule, 'variableName')"
+								:error-message="itemError(rule, 'variableName')"
+								:model-value="(rule.item.__variableName__ as string) ?? ''"
 								aria-required="true"
+								autocomplete="off"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Key"
 								outlined
-								v-if="currentConnectionItem.__mode__ === 'Variable'"
-								ref="variableNameRef"
-								v-model="currentConnectionItem.__variableName__"
-								class="animateMargin tw:mt-3"
-								label="Variable name"
-								:rules="[(val) => !!val || 'Variable name can\'t be empty']"
-								:autofocus="false"
-							></q-input>
-							<tower-select
-								aria-required="true"
-								outlined
-								v-if="currentConnectionItem.__mode__ === 'Variable'"
-								ref="templateRef"
-								v-model="currentConnectionItem.__template__"
-								:options="allTemplates"
-								option-label="url"
-								option-value="_id"
-								:class="{
-									'tw:mt-3':
-										currentConnectionItem.__mode__ === 'Variable' &&
-										!currentConnectionItem.__variableName__,
-								}"
-								class="animateMargin"
-								label="Template"
-								:rules="[(val) => !!val || 'Template can\'t be empty']"
-							></tower-select>
+								spellcheck="false"
+								@blur="touch(`${rule.key}.variableName`)"
+								@update:model-value="
+									rule.item.__variableName__ = String($event ?? '')
+								"
+							/>
 							<field-help>
 								<template #default="{ describedBy }">
-									<q-input
+									<q-select
 										:aria-describedby="describedBy"
+										:error="!!itemError(rule, 'template')"
+										:error-message="itemError(rule, 'template')"
+										:model-value="rule.item.__template__ ?? null"
+										:options="templates"
+										aria-required="true"
+										emit-value
+										hide-bottom-space
+										label="Template"
+										map-options
+										option-label="url"
+										option-value="_id"
 										outlined
-										v-model="currentConnectionItem.__secretName__"
-										:class="{
-											'tw:mt-3':
-												(currentConnectionItem.__mode__ === 'Variable' &&
-													!currentConnectionItem.__template__) ||
-												currentConnectionItem.__mode__ === 'Full',
-										}"
-										class="animateMargin"
-										label="Secret name (optional)"
-										:rules="[secretsValidationRule]"
-										:autofocus="false"
+										@blur="touch(`${rule.key}.template`)"
+										@update:model-value="rule.item.__template__ = $event"
 									/>
 								</template>
 								<template #help
-									>Base names in braces are replaced with their values. Leave
-									empty to use <code>{{ defaultSecretName }}</code>. Example:
-									<code>{{ exampleSecretName }}</code></template
+									>An endpoint from Endpoints and templates, rendered with the
+									configuration.</template
 								>
 							</field-help>
+						</div>
+					</template>
+
+					<template #match="{ rule }">
+						<template v-if="restrictedOrAny(rule)">
+							Written to the Secret
+							<span class="tower-mono">{{ secretTitle(rule) }}</span> in
+							namespace
+							<span class="tower-mono">{{ draft.namespace || '—' }}</span>{{
+								nameNote(rule)
+							}}.
 						</template>
-					</div></settings-section
-				>
-			</q-form>
-		</div>
-		<div class="tower-connection__save" v-if="currentConnectionClone">
-			<save-panel
-				:save-enabled="isDifferent"
-				:has-errors="!!hasErrors"
-				:error-text="problemsText"
-				@save-clicked="saveConnection"
-			/>
-		</div>
+					</template>
+
+					<template #behaviour>
+						Any value means that the definition does not restrict that
+						configuration base. When a configuration, or one of its constant
+						variables, is saved, every matching definition of every Kubernetes
+						connection writes, in list order. Writes that resolve to the same
+						Secret overwrite each other. Saving these settings writes nothing,
+						and removing a definition does not delete Secrets already written.
+					</template>
+				</connection-rules>
+
+				<save-panel
+					v-if="changeCount > 0 || saving"
+					:blocked-text="saveBlockedText ?? ''"
+					:change-count="isNew ? 0 : changeCount"
+					:context="`Connection ${titleOf(draft)}`"
+					:has-errors="problems.length > 0"
+					:incomplete="!showSummary"
+					:loading="saving"
+					:save-enabled="changeCount > 0"
+					class="tower-connection__save"
+					discardable
+					@discard="discard"
+					@save-clicked="save"
+				/>
+			</div>
+		</section>
 	</div>
 </template>
 
-<script setup lang="ts">
-import FieldHelp from 'components/basic/fieldHelp.vue';
-import ValidationSummary from 'components/basic/validationSummary.vue';
-import { computed, nextTick, onMounted, ref, Ref, watch } from 'vue';
-import TowerSelect from 'components/basic/towerSelect.vue';
+<script lang="ts" setup>
+import { computed, onMounted, Ref, ref } from 'vue';
 import { towerAxios } from 'boot/axios';
-import { basesStore } from 'stores/bases';
-import SettingsSection from 'components/settings/settingsSection.vue';
-import ConnectionTest from 'components/connections/connectionTest.vue';
+import FieldHelp from 'components/basic/fieldHelp.vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import { QInput, QSelect, useQuasar, QForm } from 'quasar';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { navigationStore } from 'stores/navigation';
-import { cloneDeep, isEqual } from 'lodash';
+import EmptyState from 'components/basic/emptyState.vue';
+import ValidationSummary from 'components/basic/validationSummary.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+import ConnectionRules from 'components/connections/connectionRules.vue';
+import { Rule, RuleItem } from 'components/connections/configurationRules';
+import {
+	same,
+	shortId,
+	useRuleConnections,
+} from 'components/connections/useRuleConnections';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
-
-//====================================================
-// Const
-//====================================================
-const $q = useQuasar();
-const basesSt = basesStore();
-const navigationSt = navigationStore();
 
 //====================================================
 // Interfaces
 //====================================================
 interface KubernetesConnection {
 	_id?: string;
+	system: string;
+	enabled: boolean;
 	url: string;
-	items: Array<ConnectionItem>;
-	token: string;
 	namespace: string;
-}
-
-interface ConnectionItem {
-	__secretName__: string;
-	__mode__: string;
-
-	[x: string]: unknown;
+	token: string;
+	// Bases (null: any value), __secretName__, __mode__ (Full or Variable),
+	// __variableName__ and __template__ (the id of an endpoint)
+	items: Array<RuleItem>;
 }
 
 //====================================================
 // Data
 //====================================================
-const currentConnection: Ref<KubernetesConnection | null> = ref(null);
-const currentConnectionClone: Ref<KubernetesConnection | null> = ref(null);
-const currentConnectionItem: Ref<ConnectionItem | null> = ref(null);
-const allConnections: Ref<Array<KubernetesConnection>> = ref([]);
-const allModels: Ref<Map<string, Array<string>>> = ref(new Map());
-
-const allTemplates: Ref<Array<RestConfiguration>> = ref([]);
-
-const tokenVisible = ref(false);
-
-const loading = ref(false);
-
-const removeConnectionDialog = ref(false);
-
-const templateRef: Ref<QSelect | null> = ref(null);
-const variableNameRef: Ref<QInput | null> = ref(null);
-
-//====================================================
-// onMounted
-//====================================================
-onMounted(async () => {
-	await Promise.all([getAllConnections(), getAllModels(), getAllTemplates()]);
-});
-
-//====================================================
-// Computed
-//====================================================
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	if (currentConnectionClone.value) {
-		const clone = cloneDeep(currentConnectionClone.value);
-		clone.items = clone.items.map((el) => {
-			if (el.__template__?._id) {
-				el.__template__ = el.__template__._id;
-			} else {
-				el.__template__ = undefined;
-				delete el.__template__;
-			}
-			return el;
-		});
-		return !isEqual(currentConnection.value, clone);
-	}
-
-	return true;
-});
-
-/**
- * hasErrors
- */
-const problems = computed(() => {
-	const list: Array<string> = [];
-	const add = (message: string) => {
-		if (!list.includes(message)) {
-			list.push(message);
-		}
-	};
-
-	if (!currentConnectionClone.value?.url) {
-		add('Please provide the cluster URL');
-	} else if (!/https*:\/\//.test(currentConnectionClone.value?.url)) {
-		add('Invalid Cluster URL');
-	}
-
-	if (!currentConnectionClone.value) {
-		return list;
-	}
-
-	if (currentConnectionClone.value.items.length === 0) {
-		add('There must be at least one Connection Item configured');
-	}
-
-	for (const item of currentConnectionClone.value.items) {
-		const validation = secretsValidationRule(item.__secretName__);
-		if (validation !== true) {
-			add(validation);
-		}
-
-		if (item.__mode__ === 'Variable') {
-			if (!item.__variableName__) {
-				add("Variable name can't be empty");
-			}
-			if (!item.__template__) {
-				add("Template can't be empty");
-			}
-		}
-	}
-
-	return list;
-});
-
-const hasErrors = computed(() => problems.value[0] ?? '');
-
-//====================================================
-// Validation
-//====================================================
-const form: Ref<QForm | null> = ref(null);
-
-// Where the invalid fields are, for the summary
-const formArea: Ref<HTMLElement | null> = ref(null);
-
-// The reason shown in the save bar
-const problemsText = computed(() => {
-	return problems.value.length === 1
-		? (problems.value[0] ?? '')
-		: `${problems.value.length} problems to fix`;
-});
-
-/**
- * Shows the error of every field, before the summary moves to one
- */
-const revealProblems = () => {
-	void form.value?.validate(false);
-};
+const templates: Ref<Array<RestConfiguration>> = ref([]);
 
 //====================================================
 // Methods
 //====================================================
-/**
- * getAllConnections
- */
-const getAllConnections = async () => {
-	const filter = {
-		where: {
-			system: 'KubernetesConnection',
-		},
-	};
+const titleOf = (connection: KubernetesConnection | null) =>
+	connection?.namespace || 'New connection';
 
-	loading.value = true;
+const definitionsText = (count: number) =>
+	count === 1 ? '1 Secret definition' : `${count} Secret definitions`;
 
-	try {
-		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			allConnections.value = [];
-			response.data.forEach((el: any) => {
-				const items: Array<ConnectionItem> = [];
-				el.items.forEach((el: ConnectionItem) => {
-					let item = el;
-					item['__name__'] = extractItemName(el);
+// The cluster, as short as it can be: the address without its scheme
+const hostOf = (connection: KubernetesConnection | null) =>
+	(connection?.url ?? '').replace(/^https?:\/\//, '');
 
-					items.push(item);
-				});
-
-				allConnections.value.push({
-					_id: el._id,
-					system: 'KubernetesConnection',
-					enabled: true,
-					url: el.url,
-					items: items,
-					namespace: el.namespace,
-					token: el.token,
-					connectionName: `${el.url} : ${el.namespace}`,
-				});
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting Kubernetes connections details',
-		});
+// Connections to the same namespace of the same cluster are told apart by id
+const metaOf = (connection: KubernetesConnection) => {
+	const parts = [definitionsText(connection.items.length)];
+	const twins = connections.value.filter(
+		(el) => el.url === connection.url && el.namespace === connection.namespace,
+	);
+	if (twins.length > 1) {
+		parts.push(`Connection ${shortId(connection._id)}`);
 	}
-
-	loading.value = false;
+	return parts.join(' · ');
 };
 
-/**
- * getAllModels
- */
-const getAllModels = async () => {
-	loading.value = true;
+const lastBase = computed(() => {
+	const bases = basesSt.getBases;
+	return bases[bases.length - 1]?.name ?? '';
+});
 
-	const filter = {
-		order: 'name ASC',
-	};
-
-	try {
-		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			response.data.forEach((el: ConfigurationModel) => {
-				if (allModels.value.has(el.base)) {
-					allModels.value.get(el.base)?.push(el.name);
-				} else {
-					allModels.value.set(el.base, [el.name]);
-				}
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting Kubernetes connections details',
-		});
-	}
-
-	loading.value = false;
-};
-
-/**
- * getAllTemplates
- */
-const getAllTemplates = async () => {
-	loading.value = true;
-
-	try {
-		const response = await towerAxios.get('/restConfigurations');
-		if (response.status === 200) {
-			allTemplates.value = response.data;
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error collecting Kubernetes connections details',
-		});
-	}
-
-	loading.value = false;
-};
-
-/**
- * extractItemName
- */
-const extractItemName = (item: ConnectionItem) => {
-	let name = '';
-	for (const base of basesSt.getBases) {
-		if (name) {
-			name += '/';
-		}
-		if (item[base.name]) {
-			name += `${item[base.name]}`;
-		} else {
-			name += 'ANY';
-		}
-	}
-
-	return name;
-};
-
-/**
- * changeCurrentConnectionItemName
- */
-const changeCurrentConnectionItemName = () => {
-	if (currentConnectionItem.value) {
-		currentConnectionItem.value.__name__ = extractItemName(
-			currentConnectionItem.value,
-		);
-	}
-};
-
-/**
- * addConnectionItem
- */
-const addConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionItem.value = {
-			__secretName__: null,
-			__mode__: 'Full',
-		};
-
-		for (const base of basesSt.getBases) {
-			currentConnectionItem.value[base.name] = null;
-		}
-
-		let connectionItemNumber = 0;
-		while (
-			currentConnectionClone.value.items.some((el) => {
-				if (connectionItemNumber === 0) {
-					return el.__name__ === 'New Connection item';
-				} else {
-					return el.__name__ === `New Connection item ${connectionItemNumber}`;
-				}
-			})
-		) {
-			connectionItemNumber++;
-		}
-
-		if (connectionItemNumber) {
-			currentConnectionItem.value.__name__ = `New Connection item ${connectionItemNumber}`;
-		} else {
-			currentConnectionItem.value.__name__ = 'New Connection item';
-		}
-
-		currentConnectionClone.value.items.push(currentConnectionItem.value);
-	}
-};
-
-/**
- * removeConnectionItem
- */
-const removeConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionClone.value.items =
-			currentConnectionClone.value.items.filter((el) => {
-				for (const name in currentConnectionItem.value) {
-					if (currentConnectionItem.value[name] !== el[name]) {
-						return true;
-					}
-				}
-
-				return false;
-			});
-
-		currentConnectionItem.value = null;
-	}
-};
-
-/**
- * currentConnectionUpdated
- */
-const currentConnectionUpdated = () => {
-	currentConnectionItem.value = null;
-	if (currentConnection.value) {
-		const items: Array<ConnectionItem> = [];
-		currentConnection.value?.items.forEach((el) => {
-			const item: ConnectionItem = {
-				__secretName__: el.__secretName__,
-				__mode__: el.__mode__,
-				__template__: el.__template__,
-			};
-
-			const names = Object.getOwnPropertyNames(el);
-			for (const name of names) {
-				item[name] = el[name];
-			}
-
-			if (item.__mode__ === 'Variable') {
-				item.__template__ = allTemplates.value.find((variable) => {
-					return variable._id === item.__template__;
-				});
-			}
-
-			item.__name__ = extractItemName(item);
-
-			items.push(item);
-		});
-
-		currentConnectionClone.value = {
-			_id: currentConnection.value._id,
-			system: 'KubernetesConnection',
-			enabled: true,
-			url: currentConnection.value.url,
-			namespace: currentConnection.value.namespace,
-			items: items,
-			token: currentConnection.value.token,
-			connectionName: currentConnection.value?.connectionName,
-		};
-	} else {
-		currentConnectionClone.value = null;
-	}
-};
-
-/**
- * removeSelectedConnection
- */
-const removeSelectedConnection = async () => {
-	try {
-		if (currentConnection.value?._id) {
-			const response = await towerAxios.delete(
-				`/connections/${currentConnection.value._id}`,
-			);
-
-			await getAllConnections();
-
-			if (response.status === 204) {
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					message: 'Connection removed successfully',
-				});
-
-				currentConnection.value = null;
-				currentConnectionClone.value = null;
-			}
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error deleting connection',
-		});
-	}
-};
-
-/**
- * addNewConnection
- */
-const addNewConnection = () => {
-	currentConnection.value = {
-		system: 'KubernetesConnection',
-		namespace: '',
-		enabled: true,
-		url: '',
-		items: [],
-		token: '',
-		connectionName: 'New connection',
-	};
-
-	currentConnectionUpdated();
-};
-
-/**
- * saveConnection
- */
-const saveConnection = async () => {
-	if (currentConnectionClone.value) {
-		loading.value = true;
-
-		currentConnectionClone.value?.items.map((el) => {
-			if (el.__mode__ === 'Full') {
-				el.__variableName__ = undefined;
-				delete el.__variableName;
-				el.__template__ = undefined;
-				delete el.__template__;
-			} else {
-				el.__template__ = el.__template__._id;
-			}
-
-			return el;
-		});
-
-		try {
-			const response = await towerAxios.patch(
-				'/connections',
-				currentConnectionClone.value,
-			);
-			if (response.status === 200) {
-				await getAllConnections();
-
-				const currentCon = allConnections.value.find((el) => {
-					return el._id === response.data._id;
-				});
-
-				if (currentCon) {
-					currentConnection.value = currentCon;
-					currentConnectionUpdated();
-				}
-
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					message: 'Connection saved successfully',
-				});
-			}
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Error saving connection',
-			});
-		}
-
-		loading.value = false;
-	}
-};
-
-/**
- * onItemModeChange
- *
- * @param val
- */
-const onItemModeChange = (val: string) => {
-	if (val === 'Variable') {
-		nextTick(() => {
-			if (templateRef.value) {
-				templateRef.value.validate();
-			}
-			if (variableNameRef.value) {
-				variableNameRef.value.validate();
-			}
-		});
-	}
-};
-
-/**
- * secretsValidationRule
- *
- * @param val
- */
-// The secret name used when none is given, and an example of one
-const defaultSecretName = computed(
-	() => `{${basesSt.getBases[basesSt.getBases.length - 1]?.name}}`,
+const defaultSecretName = computed(() => `{${lastBase.value}}`);
+const exampleSecretName = computed(
+	() => `app-{${basesSt.getBases[0]?.name ?? 'Base'}}`,
 );
-const exampleSecretName = computed(() => `app-{${basesSt.getBases[0]?.name}}`);
 
-const secretsValidationRule = (val: string) => {
-	if (!val) {
-		return true;
+// The name pattern of the Secret, as the backend resolves it
+const secretTitle = (rule: Rule) =>
+	(rule.item.__secretName__ as string) || defaultSecretName.value;
+
+// How the name becomes the Secret's, as the backend resolves it
+const nameNote = (rule: Rule) =>
+	/\{[^}]+\}/.test(secretTitle(rule))
+		? ", with base names replaced by the configuration's values, in lower case"
+		: '';
+
+const templateUrl = (id: unknown) =>
+	templates.value.find((el) => el._id === id)?.url;
+
+const dataText = (rule: Rule) => {
+	const named = rule.item.__secretName__ ? '' : 'Default name · ';
+	if (rule.item.__mode__ === 'Full') {
+		return `${named}All variables`;
 	}
+	const url = templateUrl(rule.item.__template__);
+	return `${named}Key ${rule.item.__variableName__ || '(not set)'} from template ${url ?? '(not set)'}`;
+};
 
-	if (/^[0-9a-z\-]+$/.test(val)) {
-		return true;
+// A rule matching nothing (a base never chosen) writes nowhere
+const restrictedOrAny = (rule: Rule) =>
+	basesSt.getBases.every((base) => rule.item[base.name] !== undefined);
+
+/**
+ * Valid Secret names: lower case letters, numbers, dashes and base names in
+ * braces
+ */
+const secretNameError = (value: unknown) => {
+	const name = `${value ?? ''}`;
+	if (!name || /^[0-9a-z-]+$/.test(name)) {
+		return '';
 	}
-
-	let currentVal = val;
-	for (let base of basesSt.getBases) {
-		currentVal = currentVal.replace(`{${base.name}}`, '');
+	let rest = name;
+	for (const base of basesSt.getBases) {
+		rest = rest.replace(`{${base.name}}`, '');
 	}
-
-	if (/\{.*\}/.test(currentVal)) {
+	if (/\{.*\}/.test(rest)) {
 		return 'Invalid base name';
 	}
-
-	if (!/^[0-9a-z\-]+$/.test(currentVal)) {
+	if (rest && !/^[0-9a-z-]+$/.test(rest)) {
 		return 'Secret name can contain only numbers, lower case letters and dashes';
 	}
+	return '';
+};
 
-	return true;
+// Problems of each field of a definition
+const fieldErrors = (rule: Rule): Record<string, string> => {
+	const result: Record<string, string> = {};
+	const name = secretNameError(rule.item.__secretName__);
+	if (name) {
+		result.secretName = name;
+	}
+	if (rule.item.__mode__ !== 'Full') {
+		if (!rule.item.__variableName__) {
+			result.variableName = "Key can't be empty";
+		}
+		if (!rule.item.__template__) {
+			result.template = "Template can't be empty";
+		}
+	}
+	return result;
+};
+
+// The position of a definition, to name it in messages
+const positionOf = (rule: Rule): number =>
+	activeRules.value.findIndex((el: Rule) => el.key === rule.key) + 1;
+
+/**
+ * The item saved for a definition: every field kept, any value as null, a
+ * base never chosen left out (it matches nothing, as before)
+ */
+const itemOf = (rule: Rule): RuleItem => {
+	const item: RuleItem = { ...rule.item };
+	for (const base of basesSt.getBases) {
+		if (item[base.name] !== undefined) {
+			item[base.name] = item[base.name] || null;
+		}
+	}
+	item.__secretName__ = item.__secretName__ || null;
+	if (item.__mode__ === 'Full') {
+		delete item.__variableName__;
+		delete item.__template__;
+	}
+	// The name earlier versions showed
+	item.__name__ = basesSt.getBases
+		.map((base) => (item[base.name] as string) || 'ANY')
+		.join('/');
+	return item;
 };
 
 //====================================================
-// Watch
+// Editing
 //====================================================
-watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current && !loading.value) {
-			navigationSt.preventNavigation();
-		} else {
-			navigationSt.allowNavigation();
+const {
+	basesSt,
+	connections,
+	models,
+	loading,
+	loadError,
+	saving,
+	search,
+	selectedId,
+	saved,
+	draft,
+	rules,
+	rulesSection,
+	touched,
+	showErrors,
+	detailOpen,
+	switchDialog,
+	deleteDialog,
+	formArea,
+	narrow,
+	isNew,
+	countText,
+	shownConnections,
+	pendingTitle,
+	changeCount,
+	problems,
+	showSummary,
+	saveBlockedText,
+	errorOf,
+	ruleErrorsOf,
+	touch,
+	load,
+	requestSelect,
+	confirmSwitch,
+	saveAndSwitch,
+	discard,
+	save,
+	askDelete,
+	deleteConnection,
+} = useRuleConnections<KubernetesConnection>({
+	system: 'KubernetesConnection',
+	blank: () => ({
+		system: 'KubernetesConnection',
+		enabled: true,
+		url: '',
+		namespace: '',
+		token: '',
+		items: [],
+	}),
+	changes: (now, then) =>
+		[
+			!same(now.url, then.url),
+			!same(now.namespace, then.namespace),
+			!same(now.token, then.token),
+		].filter(Boolean).length,
+	errors: (now) => {
+		const result = new Map<string, string>();
+		if (!now.url) {
+			result.set('url', "Cluster URL can't be empty");
+		} else if (!/https*:\/\//.test(now.url)) {
+			result.set('url', 'Invalid Cluster URL');
 		}
+		if (!now.namespace) {
+			result.set('namespace', "Namespace can't be empty");
+		}
+		if (!now.token) {
+			result.set('token', "Access token can't be empty");
+		}
+		return result;
 	},
-);
-</script>
+	title: titleOf,
+	// Never the token
+	searchable: (el) => [el.namespace, el.url],
+	incompleteText:
+		'Complete the required connection details and add a Secret definition.',
+	itemOf,
+	ruleErrors: (rule: Rule): Array<string> =>
+		Object.values(fieldErrors(rule)).map(
+			(message) => `Secret definition ${positionOf(rule)}: ${message}`,
+		),
+	requiredItemsText: 'At least one Secret definition is required.',
+	strictAny: true,
+});
 
-<style scoped></style>
+const activeRules = computed((): Array<Rule> =>
+	rules.value.filter((el: Rule) => !el.removed),
+);
+
+// A field's problem, once touched or after a save was tried
+const itemError = (rule: Rule, field: string) =>
+	showErrors.value || touched.value.has(`${rule.key}.${field}`)
+		? (fieldErrors(rule)[field] ?? '')
+		: '';
+
+const itemOptions = computed(() => ({
+	noun: 'definition',
+	listLabel: 'Secret definitions',
+	icon: 'sym_o_lock',
+	scopeText:
+		'Choose which configurations trigger a write to this Secret. A base left at Any value does not restrict the match.',
+	label: (rule: Rule) => `Secret definition ${secretTitle(rule)}`,
+	errorOf: (rule: Rule) =>
+		showErrors.value || touched.value.size > 0
+			? (ruleErrorsOf(rule)[0]?.replace(/^Secret definition \d+: /, '') ?? '')
+			: '',
+	blank: () => ({ __secretName__: null, __mode__: 'Full' }),
+	strictAny: true,
+}));
+
+// Only what the test uses: never the definitions
+const testPayload = computed(() => ({
+	system: 'KubernetesConnection',
+	url: draft.value?.url ?? '',
+	namespace: draft.value?.namespace ?? '',
+	token: draft.value?.token ?? '',
+}));
+
+/**
+ * Shows every error, opening the definitions that have one
+ */
+const reveal = () => {
+	showErrors.value = true;
+	rulesSection.value?.expand?.(
+		activeRules.value
+			.filter((rule) => ruleErrorsOf(rule).length > 0)
+			.map((rule) => rule.key),
+	);
+};
+
+onMounted(async () => {
+	try {
+		templates.value = (await towerAxios.get('/restConfigurations')).data;
+	} catch (e) {
+		// Without them, a template shows as not set
+	}
+});
+</script>

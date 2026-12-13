@@ -31,9 +31,15 @@ export interface Rule {
 
 export type RuleState = 'saved' | 'new' | 'modified' | 'removed';
 
+// The value of a field for comparing: empty is null; with strict, a base
+// missing from the item stays different from one set to any value (null)
+const comparable = (value: unknown, strict: boolean) =>
+	strict && value === undefined ? undefined : (value ?? null) || null;
+
 export const ruleStateOf = (
 	rule: Rule,
 	bases: Array<{ name: string }>,
+	strict = false,
 ): RuleState => {
 	if (rule.removed) {
 		return 'removed';
@@ -42,8 +48,15 @@ export const ruleStateOf = (
 		return 'new';
 	}
 	const saved = rule.saved;
-	return bases.every(
-		(base) => (rule.item[base.name] || null) === (saved[base.name] || null),
+	// Every base, and the other fields of the item, such as a Secret name
+	const keys = new Set([
+		...bases.map((base) => base.name),
+		...Object.keys(rule.item),
+		...Object.keys(saved),
+	]);
+	return [...keys].every(
+		(key) =>
+			comparable(rule.item[key], strict) === comparable(saved[key], strict),
 	)
 		? 'saved'
 		: 'modified';

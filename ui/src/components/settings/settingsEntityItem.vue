@@ -33,6 +33,12 @@
 			/>
 			<span class="tw:flex-1 tw:min-w-0">
 				<span :title="name" class="tower-entity-item__name">{{ name }}</span>
+				<span
+					v-if="detail"
+					:title="detail"
+					class="tower-entity-item__meta tower-entity-item__detail"
+					>{{ detail }}</span
+				>
 				<span class="tower-entity-item__meta">{{ meta }}</span>
 			</span>
 			<slot />
@@ -45,6 +51,8 @@ defineProps<{
 	icon: string;
 	name: string;
 	meta: string;
+	// A technical identifier under the name, such as an address
+	detail?: string | undefined;
 	active: boolean;
 }>();
 

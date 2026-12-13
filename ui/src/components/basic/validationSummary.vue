@@ -120,7 +120,9 @@ const goTo = async (index: number) => {
 	}
 
 	const fields = Array.from(
-		scope.querySelectorAll<HTMLElement>('.q-field--error'),
+		// Invalid fields, and places marked as errors, such as an empty list
+		// that needs an item
+		scope.querySelectorAll<HTMLElement>('.q-field--error, [data-error-target]'),
 	);
 	fieldCount.value = fields.length;
 

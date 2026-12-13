@@ -19,13 +19,19 @@
 <template>
 	<div class="tower-rules">
 		<div v-if="rules.length === 0" class="tower-token-assignments__empty">
-			<div class="tw:font-medium">No configuration rules configured.</div>
-			<div class="tower-token-assignments__count">
-				Add a rule to associate configurations with this connection. Without
-				rules, the connection is not used.
-			</div>
+			<slot name="empty">
+				<div class="tw:font-medium">No configuration rules configured.</div>
+				<div class="tower-token-assignments__count">
+					Add a rule to associate configurations with this connection. Without
+					rules, the connection is not used.
+				</div>
+			</slot>
 		</div>
-		<ul v-else aria-label="Configuration rules" class="tower-upload-list">
+		<ul
+			v-else
+			:aria-label="listLabel ?? 'Configuration rules'"
+			class="tower-upload-list"
+		>
 			<li
 				v-for="rule of rules"
 				:key="rule.key"
@@ -40,7 +46,7 @@
 					<q-btn
 						:aria-controls="`tower-rule-${rule.key}`"
 						:aria-expanded="expanded.has(rule.key) ? 'true' : 'false'"
-						:aria-label="`${expanded.has(rule.key) ? 'Collapse' : 'Expand'} rule for ${nameOf(rule.item)}`"
+						:aria-label="`${expanded.has(rule.key) ? 'Collapse' : 'Expand'} ${labelOf(rule)}`"
 						:disable="rule.removed"
 						:icon="
 							expanded.has(rule.key)
@@ -52,12 +58,21 @@
 						@click="toggle(rule.key)"
 					/>
 					<q-icon
+						:name="icon ?? 'sym_o_filter_alt'"
 						class="tower-upload__icon"
-						name="sym_o_filter_alt"
 						size="1.125rem"
 					/>
 					<div class="tw:flex-1 tw:min-w-0">
-						<template v-if="restricted(rule.item).length > 0">
+						<!-- What the item is, such as the Secret it writes -->
+						<slot :rule="rule" name="title" />
+						<template v-if="unset(rule.item).length > 0">
+							<div class="tower-rule__broad">
+								<q-icon name="sym_o_warning" size="0.875rem" />
+								Matches no configuration: no value chosen for
+								{{ unset(rule.item).join(', ') }}.
+							</div>
+						</template>
+						<template v-else-if="restricted(rule.item).length > 0">
 							<div class="tower-rule__summary">
 								<span
 									v-for="base of restricted(rule.item)"
@@ -85,13 +100,20 @@
 						</template>
 					</div>
 					<span
+						v-if="!rule.removed && errorOf?.(rule)"
+						class="tower-rule__error"
+						><q-icon name="sym_o_error" size="0.875rem" />{{
+							errorOf(rule)
+						}}</span
+					>
+					<span
 						v-if="stateOf(rule) !== 'saved'"
 						class="tower-pending tw:mt-0"
-						>{{ STATE[stateOf(rule)] }}</span
+						>{{ stateText(rule) }}</span
 					>
 					<q-btn
 						v-if="rule.removed"
-						:aria-label="`Keep the rule for ${nameOf(rule.item)}`"
+						:aria-label="`Keep the ${labelOf(rule)}`"
 						class="tower-btn-secondary"
 						flat
 						label="Keep"
@@ -101,7 +123,7 @@
 					/>
 					<q-btn
 						v-else
-						:aria-label="`Remove rule for ${nameOf(rule.item)}`"
+						:aria-label="`Remove ${labelOf(rule)}`"
 						class="tower-token-table__action"
 						flat
 						icon="sym_o_delete"
@@ -115,11 +137,15 @@
 					:id="`tower-rule-${rule.key}`"
 					class="tower-upload__editor"
 				>
+					<!-- Fields of the item other than its scope -->
+					<slot :rule="rule" name="editor" />
 					<div>
 						<div class="tower-scp__subtitle">Configuration scope</div>
 						<div class="tower-connection__description">
-							Choose a value to restrict a base. A base left at Any value does
-							not restrict the match.
+							{{
+								scopeText ??
+								'Choose a value to restrict a base. A base left at Any value does not restrict the match.'
+							}}
 						</div>
 					</div>
 					<div class="tower-upload__scope-fields">
@@ -129,8 +155,12 @@
 							:label="base.name"
 							:model-value="(rule.item[base.name] as string) ?? null"
 							:options="models.get(base.name) ?? []"
+							:display-as-empty="
+								strictAny && rule.item[base.name] === undefined
+									? 'Not set'
+									: 'Any value'
+							"
 							clearable
-							display-as-empty="Any value"
 							outlined
 							@update:model-value="rule.item[base.name] = $event || null"
 						>
@@ -146,6 +176,7 @@
 					<div class="tower-rule__match" role="status">
 						<span class="tw:font-medium">Matches:</span>
 						{{ matchText(rule.item) }}
+						<slot :rule="rule" name="match" />
 					</div>
 				</div>
 			</li>
@@ -167,6 +198,19 @@ const props = defineProps<{
 	rules: Array<Rule>;
 	bases: Array<{ name: string; icon?: string }>;
 	models: Map<string, Array<string>>;
+	// What an item is called, "rule" unless given
+	noun?: string | undefined;
+	listLabel?: string | undefined;
+	icon?: string | undefined;
+	scopeText?: string | undefined;
+	// An item's name for assistive technologies, such as "Secret billing"
+	label?: ((rule: Rule) => string) | undefined;
+	// Its first problem, shown on the row while it is collapsed
+	errorOf?: ((rule: Rule) => string) | undefined;
+	// Fields of a new item other than its bases
+	blank?: (() => RuleItem) | undefined;
+	// Any value is null, and a base missing from an item matches nothing
+	strictAny?: boolean | undefined;
 }>();
 
 const emit = defineEmits(['update:rules']);
@@ -176,7 +220,7 @@ const emit = defineEmits(['update:rules']);
 //====================================================
 const STATE: Record<RuleState, string> = {
 	saved: '',
-	new: 'New rule',
+	new: 'New',
 	modified: 'Modified',
 	removed: 'Removed when you save',
 };
@@ -193,6 +237,22 @@ let ruleKey = 0;
 const restricted = (item: RuleItem) =>
 	props.bases.map((base) => base.name).filter((name) => !!item[name]);
 
+// Bases with no value at all, not even any value, in strict mode
+const unset = (item: RuleItem) =>
+	props.strictAny
+		? props.bases
+				.map((base) => base.name)
+				.filter((name) => item[name] === undefined)
+		: [];
+
+const labelOf = (rule: Rule) =>
+	props.label?.(rule) ?? `rule for ${nameOf(rule.item)}`;
+
+const stateText = (rule: Rule) => {
+	const state = stateOf(rule);
+	return state === 'new' ? `New ${props.noun ?? 'rule'}` : STATE[state];
+};
+
 const nameOf = (item: RuleItem) => {
 	const names = restricted(item);
 	return names.length === 0
@@ -201,6 +261,10 @@ const nameOf = (item: RuleItem) => {
 };
 
 const matchText = (item: RuleItem) => {
+	const missing = unset(item);
+	if (missing.length > 0) {
+		return `no configuration, until a value or Any value is chosen for ${missing.join(', ')}.`;
+	}
 	const names = restricted(item);
 	if (names.length === 0) {
 		return 'every configuration, whatever its base values.';
@@ -213,7 +277,8 @@ const matchText = (item: RuleItem) => {
 		: `configurations where ${conditions}, with any value of the other bases.`;
 };
 
-const stateOf = (rule: Rule) => ruleStateOf(rule, props.bases);
+const stateOf = (rule: Rule) =>
+	ruleStateOf(rule, props.bases, !!props.strictAny);
 
 const toggle = (key: string) => {
 	const next = new Set(expanded.value);
@@ -256,7 +321,7 @@ const reset = (items: Array<RuleItem>): Array<Rule> => {
  * Adds a rule that matches everything until a base is chosen
  */
 const add = async () => {
-	const item: RuleItem = {};
+	const item: RuleItem = { ...(props.blank?.() ?? {}) };
 	for (const base of props.bases) {
 		item[base.name] = null;
 	}
@@ -276,5 +341,12 @@ const add = async () => {
 	editor?.querySelector<HTMLInputElement>('input')?.focus();
 };
 
-defineExpose({ add, reset });
+/**
+ * Opens items, such as the ones with errors
+ */
+const expand = (keys: Array<string>) => {
+	expanded.value = new Set([...expanded.value, ...keys]);
+};
+
+defineExpose({ add, reset, expand });
 </script>

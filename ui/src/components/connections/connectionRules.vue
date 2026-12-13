@@ -18,42 +18,53 @@
 
 <template>
 	<!-- The rules of a connection, with how Tower picks a connection -->
-	<settings-section :description="description" title="Configuration rules">
+	<settings-section
+		:description="description"
+		:title="title ?? 'Configuration rules'"
+	>
 		<template #actions>
 			<q-btn
+				:label="addLabel ?? 'Add rule'"
 				class="tw:bg-action"
 				flat
 				icon="sym_o_add"
-				label="Add rule"
 				no-caps
 				@click="list?.add()"
 			/>
 		</template>
 		<div class="tower-token-assignments__count">
-			{{ rulesText(rules.filter((el) => !el.removed).length) }}
+			{{ (countOf ?? rulesText)(rules.filter((el) => !el.removed).length) }}
 		</div>
 		<configuration-rules
 			ref="list"
+			v-bind="itemOptions"
 			:bases="bases"
 			:models="models"
 			:rules="rules"
 			@update:rules="emit('update:rules', $event)"
-		/>
+		>
+			<template v-for="name in forwarded" #[name]="scope" :key="name">
+				<slot :name="name" v-bind="scope ?? {}" />
+			</template>
+		</configuration-rules>
 		<div class="tower-rule__behaviour">
 			<q-icon name="sym_o_info" size="1rem" />
 			<div>
 				<div class="tw:font-medium">Matching behaviour</div>
-				An unselected base matches any value. When rules of several connections
-				match a configuration, Tower reads its {{ variables }}
-				variables through the first matching connection in this list, and does
-				not try the others. Review the scope before saving a rule.
+				<slot name="behaviour">
+					An unselected base matches any value. When rules of several
+					connections match a configuration, Tower reads its
+					{{ variables }} variables through the first matching connection in
+					this list, and does not try the others. Review the scope before saving
+					a rule.
+				</slot>
 			</div>
 		</div>
 	</settings-section>
 </template>
 
 <script lang="ts" setup>
-import { Ref, ref } from 'vue';
+import { computed, Ref, ref, useSlots } from 'vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import ConfigurationRules from 'components/connections/configurationRules.vue';
 import { Rule, RuleItem } from 'components/connections/configurationRules';
@@ -65,8 +76,19 @@ defineProps<{
 	models: Map<string, Array<string>>;
 	description: string;
 	// The variable type, as configurations name it
-	variables: string;
+	variables?: string | undefined;
+	title?: string | undefined;
+	addLabel?: string | undefined;
+	countOf?: ((count: number) => string) | undefined;
+	// How the items look and behave (see configurationRules.vue)
+	itemOptions?: Record<string, unknown> | undefined;
 }>();
+
+// The slots of the items: title, editor, match and empty
+const slots = useSlots();
+const forwarded = computed(() =>
+	['title', 'editor', 'match', 'empty'].filter((name) => !!slots[name]),
+);
 
 const emit = defineEmits(['update:rules']);
 
@@ -75,5 +97,7 @@ const list: Ref<InstanceType<typeof ConfigurationRules> | null> = ref(null);
 defineExpose({
 	reset: (items: Array<RuleItem>): Array<Rule> =>
 		list.value?.reset(items) ?? [],
+	expand: (keys: Array<string>) => list.value?.expand(keys),
+	add: () => list.value?.add(),
 });
 </script>

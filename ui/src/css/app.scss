@@ -4841,3 +4841,77 @@ textarea:-webkit-autofill {
 	color: var(--tower-text-muted);
 	font-weight: 400;
 }
+
+// An address under the name, as typed
+.tower-entity-item__detail {
+	overflow: hidden;
+	font-family: var(--tower-font-mono);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/**
+	Kubernetes
+ */
+// Cluster URL wider than the namespace; stacked when there is no room
+.tower-k8s__destination {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1rem;
+
+	& > :first-child {
+		flex: 1.7 1 20rem;
+		min-width: 0;
+	}
+
+	& > :last-child {
+		flex: 1 1 12rem;
+		min-width: 0;
+	}
+}
+
+// The Secret a definition writes, on its row
+.tower-k8s__secret {
+	overflow-wrap: anywhere;
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-body);
+	font-weight: 500;
+}
+
+.tower-k8s__secret-data {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+// Read-only values a definition takes from its connection
+.tower-k8s__context {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.25rem 1rem;
+	margin: 0;
+	font-size: var(--tower-text-label);
+
+	dt {
+		color: var(--tower-text-secondary);
+		font-weight: 500;
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+// A problem of a collapsed item, on its row
+.tower-rule__error {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	max-width: 16rem;
+	overflow: hidden;
+	color: var(--tower-error);
+	font-size: var(--tower-text-label);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
