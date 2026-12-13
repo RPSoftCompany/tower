@@ -8,6 +8,17 @@ Please do not create a public issue. Use
 [a private report](https://github.com/RPSoftCompany/tower/security/advisories/new)
 instead and describe how to reproduce the problem and which version it affects.
 
+## Keys and stored secrets
+
+Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
+
+- **One external key.** `TOWER_MASTER_KEY` (32 random bytes, `openssl rand -base64 32`) only wraps the keyring stored in the database. Separate random keys encrypt secrets, sign access tokens and will index passwords for search; none is derived from the master key. There is no default key and no way to set one over HTTP.
+- **Tower does not start** when the master key is missing, invalid or not the database's, when the keyring is incomplete, or on a database of Tower 3.x. It never creates keys for a database that holds data.
+- **Stored secrets** (passwords of configurations and constant variables, connection credentials, Vault tokens, sensitive Hook headers) are encrypted with AES-256-GCM and bound to their record, field and purpose: a value copied to another record cannot be decrypted. Credentials of LDAP, Vault, SCP and Kubernetes connections, Vault tokens and Hook headers are also bound to the server they are sent to, and must be entered again when it changes. Lengths are hidden up to 32 bytes.
+- **A value that cannot be decrypted** is never treated as empty: it is not served, delivered or sent to a Hook, and a save cannot replace it with an empty value.
+- **Keep the master key with the backups** of the database: without it, or without the keyring of the backup, encrypted data cannot be recovered. A copy of the database alone reveals no secret, but someone who can write to the database can change users and roles, so treat write access to it as full access to Tower.
+- Not yet done (phases D–F of the design): saves still return encrypted values, and configuration reads return passwords; reveal on demand, keep/replace/remove operations, the offline `tower-keys` tool and rotation follow.
+
 ## Audit log
 
 ### Confirmed protections

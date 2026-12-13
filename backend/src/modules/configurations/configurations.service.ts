@@ -1,3 +1,4 @@
+import { withCombination } from '../../crypto/secrets';
 import {
   BadRequestException,
   ForbiddenException,
@@ -18,14 +19,6 @@ import {
 } from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
-import { V1Module } from '../v1/v1.module';
-import { V1 } from '../v1/v1.schema';
-import { CreateV1Dto } from '../v1/dto/create-v1.dto';
-import * as process from 'process';
-import {
-  decryptPassword,
-  encryptPassword,
-} from '../../helpers/encryptionHelper';
 import { Configuration, ConfigurationDocument } from './configuration.schema';
 import {
   filterTranslator,
@@ -64,7 +57,6 @@ export class ConfigurationsService implements OnModuleInit {
   private readonly logger = new Logger(ConfigurationsService.name);
 
   constructor(
-    @InjectModel(V1.name) private v1Model: Model<V1Module>,
     @InjectModel(Role.name) private rolesModel: Model<Role>,
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfiguration>,
@@ -89,15 +81,8 @@ export class ConfigurationsService implements OnModuleInit {
   ) {}
 
   /**
-   * Initializes the module by performing necessary checks and setups, such as validating the encryption key, initializing
-   * configurations, and creating indexes. If the environment variable `SECRET` is not properly configured with a 32-character
-   * encryption key, the method logs and exits the initialization process.
-   *
-   * The method also manages reinitialization scenarios by checking the current state and comparing encryption keys.
-   * If the encryption key mismatch is detected, the method logs an error and halts further execution.
-   *
-   * @return {Promise<void>} A promise that resolves when the module is successfully initialized, or rejects/logs errors
-   * during the process if there are issues with the encryption key or other system checks.
+   * Checks that MongoDB is a replica set, creates the collection of the
+   * latest versions if it is missing, and the indexes.
    */
   async onModuleInit(): Promise<void> {
     if (
@@ -115,41 +100,6 @@ export class ConfigurationsService implements OnModuleInit {
         'Tower is not compatible with a single node MongoDB deployment',
       );
     }
-
-    if (process.env.SECRET && process.env.SECRET.length !== 32) {
-      process.env.SECRET = null;
-      this.logger.error('================= ERROR ===================');
-      this.logger.error('Encryption key should be 32 characters long');
-      this.logger.error('===========================================');
-      return;
-    }
-
-    const isInitialized = await this.getInitialized();
-
-    if (!isInitialized) {
-      if (process.env.SECRET && process.env.SECRET.length === 32) {
-        await this.initialize({
-          booted: true,
-          encryptionCheck: encryptPassword(process.env.SECRET),
-        });
-      } else {
-        this.logger.error('================= ERROR ===================');
-        this.logger.error('  SECRET environment variable is not set   ');
-        this.logger.error('===========================================');
-      }
-    } else {
-      if (
-        decryptPassword(isInitialized.encryptionCheck) !== process.env.SECRET
-      ) {
-        process.env.SECRET = null;
-        this.logger.error('================= ERROR ===================');
-        this.logger.error('         Invalid encryption key            ');
-        this.logger.error('===========================================');
-        return;
-      }
-    }
-
-    this.logger.debug('Encryption key check finished');
 
     await this.createMaxConfigurationsCollection();
 
@@ -366,28 +316,6 @@ export class ConfigurationsService implements OnModuleInit {
     });
 
     await this.createIndexes();
-  }
-
-  /**
-   * Retrieves and returns an initialised instance of V1 from the data store.
-   *
-   * @return {Promise<V1>} A promise that resolves to an instance of V1.
-   */
-  async getInitialized(): Promise<V1> {
-    return this.v1Model.findOne();
-  }
-
-  /**
-   * Initialises the resource using the provided data transfer object.
-   *
-   * @param {CreateV1Dto} createV1Dto - The data transfer object containing initialisation details.
-   * @return {Promise<any>} A promise that resolves to the created resource if initialisation is required, or undefined if already initialised.
-   */
-  async initialize(createV1Dto: CreateV1Dto) {
-    const initialized = await this.getInitialized();
-    if (!initialized) {
-      return this.v1Model.create(createV1Dto);
-    }
   }
 
   /**
@@ -629,9 +557,15 @@ export class ConfigurationsService implements OnModuleInit {
 
         newConfigurationObject.effectiveDate = retValue.effectiveDate;
 
+        // The variables as saved, with the passwords encrypted
         await this.maxConfiguration.updateOne(
           queryObject,
-          { $set: newConfigurationObject },
+          {
+            $set: {
+              ...newConfigurationObject,
+              variables: retValue.toObject().variables,
+            },
+          },
           { upsert: true, session: transactionSession },
         );
 
@@ -769,7 +703,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (userRoles.includes('admin')) {
       const all = this.configurationModel.find(
         newFilter.where,
-        newFilter.fields as ProjectionType<any>,
+        withCombination(newFilter.fields) as ProjectionType<any>,
         {
           sort: newFilter.order,
           limit: newFilter.limit,
@@ -846,7 +780,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (userRoles.includes('admin')) {
       const all = this.maxConfiguration.findOne(
         newFilter.where,
-        newFilter.fields,
+        withCombination(newFilter.fields),
         {
           sort: newFilter.order,
           limit: newFilter.limit,

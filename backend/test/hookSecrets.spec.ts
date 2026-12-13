@@ -1,9 +1,8 @@
+import { useTestKeys } from './testKeys';
 import * as hookRequestModule from '../src/modules/hooks/hookRequest';
+import { decryptHeader, encryptHeader } from '../src/crypto/secrets';
 import {
-  decryptPassword,
-  encryptPassword,
-} from '../src/helpers/encryptionHelper';
-import {
+  hookContextOf,
   mergeHeaders,
   migratedHookObject,
   payloadOf,
@@ -12,12 +11,18 @@ import {
 } from '../src/modules/hooks/hookSecrets';
 import { HooksService } from '../src/modules/hooks/hooks.service';
 
+const URL = 'https://hooks.example.com/a';
+// The Hook h1 of an event, with the Hook o1
+const context = (url = URL) => hookContextOf('h1', { _id: 'o1', url });
+const encrypted = (name: string, value: string) =>
+  encryptHeader(context(), name, value);
+const decrypted = (header: any, url = URL) =>
+  decryptHeader(context(url), header);
+
 describe('Sensitive headers of Hooks', () => {
   beforeAll(() => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
   });
-
-  const URL = 'https://hooks.example.com/a';
 
   it('are encrypted when saved, and never shown', () => {
     const saved = mergeHeaders(
@@ -25,7 +30,7 @@ describe('Sensitive headers of Hooks', () => {
         { name: 'X-Team', value: 'billing' },
         { name: 'X-Signature', value: 'sig-1', sensitive: true },
       ],
-      URL,
+      context(),
     );
 
     expect(saved[0]).toEqual({
@@ -35,7 +40,7 @@ describe('Sensitive headers of Hooks', () => {
     });
     expect(saved[1].sensitive).toBe(true);
     expect(saved[1].value).not.toContain('sig-1');
-    expect(decryptPassword(saved[1].value)).toBe('sig-1');
+    expect(decrypted(saved[1])).toBe('sig-1');
 
     const shown = publicHookObject({ url: URL, headers: saved });
     expect(shown.headers).toEqual([
@@ -49,36 +54,41 @@ describe('Sensitive headers of Hooks', () => {
   it('authentication headers are always sensitive', () => {
     const [header] = mergeHeaders(
       [{ name: 'authorization', value: 'Bearer t', sensitive: false }],
-      URL,
+      context(),
     );
     expect(header.sensitive).toBe(true);
-    expect(decryptPassword(header.value)).toBe('Bearer t');
+    expect(decrypted(header)).toBe('Bearer t');
   });
 
   it('keep the saved value when none is sent, on the same server', () => {
     const previous = {
       url: URL,
       headers: [
-        { name: 'Authorization', sensitive: true, value: encryptPassword('t') },
+        {
+          name: 'Authorization',
+          sensitive: true,
+          value: encrypted('Authorization', 't'),
+        },
       ],
     };
 
     const [kept] = mergeHeaders(
       [{ name: 'authorization' }],
-      'https://hooks.example.com/b',
+      context('https://hooks.example.com/b'),
       previous,
     );
     expect(kept.value).toBe(previous.headers[0].value);
+    expect(decrypted(kept, 'https://hooks.example.com/b')).toBe('t');
 
     expect(() =>
       mergeHeaders(
         [{ name: 'Authorization' }],
-        'https://elsewhere.example.com/a',
+        context('https://elsewhere.example.com/a'),
         previous,
       ),
     ).toThrow('The URL is on another server now');
     expect(() =>
-      mergeHeaders([{ name: 'X-New', sensitive: true }], URL, previous),
+      mergeHeaders([{ name: 'X-New', sensitive: true }], context(), previous),
     ).toThrow('Enter a value for header X-New');
   });
 
@@ -86,13 +96,21 @@ describe('Sensitive headers of Hooks', () => {
     const previous = {
       url: URL,
       headers: [
-        { name: 'X-Secret', sensitive: true, value: encryptPassword('s') },
+        {
+          name: 'X-Secret',
+          sensitive: true,
+          value: encrypted('X-Secret', 's'),
+        },
         { name: 'X-Plain', sensitive: false, value: 'p' },
       ],
     };
 
     expect(() =>
-      mergeHeaders([{ name: 'X-Secret', sensitive: false }], URL, previous),
+      mergeHeaders(
+        [{ name: 'X-Secret', sensitive: false }],
+        context(),
+        previous,
+      ),
     ).toThrow('Header X-Secret was sensitive: enter its value');
 
     const [ordinary, protectedNow] = mergeHeaders(
@@ -100,7 +118,7 @@ describe('Sensitive headers of Hooks', () => {
         { name: 'X-Secret', sensitive: false, value: 'new' },
         { name: 'X-Plain', sensitive: true },
       ],
-      URL,
+      context(),
       previous,
     );
     expect(ordinary).toEqual({
@@ -109,33 +127,43 @@ describe('Sensitive headers of Hooks', () => {
       value: 'new',
     });
     expect(protectedNow.sensitive).toBe(true);
-    expect(decryptPassword(protectedNow.value)).toBe('p');
+    expect(decrypted(protectedNow)).toBe('p');
   });
 
   it('are sent with their values', () => {
-    expect(
-      requestHeaders([
-        { name: 'A', sensitive: true, value: encryptPassword('one') },
-        { name: 'B', sensitive: false, value: 'two' },
-      ]),
-    ).toEqual({ A: 'one', B: 'two' });
+    const headers = [
+      { name: 'A', sensitive: true, value: encrypted('A', 'one') },
+      { name: 'B', sensitive: false, value: 'two' },
+    ];
+    expect(requestHeaders(headers, context())).toEqual({ A: 'one', B: 'two' });
+    // Never sent to another server, or by another Hook
+    expect(() =>
+      requestHeaders(headers, context('https://evil.example.com')),
+    ).toThrow('cannot be decrypted');
+    expect(() =>
+      requestHeaders(headers, hookContextOf('h1', { _id: 'o2', url: URL })),
+    ).toThrow('cannot be decrypted');
   });
 
   it('saved before 4.0.0 become sensitive and encrypted, once', () => {
-    const migrated = migratedHookObject({
-      url: URL,
-      headers: [{ name: 'X-Token', value: 'old' }],
-    });
+    const migrated = migratedHookObject(
+      {
+        _id: 'o1',
+        url: URL,
+        headers: [{ name: 'X-Token', value: 'old' }],
+      },
+      'h1',
+    );
     expect(migrated.payload).toBe('nonSensitive');
     expect(migrated.headers[0].sensitive).toBe(true);
-    expect(decryptPassword(migrated.headers[0].value)).toBe('old');
-    expect(migratedHookObject(migrated)).toBeNull();
+    expect(decrypted(migrated.headers[0])).toBe('old');
+    expect(migratedHookObject(migrated, 'h1')).toBeNull();
   });
 });
 
 describe('Payloads of Hooks', () => {
   beforeAll(() => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
   });
 
   const variables = (password: string) => [
@@ -158,14 +186,9 @@ describe('Payloads of Hooks', () => {
     });
   });
 
-  it('are the same after a configuration save and a constant-variables save', () => {
-    // A configuration as saved has its passwords encrypted; as read, not
-    const saved = payloadOf(
-      { variables: variables(encryptPassword('pw')) },
-      'all',
-    );
+  it('have all variables for Hooks allowed them, passwords as given', () => {
+    // Callers decrypt passwords first: nothing guesses if a value is encrypted
     const read = payloadOf({ variables: variables('pw') }, 'all');
-    expect(saved).toEqual(read);
     expect(read.variables).toHaveLength(5);
     expect(read.variables[1].value).toBe('pw');
   });
@@ -176,8 +199,10 @@ describe('Payloads of Hooks', () => {
     const requests: any[] = [];
     service.hookModel = {
       findOne: async () => ({
+        _id: 'h1',
         hooks: [
           {
+            _id: 'o1',
             method: 'POST',
             url: 'https://hooks.example.com',
             template: '{{ variables | json }}',
@@ -186,7 +211,14 @@ describe('Payloads of Hooks', () => {
               {
                 name: 'Authorization',
                 sensitive: true,
-                value: encryptPassword('Bearer secret-token'),
+                value: encryptHeader(
+                  hookContextOf('h1', {
+                    _id: 'o1',
+                    url: 'https://hooks.example.com',
+                  }),
+                  'Authorization',
+                  'Bearer secret-token',
+                ),
               },
             ],
           },
@@ -201,7 +233,7 @@ describe('Payloads of Hooks', () => {
       });
 
     await service.executeHook('afterCreate', 'Configuration', {
-      variables: variables(encryptPassword('pw')),
+      variables: variables('pw'),
     });
 
     expect(requests[0].headers).toEqual({

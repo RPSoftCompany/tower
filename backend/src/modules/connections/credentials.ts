@@ -1,9 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { encryptCredential, encryptVaultToken } from '../../crypto/secrets';
 import { prefixesOf } from './secretScopes';
 
 /**
  * Credentials of connections. They are write-only: responses never contain
- * them, only `<field>Configured`, true when one is saved and can be decrypted.
+ * them, only `<field>Configured`, true when one is saved.
  * A Vault token of a base value has `tokenConfigured` instead of `token`.
  *
  * In a request that changes a connection, a credential is:
@@ -61,13 +63,28 @@ const invalid = (field: string) =>
     `${field} must be a new value, null to remove it, or left out to keep the saved one`,
   );
 
+const enterAgain = (what: string) =>
+  new BadRequestException(
+    `${what} is bound to the server or account it was saved for: enter it again`,
+  );
+
 /**
- * Applies a credential of a request to a connection being changed.
+ * Applies a credential of a request to a connection being changed, with its
+ * other fields already changed. A new value is encrypted; a saved one is kept
+ * only while the connection still points where it did (moved: it does not).
  */
-export const applySecret = (connection: any, values: any, field: string) => {
+export const applySecret = (
+  connection: any,
+  values: any,
+  field: string,
+  moved: boolean,
+) => {
   const value = values?.[field];
 
   if (value === undefined) {
+    if (moved && connection.get(field)) {
+      throw enterAgain(field);
+    }
     return;
   }
 
@@ -80,35 +97,42 @@ export const applySecret = (connection: any, values: any, field: string) => {
     throw invalid(field);
   }
 
-  connection.set(field, value);
+  connection.set(field, encryptCredential(connection, field, value));
 };
 
 /**
- * Credentials of a new connection: empty ones are not saved.
+ * A new connection, with a new identity and its credentials encrypted: empty
+ * ones are not saved.
  */
 export const secretsOfNew = (values: any) => {
-  const result = { ...values };
+  const result = { ...values, _id: new Types.ObjectId() };
   for (const field of SECRET_FIELDS[values?.system] ?? []) {
     if (result[field] === null || result[field] === '') {
       delete result[field];
-    } else if (
-      result[field] !== undefined &&
-      typeof result[field] !== 'string'
-    ) {
-      throw invalid(field);
+    } else if (result[field] !== undefined) {
+      if (typeof result[field] !== 'string') {
+        throw invalid(field);
+      }
+      result[field] = encryptCredential(result, field, result[field]);
     }
   }
-  delete result._id;
 
   return result;
 };
 
 /**
- * Vault tokens of base values. A token left out keeps the one saved for the
- * same base value; a base value left out of the list is removed with its
- * token.
+ * Vault tokens of base values, for a Vault connection with its other fields
+ * already changed. A token left out keeps the one saved for the same base
+ * value, unless the connection points to another server now (moved); a base
+ * value left out of the list is removed with its token. New tokens are
+ * encrypted.
  */
-export const mergeVaultTokens = (saved: any[], tokens: any) => {
+export const mergeVaultTokens = (
+  connection: any,
+  saved: any[],
+  tokens: any,
+  moved: boolean,
+) => {
   if (!Array.isArray(tokens)) {
     throw new BadRequestException('tokens must be a list');
   }
@@ -129,6 +153,9 @@ export const mergeVaultTokens = (saved: any[], tokens: any) => {
           `No Vault token is saved for ${base} ${name}: send one`,
         );
       }
+      if (moved) {
+        throw enterAgain(`The Vault token for ${base} ${name}`);
+      }
 
       return {
         base,
@@ -146,7 +173,7 @@ export const mergeVaultTokens = (saved: any[], tokens: any) => {
     return {
       base,
       name,
-      token: el.token,
+      token: encryptVaultToken(connection, { base, name, token: el.token }),
       prefixes: prefixesOf(el.prefixes, 'prefixes') ?? [],
     };
   });

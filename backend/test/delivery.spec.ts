@@ -1,6 +1,11 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { encryptPassword } from '../src/helpers/encryptionHelper';
+import {
+  decryptVariables,
+  encryptCredential,
+  encryptVariables,
+} from '../src/crypto/secrets';
+import { useTestKeys } from './testKeys';
 import { ConnectionsService } from '../src/modules/connections/connections.service';
 import {
   configurationBasesOf,
@@ -87,23 +92,36 @@ const template = {
 };
 
 // A configuration as saving it returns: passwords are still encrypted
-const justSaved = () => ({
-  _id: 'configuration',
-  version: 3,
-  Environment: 'PROD',
-  Project: 'billing',
-  variables: [
-    { name: 'host', type: 'string', value: 'db.local' },
-    { name: 'password', type: 'password', value: encryptPassword(DB_PASSWORD) },
-    { name: 'quote', type: 'string', value: 'say "hi"' },
-    { name: 'port', type: 'number', value: 5432 },
-  ],
-});
+// As stored: passwords encrypted
+const stored = () => {
+  const configuration = {
+    _id: 'configuration',
+    version: 3,
+    Environment: 'PROD',
+    Project: 'billing',
+    __metadata: { Environment: 'PROD', Project: 'billing' },
+    variables: [
+      { name: 'host', type: 'string', value: 'db.local' },
+      { name: 'password', type: 'password', value: DB_PASSWORD },
+      { name: 'quote', type: 'string', value: 'say "hi"' },
+      { name: 'port', type: 'number', value: 5432 },
+    ],
+  };
+  encryptVariables(
+    'configuration',
+    configuration.__metadata,
+    configuration.variables,
+  );
+  return configuration;
+};
 
-// The same, as read from the database: passwords are decrypted
+// A configuration just saved, as the delivery queue reads it
+const justSaved = () => decryptVariables('configuration', stored());
+
+// The same, as read with the models: passwords are decrypted
 const asRead = () => ({
-  ...justSaved(),
-  variables: justSaved().variables.map((el) =>
+  ...stored(),
+  variables: stored().variables.map((el) =>
     el.type === 'password' ? { ...el, value: DB_PASSWORD } : el,
   ),
 });
@@ -126,22 +144,27 @@ describe('Delivery of configurations', () => {
   let constants: any[];
 
   beforeAll(async () => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     cluster = await startCluster();
   });
 
   afterAll(() => cluster.server.close());
 
-  const kubernetes = (items: any[], extra: any = {}) => ({
-    _id: 'k8s-1',
-    system: 'KubernetesConnection',
-    enabled: true,
-    url: cluster.url,
-    namespace: 'billing',
-    token: TOKEN,
-    items,
-    ...extra,
-  });
+  // As stored: the token encrypted
+  const kubernetes = (items: any[], extra: any = {}) => {
+    const connection = {
+      _id: 'k8s-1',
+      system: 'KubernetesConnection',
+      enabled: true,
+      url: cluster.url,
+      namespace: 'billing',
+      token: undefined,
+      items,
+      ...extra,
+    };
+    connection.token = encryptCredential(connection, 'token', TOKEN);
+    return connection;
+  };
 
   beforeEach(() => {
     cluster.requests.length = 0;

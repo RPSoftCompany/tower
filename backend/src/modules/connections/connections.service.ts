@@ -27,7 +27,13 @@ import { Vault } from './VaultConnection.schema';
 import sftp from 'ssh2-sftp-client';
 import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
-import { decryptIfEncrypted } from '../../helpers/encryptionHelper';
+import {
+  assertReadable,
+  decryptCredential,
+  decryptVaultToken,
+  connectionTarget,
+  UnreadableSecretError,
+} from '../../crypto/secrets';
 import {
   RestConfiguration,
   RestConfigurationDocument,
@@ -115,6 +121,9 @@ const ITEM_SYSTEMS = [
   AzureConnection.name,
   KubernetesConnection.name,
 ];
+
+const plainOf = (doc: any) =>
+  typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
 
 @Injectable()
 export class ConnectionsService implements OnModuleInit {
@@ -286,7 +295,11 @@ export class ConnectionsService implements OnModuleInit {
     }
 
     this.normalizePrefixes(values);
+    // Credentials are bound to where the connection sends them
+    const target = JSON.stringify(connectionTarget(existingConnection));
     this.assignProvided(existingConnection, values, fields);
+    const moved =
+      JSON.stringify(connectionTarget(existingConnection)) !== target;
 
     // An empty list is not saved, a connection keeps at least one rule
     if (
@@ -302,14 +315,25 @@ export class ConnectionsService implements OnModuleInit {
     }
 
     for (const field of SECRET_FIELDS[values.system]) {
-      applySecret(existingConnection, values, field);
+      applySecret(existingConnection, values, field, moved);
     }
 
-    if (values.system === Vault.name && values.tokens !== undefined) {
-      existingConnection.set(
-        'tokens',
-        mergeVaultTokens(existingConnection.tokens, values.tokens),
-      );
+    if (values.system === Vault.name) {
+      if (values.tokens !== undefined) {
+        existingConnection.set(
+          'tokens',
+          mergeVaultTokens(
+            existingConnection,
+            existingConnection.tokens,
+            values.tokens,
+            moved,
+          ),
+        );
+      } else if (moved && existingConnection.tokens?.some((el) => el.token)) {
+        throw new BadRequestException(
+          'The Vault tokens are bound to the server they were saved for: enter them again',
+        );
+      }
     }
 
     if (
@@ -460,9 +484,28 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Invalid system id');
       }
 
+      // A saved credential decrypts only for the server or account it was
+      // saved for: it is never sent anywhere else
       for (const field of SECRET_FIELDS[type]) {
-        if (connection[field] === undefined) {
-          connection[field] = stored[field];
+        if (connection[field] === undefined && stored[field]) {
+          try {
+            connection[field] = decryptCredential(
+              {
+                ...connection,
+                _id: stored._id,
+                system: type,
+                [field]: stored[field],
+              },
+              field,
+            );
+          } catch (e) {
+            if (e instanceof UnreadableSecretError) {
+              throw new BadRequestException(
+                `${field} is bound to the server or account it was saved for: enter it again to test another one`,
+              );
+            }
+            throw e;
+          }
         }
       }
 
@@ -660,7 +703,7 @@ export class ConnectionsService implements OnModuleInit {
 
     for (const credential of allowed) {
       const value = await this.requestVault(
-        decryptIfEncrypted(credential.token),
+        credential.token(),
         `${connection.url}/v1/${vaultVariablePath}`,
         vaultVariableName,
       );
@@ -681,7 +724,7 @@ export class ConnectionsService implements OnModuleInit {
   private vaultCredentials(
     connection: Vault | null,
     configurationBases: Record<string, unknown>,
-  ): Array<{ token: string; prefixes?: string[] }> {
+  ): Array<{ token: () => string; prefixes?: string[] }> {
     if (!connection?.enabled) {
       return [];
     }
@@ -690,7 +733,7 @@ export class ConnectionsService implements OnModuleInit {
       return connection.globalToken
         ? [
             {
-              token: connection.globalToken,
+              token: () => decryptCredential(connection, 'globalToken'),
               prefixes: connection.globalTokenPrefixes,
             },
           ]
@@ -703,7 +746,10 @@ export class ConnectionsService implements OnModuleInit {
         (el) => el.base === key && el.name === configurationBases[key],
       );
       if (found?.token) {
-        result.push({ token: found.token, prefixes: found.prefixes });
+        result.push({
+          token: () => decryptVaultToken(connection, found),
+          prefixes: found.prefixes,
+        });
       }
     }
 
@@ -850,7 +896,10 @@ export class ConnectionsService implements OnModuleInit {
             throw secretNotAllowed(undefined, variableName);
           }
 
-          const client = awsClientOf(connection);
+          const client = awsClientOf({
+            ...plainOf(connection),
+            secretAccessKey: decryptCredential(connection, 'secretAccessKey'),
+          });
 
           try {
             const command = new GetSecretValueCommand({
@@ -910,7 +959,7 @@ export class ConnectionsService implements OnModuleInit {
             const credentials = new ClientSecretCredential(
               connection.tenantId,
               connection.clientId,
-              connection.clientSecret,
+              decryptCredential(connection, 'clientSecret'),
             );
 
             const url = connection.url;
@@ -1016,16 +1065,18 @@ export class ConnectionsService implements OnModuleInit {
    * A configuration with the constant variables the user can see merged in;
    * secrets are not resolved. What Hooks are called with.
    */
-  withConstants(
+  async withConstants(
     userRoles: string[],
     allBases: any[],
     configuration: Configuration,
   ): Promise<Configuration> {
-    return this.v1Service.incorporateConstantVariables(
+    const effective = await this.v1Service.incorporateConstantVariables(
       userRoles,
       allBases,
       copyOfConfiguration(configuration),
     );
+    assertReadable(effective.variables);
+    return effective;
   }
 
   /**
@@ -1075,11 +1126,7 @@ export class ConnectionsService implements OnModuleInit {
             } catch (e) {
               this.finish(
                 operation,
-                deliveryErrorOf(e, [
-                  operation.connection.token,
-                  operation.connection.password,
-                  operation.connection.key,
-                ]),
+                deliveryErrorOf(e, operation.secrets ?? []),
                 isAmbiguousError(e),
               );
             }
@@ -1169,10 +1216,13 @@ export class ConnectionsService implements OnModuleInit {
     const sftpConnection = new sftp();
 
     try {
+      const password = decryptCredential(connection, 'password');
+      const key = decryptCredential(connection, 'key');
+      operation.secrets = [password, key].filter((el) => el);
       const hostKey = await this.connectSftp(sftpConnection, {
-        ...connection,
-        password: decryptIfEncrypted(connection.password),
-        key: decryptIfEncrypted(connection.key),
+        ...plainOf(connection),
+        password,
+        key,
       });
 
       if (!connection.hostKey) {
@@ -1204,7 +1254,9 @@ export class ConnectionsService implements OnModuleInit {
 
   async deliverKubernetes(operation: DeliveryOperation, effective: any) {
     const { connection, item, secretName } = operation;
-    const headers = { Authorization: `Bearer ${connection.token}` };
+    const token = decryptCredential(connection, 'token');
+    operation.secrets = [token].filter((el) => el);
+    const headers = { Authorization: `Bearer ${token}` };
     const options = { headers, timeout: KUBERNETES_TIMEOUT_MS };
 
     let stringData: Record<string, string>;

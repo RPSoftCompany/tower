@@ -15,6 +15,7 @@ import * as express from 'express';
 import * as fs from 'fs';
 import { securityHeaders } from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
+import { loadKeyring, startupErrorOf } from './crypto/startup';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -24,6 +25,21 @@ async function bootstrap() {
   const logLevel = process.env.LOG_LEVEL
     ? JSON.parse(process.env.LOG_LEVEL)
     : ['log', 'error'];
+
+  // Keys first: without them nothing starts (docs/cryptography-4.0.md)
+  try {
+    await loadKeyring(process.env.DATABASE_URL);
+  } catch (e) {
+    logger.error(startupErrorOf(e));
+    process.exit(1);
+  }
+
+  if (process.env.SECRET !== undefined) {
+    logger.warn(
+      'SECRET is no longer used and is ignored: Tower 4.0 uses TOWER_MASTER_KEY',
+    );
+  }
+  delete process.env.SECRET;
 
   // Load SSL certificate paths from environment variables
   const sslKey = process.env.SSL_KEY_PATH ? process.env.SSL_KEY_PATH : null;

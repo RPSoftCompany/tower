@@ -33,11 +33,11 @@ import { AzureConnection } from '../connections/AzureConnection.schema';
 import { KeyVaultSecret } from '@azure/keyvault-secrets';
 import { GetSecretValueCommandOutput } from '@aws-sdk/client-secrets-manager/dist-types/commands';
 import { isNil } from '@nestjs/common/utils/shared.utils';
-import { decryptIfEncrypted } from '../../helpers/encryptionHelper';
+import { assertReadable } from '../../crypto/secrets';
 
 /**
- * A plain copy of a configuration, with copies of its variables. Passwords are
- * decrypted: a configuration just saved still has them encrypted.
+ * A plain copy of a configuration, with copies of its variables. Passwords
+ * have to be decrypted already (see decryptVariables).
  */
 export const copyOfConfiguration = (configuration: any): Configuration => {
   const plain =
@@ -49,12 +49,7 @@ export const copyOfConfiguration = (configuration: any): Configuration => {
     ...plain,
     variables: (plain?.variables ?? []).map((el) => ({
       ...el,
-      value:
-        el.type === 'password'
-          ? decryptIfEncrypted(el.value)
-          : Array.isArray(el.value)
-            ? [...el.value]
-            : el.value,
+      value: Array.isArray(el.value) ? [...el.value] : el.value,
     })),
   };
 };
@@ -212,6 +207,8 @@ export class V1Service {
       allBases,
       copyOfConfiguration(configuration),
     );
+    // Never served or delivered without a password it has
+    assertReadable(configuration.variables);
 
     const variables = await this.incorporateVaultVariables(
       allBases,

@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
 
 /*
  * Tests of the whole Tower in a browser. They need a build of the backend, with
@@ -16,6 +17,8 @@ if (!process.env.MONGO_URL) {
 
 // This file is loaded also by the workers, which inherit the variables
 process.env.TOWER_TEST_DATABASE ??= `tower_ui_test_${Date.now()}`;
+// A new master key for the new database
+process.env.TOWER_TEST_MASTER_KEY ??= randomBytes(32).toString('base64');
 
 const databaseUrl = new URL(process.env.MONGO_URL);
 databaseUrl.pathname = `/${process.env.TOWER_TEST_DATABASE}`;
@@ -49,7 +52,7 @@ export default defineConfig({
 			DATABASE_URL: databaseUrl.href,
 			HOST: 'localhost',
 			PORT: `${port}`,
-			SECRET: 'ui-test-secret-of-32-characters!',
+			TOWER_MASTER_KEY: process.env.TOWER_TEST_MASTER_KEY,
 			ADMIN_PASSWORD: 'admin-password',
 			TTL: '3600',
 			AUDIT_TTL: '1',

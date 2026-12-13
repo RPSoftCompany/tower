@@ -1,3 +1,4 @@
+import { useTestKeys } from './testKeys';
 import { of, throwError, lastValueFrom } from 'rxjs';
 import { AuditInterceptor } from '../src/audit-interceptor/audit-interceptor.interceptor';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
@@ -110,8 +111,7 @@ describe('failed audit writes', () => {
   });
 
   it('do not change the response of an unauthorized request', async () => {
-    const secret = process.env.SECRET;
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     process.env.TOKEN_HEADERS ??= '[]';
     const guard = new TowerAuthGuard(
       model,
@@ -121,13 +121,9 @@ describe('failed audit writes', () => {
       { get: () => [] } as any,
     );
     (guard as any).logger.error = jest.fn();
-    try {
-      await expect(guard.canActivate(context)).rejects.toMatchObject({
-        status: 401,
-      });
-    } finally {
-      process.env.SECRET = secret;
-    }
+    await expect(guard.canActivate(context)).rejects.toMatchObject({
+      status: 401,
+    });
   });
 
   it('do not matter for other background tasks either', async () => {

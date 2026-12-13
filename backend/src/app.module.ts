@@ -20,6 +20,7 @@ import { RestConfigurationsModule } from './modules/rest-configurations/rest-con
 import { BaseConfigurationsModule } from './modules/base-configurations/base-configurations.module';
 import { MaxConfigurationModule } from './modules/max-configuration/max-configuration.module';
 import { HealthController } from './health.controller';
+import { CryptoModule } from './crypto/crypto.module';
 import { SsoModule } from './modules/sso/sso.module';
 import { PathPreferencesModule } from './modules/path-preferences/path-preferences.module';
 
@@ -29,6 +30,7 @@ import { PathPreferencesModule } from './modules/path-preferences/path-preferenc
       isGlobal: true,
     }),
     MongooseModule.forRoot(process.env.DATABASE_URL),
+    CryptoModule,
     ScheduleModule.forRoot(),
     MaxConfigurationModule,
     V1Module,

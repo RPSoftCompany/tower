@@ -1,7 +1,9 @@
 # Tower 4.0 cryptographic architecture — Phase A specification
 
-Status: **proposal for review**. Nothing here is implemented. Decisions still
-open are marked **[Open D-n]** and listed in section 14.
+Status: **approved**, with decisions D-1 to D-11 as proposed (section 14).
+Phase B (cryptographic foundation) is implemented; section 16 says what it
+covers and what later phases add. **[Open D-n]** marks where a decision was
+taken.
 
 Scope: key management, encrypted data, authentication keys, the password
 search key, startup, offline administration, and the threat model. The phases
@@ -172,6 +174,13 @@ written as arrays of `[key, value]` pairs sorted by key in code-point order.
 - The combination is taken from the stored document, not from the current
   base definitions, so renaming a base or model (which today does not change
   stored documents) never makes values unreadable.
+- **Targets** as implemented: LDAP URL origin and bind DN; Vault and
+  Kubernetes URL origin; SCP host, port and user name. AWS and Azure
+  credentials are bound to the connection only: they go only to the fixed
+  endpoints of the providers (AWS signs requests without sending the
+  secret; Azure sends it to its login authority, which Tower does not let
+  a connection change), so binding them to the key or client id would only
+  prevent keeping the saved secret when these change.
 - **Binding to a target [Open D-5]:** connection credentials include the
   connection's target (`host:port` for SCP, URL origin for Vault, LDAP,
   Kubernetes, the account/tenant for AWS and Azure). Changing the target makes
@@ -403,7 +412,9 @@ memory protection, side channels on the host.
 - JWT key rotation can sign users out; revoking a JWT key invalidates
   technical tokens of integrations.
 
-## 14. Open decisions
+## 14. Decisions
+
+Approved as proposed.
 
 | # | Decision | Proposal |
 |---|---|---|
@@ -435,3 +446,46 @@ Applicable to 3.x without the new architecture:
 | Initialization key in the URL | Accept it in the body |
 
 Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
+
+## 16. Implementation status
+
+### Phase B: cryptographic foundation (implemented)
+
+- `backend/src/crypto/`: master key (`masterKey.ts`), AAD (`aad.ts`), the tv3
+  format (`envelope.ts`), keys in memory with the encryption limit
+  (`keys.ts`, `key-usage.service.ts`), the keyring and startup (`keyring.ts`,
+  `startup.ts`), and the secrets of each context (`secrets.ts`).
+- Startup as in section 6, before Nest starts; the replica-set check is part
+  of it. The master key is removed from `process.env` once read.
+- Every secret is written as tv3 with its AAD: configuration and constant
+  passwords (also in the latest-version collections, copied from the saved
+  version), connection credentials, Vault tokens and sensitive Hook headers.
+  Nothing guesses whether a value is encrypted: `encryptIfPlain`,
+  `decryptIfEncrypted`, CBC, `v2:` and the encryption check are removed.
+- Connection credentials are encrypted when a request sets them and
+  decrypted only where they are used; documents hold the stored form. A
+  change of target without the credential is refused (D-5), and a test uses
+  a saved credential only for the target it was saved for.
+- Reads that pass passwords on decrypt them explicitly: the delivery queue
+  decrypts what it reads from the collections, and Hooks of constant
+  variables get a decrypted copy. Queries that read variables also read
+  `__metadata`.
+- Access tokens: HS256 with the active JWT key, `kid` in the header; only
+  HS256 and keys of the keyring are accepted. Tokens of 3.x are refused.
+- `POST /configurations/initialize`, `GET /configurations/initializationAllowed`,
+  `ALLOW_HTTP_INITIALIZATION`, `SECRET` and the key form of the UI are
+  removed. `GET /configurations/initialized` is a health signal.
+- A password that cannot be decrypted is returned with `value: null` and
+  `valueState: 'unreadable'`; `/v1`, deliveries and Hooks refuse to use it,
+  and a save that would store it again is refused.
+
+### Left for later phases
+
+- Phase C: Argon2id, the expiry of access tokens (`validateToken`).
+- Phase D: save responses still contain ciphertext, and reads of
+  configurations and constants return plaintext passwords; reveal on
+  demand, keep/replace/remove operations, the UI for unreadable values,
+  `no-store`, and the review of logs and errors. Value searches of Find
+  variable still compare stored values of passwords.
+- Phase E: `tower-keys`, instance heartbeats (section 9.2), rotation.
+- Phase F: the password index; the search key exists but is not used yet.

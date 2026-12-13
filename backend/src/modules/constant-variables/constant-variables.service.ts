@@ -1,3 +1,4 @@
+import { decryptVariables, withCombination } from '../../crypto/secrets';
 import {
   BadRequestException,
   ForbiddenException,
@@ -361,14 +362,22 @@ export class ConstantVariablesService implements OnModuleInit {
         const current = previousVariables?.version ?? 0;
         checkBasedOnVersion(basedOnVersion, current);
 
-        const toSave = { ...createConstantVariableDto, version: current + 1 };
+        // A copy, because saving encrypts the values and a transaction can be retried
+        const toSave = {
+          ...createConstantVariableDto,
+          variables: (createConstantVariableDto.variables ?? []).map((el) => ({
+            ...el,
+          })),
+          version: current + 1,
+        };
         const [saved] = await this.constantVariableModel.create([toSave], {
           session: transactionSession,
         });
 
+        // The variables as saved, with the passwords encrypted
         await this.maxConstantVariable.updateOne(
           changeFilter,
-          { $set: toSave },
+          { $set: { ...toSave, variables: saved.toObject().variables } },
           { upsert: true, session: transactionSession },
         );
 
@@ -379,10 +388,15 @@ export class ConstantVariablesService implements OnModuleInit {
     }
 
     runInBackground(this.logger, async () => {
+      // As saved, with the passwords decrypted for the Hooks allowed them
+      const saved: any = (created as any).toObject();
       await this.hooksService.executeHook(
         'afterCreate',
         'ConstantVariable',
-        created,
+        decryptVariables('constant', {
+          ...saved,
+          variables: (saved.variables ?? []).map((el: any) => ({ ...el })),
+        }),
       );
 
       // Also the first constant variables of these bases change configurations
@@ -419,11 +433,15 @@ export class ConstantVariablesService implements OnModuleInit {
 
     if (userRoles.includes('admin')) {
       return this.constantVariableModel
-        .find(newFilter.where, newFilter.fields as ProjectionType<any>, {
-          sort: newFilter.order,
-          limit: newFilter.limit,
-          skip: newFilter.skip,
-        })
+        .find(
+          newFilter.where,
+          withCombination(newFilter.fields) as ProjectionType<any>,
+          {
+            sort: newFilter.order,
+            limit: newFilter.limit,
+            skip: newFilter.skip,
+          },
+        )
         .populate('createdBy', ['username', 'type', 'display']);
     } else {
       const match = await this.getRolesMatch(userRoles);
@@ -594,6 +612,8 @@ export class ConstantVariablesService implements OnModuleInit {
     const __projectFilter: any = {};
     Object.assign(__projectFilter, __partitionBy);
     __projectFilter.variables = 1;
+    // Passwords are decrypted with it
+    __projectFilter.__metadata = 1;
     __projectFilter.show = { $eq: ['$effectiveDate', '$maxDate'] };
     __projectFilter.effectiveDate = 1;
 

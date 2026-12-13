@@ -307,6 +307,8 @@ export interface DeliveryOperation {
   item: any;
   // Kubernetes, when the name is valid
   secretName?: string;
+  // Credentials used, removed from errors
+  secrets?: string[];
 }
 
 export interface DeliveryPlan {

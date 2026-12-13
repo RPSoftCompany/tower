@@ -1,3 +1,4 @@
+import { HookContext } from '../../crypto/secrets';
 import {
   BadRequestException,
   Injectable,
@@ -15,6 +16,7 @@ import { hookRequest } from './hookRequest';
 import { AddHookDto } from './dto/add-hook.dto';
 import { deliveryErrorOf, isAmbiguousError } from '../connections/delivery';
 import {
+  hookContextOf,
   mergeHeaders,
   migratedHookObject,
   PAYLOAD_POLICIES,
@@ -108,7 +110,7 @@ export class HooksService implements OnModuleInit {
     const all: any[] = await this.hookModel.collection.find().toArray();
     for (const hook of all) {
       const objects = (hook.hooks ?? []).map((el: any) =>
-        migratedHookObject(el),
+        migratedHookObject(el, hook._id),
       );
       if (objects.some((el: any) => el)) {
         await this.hookModel.collection.updateOne(
@@ -202,7 +204,11 @@ export class HooksService implements OnModuleInit {
       });
 
       if (index >= 0) {
-        hook.hooks[index] = this.toSave(updateHookDto, hook.hooks[index]);
+        hook.hooks[index] = this.toSave(
+          hook._id,
+          updateHookDto,
+          hook.hooks[index],
+        );
         hook.markModified('hooks');
         await hook.save();
         return publicHookObject(hook.hooks[index]) as HookObject;
@@ -227,7 +233,7 @@ export class HooksService implements OnModuleInit {
     });
 
     if (hook) {
-      const newLength = hook.hooks.push(this.toSave(addHookDto));
+      const newLength = hook.hooks.push(this.toSave(hook._id, addHookDto));
 
       await hook.save();
 
@@ -264,7 +270,11 @@ export class HooksService implements OnModuleInit {
    * A Hook as saved: sensitive headers encrypted, or kept from the Hook saved
    * before, and a payload policy.
    */
-  private toSave(dto: AddHookDto | UpdateHookDto, previous?: any): HookObject {
+  private toSave(
+    hookId: unknown,
+    dto: AddHookDto | UpdateHookDto,
+    previous?: any,
+  ): HookObject {
     if (typeof dto?.url !== 'string' || !dto.url) {
       throw new BadRequestException('url is required');
     }
@@ -281,7 +291,11 @@ export class HooksService implements OnModuleInit {
       method: dto.method,
       template: dto.template,
       payload,
-      headers: mergeHeaders(dto.headers, dto.url, previous),
+      headers: mergeHeaders(
+        dto.headers,
+        hookContextOf(hookId, { _id: dto._id, url: dto.url }),
+        previous,
+      ),
     } as HookObject;
   }
 
@@ -292,7 +306,8 @@ export class HooksService implements OnModuleInit {
   async planHooks(model: string, method: string) {
     const hook: any = await this.hookModel.findOne({ model, method } as any);
     return (hook?.hooks ?? []).map((hookObject: HookObject, index: number) => ({
-      hookObject,
+      // With the Hook it belongs to: its sensitive headers are bound to it
+      hookObject: { ...hookObject, hookId: `${hook._id}` },
       result: {
         integration: 'Hook' as const,
         connectionId: `${hookObject._id}`,
@@ -312,7 +327,10 @@ export class HooksService implements OnModuleInit {
    * Calls one Hook with the data of an event. Errors never contain the
    * values of sensitive headers; `ambiguous` says the Hook may have got it.
    */
-  async runHook(hookObject: HookObject, objectVariables: any) {
+  async runHook(
+    hookObject: HookObject & { hookId: string },
+    objectVariables: any,
+  ) {
     let body = null;
     try {
       body = await this.bodyOf(hookObject, objectVariables);
@@ -322,7 +340,11 @@ export class HooksService implements OnModuleInit {
         false,
       );
     }
-    await this.send(hookObject, body);
+    await this.send(
+      hookContextOf(hookObject.hookId, hookObject),
+      hookObject,
+      body,
+    );
   }
 
   private bodyOf(hookObject: HookObject, objectVariables: any) {
@@ -341,17 +363,23 @@ export class HooksService implements OnModuleInit {
     );
   }
 
-  private async send(hookObject: HookObject, body: any) {
+  private async send(context: HookContext, hookObject: HookObject, body: any) {
+    let headers: Record<string, string>;
+    try {
+      headers = requestHeaders(hookObject.headers, context);
+    } catch (e) {
+      throw new HookError(e.message, false);
+    }
     try {
       await hookRequest({
         method: hookObject.method,
-        headers: requestHeaders(hookObject.headers),
+        headers,
         data: body,
         url: hookObject.url,
       });
     } catch (e) {
       let message = deliveryErrorOf(e);
-      for (const secret of secretsOf(hookObject.headers)) {
+      for (const secret of secretsOf(hookObject.headers, context)) {
         message = message.split(secret).join('***');
       }
       throw new HookError(message, isAmbiguousError(e));
@@ -380,7 +408,7 @@ export class HooksService implements OnModuleInit {
       }
 
       try {
-        await this.send(hookObject, body);
+        await this.send(hookContextOf(hook._id, hookObject), hookObject, body);
       } catch (e) {
         if (method.startsWith('after')) {
           this.logger.error(

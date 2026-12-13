@@ -1,3 +1,4 @@
+import { useTestKeys } from './testKeys';
 import { model } from 'mongoose';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
 import {
@@ -134,7 +135,7 @@ describe('session of the UI', () => {
     [{ blocked: true }, false],
     [{ temporaryBlocked: true }, false],
   ])('of a user %p is accepted: %s', async (user, accepted) => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     process.env.TOKEN_HEADERS = '[]';
     const guard = new TowerAuthGuard(
       { create: jest.fn() } as any,

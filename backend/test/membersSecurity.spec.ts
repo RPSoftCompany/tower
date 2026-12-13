@@ -150,22 +150,14 @@ describe('startup', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('does not let anyone choose the encryption key', async () => {
-    const getInitialized = jest.fn(async () => ({ booted: true }));
-    const controller = new ConfigurationsController(
-      { getInitialized } as any,
-      {} as any,
-    );
-    delete process.env.ALLOW_HTTP_INITIALIZATION;
-    await expect(controller.initialize('x'.repeat(32))).rejects.toMatchObject({
-      status: 403,
-    });
-    expect(getInitialized).not.toHaveBeenCalled();
-
-    process.env.ALLOW_HTTP_INITIALIZATION = 'true';
-    await expect(controller.initialize('x'.repeat(32))).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(getInitialized).toHaveBeenCalled();
+  it('does not let anyone set keys over HTTP', () => {
+    // Keys are provisioned with the server (TOWER_MASTER_KEY) only
+    const prototype = ConfigurationsController.prototype as any;
+    const paths = Object.getOwnPropertyNames(prototype)
+      .map((name) => Reflect.getMetadata('path', prototype[name]))
+      .filter((path) => path !== undefined);
+    expect(paths).toContain('initialized');
+    expect(paths).not.toContain('/initialize');
+    expect(paths).not.toContain('initializationAllowed');
   });
 });

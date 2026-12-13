@@ -308,6 +308,32 @@ describe('Connections (e2e)', () => {
       expect(received).toEqual([`Bearer ${REPLACED}`]);
     });
 
+    it('a saved token is kept only while the server stays the same', async () => {
+      const patch = (body: any) =>
+        status(
+          axios.patch(
+            `${axiosHost}/connections`,
+            { _id: k8sId, system: 'KubernetesConnection', ...body },
+            auth(),
+          ),
+        );
+
+      // Bound to the server: it would be sent elsewhere
+      expect(await patch({ url: 'http://127.0.0.1:2' })).toBe(400);
+      received.length = 0;
+      await test({ _id: k8sId, url: clusterUrl, namespace: 'billing-2' });
+      expect(received).toEqual([`Bearer ${REPLACED}`]);
+
+      // With the token entered again
+      expect(await patch({ url: 'http://127.0.0.1:2', token: DRAFT })).toBe(
+        200,
+      );
+      expect(await patch({ url: clusterUrl, token: REPLACED })).toBe(200);
+      received.length = 0;
+      await test({ _id: k8sId, url: clusterUrl, namespace: 'billing-2' });
+      expect(received).toEqual([`Bearer ${REPLACED}`]);
+    });
+
     it('a test with a token not saved does not save it', async () => {
       received.length = 0;
       const response = await test({
@@ -345,11 +371,26 @@ describe('Connections (e2e)', () => {
       expect(received).toEqual([]);
     });
 
+    it('the saved token is sent only to the server it was saved for', async () => {
+      received.length = 0;
+      const response = await test({
+        _id: k8sId,
+        url: `http://127.0.0.1:1`,
+        namespace: 'billing-2',
+      }).catch((e) => e.response);
+
+      expect(response.status).toBe(400);
+      expect(response.data.message).toContain('enter it again');
+      expectNoSecret(response.data);
+      expect(received).toEqual([]);
+    });
+
     it('errors of a test do not contain the token', async () => {
       const response = await test({
         _id: k8sId,
         url: `http://127.0.0.1:1`,
         namespace: 'billing-2',
+        token: TOKEN,
       }).catch((e) => e.response);
 
       expect(response.status).toBe(503);

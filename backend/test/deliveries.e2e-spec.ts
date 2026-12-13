@@ -11,7 +11,8 @@ import { RolesModule } from '../src/modules/roles/roles.module';
 import { RolesService } from '../src/modules/roles/roles.service';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
-import { encryptPassword } from '../src/helpers/encryptionHelper';
+import { encryptCredential, encryptHeader } from '../src/crypto/secrets';
+import { useServerKeys } from './testKeys';
 
 // Records of deliveries, their views and redelivery, through the API. The
 // cluster refuses connections, so every delivery fails, quickly.
@@ -119,13 +120,18 @@ describe('Deliveries of configurations (e2e)', () => {
       )._id.toString(),
     );
 
-    await db.collection('connection').insertOne({
+    // Encrypted as the backend does, with its keys
+    await useServerKeys();
+    const cluster = {
       _id: connectionId,
       system: 'KubernetesConnection',
-      enabled: true,
       url: 'http://127.0.0.1:1',
+    };
+    await db.collection('connection').insertOne({
+      ...cluster,
+      enabled: true,
       namespace: 'shop',
-      token: encryptPassword('test-cluster-token'),
+      token: encryptCredential(cluster, 'token', 'test-cluster-token'),
       matching: 2,
       items: [
         {
@@ -329,6 +335,7 @@ describe('Deliveries of configurations (e2e)', () => {
     const filter = { model: 'Configuration', method: 'afterCreate' };
 
     try {
+      const event = await hooks.findOne(filter);
       await hooks.updateOne(filter, {
         $push: {
           hooks: {
@@ -341,7 +348,15 @@ describe('Deliveries of configurations (e2e)', () => {
               {
                 name: 'Authorization',
                 sensitive: true,
-                value: encryptPassword('Bearer hook-token'),
+                value: encryptHeader(
+                  {
+                    hookId: `${event._id}`,
+                    hookObjectId: 'deliveries-hook',
+                    url,
+                  },
+                  'Authorization',
+                  'Bearer hook-token',
+                ),
               },
             ],
           },

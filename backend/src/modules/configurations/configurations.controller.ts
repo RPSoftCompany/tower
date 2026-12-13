@@ -1,8 +1,6 @@
 import {
-  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
   Get,
   HttpCode,
   HttpException,
@@ -27,10 +25,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { TowerAuthGuard } from '../../auth/towerAuthGuard';
-import {
-  decryptPassword,
-  encryptPassword,
-} from '../../helpers/encryptionHelper';
+import { keysLoaded } from '../../crypto/keys';
 import { Configuration } from './configuration.schema';
 import { Roles } from '../../auth/roles.decorator';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
@@ -51,60 +46,13 @@ export class ConfigurationsController {
     @Inject(REQUEST) private readonly request: Request,
   ) {}
 
-  @Post('/initialize')
-  @ApiResponse({ status: 204 })
-  @HttpCode(204)
-  @ApiQuery({ name: 'secret', required: true })
-  async initialize(@Query('secret') secret: string) {
-    // Anyone could call it and choose the encryption key
-    if (process.env.ALLOW_HTTP_INITIALIZATION !== 'true') {
-      throw new ForbiddenException(
-        'Set the SECRET environment variable to a 32-character key and restart Tower',
-      );
-    }
-
-    if (secret?.length === 32) {
-      const initialized = await this.configurationsService.getInitialized();
-      if (!initialized) {
-        process.env.SECRET = secret;
-        try {
-          await this.configurationsService.initialize({
-            booted: true,
-            encryptionCheck: encryptPassword(secret),
-          });
-        } catch (e) {
-          process.env.SECRET = null;
-        }
-      } else {
-        if (initialized.booted) {
-          throw new BadRequestException('Tower has already been initialized');
-        } else {
-          process.env.SECRET = secret;
-          if (decryptPassword(initialized.encryptionCheck) !== secret) {
-            process.env.SECRET = null;
-            throw new BadRequestException('Invalid encryption key');
-          }
-        }
-      }
-    } else {
-      throw new BadRequestException(
-        'Encryption key should be 32 characters long',
-      );
-    }
-  }
-
-  @Get('initialized')
-  async initialized() {
-    const init = await this.configurationsService.getInitialized();
-    return !!init && process.env.SECRET && process.env.SECRET.length === 32;
-  }
-
   /**
-   * Tells the UI if the encryption key can be set with POST /initialize
+   * Whether Tower can serve requests: it does not start without its keys
+   * (docs/cryptography-4.0.md), so this is only a health signal now.
    */
-  @Get('initializationAllowed')
-  initializationAllowed() {
-    return process.env.ALLOW_HTTP_INITIALIZATION === 'true';
+  @Get('initialized')
+  initialized() {
+    return keysLoaded();
   }
 
   @Get('findVariable')

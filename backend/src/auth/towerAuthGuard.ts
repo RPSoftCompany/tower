@@ -1,3 +1,4 @@
+import { keysLoaded } from '../crypto/keys';
 import {
   CanActivate,
   ExecutionContext,
@@ -48,7 +49,8 @@ export class TowerAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     let user: Member | null = null;
 
-    if (!process.env.SECRET || process.env.SECRET.length !== 32) {
+    // Tower does not start without its keys; never authenticate without them
+    if (!keysLoaded()) {
       throw new ServiceUnavailableException(
         'Tower was not initialized correctly',
       );

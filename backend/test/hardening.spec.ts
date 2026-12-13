@@ -1,93 +1,17 @@
-import { createCipheriv, randomBytes } from 'crypto';
+import { useTestKeys } from './testKeys';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
-import { model, Types } from 'mongoose';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
-import {
-  decryptIfEncrypted,
-  decryptPassword,
-  encryptIfPlain,
-  encryptPassword,
-} from '../src/helpers/encryptionHelper';
 import { filterTranslator } from '../src/helpers/filterTranslator';
 import { testUserRegExp } from '../src/helpers/regexHelper';
-import { ConnectionSchema } from '../src/modules/connections/connections.schema';
-import { VaultConnectionSchema } from '../src/modules/connections/VaultConnection.schema';
 import { hookRequest } from '../src/modules/hooks/hookRequest';
 import { MembersService } from '../src/modules/members/members.service';
 import { V1Service } from '../src/modules/v1/v1.service';
 
 // Unit test: no database or running backend needed.
 const env = { ...process.env };
-beforeEach(() => {
-  process.env.SECRET = 'x'.repeat(32);
-});
 afterEach(() => {
   process.env = { ...env };
-});
-
-// The format of Tower < 3.8
-const encryptOld = (text: string) => {
-  const iv = randomBytes(16);
-  const cipher = createCipheriv('aes-256-cbc', process.env.SECRET, iv);
-  const reversed = iv.toString('hex').split('').reverse().join('');
-  return `${reversed}:${cipher.update(text, 'utf8', 'hex')}${cipher.final('hex')}`;
-};
-
-describe('encryption', () => {
-  it.each([
-    ['old', encryptOld],
-    ['new', encryptPassword],
-  ])('reads the %s format', (_, encrypt) => {
-    const encrypted = encrypt('secret ż');
-    expect(encrypted).not.toContain('secret');
-    expect(decryptPassword(encrypted)).toBe('secret ż');
-    expect(encryptIfPlain(encrypted)).toBe(encrypted);
-    expect(decryptIfEncrypted(encrypted)).toBe('secret ż');
-
-    process.env.SECRET = 'y'.repeat(32);
-    expect(decryptPassword(encrypted)).not.toBe('secret ż');
-  });
-
-  it('reads a value saved by Tower 3.7', () => {
-    // Must never change
-    expect(
-      decryptPassword(
-        'f88b43717eac6c832b03e5388cb63377:2c8128f9bd646608f7c9d81d1f0f58d6',
-      ),
-    ).toBe('from 3.7');
-  });
-
-  it('writes the new format, different each time', () => {
-    expect(encryptPassword('x')).toMatch(/^v2:/);
-    expect(encryptPassword('x')).not.toBe(encryptPassword('x'));
-    expect(encryptPassword('')).toBe('');
-  });
-
-  it('detects a modified value', () => {
-    const data = Buffer.from(encryptPassword('secret').slice(3), 'base64');
-    data[data.length - 1] ^= 1;
-    expect(decryptPassword(`v2:${data.toString('base64')}`)).toBe('');
-  });
-
-  it('does not encrypt or decrypt twice', () => {
-    const encrypted = encryptIfPlain('secret');
-    expect(encryptIfPlain(encrypted)).toBe(encrypted);
-    expect(decryptIfEncrypted(decryptIfEncrypted(encrypted))).toBe('secret');
-  });
-
-  it.each(['abc:def', `${'a'.repeat(32)}:${'b'.repeat(32)}`, 'v2:x'])(
-    'encrypts a plain text that looks encrypted: %s',
-    (text) => {
-      const encrypted = encryptIfPlain(text);
-      expect(encrypted).not.toBe(text);
-      expect(decryptPassword(encrypted)).toBe(text);
-    },
-  );
-
-  it('does not remove a password that starts like an encrypted value', () => {
-    expect(decryptIfEncrypted('v2:x')).toBe('v2:x');
-  });
 });
 
 describe('regular expressions', () => {
@@ -276,6 +200,9 @@ describe('admin rights', () => {
 });
 
 describe('tokens in URLs', () => {
+  beforeAll(() => {
+    useTestKeys();
+  });
   const call = async () => {
     const validateToken = jest.fn(async () => null);
     const guard = new TowerAuthGuard(
@@ -307,31 +234,5 @@ describe('tokens in URLs', () => {
     expect(await call()).toBe(0);
     process.env.ALLOW_QUERY_TOKEN = 'true';
     expect(await call()).toBe(1);
-  });
-});
-
-describe('Vault tokens', () => {
-  it('are encrypted, even if they are not changed', async () => {
-    const connection = model('VaultTest', ConnectionSchema.clone());
-    const Vault = connection.discriminator(
-      'Vault',
-      VaultConnectionSchema.clone(),
-    );
-    // Replaces the database
-    const updateOne = jest.fn(async (..._: any[]) => ({ matchedCount: 1 }));
-    (Vault.collection as any).updateOne = updateOne;
-
-    const doc: any = Vault.hydrate({
-      _id: new Types.ObjectId(),
-      system: 'Vault',
-      enabled: true,
-      tokens: [{ base: 'Env', name: 'PROD', token: 'plain' }],
-    });
-    await doc.save();
-
-    const [token] = updateOne.mock.calls[0][1].$set.tokens;
-    expect(token).toMatchObject({ base: 'Env', name: 'PROD' });
-    expect(token.token).not.toBe('plain');
-    expect(decryptPassword(token.token)).toBe('plain');
   });
 });

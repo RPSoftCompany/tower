@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'crypto';
 import { AddressInfo } from 'net';
 import { ConnectionsService } from '../src/modules/connections/connections.service';
-import { encryptPassword } from '../src/helpers/encryptionHelper';
+import { encryptCredential } from '../src/crypto/secrets';
+import { useTestKeys } from './testKeys';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { Server } = require('ssh2');
@@ -65,7 +66,7 @@ describe('SCP', () => {
   const updateOne = jest.fn(async (..._: any[]) => undefined);
 
   beforeAll(async () => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     first = await startServer();
     second = await startServer();
     service = Object.create(ConnectionsService.prototype);
@@ -84,16 +85,21 @@ describe('SCP', () => {
     second.server.close();
   });
 
-  const connection = (port: number, hostKey?: string) => ({
-    _id: 'id',
-    authType: 'userpass',
-    host: '127.0.0.1',
-    username: 'u',
-    password: encryptPassword('p'),
-    port,
-    hostKey,
-    items: [{ path: '/file', template: { id: 't' } }],
-  });
+  const connection = (port: number, hostKey?: string) => {
+    const scp = {
+      _id: 'id',
+      system: 'SCP',
+      authType: 'userpass',
+      host: '127.0.0.1',
+      username: 'u',
+      password: undefined,
+      port,
+      hostKey,
+      items: [{ path: '/file', template: { id: 't' } }],
+    };
+    scp.password = encryptCredential(scp, 'password', 'p');
+    return scp;
+  };
 
   const push = async (port: number, hostKey?: string) => {
     updateOne.mockClear();

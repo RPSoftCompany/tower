@@ -1,3 +1,4 @@
+import { decryptCredential } from '../../crypto/secrets';
 import {
   HttpException,
   HttpStatus,
@@ -186,7 +187,10 @@ export class MembersService implements OnModuleInit {
       return await authenticate({
         ldapOpts: { url: this.ldapConnection.url },
         adminDn: this.ldapConnection.bindDN,
-        adminPassword: this.ldapConnection.bindCredentials,
+        adminPassword: decryptCredential(
+          this.ldapConnection,
+          'bindCredentials',
+        ),
         username: username,
         userPassword: password,
         userSearchBase: this.ldapConnection.searchBase,

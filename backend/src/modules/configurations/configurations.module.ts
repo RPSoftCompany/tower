@@ -2,7 +2,6 @@ import { forwardRef, Module } from '@nestjs/common';
 import { ConfigurationsService } from './configurations.service';
 import { ConfigurationsController } from './configurations.controller';
 import { MongooseModule } from '@nestjs/mongoose';
-import { V1, V1Schema } from '../v1/v1.schema';
 import { Configuration, ConfigurationSchema } from './configuration.schema';
 import { Role, RoleSchema } from '../roles/roles.schema';
 import {
@@ -37,7 +36,6 @@ import {
     MongooseModule.forFeature([
       { name: Configuration.name, schema: ConfigurationSchema },
       { name: ConfigurationModel.name, schema: ConfigurationModelSchema },
-      { name: V1.name, schema: V1Schema },
       { name: Role.name, schema: RoleSchema },
       { name: BaseConfiguration.name, schema: BaseConfigurationSchema },
       { name: Promotion.name, schema: PromotionSchema },

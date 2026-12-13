@@ -23,7 +23,6 @@ jobs:
       DATABASE_URL: mongodb://127.0.0.1:27017/test?replicaSet=rs0
       HOST: localhost
       PORT: 3000
-      SECRET: ci-only-secret-of-32-characters!
       ADMIN_PASSWORD: admin
       TTL: 3600
       AUDIT_TTL: 1
@@ -48,6 +47,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Generate a master key
+        # New for every run, never stored or shown
+        run: echo "TOWER_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
       - name: Start Tower
         run: |
           node dist/main > /tmp/tower.log 2>&1 &

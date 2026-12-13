@@ -72,9 +72,6 @@ export const navigationStore = defineStore('tower_navigation', {
 				this.available = false;
 			}
 		},
-		setInitialized(initialized: boolean) {
-			this.initialized = initialized;
-		},
 	},
 });
 

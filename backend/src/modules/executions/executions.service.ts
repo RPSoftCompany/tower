@@ -1,3 +1,4 @@
+import { decryptVariables } from '../../crypto/secrets';
 import {
   BadRequestException,
   forwardRef,
@@ -354,11 +355,15 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      const configuration = Types.ObjectId.isValid(record.configurationId)
-        ? await this.db
-            .collection('configuration')
-            .findOne({ _id: new Types.ObjectId(record.configurationId) })
-        : null;
+      // Read as stored: passwords decrypted here
+      const configuration = decryptVariables(
+        'configuration',
+        Types.ObjectId.isValid(record.configurationId)
+          ? await this.db
+              .collection('configuration')
+              .findOne({ _id: new Types.ObjectId(record.configurationId) })
+          : null,
+      );
       if (!configuration) {
         return {
           outcome: 'failed',
@@ -644,9 +649,11 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException(error);
     }
 
-    const configuration = await this.db
-      .collection('maxConfiguration')
-      .findOne(query);
+    // Read as stored: passwords decrypted here
+    const configuration = decryptVariables(
+      'configuration',
+      await this.db.collection('maxConfiguration').findOne(query),
+    );
 
     return { configuration, allBases, bases: query };
   }

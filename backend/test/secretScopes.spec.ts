@@ -1,9 +1,14 @@
+import { decryptVaultToken, encryptVaultToken } from '../src/crypto/secrets';
+import { useTestKeys } from './testKeys';
 import { ConnectionsService } from '../src/modules/connections/connections.service';
 import { mergeVaultTokens } from '../src/modules/connections/credentials';
 import {
   allowsSecret,
   prefixesOf,
 } from '../src/modules/connections/secretScopes';
+
+// Keys of the whole file: values below are encrypted when it is loaded
+useTestKeys();
 
 describe('Prefixes of secrets', () => {
   it.each([
@@ -34,13 +39,42 @@ describe('Prefixes of secrets', () => {
       { base: 'Environment', name: 'dev', token: 'enc', prefixes: ['dev/'] },
     ];
     expect(
-      mergeVaultTokens(saved, [{ base: 'Environment', name: 'dev' }]),
+      mergeVaultTokens(
+        {},
+        saved,
+        [{ base: 'Environment', name: 'dev' }],
+        false,
+      ),
     ).toEqual([saved[0]]);
     expect(
-      mergeVaultTokens(saved, [
-        { base: 'Environment', name: 'dev', prefixes: ['other/'] },
-      ])[0].prefixes,
+      mergeVaultTokens(
+        {},
+        saved,
+        [{ base: 'Environment', name: 'dev', prefixes: ['other/'] }],
+        false,
+      )[0].prefixes,
     ).toEqual(['other/']);
+  });
+
+  it('of a Vault token: a token is kept only on the same server', () => {
+    const vault = { _id: 'v', system: 'Vault', url: 'https://vault:8200' };
+    const [token] = mergeVaultTokens(
+      vault,
+      [],
+      [{ base: 'Environment', name: 'dev', token: 't' }],
+      false,
+    );
+    expect(token.token).toMatch(/^tv3\./);
+    expect(decryptVaultToken(vault, token)).toBe('t');
+
+    expect(() =>
+      mergeVaultTokens(
+        { ...vault, url: 'https://other:8200' },
+        [token],
+        [{ base: 'Environment', name: 'dev' }],
+        true,
+      ),
+    ).toThrow('enter it again');
   });
 });
 
@@ -56,15 +90,18 @@ describe('Secrets a configuration refers to', () => {
     return service;
   };
 
-  const vault = {
+  // As stored: tokens encrypted
+  const vault: any = {
+    _id: 'vault',
+    system: 'Vault',
     enabled: true,
     useGlobalToken: false,
     url: 'http://vault',
-    tokens: [
-      { base: 'Environment', name: 'dev', token: 't1', prefixes: ['dev/'] },
-      { base: 'Environment', name: 'prod', token: 't2', prefixes: [] },
-    ],
   };
+  vault.tokens = [
+    { base: 'Environment', name: 'dev', token: 't1', prefixes: ['dev/'] },
+    { base: 'Environment', name: 'prod', token: 't2', prefixes: [] },
+  ].map((el) => ({ ...el, token: encryptVaultToken(vault, el) }));
 
   const check = (service: any, configuration: any, variables: any[]) =>
     service.checkConstantSecretReferences(
