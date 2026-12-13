@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
-import { KeyringError, openKeyring } from './keyring';
+import { KeyringError, openKeyring, STATE, STATE_ID } from './keyring';
 import { installKeys } from './keys';
+import { recordInstance, removeInstance, setLoadedRevision } from './instances';
 import { MasterKeyError, takeMasterKey } from './masterKey';
 
 /**
@@ -18,9 +19,20 @@ export const loadKeyring = async (databaseUrl: string | undefined) => {
     .createConnection(databaseUrl, { serverSelectionTimeoutMS: 30000 })
     .asPromise();
   try {
+    // Recorded before the keyring is verified: tower-keys either sees this
+    // instance, or this instance sees its maintenance (section 9.2)
+    await recordInstance(connection.db);
+    // Read before the keys: a change in between stops this instance later
+    const state = await connection.db
+      .collection<any>(STATE)
+      .findOne({ _id: STATE_ID }, { projection: { revision: 1 } });
+    setLoadedRevision(state?.revision);
     installKeys(
       await openKeyring(connection.getClient(), connection.db, masterKey),
     );
+  } catch (e) {
+    await removeInstance(connection.db).catch(() => undefined);
+    throw e;
   } finally {
     masterKey.fill(0);
     await connection.close();

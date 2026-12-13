@@ -22,7 +22,8 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 - **Passwords of configurations and constant variables are never sent in reads.** Responses say only that a value is set, or that it cannot be decrypted, and are not cached (`Cache-Control: no-store`). A value is revealed one at a time, `POST /configurations/:id/reveal` or `POST /constantVariables/:id/reveal`, by a user who can see that version; each request is in the audit log. A save keeps a password by naming a saved version the user can see, and the server copies it, so the browser never needs the value. Values of passwords are not compared between versions.
 - **Exported files hold no passwords unless asked.** Export to a file writes each password as omitted. Export with passwords is made by the server from the saved version, after a confirmation, for a user who can reveal those passwords, and is recorded in the audit log with how many passwords it included. An import keeps the saved password of each name, or requires a new value; it never makes Tower accept ciphertext.
 - **The server log does not show error objects.** Errors are logged as class, code and message, with credentials removed from the message (the rules of the audit log), and a stack only when unexpected.
-- Not yet done (phases E–F of the design): the offline `tower-keys` tool, rotation, and searching values of passwords.
+- **Keys are rotated offline** with `tower-keys` (`docs/tower-keys.md`), while Tower is stopped: a new master key re-wraps the keyring; a new JWT key retires the old one, which a revocation erases, ending every token it signed; a retired data key no value uses can be erased. A running instance that finds the keyring changed stops.
+- Not yet done (phases E–F of the design): re-encrypting every secret with a new data key, and searching values of passwords.
 
 ## Audit log
 

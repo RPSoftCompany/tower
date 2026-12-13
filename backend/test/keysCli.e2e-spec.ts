@@ -1,0 +1,506 @@
+import { randomBytes } from 'crypto';
+import { chmod, mkdtemp, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import mongoose from 'mongoose';
+import { runKeys } from '../src/cli/keysCommands';
+import { INSTANCES, instanceId } from '../src/crypto/instances';
+import {
+  KEYS,
+  masterKeyMaterial,
+  openKeyring,
+  STATE,
+  STATE_ID,
+  wrapKey,
+} from '../src/crypto/keyring';
+import { clearKeys, installKeys } from '../src/crypto/keys';
+import {
+  encryptCredential,
+  encryptHeader,
+  encryptVariables,
+  encryptVaultToken,
+} from '../src/crypto/secrets';
+import { loadKeyring } from '../src/crypto/startup';
+
+/**
+ * tower-keys (docs/cryptography-4.0.md, section 9). Needs only MongoDB: each
+ * test uses a new database next to DATABASE_URL and drops it.
+ */
+const urlOf = (name: string) => {
+  const url = new URL(process.env.DATABASE_URL);
+  url.pathname = `/${name}`;
+  return url.href;
+};
+
+const SECRETS = [
+  'kc-password-1',
+  'kc-ldap-credential',
+  'kc-header',
+  'kc-vault',
+];
+
+describe('tower-keys', () => {
+  const connections: mongoose.Connection[] = [];
+  // Everything printed, to check that no secret is
+  const printed: string[] = [];
+
+  afterAll(async () => {
+    clearKeys();
+    for (const connection of connections) {
+      await connection.dropDatabase();
+      await connection.close();
+    }
+    const all = printed.join('\n');
+    for (const secret of SECRETS) {
+      expect(all).not.toContain(secret);
+    }
+  });
+
+  /**
+   * A database with a keyring and one secret of each kind
+   */
+  const setUp = async () => {
+    const url = urlOf(`tower_keys_${randomBytes(6).toString('hex')}`);
+    const connection = await mongoose.createConnection(url).asPromise();
+    connections.push(connection);
+    const db = connection.db;
+    const masterKey = randomBytes(32);
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+
+    const metadata = { Environment: 'PROD' };
+    const variables = [
+      { name: 'P', type: 'password', value: 'kc-password-1' },
+      { name: 'S', type: 'string', value: 'plain' },
+    ];
+    encryptVariables('configuration', metadata, variables);
+    const configuration = {
+      _id: new mongoose.Types.ObjectId(),
+      ...metadata,
+      __metadata: metadata,
+      version: 1,
+      variables,
+    };
+    await db.collection('configuration').insertOne(configuration);
+    await db.collection('maxConfiguration').insertOne({ ...configuration });
+
+    const ldap: any = {
+      _id: new mongoose.Types.ObjectId(),
+      system: 'LDAP',
+      url: 'ldap://ldap.example:389',
+      bindDN: 'cn=tower',
+    };
+    ldap.bindCredentials = encryptCredential(
+      ldap,
+      'bindCredentials',
+      'kc-ldap-credential',
+    );
+    const vault: any = {
+      _id: new mongoose.Types.ObjectId(),
+      system: 'Vault',
+      url: 'https://vault.example',
+    };
+    vault.tokens = [
+      {
+        base: 'Environment',
+        name: 'PROD',
+        token: encryptVaultToken(vault, {
+          base: 'Environment',
+          name: 'PROD',
+          token: 'kc-vault',
+        }),
+      },
+    ];
+    await db.collection('connection').insertMany([ldap, vault]);
+
+    const hookId = new mongoose.Types.ObjectId();
+    const hookObject = { _id: 'h1', url: 'https://hooks.example/x' };
+    await db.collection('hook').insertOne({
+      _id: hookId,
+      method: 'afterCreate',
+      model: 'configuration',
+      hooks: [
+        {
+          ...hookObject,
+          method: 'POST',
+          headers: [
+            {
+              name: 'Authorization',
+              sensitive: true,
+              value: encryptHeader(
+                {
+                  hookId: `${hookId}`,
+                  hookObjectId: 'h1',
+                  url: hookObject.url,
+                },
+                'Authorization',
+                'kc-header',
+              ),
+            },
+            { name: 'X-Plain', sensitive: false, value: 'plain' },
+          ],
+        },
+      ],
+    });
+    clearKeys();
+
+    const env = (key = masterKey) => ({
+      DATABASE_URL: url,
+      TOWER_MASTER_KEY: key.toString('base64'),
+    });
+    const run = async (
+      args: string[],
+      extra: { env?: NodeJS.ProcessEnv } & Record<string, any> = {},
+    ) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await runKeys(args, {
+        env: extra.env ?? env(),
+        out: (line) => out.push(line),
+        err: (line) => err.push(line),
+        ...extra,
+      });
+      printed.push(...out, ...err);
+      return { code, out: out.join('\n'), err: err.join('\n') };
+    };
+
+    return { connection, db, url, masterKey, env, run, configuration };
+  };
+
+  const heartbeat = (db: mongoose.mongo.Db, id = 'other-instance') =>
+    db
+      .collection<any>(INSTANCES)
+      .updateOne(
+        { _id: id },
+        { $set: { heartbeatAt: new Date(), startedAt: new Date() } },
+        { upsert: true },
+      );
+
+  it('shows the keyring, its keys and instances, without key material', async () => {
+    const { db, run, masterKey } = await setUp();
+    await heartbeat(db);
+
+    const text = await run(['status']);
+    expect(text.code).toBe(0);
+    expect(text.out).toContain('(TOWER_MASTER_KEY matches)');
+    expect(text.out).toContain('Maintenance: none');
+    expect(text.out).toMatch(/data-encryption\s+active/);
+    expect(text.out).toMatch(/other-instance.*RUNNING/);
+
+    const json = await run(['status', '--json']);
+    const status = JSON.parse(json.out);
+    expect(status.keys).toHaveLength(3);
+    expect(status.instances[0]).toMatchObject({
+      id: 'other-instance',
+      running: true,
+    });
+    expect(json.out).not.toContain('wrapped');
+    expect(json.out + text.out).not.toContain(masterKey.toString('base64'));
+
+    const wrong = await run(['status'], {
+      env: { ...(await setUp()).env(randomBytes(32)) },
+    });
+    expect(wrong.out).toContain('does NOT match');
+  });
+
+  it('verifies every stored secret, and names those it cannot decrypt', async () => {
+    const { db, run, configuration } = await setUp();
+
+    const all = await run(['verify', '--all', '--json']);
+    expect(all.code).toBe(0);
+    const report = JSON.parse(all.out);
+    expect(
+      Object.fromEntries(
+        report.collections.map((el) => [el.collection, el.values]),
+      ),
+    ).toEqual({
+      configuration: 1,
+      maxConfiguration: 1,
+      constantVariable: 0,
+      maxConstantVariable: 0,
+      connection: 2,
+      hook: 1,
+    });
+    expect(report.unreadable).toEqual([]);
+
+    const value = configuration.variables[0].value as string;
+    await db.collection('configuration').updateOne(
+      { _id: configuration._id },
+      {
+        $set: {
+          'variables.0.value': `${value.slice(0, -4)}${value.endsWith('AAAA') ? 'BBBB' : 'AAAA'}`,
+        },
+      },
+    );
+    const broken = await run(['verify']);
+    expect(broken.code).toBe(1);
+    expect(broken.out).toContain(
+      `configuration ${configuration._id}: password "P" (authentication-failed)`,
+    );
+
+    const wrongKey = await run(['verify'], {
+      env: { ...(await setUp()).env(randomBytes(32)) },
+    });
+    expect(wrongKey.code).toBe(1);
+    expect(wrongKey.err).toContain('TOWER_MASTER_KEY does not match');
+  });
+
+  it('changes nothing while an instance runs, unless assumed stopped', async () => {
+    const { db, run } = await setUp();
+    await heartbeat(db);
+
+    const refused = await run(['rotate-jwt-key']);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('1 instance(s) of Tower ran in the last');
+    expect(await db.collection(KEYS).countDocuments()).toBe(3);
+
+    const forced = await run(['rotate-jwt-key', '--assume-stopped']);
+    expect(forced.code).toBe(0);
+    expect(forced.err).toContain('Assumed stopped');
+    expect(await db.collection(KEYS).countDocuments()).toBe(4);
+  });
+
+  it('backs out when an instance starts meanwhile, and Tower does not start during maintenance', async () => {
+    const { db, url, run, masterKey } = await setUp();
+
+    const raced = await run(['rotate-jwt-key'], {
+      maintenanceStarted: () => heartbeat(db, 'starting-instance'),
+    });
+    expect(raced.code).toBe(1);
+    expect(raced.err).toContain('An instance of Tower started meanwhile');
+    const state = await db.collection<any>(STATE).findOne({ _id: STATE_ID });
+    expect(state.maintenance).toBeNull();
+    expect(await db.collection(KEYS).countDocuments()).toBe(3);
+    await db.collection(INSTANCES).deleteMany({});
+
+    // The server records itself first, and refuses to start during an
+    // operation; its record is removed again
+    await db.collection<any>(STATE).updateOne(
+      { _id: STATE_ID },
+      {
+        $set: {
+          maintenance: {
+            operation: 'rotate-jwt-key',
+            operationId: 'op_x',
+            startedAt: new Date(),
+          },
+        },
+      },
+    );
+    process.env.TOWER_MASTER_KEY = masterKey.toString('base64');
+    await expect(loadKeyring(url)).rejects.toThrow(
+      'An offline key operation is incomplete',
+    );
+    expect(await db.collection(INSTANCES).countDocuments()).toBe(0);
+
+    expect((await run(['abort'])).out).toContain('rotate-jwt-key aborted.');
+    process.env.TOWER_MASTER_KEY = masterKey.toString('base64');
+    await loadKeyring(url);
+    clearKeys();
+    expect(
+      await db.collection<any>(INSTANCES).findOne({ _id: instanceId }),
+    ).toBeTruthy();
+    await db.collection(INSTANCES).deleteMany({});
+  });
+
+  it('wraps the keyring with a new master key', async () => {
+    const { connection, db, run, env, masterKey } = await setUp();
+    const directory = await mkdtemp(join(tmpdir(), 'tower-keys-'));
+    try {
+      const file = join(directory, 'new.key');
+      const newKey = randomBytes(32);
+      await writeFile(file, `${newKey.toString('base64')}\n`, { mode: 0o644 });
+
+      const open = await run([
+        'rotate-master-key',
+        '--new-master-key-file',
+        file,
+      ]);
+      expect(open.code).toBe(1);
+      expect(open.err).toContain('chmod 600');
+
+      const noTerminal = await run(['rotate-master-key']);
+      expect(noTerminal.err).toContain('--new-master-key-file');
+
+      await chmod(file, 0o600);
+      const sameFile = join(directory, 'same.key');
+      await writeFile(sameFile, masterKey.toString('base64'), { mode: 0o600 });
+      expect(
+        (await run(['rotate-master-key', '--new-master-key-file', sameFile]))
+          .err,
+      ).toContain('is the current one');
+
+      const keysBefore = await db
+        .collection<any>(KEYS)
+        .find()
+        .sort({ _id: 1 })
+        .toArray();
+      const rotated = await run([
+        'rotate-master-key',
+        '--new-master-key-file',
+        file,
+      ]);
+      expect(rotated.code).toBe(0);
+      expect(rotated.out).toContain(
+        `wrapped with ${masterKeyMaterial(newKey).id}`,
+      );
+
+      // Same keys, wrapped differently; data unchanged and readable
+      const keysAfter = await db
+        .collection<any>(KEYS)
+        .find()
+        .sort({ _id: 1 })
+        .toArray();
+      expect(keysAfter.map((el) => el._id)).toEqual(
+        keysBefore.map((el) => el._id),
+      );
+      expect(keysAfter[0].wrapped).not.toBe(keysBefore[0].wrapped);
+      await expect(
+        openKeyring(connection.getClient(), db, masterKey),
+      ).rejects.toThrow('TOWER_MASTER_KEY does not match');
+      expect((await run(['verify', '--all'], { env: env(newKey) })).code).toBe(
+        0,
+      );
+
+      // The prompt asks twice
+      const typed = randomBytes(32).toString('base64');
+      const answers = [typed, typed];
+      const prompted = await run(['rotate-master-key'], {
+        env: env(newKey),
+        readSecret: async () => answers.shift(),
+      });
+      expect(prompted.code).toBe(0);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rotates the JWT key, and revokes the old one', async () => {
+    const { db, run } = await setUp();
+    const before = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'jwt-signing' });
+
+    const rotated = JSON.parse((await run(['rotate-jwt-key', '--json'])).out);
+    expect(rotated.retired).toBe(before._id);
+    const jwtKeys = await db
+      .collection<any>(KEYS)
+      .find({ purpose: 'jwt-signing' })
+      .toArray();
+    expect(jwtKeys.map((el) => [el._id, el.status]).sort()).toEqual(
+      [
+        [before._id, 'retired'],
+        [rotated.active, 'active'],
+      ].sort(),
+    );
+
+    const active = await run(['revoke-jwt-key', rotated.active]);
+    expect(active.code).toBe(1);
+    expect(active.err).toContain('only a retired key');
+
+    expect((await run(['revoke-jwt-key', before._id])).code).toBe(0);
+    const revoked = await db.collection<any>(KEYS).findOne({ _id: before._id });
+    expect(revoked.status).toBe('destroyed');
+    expect(revoked.wrapped).toBeUndefined();
+    // Tower opens the keyring without it
+    expect((await run(['verify'])).code).toBe(0);
+  });
+
+  it('destroys only a retired data key that no value uses', async () => {
+    const { db, run, masterKey } = await setUp();
+    const active = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'data-encryption' });
+    expect((await run(['destroy-key', active._id])).err).toContain(
+      'only a retired key',
+    );
+
+    // The active key retired, as a rotation would leave it, and a new one
+    const material = masterKeyMaterial(masterKey);
+    const doc = {
+      _id: `k_${randomBytes(16).toString('base64url')}`,
+      purpose: 'data-encryption' as const,
+      algorithm: 'AES-256-GCM',
+      format: 1,
+    };
+    await db
+      .collection<any>(KEYS)
+      .updateOne({ _id: active._id }, { $set: { status: 'retired' } });
+    await db.collection<any>(KEYS).insertOne({
+      ...doc,
+      status: 'active',
+      wrapped: wrapKey(material, doc, randomBytes(32)),
+      createdAt: new Date(),
+    });
+
+    const used = await run(['destroy-key', active._id]);
+    expect(used.code).toBe(1);
+    expect(used.err).toContain('5 stored values still use key');
+    const state = await db.collection<any>(STATE).findOne({ _id: STATE_ID });
+    expect(state.maintenance).toBeNull();
+
+    for (const name of [
+      'configuration',
+      'maxConfiguration',
+      'connection',
+      'hook',
+    ]) {
+      await db.collection(name).deleteMany({});
+    }
+    expect((await run(['destroy-key', active._id])).code).toBe(0);
+    expect(
+      (await db.collection<any>(KEYS).findOne({ _id: active._id })).wrapped,
+    ).toBeUndefined();
+  });
+
+  it('aborts an operation, keeping a new key readable', async () => {
+    const { db, run, masterKey } = await setUp();
+    expect((await run(['abort'])).out).toContain('No operation is incomplete');
+
+    const material = masterKeyMaterial(masterKey);
+    const doc = {
+      _id: `k_${randomBytes(16).toString('base64url')}`,
+      purpose: 'data-encryption' as const,
+      algorithm: 'AES-256-GCM',
+      format: 1,
+    };
+    await db.collection<any>(KEYS).insertOne({
+      ...doc,
+      status: 'pending',
+      wrapped: wrapKey(material, doc, randomBytes(32)),
+      createdAt: new Date(),
+    });
+    await db.collection<any>(STATE).updateOne(
+      { _id: STATE_ID },
+      {
+        $set: {
+          maintenance: {
+            operation: 'rotate-data-key',
+            operationId: 'op_y',
+            startedAt: new Date(),
+          },
+        },
+      },
+    );
+    expect((await run(['status'])).out).toContain('rotate-data-key since');
+    expect((await run(['rotate-jwt-key'])).err).toContain(
+      'rotate-data-key is incomplete',
+    );
+
+    const aborted = await run(['abort']);
+    expect(aborted.out).toContain('1 new key(s) kept as retired');
+    expect(
+      (await db.collection<any>(KEYS).findOne({ _id: doc._id })).status,
+    ).toBe('retired');
+    expect((await run(['verify', '--all'])).code).toBe(0);
+  });
+
+  it('explains its use', async () => {
+    const { run } = await setUp();
+    expect((await run([])).code).toBe(2);
+    expect((await run(['--help'])).out).toContain('rotate-master-key');
+    expect((await run(['nonsense'])).code).toBe(2);
+    expect((await run(['status'], { env: {} })).err).toBe(
+      'DATABASE_URL is not set',
+    );
+  });
+});

@@ -312,12 +312,18 @@ A separate entry point of the backend image (`node dist/cli/keys.js`).
 ### 9.2 Excluding running instances
 
 - Each instance upserts `instance { _id, startedAt, heartbeatAt }` every 15 s
-  and deletes it on shutdown.
+  and deletes it on shutdown. It records itself **before** it verifies the
+  keyring (section 6, step 4), and remembers `keyringState.revision`.
 - The CLI refuses to start if any heartbeat is younger than 60 s
   (`--assume-stopped` after manual confirmation of stale entries).
-- It then sets `keyringState.maintenance` atomically (only if null). A server
-  starting while it is set exits (section 6, step 4), so no instance can
-  write during the operation.
+- It then sets `keyringState.maintenance` atomically (only if null), and
+  increments `revision`, and **then checks the heartbeats again**, backing
+  out if one is fresh. A starting instance either sees the maintenance and
+  exits, or is seen by the CLI.
+- A running instance whose heartbeat finds `maintenance` set or `revision`
+  changed exits: its keys may no longer be those of the keyring (D-6). This
+  catches `--assume-stopped` used while an instance still runs, also after
+  an operation as short as a JWT rotation.
 
 ### 9.3 Operations
 
@@ -545,7 +551,24 @@ See `docs/import-export-4.0.md`.
   never logged. `helpers/logged-exception.filter.ts` does the same for
   errors Nest would log itself, and answers the same 500.
 
+### Phase E, part 1: tower-keys (implemented)
+
+- `crypto/instances.ts`, `crypto/instance.service.ts`: heartbeats and the
+  revision check (section 9.2).
+- `cli/keys.ts`, `cli/keysCommands.ts`: `status`, `verify`,
+  `rotate-master-key`, `rotate-jwt-key`, `revoke-jwt-key`, `destroy-key`,
+  `abort`. Operator guide: `docs/tower-keys.md`.
+- `crypto/storedSecrets.ts`: every stored secret with its AAD
+  (configurations, constant variables and their latest versions, connection
+  credentials, Vault tokens, sensitive Hook headers). A new kind of stored
+  secret must be added there.
+- Refinements of section 9: a destroyed key loses its `wrapped` material,
+  not only its status. `abort` keeps a `pending` key as `retired` rather
+  than deleting it: values already re-encrypted with it stay readable (the
+  old key stays active). `rotate-search-key` and `rebuild-password-index`
+  come with the password index (Phase F).
+
 ### Left for later phases
 
-- Phase E: `tower-keys`, instance heartbeats (section 9.2), rotation.
+- Phase E, part 2: `rotate-data-key`.
 - Phase F: the password index; the search key exists but is not used yet.

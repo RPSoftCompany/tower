@@ -200,6 +200,11 @@ const createKeyring = async (
   }
 };
 
+export interface VerifyOptions {
+  // tower-keys: during its own operation, with the new key pending
+  maintenance?: boolean;
+}
+
 /**
  * Checks the keyring against the master key and unwraps its keys.
  */
@@ -207,6 +212,7 @@ export const verifyKeyring = async (
   db: mongo.Db,
   material: MasterKeyMaterial,
   state: any,
+  options: VerifyOptions = {},
 ): Promise<LoadedKey[]> => {
   if (state.format !== KEYRING_FORMAT) {
     throw new KeyringError(
@@ -223,7 +229,7 @@ export const verifyKeyring = async (
     throw new KeyringError('TOWER_MASTER_KEY does not match this database');
   }
 
-  if (state.maintenance) {
+  if (state.maintenance && !options.maintenance) {
     throw new KeyringError(
       'An offline key operation is incomplete: run tower-keys status',
     );
@@ -236,7 +242,10 @@ export const verifyKeyring = async (
 
   const loaded: LoadedKey[] = [];
   for (const doc of docs) {
-    if (!['active', 'retired'].includes(doc.status)) {
+    const statuses = options.maintenance
+      ? ['active', 'retired', 'pending']
+      : ['active', 'retired'];
+    if (!statuses.includes(doc.status)) {
       throw new KeyringError(
         `Key ${doc._id} of the keyring has status ${doc.status}: run tower-keys status`,
       );

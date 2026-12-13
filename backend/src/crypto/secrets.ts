@@ -44,7 +44,11 @@ const badSecret = (e: unknown, what: string) =>
 
 export type VariableKind = 'configuration' | 'constant';
 
-const variableAad = (kind: VariableKind, metadata: unknown, name: string) =>
+export const variableAad = (
+  kind: VariableKind,
+  metadata: unknown,
+  name: string,
+) =>
   kind === 'configuration'
     ? configurationVariableAad(metadata, name)
     : constantVariableAad(metadata, name);
@@ -164,7 +168,7 @@ export const connectionTarget = (connection: any): AadPart[] => {
   }
 };
 
-const credentialAad = (connection: any, field: string) =>
+export const credentialAad = (connection: any, field: string) =>
   connectionCredentialAad(
     `${connection._id}`,
     connection.system,
@@ -204,7 +208,7 @@ export const decryptCredential = (connection: any, field: string) => {
   }
 };
 
-const tokenAad = (connection: any, token: any) =>
+export const tokenAad = (connection: any, token: any) =>
   vaultTokenAad(
     `${connection._id}`,
     token.base,
@@ -246,7 +250,7 @@ export interface HookContext {
   url: string;
 }
 
-const headerAad = (context: HookContext, name: string) =>
+export const headerAad = (context: HookContext, name: string) =>
   hookHeaderAad(
     `${context.hookId}`,
     `${context.hookObjectId}`,

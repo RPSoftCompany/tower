@@ -1,0 +1,894 @@
+import { randomBytes } from 'crypto';
+import { readFile, stat } from 'fs/promises';
+import { mongo } from 'mongoose';
+import { parseArgs } from 'util';
+import { DecryptionError } from '../crypto/envelope';
+import { allInstances, freshInstances, FRESH_MS } from '../crypto/instances';
+import {
+  KEY_FORMAT,
+  KeyringError,
+  KEYS,
+  masterKeyMaterial,
+  MasterKeyMaterial,
+  newKeyId,
+  STATE,
+  STATE_ID,
+  unwrapKey,
+  verifyKeyring,
+  wrapKey,
+} from '../crypto/keyring';
+import {
+  ALGORITHMS,
+  clearKeys,
+  decryptSecret,
+  installKeys,
+  LoadedKey,
+  Purpose,
+} from '../crypto/keys';
+import {
+  MASTER_KEY_VARIABLE,
+  MasterKeyError,
+  takeMasterKey,
+} from '../crypto/masterKey';
+import { keyIdOf, SECRET_COLLECTIONS } from '../crypto/storedSecrets';
+
+/**
+ * tower-keys: offline administration of the keyring
+ * (docs/cryptography-4.0.md, section 9). Commands that change the keyring
+ * run only while no instance of Tower runs. Output has counts, key ids and
+ * record ids, never key material or values.
+ */
+
+export interface KeysIo {
+  env: NodeJS.ProcessEnv;
+  out: (line: string) => void;
+  err: (line: string) => void;
+  // A secret typed on a terminal, not shown; undefined without a terminal
+  readSecret?: (question: string) => Promise<string>;
+  // Tests: what happens right after maintenance started
+  maintenanceStarted?: () => Promise<void>;
+}
+
+export class CliError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode = 1,
+  ) {
+    super(message);
+    this.name = 'CliError';
+  }
+}
+
+export const USAGE = `Usage: node dist/cli/keys.js <command> [options]
+
+Reads DATABASE_URL and TOWER_MASTER_KEY from the environment (or .env).
+Commands that change the keyring need every instance of Tower stopped.
+
+Commands:
+  status                    Keys, their use, maintenance, running instances
+  verify [--all]            Unwraps every key, decrypts a sample (or all) of
+                            the stored secrets
+  rotate-master-key         Wraps the keys with a new master key, read from
+                            --new-master-key-file <file> or typed
+  rotate-jwt-key            New key for access tokens; the old one still
+                            verifies them until it is revoked
+  revoke-jwt-key <key id>   Tokens signed with that retired key stop working
+  destroy-key <key id>      Erases a retired data key no value uses any more
+  abort                     Ends an incomplete operation
+
+Options:
+  --json                    Output as JSON
+  --assume-stopped          Run although instances sent a heartbeat in the
+                            last minute (only once they are surely stopped)
+`;
+
+const OPTIONS = {
+  json: { type: 'boolean' },
+  all: { type: 'boolean' },
+  'assume-stopped': { type: 'boolean' },
+  'new-master-key-file': { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
+type Options = {
+  json?: boolean;
+  all?: boolean;
+  'assume-stopped'?: boolean;
+  'new-master-key-file'?: string;
+  help?: boolean;
+};
+
+interface Context {
+  client: mongo.MongoClient;
+  db: mongo.Db;
+  io: KeysIo;
+  options: Options;
+  args: string[];
+}
+
+// A command's result: lines for people, an object for --json
+interface Result {
+  lines: string[];
+  json: object;
+  exitCode?: number;
+}
+
+const SAMPLE_SIZE = 100;
+const LISTED = 100;
+
+//====================================================
+// Keyring
+//====================================================
+
+const stateOf = async (db: mongo.Db) => {
+  const state = await db.collection<any>(STATE).findOne({ _id: STATE_ID });
+  if (!state) {
+    throw new CliError(
+      'This database has no keyring: start Tower once to create it',
+    );
+  }
+  return state;
+};
+
+const masterKeyOf = (io: KeysIo) => {
+  try {
+    return takeMasterKey(io.env);
+  } catch (e) {
+    throw new CliError(e instanceof MasterKeyError ? e.message : 'error');
+  }
+};
+
+/**
+ * The keyring opened with the master key of the environment, also during an
+ * operation of tower-keys.
+ */
+const openWithMasterKey = async (db: mongo.Db, io: KeysIo) => {
+  const state = await stateOf(db);
+  const masterKey = masterKeyOf(io);
+  const material = masterKeyMaterial(masterKey);
+  masterKey.fill(0);
+  try {
+    const keys = await verifyKeyring(db, material, state, {
+      maintenance: true,
+    });
+    return { state, material, keys };
+  } catch (e) {
+    material.kek.fill(0);
+    throw e instanceof KeyringError ? new CliError(e.message) : e;
+  }
+};
+
+const operationId = () => `op_${randomBytes(12).toString('base64url')}`;
+
+/**
+ * Starts an operation that changes the keyring: only while no instance runs,
+ * and only one at a time. An incomplete operation of the same kind is
+ * continued.
+ */
+const beginMaintenance = async (
+  context: Context,
+  operation: string,
+): Promise<{ id: string; checkpoint: any; resumed: boolean }> => {
+  const { db, options, io } = context;
+
+  let told = false;
+  const running = async () => {
+    const fresh = await freshInstances(db);
+    if (fresh.length === 0) {
+      return false;
+    }
+    if (options['assume-stopped']) {
+      if (told) {
+        return false;
+      }
+      told = true;
+      io.err(
+        `Assumed stopped: ${fresh.length} instance(s) sent a heartbeat in the last ${FRESH_MS / 1000} seconds (${fresh
+          .map((el) => el._id)
+          .join(', ')})`,
+      );
+      return false;
+    }
+    return fresh;
+  };
+
+  const before = await running();
+  if (before) {
+    throw new CliError(
+      `${before.length} instance(s) of Tower ran in the last ${FRESH_MS / 1000} seconds (${before
+        .map((el) => el._id)
+        .join(
+          ', ',
+        )}): stop every instance and try again. If they are surely stopped, use --assume-stopped`,
+    );
+  }
+
+  const state = await stateOf(db);
+  if (state.maintenance) {
+    if (state.maintenance.operation === operation) {
+      io.err(
+        `Continuing ${operation} started ${new Date(state.maintenance.startedAt).toISOString()}`,
+      );
+      return {
+        id: state.maintenance.operationId,
+        checkpoint: state.maintenance.checkpoint ?? {},
+        resumed: true,
+      };
+    }
+    throw new CliError(
+      `${state.maintenance.operation} is incomplete: run it again to finish it, or tower-keys abort`,
+    );
+  }
+
+  const id = operationId();
+  const started = await db.collection<any>(STATE).updateOne(
+    { _id: STATE_ID, maintenance: null },
+    {
+      $set: {
+        maintenance: {
+          operation,
+          operationId: id,
+          startedAt: new Date(),
+          checkpoint: {},
+        },
+      },
+      // Instances that loaded the keyring before stop at their next heartbeat
+      $inc: { revision: 1 },
+    },
+  );
+  if (started.modifiedCount !== 1) {
+    throw new CliError('Another tower-keys operation has just started');
+  }
+
+  await io.maintenanceStarted?.();
+
+  // An instance that started meanwhile has recorded itself before checking
+  // the keyring: either it saw the maintenance, or it is seen here
+  const after = await running();
+  if (after) {
+    await endMaintenance(db, id);
+    throw new CliError(
+      `An instance of Tower started meanwhile (${after
+        .map((el) => el._id)
+        .join(', ')}): stop every instance and try again`,
+    );
+  }
+
+  return { id, checkpoint: {}, resumed: false };
+};
+
+const endMaintenance = (
+  db: mongo.Db,
+  id: string,
+  session?: mongo.ClientSession,
+) =>
+  db
+    .collection<any>(STATE)
+    .updateOne(
+      { _id: STATE_ID, 'maintenance.operationId': id },
+      { $set: { maintenance: null } },
+      session ? { session } : {},
+    );
+
+const inTransaction = async (
+  client: mongo.MongoClient,
+  fn: (session: mongo.ClientSession) => Promise<void>,
+) => {
+  const session = client.startSession();
+  try {
+    await session.withTransaction(() => fn(session));
+  } finally {
+    await session.endSession();
+  }
+};
+
+const keyDoc = (purpose: Purpose) => ({
+  _id: newKeyId(),
+  purpose,
+  algorithm: ALGORITHMS[purpose],
+  format: KEY_FORMAT,
+});
+
+//====================================================
+// New master key
+//====================================================
+
+const NEW_KEY_TEXT = /^[A-Za-z0-9+/]{43}=$/;
+
+const parseNewMasterKey = (text: string) => {
+  const key = Buffer.from(text, 'base64');
+  if (
+    !NEW_KEY_TEXT.test(text) ||
+    key.length !== 32 ||
+    key.toString('base64') !== text
+  ) {
+    key.fill(0);
+    throw new CliError(
+      'The new master key must be 32 bytes in standard Base64 (44 characters, ending with =): generate one with openssl rand -base64 32',
+    );
+  }
+  return key;
+};
+
+const newMasterKey = async (context: Context) => {
+  const file = context.options['new-master-key-file'];
+  if (file) {
+    const info = await stat(file).catch(() => {
+      throw new CliError(`Cannot read ${file}`);
+    });
+    if ((info.mode & 0o077) !== 0) {
+      throw new CliError(
+        `${file} can be read by other users: allow only its owner (chmod 600)`,
+      );
+    }
+    const text = (await readFile(file, 'utf8')).replace(/\r?\n$/, '');
+    return parseNewMasterKey(text);
+  }
+
+  if (!context.io.readSecret) {
+    throw new CliError(
+      'Give the new master key with --new-master-key-file, or run on a terminal to type it',
+    );
+  }
+  const typed = await context.io.readSecret('New master key: ');
+  const again = await context.io.readSecret('New master key again: ');
+  if (typed !== again) {
+    throw new CliError('The two entries differ');
+  }
+  return parseNewMasterKey(typed.trim());
+};
+
+//====================================================
+// Commands
+//====================================================
+
+const date = (value: unknown) =>
+  value ? new Date(value as any).toISOString() : '-';
+
+const status = async ({ db, io }: Context): Promise<Result> => {
+  const state = await stateOf(db);
+  const keys = await db
+    .collection<any>(KEYS)
+    .find({}, { projection: { wrapped: 0 } })
+    .sort({ purpose: 1, createdAt: 1 })
+    .toArray();
+  const instances = await allInstances(db);
+  const fresh = new Set((await freshInstances(db)).map((el) => el._id));
+
+  let masterKeyMatches: boolean | undefined;
+  if (io.env[MASTER_KEY_VARIABLE]) {
+    const masterKey = masterKeyOf(io);
+    const material = masterKeyMaterial(masterKey);
+    masterKey.fill(0);
+    material.kek.fill(0);
+    masterKeyMatches = material.id === state.mkId;
+  }
+
+  const json = {
+    keyring: {
+      format: state.format,
+      masterKeyId: state.mkId,
+      masterKeyMatches,
+      createdAt: state.createdAt,
+      maintenance: state.maintenance
+        ? {
+            operation: state.maintenance.operation,
+            operationId: state.maintenance.operationId,
+            startedAt: state.maintenance.startedAt,
+          }
+        : null,
+    },
+    keys: keys.map((el) => ({
+      id: el._id,
+      purpose: el.purpose,
+      algorithm: el.algorithm,
+      status: el.status,
+      createdAt: el.createdAt,
+      activatedAt: el.activatedAt,
+      retiredAt: el.retiredAt,
+      destroyedAt: el.destroyedAt,
+      rotatedFrom: el.rotatedFrom,
+      encryptions:
+        el.usage?.encryptions !== undefined
+          ? Number(el.usage.encryptions)
+          : undefined,
+    })),
+    instances: instances.map((el) => ({
+      id: el._id,
+      host: el.host,
+      startedAt: el.startedAt,
+      heartbeatAt: el.heartbeatAt,
+      running: fresh.has(el._id),
+    })),
+  };
+
+  const lines = [
+    `Keyring: format ${state.format}, master key ${state.mkId}${
+      masterKeyMatches === undefined
+        ? ''
+        : masterKeyMatches
+          ? ' (TOWER_MASTER_KEY matches)'
+          : ' (TOWER_MASTER_KEY does NOT match)'
+    }`,
+    `Maintenance: ${
+      state.maintenance
+        ? `${state.maintenance.operation} since ${date(state.maintenance.startedAt)} (incomplete: run it again, or tower-keys abort)`
+        : 'none'
+    }`,
+    '',
+    'Keys:',
+    ...json.keys.map(
+      (el) =>
+        `  ${el.id}  ${el.purpose.padEnd(15)}  ${el.status.padEnd(9)}  created ${date(el.createdAt)}${
+          el.retiredAt ? `, retired ${date(el.retiredAt)}` : ''
+        }${el.destroyedAt ? `, destroyed ${date(el.destroyedAt)}` : ''}${
+          el.encryptions !== undefined ? `, ${el.encryptions} encryptions` : ''
+        }`,
+    ),
+    '',
+    `Instances:${json.instances.length === 0 ? ' none' : ''}`,
+    ...json.instances.map(
+      (el) =>
+        `  ${el.id}${el.host ? ` (${el.host})` : ''}  heartbeat ${date(el.heartbeatAt)}${
+          el.running ? '  RUNNING' : '  stale'
+        }`,
+    ),
+  ];
+
+  return { lines, json };
+};
+
+interface Failure {
+  collection: string;
+  id: string;
+  what: string;
+  reason: string;
+}
+
+const verify = async ({ db, io, options }: Context): Promise<Result> => {
+  const { state, material, keys } = await openWithMasterKey(db, io);
+  material.kek.fill(0);
+  installKeys(keys);
+  try {
+    const known = new Set(keys.map((el) => el.id));
+    const collections: Array<{
+      collection: string;
+      documents: number;
+      values: number;
+      unreadable: number;
+    }> = [];
+    const byKey: Record<string, number> = {};
+    const failures: Failure[] = [];
+
+    for (const { name, filter, secretsOf } of SECRET_COLLECTIONS) {
+      const cursor = options.all
+        ? db.collection<any>(name).find(filter)
+        : db
+            .collection<any>(name)
+            .aggregate([
+              { $match: filter },
+              { $sample: { size: SAMPLE_SIZE } },
+            ]);
+      const counts = {
+        collection: name,
+        documents: 0,
+        values: 0,
+        unreadable: 0,
+      };
+      for await (const doc of cursor) {
+        counts.documents++;
+        for (const secret of secretsOf(doc)) {
+          counts.values++;
+          const keyId = keyIdOf(secret.value);
+          if (keyId) {
+            byKey[keyId] = (byKey[keyId] ?? 0) + 1;
+          }
+          try {
+            decryptSecret(secret.aad, secret.value);
+          } catch (e) {
+            counts.unreadable++;
+            failures.push({
+              collection: name,
+              id: `${doc._id}`,
+              what: secret.label,
+              reason:
+                keyId && !known.has(keyId)
+                  ? 'unknown key'
+                  : e instanceof DecryptionError
+                    ? e.reason
+                    : 'error',
+            });
+          }
+        }
+      }
+      collections.push(counts);
+    }
+
+    const json = {
+      masterKeyId: state.mkId,
+      keys: keys.length,
+      scope: options.all ? 'all' : `sample of ${SAMPLE_SIZE} per collection`,
+      collections,
+      valuesByKey: byKey,
+      unreadable: failures,
+    };
+    const lines = [
+      `Master key matches; ${keys.length} keys unwrapped.`,
+      `Stored secrets (${json.scope}):`,
+      ...collections.map(
+        (el) =>
+          `  ${el.collection.padEnd(20)} ${el.documents} documents, ${el.values} values, ${el.unreadable} unreadable`,
+      ),
+      'Values by key:',
+      ...Object.entries(byKey).map(([id, count]) => `  ${id}  ${count}`),
+      ...(failures.length > 0
+        ? [
+            `${failures.length} values cannot be decrypted:`,
+            ...failures
+              .slice(0, LISTED)
+              .map(
+                (el) =>
+                  `  ${el.collection} ${el.id}: ${el.what} (${el.reason})`,
+              ),
+            ...(failures.length > LISTED
+              ? [`  … and ${failures.length - LISTED} more (see --json)`]
+              : []),
+          ]
+        : ['Every value read can be decrypted.']),
+    ];
+    return { lines, json, exitCode: failures.length > 0 ? 1 : 0 };
+  } finally {
+    clearKeys();
+  }
+};
+
+const rotateMasterKey = async (context: Context): Promise<Result> => {
+  const { db, client, io } = context;
+  const { material } = await openWithMasterKey(db, io);
+  let next: MasterKeyMaterial | undefined;
+  try {
+    const newKey = await newMasterKey(context);
+    next = masterKeyMaterial(newKey);
+    newKey.fill(0);
+    if (next.id === material.id) {
+      throw new CliError('The new master key is the current one');
+    }
+
+    const operation = await beginMaintenance(context, 'rotate-master-key');
+    const docs = await db
+      .collection<any>(KEYS)
+      .find({ status: { $ne: 'destroyed' } })
+      .toArray();
+
+    // Wrapped again, and checked, before anything is written
+    const rewrapped = docs.map((doc) => {
+      const key = unwrapKey(material, doc);
+      const wrapped = wrapKey(next!, doc, key);
+      const check = unwrapKey(next!, { ...doc, wrapped });
+      const same = check.equals(key);
+      key.fill(0);
+      check.fill(0);
+      if (!same) {
+        throw new CliError(`Key ${doc._id} could not be wrapped again`);
+      }
+      return { id: doc._id, wrapped };
+    });
+
+    await inTransaction(client, async (session) => {
+      for (const el of rewrapped) {
+        await db.collection<any>(KEYS).updateOne(
+          { _id: el.id },
+          { $set: { wrapped: el.wrapped } },
+          {
+            session,
+          },
+        );
+      }
+      const switched = await db.collection<any>(STATE).updateOne(
+        {
+          _id: STATE_ID,
+          mkId: material.id,
+          'maintenance.operationId': operation.id,
+        },
+        {
+          $set: {
+            mkId: next!.id,
+            mkCheck: next!.check,
+            masterKeyRotatedAt: new Date(),
+            maintenance: null,
+          },
+        },
+        { session },
+      );
+      if (switched.modifiedCount !== 1) {
+        throw new CliError('The keyring changed during the operation');
+      }
+    });
+
+    // Opens with the new master key, as Tower will
+    const state = await stateOf(db);
+    material.kek.fill(0);
+    try {
+      await verifyKeyring(db, next, state);
+    } catch (e) {
+      throw new CliError(
+        `The keyring was wrapped again but does not open with the new master key: ${e.message}`,
+      );
+    }
+
+    return {
+      lines: [
+        `Master key rotated: ${rewrapped.length} keys wrapped with ${next.id} (was ${material.id}).`,
+        'Start Tower with the new TOWER_MASTER_KEY.',
+        'Keep the old master key as long as backups made before now are kept: they need it.',
+      ],
+      json: {
+        masterKeyId: next.id,
+        previousMasterKeyId: material.id,
+        keys: rewrapped.length,
+      },
+    };
+  } finally {
+    material.kek.fill(0);
+    next?.kek.fill(0);
+  }
+};
+
+const rotateJwtKey = async (context: Context): Promise<Result> => {
+  const { db, client, io } = context;
+  const { material, keys } = await openWithMasterKey(db, io);
+  try {
+    const current = keys.find(
+      (el) => el.purpose === 'jwt-signing' && el.status === 'active',
+    ) as LoadedKey;
+    const operation = await beginMaintenance(context, 'rotate-jwt-key');
+
+    const doc = keyDoc('jwt-signing');
+    const bytes = randomBytes(32);
+    const wrapped = wrapKey(material, doc, bytes);
+    bytes.fill(0);
+    const now = new Date();
+
+    await inTransaction(client, async (session) => {
+      await db
+        .collection<any>(KEYS)
+        .updateOne(
+          { _id: current.id, status: 'active' },
+          { $set: { status: 'retired', retiredAt: now } },
+          { session },
+        );
+      await db.collection<any>(KEYS).insertOne(
+        {
+          ...doc,
+          status: 'active',
+          wrapped,
+          createdAt: now,
+          activatedAt: now,
+          rotatedFrom: current.id,
+        },
+        { session },
+      );
+      await endMaintenance(db, operation.id, session);
+    });
+
+    return {
+      lines: [
+        `New JWT key ${doc._id} is active; ${current.id} is retired.`,
+        'Start Tower again. Tokens signed with the retired key keep working until:',
+        `  tower-keys revoke-jwt-key ${current.id}`,
+      ],
+      json: { active: doc._id, retired: current.id },
+    };
+  } finally {
+    material.kek.fill(0);
+  }
+};
+
+/**
+ * Erases a retired key: its wrapped material leaves the database (only older
+ * backups keep it).
+ */
+const destroy = async (
+  context: Context,
+  purpose: Purpose,
+  operationName: string,
+  check?: (id: string) => Promise<void>,
+): Promise<string> => {
+  const { db, client, io, args } = context;
+  const id = args[0];
+  if (!id) {
+    throw new CliError(
+      `Give the id of the key: tower-keys ${operationName} <key id>`,
+      2,
+    );
+  }
+  const { material } = await openWithMasterKey(db, io);
+  material.kek.fill(0);
+
+  const doc = await db.collection<any>(KEYS).findOne({ _id: id });
+  if (!doc || doc.purpose !== purpose) {
+    throw new CliError(`There is no ${purpose} key ${id}`);
+  }
+  if (doc.status !== 'retired') {
+    throw new CliError(
+      `Key ${id} is ${doc.status}: only a retired key can be ${operationName === 'revoke-jwt-key' ? 'revoked' : 'destroyed'}`,
+    );
+  }
+
+  const operation = await beginMaintenance(context, operationName);
+  try {
+    await check?.(id);
+  } catch (e) {
+    await endMaintenance(db, operation.id);
+    throw e;
+  }
+
+  await inTransaction(client, async (session) => {
+    await db.collection<any>(KEYS).updateOne(
+      { _id: id, status: 'retired' },
+      {
+        $set: { status: 'destroyed', destroyedAt: new Date() },
+        $unset: { wrapped: '' },
+      },
+      { session },
+    );
+    await endMaintenance(db, operation.id, session);
+  });
+  return id;
+};
+
+const revokeJwtKey = async (context: Context): Promise<Result> => {
+  const id = await destroy(context, 'jwt-signing', 'revoke-jwt-key');
+  return {
+    lines: [
+      `JWT key ${id} is revoked: tokens it signed no longer work once Tower starts again.`,
+      'Technical tokens it signed must be issued again.',
+    ],
+    json: { revoked: id },
+  };
+};
+
+const valuesUsing = async (db: mongo.Db, keyId: string) => {
+  const counts: Record<string, number> = {};
+  for (const { name, filter, secretsOf } of SECRET_COLLECTIONS) {
+    for await (const doc of db.collection<any>(name).find(filter)) {
+      for (const secret of secretsOf(doc)) {
+        if (keyIdOf(secret.value) === keyId) {
+          counts[name] = (counts[name] ?? 0) + 1;
+        }
+      }
+    }
+  }
+  return counts;
+};
+
+const destroyKey = async (context: Context): Promise<Result> => {
+  const id = await destroy(
+    context,
+    'data-encryption',
+    'destroy-key',
+    async (keyId) => {
+      const counts = await valuesUsing(context.db, keyId);
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      if (total > 0) {
+        throw new CliError(
+          `${total} stored values still use key ${keyId} (${Object.entries(
+            counts,
+          )
+            .map(([name, count]) => `${name}: ${count}`)
+            .join(', ')}): rotate-data-key re-encrypts them`,
+        );
+      }
+    },
+  );
+  return {
+    lines: [`Data key ${id} is destroyed.`],
+    json: { destroyed: id },
+  };
+};
+
+const abort = async ({ db, client }: Context): Promise<Result> => {
+  const state = await stateOf(db);
+  if (!state.maintenance) {
+    return { lines: ['No operation is incomplete.'], json: { aborted: null } };
+  }
+  const { operation, operationId: id } = state.maintenance;
+  let retired = 0;
+  await inTransaction(client, async (session) => {
+    // A key being introduced stays readable, retired: values already
+    // encrypted with it keep working
+    retired = (
+      await db
+        .collection<any>(KEYS)
+        .updateMany(
+          { status: 'pending' },
+          { $set: { status: 'retired', retiredAt: new Date() } },
+          { session },
+        )
+    ).modifiedCount;
+    await endMaintenance(db, id, session);
+  });
+  return {
+    lines: [
+      `${operation} aborted.${retired > 0 ? ` ${retired} new key(s) kept as retired.` : ''}`,
+    ],
+    json: { aborted: operation, retiredKeys: retired },
+  };
+};
+
+const COMMANDS: Record<string, (context: Context) => Promise<Result>> = {
+  status,
+  verify,
+  'rotate-master-key': rotateMasterKey,
+  'rotate-jwt-key': rotateJwtKey,
+  'revoke-jwt-key': revokeJwtKey,
+  'destroy-key': destroyKey,
+  abort,
+};
+
+/**
+ * Runs a command; the exit code is returned.
+ */
+export const runKeys = async (argv: string[], io: KeysIo): Promise<number> => {
+  let parsed: { values: Options; positionals: string[] };
+  try {
+    parsed = parseArgs({
+      args: argv,
+      options: OPTIONS,
+      allowPositionals: true,
+    }) as any;
+  } catch (e) {
+    io.err(`${e.message}\n\n${USAGE}`);
+    return 2;
+  }
+
+  const [name, ...args] = parsed.positionals;
+  if (parsed.values.help || !name) {
+    io.out(USAGE);
+    return name || parsed.values.help ? 0 : 2;
+  }
+  const command = COMMANDS[name];
+  if (!command) {
+    io.err(`Unknown command ${name}\n\n${USAGE}`);
+    return 2;
+  }
+
+  const url = io.env.DATABASE_URL;
+  if (!url) {
+    io.err('DATABASE_URL is not set');
+    return 1;
+  }
+
+  const client = new mongo.MongoClient(url, {
+    serverSelectionTimeoutMS: 30000,
+  });
+  try {
+    await client.connect();
+    const result = await command({
+      client,
+      db: client.db(),
+      io,
+      options: parsed.values,
+      args,
+    });
+    if (parsed.values.json) {
+      io.out(JSON.stringify(result.json, null, 2));
+    } else {
+      result.lines.forEach((line) => io.out(line));
+    }
+    return result.exitCode ?? 0;
+  } catch (e) {
+    if (e instanceof CliError) {
+      io.err(e.message);
+      return e.exitCode;
+    }
+    // Errors of the driver or of Node could contain anything
+    io.err(
+      `tower-keys failed (${e?.name ?? 'error'}${e?.code ? ` ${e.code}` : ''})`,
+    );
+    return 1;
+  } finally {
+    delete io.env[MASTER_KEY_VARIABLE];
+    await client.close();
+  }
+};
