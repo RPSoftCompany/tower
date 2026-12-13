@@ -27,6 +27,7 @@
 				@change="onPathChange"
 			>
 				<template #actions>
+					<pin-path-button v-if="shown" :path="shownPath" />
 					<q-btn
 						class="tower-btn-secondary"
 						flat
@@ -176,6 +177,8 @@
 
 <script lang="ts" setup>
 import FindPathButton from 'components/navigator/findPathButton.vue';
+import PinPathButton from 'components/navigator/pinPathButton.vue';
+import { PathValues, pathPreferencesStore } from 'stores/pathPreferences';
 import HierarchyBrowser, {
 	BrowserConfirmation,
 } from 'components/navigator/hierarchyBrowser.vue';
@@ -269,6 +272,24 @@ const shownKind = computed(() =>
 );
 const shown = computed(() => shownKind.value !== 'none');
 const shownKey = computed(() => pathKey(routeSegments.value));
+// The path shown, as pinned and recent paths keep it
+const shownPath = computed<PathValues>(() =>
+	routeSegments.value.map((el) => ({ base: el.base.name, value: el.name })),
+);
+
+// Recent paths: each path shown, once it is shown
+const preferencesSt = pathPreferencesStore();
+let visited = '';
+watch(
+	[shownKey, shownKind],
+	([key, kind]) => {
+		if (kind !== 'none' && key !== visited) {
+			visited = key;
+			void preferencesSt.visit(towerAxios, { kind, path: shownPath.value });
+		}
+	},
+	{ immediate: true },
+);
 
 // The values of the path, as the panels take them
 const currentBaseModels = computed<Array<ConfigurationModel>>(() =>
@@ -378,6 +399,7 @@ const editor: UnsavedEditor = markRaw({
 onMounted(() => {
 	navigationSt.registerEditor(editor);
 	void modelsSt.load(towerAxios);
+	void preferencesSt.load(towerAxios);
 });
 
 onBeforeUnmount(() => navigationSt.unregisterEditor(editor));

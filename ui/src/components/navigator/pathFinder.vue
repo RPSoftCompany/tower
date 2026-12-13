@@ -18,13 +18,13 @@
 				<q-input
 					v-model="query"
 					:aria-activedescendant="
-						active >= 0 && items.length > 0
+						active >= 0 && options.length > 0
 							? `${id}-option-${active}`
 							: undefined
 					"
 					:aria-controls="`${id}-list`"
 					:aria-describedby="`${id}-help`"
-					:aria-expanded="items.length > 0"
+					:aria-expanded="options.length > 0"
 					aria-autocomplete="list"
 					autocomplete="off"
 					:for="`${id}-field`"
@@ -45,7 +45,10 @@
 				</p>
 			</div>
 
-			<div v-if="state !== 'idle'" class="tower-finder__results">
+			<div
+				v-if="state !== 'idle' || options.length > 0 || preferencesSt.error"
+				class="tower-finder__results"
+			>
 				<div
 					v-if="state === 'loading' && items.length === 0"
 					class="tower-finder__note"
@@ -73,59 +76,105 @@
 				>
 					No saved path matches “{{ searched }}”.
 				</div>
-				<ul
-					v-show="items.length > 0"
+				<div
+					v-else-if="state === 'idle' && preferencesSt.error"
+					class="tower-finder__note"
+				>
+					<q-icon
+						class="tower-finder__error"
+						name="sym_o_error"
+						size="1.125rem"
+					/>
+					Pinned and recent paths could not be loaded.
+					<q-btn
+						class="tower-link-btn"
+						flat
+						label="Try again"
+						no-caps
+						@click="preferencesSt.load(towerAxios)"
+					/>
+				</div>
+				<div
+					v-show="options.length > 0"
 					:id="`${id}-list`"
-					:aria-label="`Paths matching ${searched}`"
+					:aria-label="
+						state === 'idle'
+							? 'Pinned and recent paths'
+							: `Paths matching ${searched}`
+					"
 					class="tower-finder__list"
 					role="listbox"
 				>
-					<li
-						v-for="(item, index) of items"
-						:id="`${id}-option-${index}`"
-						:key="keyOf(item)"
-						:aria-selected="index === active"
-						:class="{ 'tower-finder__option--active': index === active }"
-						class="tower-finder__option"
-						role="option"
-						@click="open(item)"
-						@mousemove="active = index"
+					<div
+						v-for="group of groups"
+						:key="group.label"
+						:aria-labelledby="group.label ? `${id}-${group.label}` : undefined"
+						role="group"
 					>
-						<q-icon
-							:name="
-								item.kind === 'constants'
-									? 'sym_o_data_object'
-									: 'sym_o_settings'
-							"
-							class="tower-finder__kind-icon"
-							size="1.125rem"
-						/>
-						<span class="tower-finder__body">
-							<span class="tower-finder__path">
-								<span
-									v-for="segment of item.path"
-									:key="segment.base"
-									class="tower-finder__segment"
-								>
-									<span class="tower-finder__base">{{ segment.base }}</span>
+						<div
+							v-if="group.label"
+							:id="`${id}-${group.label}`"
+							class="tower-finder__group"
+						>
+							{{ group.label }}
+						</div>
+						<div
+							v-for="entry of group.entries"
+							:id="`${id}-option-${entry.index}`"
+							:key="keyOf(entry.item)"
+							:aria-selected="entry.index === active"
+							:class="{
+								'tower-finder__option--active': entry.index === active,
+							}"
+							class="tower-finder__option"
+							role="option"
+							@click="open(entry.item)"
+							@mousemove="active = entry.index"
+						>
+							<q-icon
+								:name="
+									entry.item.kind === 'constants'
+										? 'sym_o_data_object'
+										: 'sym_o_settings'
+								"
+								class="tower-finder__kind-icon"
+								size="1.125rem"
+							/>
+							<span class="tower-finder__body">
+								<span class="tower-finder__path">
 									<span
-										:class="{
-											'tower-finder__value--empty': segment.value === EMPTY,
-										}"
-										class="tower-finder__value"
-										>{{ valueText(segment.value) }}</span
+										v-for="segment of entry.item.path"
+										:key="segment.base"
+										class="tower-finder__segment"
 									>
+										<span class="tower-finder__base">{{ segment.base }}</span>
+										<span
+											:class="{
+												'tower-finder__value--empty': segment.value === EMPTY,
+											}"
+											class="tower-finder__value"
+											>{{ valueText(segment.value) }}</span
+										>
+									</span>
+								</span>
+								<span class="tower-finder__meta">
+									{{
+										entry.item.kind === 'constants'
+											? 'Constants'
+											: 'Configuration'
+									}}
+									<template v-if="entry.item.version">
+										· #{{ entry.item.version }}</template
+									>
+									<template v-if="entry.item.variables !== undefined">
+										· {{ entry.item.variables }}
+										{{ entry.item.variables === 1 ? 'variable' : 'variables' }}
+									</template>
 								</span>
 							</span>
-							<span class="tower-finder__meta">
-								{{ item.kind === 'constants' ? 'Constants' : 'Configuration' }}
-								<template v-if="item.version"> · #{{ item.version }}</template>
-								· {{ item.variables }}
-								{{ item.variables === 1 ? 'variable' : 'variables' }}
-							</span>
-						</span>
-					</li>
-				</ul>
+						</div>
+					</div>
+				</div>
 				<p v-if="more && items.length > 0" class="tower-finder__note">
 					Only the first {{ items.length }} are shown. Add words to narrow the
 					search.
@@ -141,6 +190,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { towerAxios } from 'boot/axios';
 import { pathFinderStore } from 'stores/pathFinder';
+import { pathPreferencesStore, samePath } from 'stores/pathPreferences';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
 import {
 	EMPTY,
@@ -151,7 +201,7 @@ import {
 interface FoundPath {
 	kind: 'configuration' | 'constants';
 	path: Array<{ base: string; value: string }>;
-	variables: number;
+	variables?: number;
 	version?: number;
 }
 
@@ -174,6 +224,33 @@ const more = ref(false);
 const active = ref(-1);
 const searched = ref('');
 const state = ref<'idle' | 'loading' | 'done' | 'error'>('idle');
+
+const preferencesSt = pathPreferencesStore();
+
+const ofKind = (item: FoundPath) =>
+	kind.value === 'all' || item.kind === kind.value;
+
+// Nothing typed: the pinned paths, then the recent ones not pinned
+const groups = computed(() => {
+	let index = 0;
+	const entries = (list: FoundPath[]) =>
+		list.map((item) => ({ item, index: index++ }));
+	if (state.value !== 'idle') {
+		return [{ label: '', entries: entries(items.value) }];
+	}
+	const pinned = preferencesSt.pinned.filter(ofKind);
+	const recent = preferencesSt.recent
+		.filter(ofKind)
+		.filter((el) => !pinned.some((pin) => samePath(pin.path, el.path)));
+	return [
+		{ label: 'Pinned', entries: entries(pinned) },
+		{ label: 'Recent', entries: entries(recent) },
+	].filter((el) => el.entries.length > 0);
+});
+
+const options = computed(() =>
+	groups.value.flatMap((el) => el.entries.map((entry) => entry.item)),
+);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let controller: AbortController | undefined;
@@ -202,6 +279,7 @@ const search = async () => {
 	if (!q) {
 		items.value = [];
 		more.value = false;
+		active.value = -1;
 		state.value = 'idle';
 		return;
 	}
@@ -237,6 +315,7 @@ watch(
 	() => finder.open,
 	(value) => {
 		if (value) {
+			void preferencesSt.load(towerAxios);
 			void nextTick(() => document.getElementById(`${id}-field`)?.focus());
 		}
 	},
@@ -249,13 +328,13 @@ const open = (item: FoundPath) => {
 };
 
 const onKeydown = (event: KeyboardEvent) => {
-	const count = items.value.length;
+	const count = options.value.length;
 	if (event.key === 'ArrowDown' && count > 0) {
 		active.value = (active.value + 1) % count;
 	} else if (event.key === 'ArrowUp' && count > 0) {
 		active.value = (active.value - 1 + count) % count;
 	} else if (event.key === 'Enter' && active.value >= 0 && count > 0) {
-		open(items.value[active.value]!);
+		open(options.value[active.value]!);
 	} else {
 		return;
 	}

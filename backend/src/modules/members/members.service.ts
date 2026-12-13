@@ -672,5 +672,9 @@ export class MembersService implements OnModuleInit {
     await this.memberModel.findOneAndDelete({
       _id: new Types.ObjectId(userId),
     });
+    // Their pinned and recent paths (module path-preferences)
+    await this.memberModel.db
+      .collection('pathPreference')
+      .deleteOne({ member: new Types.ObjectId(userId) });
   }
 }

@@ -21,6 +21,7 @@ import { BaseConfigurationsModule } from './modules/base-configurations/base-con
 import { MaxConfigurationModule } from './modules/max-configuration/max-configuration.module';
 import { HealthController } from './health.controller';
 import { SsoModule } from './modules/sso/sso.module';
+import { PathPreferencesModule } from './modules/path-preferences/path-preferences.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { SsoModule } from './modules/sso/sso.module';
     RestConfigurationsModule,
     RolesModule,
     SsoModule,
+    PathPreferencesModule,
   ],
   providers: [],
   controllers: [HealthController],

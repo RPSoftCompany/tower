@@ -371,6 +371,58 @@ test('browses the hierarchy on a draft, and opens it at once', async ({
 	await expect(page).toHaveURL('/configuration/NAVSTAGE');
 });
 
+test('pins paths and lists them with the recent ones', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVSTAGE');
+	await expect(
+		page.getByRole('heading', { name: 'Constant variables', exact: true }),
+	).toBeVisible();
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	const pin = page.getByRole('button', { name: 'Pin this path' });
+	await expect(pin).toHaveAttribute('aria-pressed', 'false');
+	await pin.click();
+	const unpin = page.getByRole('button', { name: 'Unpin this path' });
+	await expect(unpin).toHaveAttribute('aria-pressed', 'true');
+
+	// Find path, before anything is typed
+	await page.keyboard.press('Control+k');
+	const finder = page.getByRole('dialog', { name: 'Find path' });
+	const pinned = finder.getByRole('group', { name: 'Pinned' });
+	const recent = finder.getByRole('group', { name: 'Recent' });
+	await expect(pinned.getByRole('option')).toHaveCount(1);
+	await expect(pinned.getByRole('option')).toContainText('globex');
+	// A pinned path is not listed again as recent
+	await expect(recent.getByRole('option').first()).toContainText('NAVSTAGE');
+	await expect(
+		recent
+			.getByRole('option')
+			.filter({ hasText: /NAVPROD[\s\S]*spain[\s\S]*globex/ }),
+	).toHaveCount(0);
+
+	await finder
+		.getByRole('radiogroup', { name: 'What to find' })
+		.getByText('Constants')
+		.click();
+	await expect(pinned).toHaveCount(0);
+	await recent.getByRole('option').first().click();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE');
+	await expect(
+		page.getByRole('button', { name: 'Pin this path' }),
+	).toBeVisible();
+
+	// Unpinned from the path itself
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await page.getByRole('button', { name: 'Unpin this path' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Pin this path' }),
+	).toHaveAttribute('aria-pressed', 'false');
+	await page.keyboard.press('Control+k');
+	await expect(recent.getByRole('option').first()).toContainText('globex');
+	await expect(pinned).toHaveCount(0);
+});
+
 test('asks about unsaved changes only when another path is opened', async ({
 	page,
 }) => {

@@ -376,6 +376,15 @@ archive will too.
   first about unsaved changes. States: searching, could not search (Try
   again), nothing found ("No saved path matches"), and "Only the first 20 are
   shown" when more match.
+- **Pinned and recent paths** (`stores/pathPreferences.ts`, kept per user by
+  `/pathPreferences`): a star button before Browse hierarchy, only while a
+  path is shown, named "Pin this path" or "Unpin this path", `aria-pressed`,
+  filled and in the accent colour when pinned (`pinPathButton.vue`). Each
+  path shown is recorded as recent. Find path lists them, before anything is
+  typed, in two labelled groups of the same list, Pinned then Recent (a
+  pinned path is not repeated), following its All / Configurations /
+  Constants choice. Only paths the user can open now are listed; the others
+  are kept.
 - **Browse hierarchy** (`hierarchyBrowser.vue`, the button next to Find
   path): Miller columns in a dialog, one per base of the path and one more for
   the next base ("Not in the path", on the subtle surface). Each column has
