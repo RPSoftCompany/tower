@@ -161,7 +161,7 @@ const routes: RouteRecordRaw[] = [
 					{
 						name: 'Logs',
 						path: 'logs',
-						component: () => import('pages/settings/LogsPage.vue'),
+						component: () => import('pages/settings/AuditPage.vue'),
 					},
 				],
 			},
