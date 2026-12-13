@@ -1,5 +1,6 @@
 import { decryptCredential } from '../../crypto/secrets';
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   Inject,
@@ -14,7 +15,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
 import { LoginLimiter } from './loginLimiter';
-import { compareSync } from 'bcrypt';
+import {
+  dummyVerification,
+  hashPassword,
+  passwordBytes,
+  verifyPassword,
+} from '../../crypto/passwords';
 import { randomBytes } from 'crypto';
 import { AccessTokenService } from '../access-token/access-token.service';
 import { LDAP } from '../connections/ldapConnection.schema';
@@ -27,7 +33,17 @@ import { Connection } from '../connections/connections.schema';
 import { ConnectionsModule } from '../connections/connections.module';
 import process from 'process';
 
-const isHash = (password: string) => /^\$2[aby]?\$\d\d\$.{53}$/.test(password);
+const INVALID_PASSWORD =
+  'The password must be at most 1024 bytes of valid text';
+
+/**
+ * Refuses a new password that cannot be hashed (see passwordBytes).
+ */
+const assertPassword = (password: unknown) => {
+  if (password !== undefined && password !== null && !passwordBytes(password)) {
+    throw new BadRequestException(INVALID_PASSWORD);
+  }
+};
 
 @Injectable()
 export class MembersService implements OnModuleInit {
@@ -65,7 +81,6 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when the initialization logic is completed.
    */
   async onModuleInit() {
-    await this.hashPlainPasswords();
     await this.checkIfAdminUserExists();
     this.logger.debug('Admin check finished');
   }
@@ -95,6 +110,9 @@ export class MembersService implements OnModuleInit {
     if (!admin) {
       const password =
         process.env.ADMIN_PASSWORD || randomBytes(18).toString('base64url');
+      if (!passwordBytes(password)) {
+        throw new Error(`ADMIN_PASSWORD: ${INVALID_PASSWORD}`);
+      }
 
       await this.memberModel.create({
         type: memberType.LOCAL,
@@ -114,32 +132,10 @@ export class MembersService implements OnModuleInit {
           `\nTower created the user "admin" with the password: ${password}\nIt will not be shown again.\n`,
         );
       }
-    } else if (isHash(admin.password) && compareSync('admin', admin.password)) {
+    } else if ((await verifyPassword('admin', admin.password)).valid) {
       this.logger.error('================= ERROR ===================');
       this.logger.error('  User admin still has the default password');
       this.logger.error('===========================================');
-    }
-  }
-
-  /**
-   * Hashes passwords which older versions saved as a plain text (PUT /members/:id).
-   */
-  private async hashPlainPasswords() {
-    const members = await this.memberModel.find({
-      type: { $ne: memberType.LDAP },
-      password: { $type: 'string' },
-    });
-
-    for (const member of members) {
-      if (!isHash(member.password)) {
-        try {
-          await member.save();
-        } catch (e) {
-          this.logger.error(
-            `Cannot hash the password of ${member.username}: ${e.message}`,
-          );
-        }
-      }
     }
   }
 
@@ -219,6 +215,8 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<Object>} A promise that resolves with the created member object.
    */
   async create(createMemberDto: CreateMemberDto) {
+    assertPassword(createMemberDto.password);
+
     return CRUDExceptionWrapper(async () => {
       return await this.memberModel.create({
         ...createMemberDto,
@@ -337,18 +335,19 @@ export class MembersService implements OnModuleInit {
     values: object,
     currentTokenId?: string,
   ) {
-    const oldPassword = member.password;
+    const newPassword = values['password'];
+    assertPassword(newPassword);
+
+    // The same password again keeps the hash and the sessions
+    const passwordChanged =
+      newPassword !== undefined &&
+      !(await verifyPassword(newPassword, member.password)).valid;
 
     for (const key in values) {
-      if (key !== '_id') {
+      if (key !== '_id' && (key !== 'password' || passwordChanged)) {
         member[key] = values[key];
       }
     }
-
-    const newPassword = member.password;
-    const passwordChanged =
-      newPassword !== oldPassword &&
-      !(isHash(oldPassword) && compareSync(`${newPassword}`, oldPassword));
 
     // It has to be a save, other methods do not hash the password
     const saved = await member.save();
@@ -472,7 +471,7 @@ export class MembersService implements OnModuleInit {
     include?: string,
   ) {
     // Basic auth does not go through the LoginDto validation
-    if (!loginDto.password) {
+    if (!loginDto.password || !passwordBytes(loginDto.password)) {
       throw new HttpException(
         'Invalid username or password',
         HttpStatus.UNAUTHORIZED,
@@ -487,6 +486,7 @@ export class MembersService implements OnModuleInit {
 
     // SSO members have no usable password, they can log in only through SSO
     if (member?.type === memberType.OPEN_ID) {
+      await dummyVerification(loginDto.password);
       throw new HttpException(
         'Invalid username or password',
         HttpStatus.UNAUTHORIZED,
@@ -558,16 +558,17 @@ export class MembersService implements OnModuleInit {
 
       let passwordValid = true;
 
-      try {
-        if (!validLdapAuth) {
-          passwordValid = compareSync(loginDto.password, member.password);
-        }
-      } catch (e) {
-        this.logger.error(e);
-        throw new HttpException(
-          'Invalid username or password',
-          HttpStatus.UNAUTHORIZED,
+      if (!validLdapAuth) {
+        const checked = await verifyPassword(
+          loginDto.password,
+          member.password,
         );
+        passwordValid = checked.valid;
+
+        // Made with other parameters: replaced, now that it is known
+        if (checked.outdated) {
+          await this.rehash(member, loginDto.password);
+        }
       }
 
       if (!passwordValid) {
@@ -616,9 +617,34 @@ export class MembersService implements OnModuleInit {
         HttpStatus.UNAUTHORIZED,
       );
     } else {
+      // Unknown user: the same work as a check, so that the time does not
+      // tell whether the username exists
+      if (!validLdapAuth) {
+        await dummyVerification(loginDto.password);
+      }
+
       throw new HttpException(
         'Invalid username or password',
         HttpStatus.UNAUTHORIZED,
+      );
+    }
+  }
+
+  /**
+   * Replaces the hash of a password made with other parameters. Only the hash
+   * changes, if the password is still the same.
+   */
+  private async rehash(member: MemberDocument, password: string) {
+    try {
+      const hash = await hashPassword(password);
+      await this.memberModel.updateOne(
+        { _id: member._id, password: member.password },
+        { $set: { password: hash } },
+      );
+      member.password = hash;
+    } catch (e) {
+      this.logger.error(
+        `Cannot update the password hash of ${member.username}: ${e.message}`,
       );
     }
   }

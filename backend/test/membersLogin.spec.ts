@@ -1,4 +1,4 @@
-import { hashSync } from 'bcrypt';
+import * as passwords from '../src/crypto/passwords';
 import { MembersService } from '../src/modules/members/members.service';
 
 // Unit test: no database or running backend needed.
@@ -17,13 +17,13 @@ function serviceFor(member: any) {
   );
 }
 
-function memberWith(type: string, password: string) {
+async function memberWith(type: string, password: string) {
   return {
     id: '1',
     username: 'user',
     type,
     groups: [],
-    password: hashSync(password, 4),
+    password: await passwords.hashPassword(password),
     save: jest.fn(),
   } as any;
 }
@@ -38,7 +38,7 @@ describe('MembersService.login', () => {
   it.each([false, true])(
     'rejects an empty password for an SSO member (issueToken: %s)',
     async (issueToken) => {
-      const member = memberWith('openId', '');
+      const member = await memberWith('openId', '');
 
       await expect(
         serviceFor(member).login(
@@ -50,7 +50,7 @@ describe('MembersService.login', () => {
   );
 
   it('rejects a matching password for an SSO member without locking it', async () => {
-    const member = memberWith('openId', 'secret');
+    const member = await memberWith('openId', 'secret');
 
     await expect(
       serviceFor(member).login({ username: 'user', password: 'secret' }, false),
@@ -62,7 +62,7 @@ describe('MembersService.login', () => {
     'rejects password %p for a local member with an empty password',
     async (password) => {
       await expect(
-        serviceFor(memberWith('local', '')).login(
+        serviceFor(await memberWith('local', '')).login(
           { username: 'user', password },
           false,
         ),
@@ -72,15 +72,44 @@ describe('MembersService.login', () => {
 
   it('rejects a wrong password for a local member', async () => {
     await expect(
-      serviceFor(memberWith('local', 'secret')).login(
+      serviceFor(await memberWith('local', 'secret')).login(
         { username: 'user', password: 'wrong' },
         false,
       ),
     ).rejects.toMatchObject(invalidCredentials);
   });
 
+  it('does the work of a check for an unknown username', async () => {
+    const dummy = jest.spyOn(passwords, 'dummyVerification');
+    await expect(
+      serviceFor(null).login({ username: 'nobody', password: 'x' }, false),
+    ).rejects.toMatchObject(invalidCredentials);
+    expect(dummy).toHaveBeenCalledWith('x');
+    dummy.mockRestore();
+  });
+
+  it('refuses a password that cannot be hashed without checking it', async () => {
+    const member = await memberWith('local', 'secret');
+    const verify = jest.spyOn(passwords, 'verifyPassword');
+    for (const password of ['x'.repeat(1025), 'a\ud800']) {
+      await expect(
+        serviceFor(member).login({ username: 'user', password }, false),
+      ).rejects.toMatchObject(invalidCredentials);
+    }
+    expect(verify).not.toHaveBeenCalled();
+    verify.mockRestore();
+  });
+
+  it('never accepts a stored value that is not a hash', async () => {
+    const member = await memberWith('local', 'secret');
+    member.password = 'secret';
+    await expect(
+      serviceFor(member).login({ username: 'user', password: 'secret' }, false),
+    ).rejects.toMatchObject(invalidCredentials);
+  });
+
   it('accepts the right password for a local member', async () => {
-    const member = memberWith('local', 'secret');
+    const member = await memberWith('local', 'secret');
 
     await expect(
       serviceFor(member).login({ username: 'user', password: 'secret' }, false),

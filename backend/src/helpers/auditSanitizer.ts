@@ -394,6 +394,7 @@ export const PERMITTED_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   'Invalid system id',
   'Invalid user',
   'Invalid username or password',
+  'The password must be at most 1024 bytes of valid text',
   'Invalid value for type list',
   'Model filter is mandatory',
   'No configuration has these base values',

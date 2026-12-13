@@ -121,6 +121,7 @@ export class AccessTokenService {
       {
         $project: {
           userId: true,
+          ttl: true,
           expirationDate: {
             $dateAdd: {
               startDate: '$created',
@@ -131,16 +132,10 @@ export class AccessTokenService {
         },
       },
       {
+        // Valid until it expires; technical tokens (ttl -1) never expire
         $match: {
           $expr: {
-            $or: [
-              {
-                $lte: ['expirationDate', '$$NOW'],
-              },
-              {
-                ttl: -1,
-              },
-            ],
+            $or: [{ $eq: ['$ttl', -1] }, { $gt: ['$expirationDate', '$$NOW'] }],
           },
         },
       },

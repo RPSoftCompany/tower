@@ -266,8 +266,24 @@ it. Index entries with another key id make password search fail with
 ### 7.4 Tower user passwords
 
 Argon2id from Node's built-in `crypto.argon2` (present in Node 26, which
-Tower requires; no native dependency). Not related to the keyring. Details in
-Phase C.
+Tower requires; no native dependency). Not related to the keyring.
+
+- Parameters: 64 MiB, 3 passes, 4 lanes, 16-byte random salt, 32-byte hash
+  (the second recommended option of RFC 9106), stored as a PHC string
+  `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>`. A stored hash is verified
+  with its own parameters, accepted only within limits (memory 8 to 256 MiB,
+  1 to 10 passes, 1 to 16 lanes), and replaced at the next successful login
+  when they differ from the current ones.
+- At most 4 hashes run at once in an instance; others wait.
+- Passwords are at most 1024 bytes of valid UTF-8 text (no unpaired
+  surrogates), at login and when set; `ADMIN_PASSWORD` too.
+- A password is hashed whenever the field changes (Mongoose `isModified`),
+  never according to what the value looks like. Setting the same password
+  again keeps the hash and the sessions.
+- A login for an unknown username, an SSO member, or a stored value that is
+  not a valid hash does the work of one verification and fails.
+- Basic authentication verifies the password on every request; there is no
+  cache of verified credentials.
 
 ## 8. Incompatible databases (Tower 3.x)
 
@@ -483,9 +499,17 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
   `valueState: 'unreadable'`; `/v1`, deliveries and Hooks refuse to use it,
   and a save that would store it again is refused.
 
+### Phase C: authentication (implemented)
+
+- Argon2id as in section 7.4 (`backend/src/crypto/passwords.ts`); bcrypt and
+  the hashing of plain-text passwords of 3.x at startup are removed.
+- The expiry of access tokens is checked against their record: the query
+  compared the text `'expirationDate'` with the date, which was always true,
+  so a record never expired a session (the signed `exp` of the JWT still
+  did). Technical tokens (`ttl` -1) do not expire.
+
 ### Left for later phases
 
-- Phase C: Argon2id, the expiry of access tokens (`validateToken`).
 - Phase D: save responses still contain ciphertext, and reads of
   configurations and constants return plaintext passwords; reveal on
   demand, keep/replace/remove operations, the UI for unreadable values,
