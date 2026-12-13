@@ -72,150 +72,90 @@ not see (see decision 3).
 
 ## What saving starts
 
-| Save | Then, in the background (100 ms after the commit) |
+| Save | Then |
 |---|---|
-| Configuration (also restore and promotion, which save a new version) | `afterCreate` hook; deliveries of that version |
-| Constant variables (also the first ones of these bases) | for each configuration they apply to, one after another: `afterCreate` hook, deliveries of the latest version |
+| Configuration (also restore and promotion, which save a new version) | `afterCreate` hook, in the background; deliveries of that version, recorded before the answer and run in order |
+| Constant variables (also the first ones of these bases) | in the background, for each configuration they apply to: `afterCreate` hook; then deliveries of the latest version of each, recorded together and run in order |
 | Connection settings | nothing is delivered |
 | Deleting a connection or a definition | nothing is deleted at the destination |
 
-Deliveries are planned when the configuration is saved (`planDelivery`) and run
-in the background (`executeDelivery`), as before. Nothing is rolled back and
-nothing is retried. Saving a configuration answers with `__delivery`, the plan:
+Deliveries are records (`modules/executions`, collection `execution`), which
+are also their queue. Saving plans the deliveries (`planDelivery`: every
+matching definition of every SCP and Kubernetes connection) and records them,
+then they run in the background. Nothing is rolled back and nothing is retried
+by itself. Saving a configuration answers with `__delivery`, the records it
+started.
 
-- `pending`: will run after the save;
-- `failed`: will not be sent, for a reason known before sending, such as a
-  Secret name that is not valid;
-- `skipped`: the connection is disabled.
+A record holds its id, the id shared by everything one save or redelivery
+started (`correlationId`), what started it (`trigger`: `configuration`,
+`constantVariables` or `redelivery`), the user, the integration, connection
+and definition (its position, from 1), the destination and its key, the
+configuration id, base values and version, its effective revision, the times
+it was created, started and ended, its outcome and a sanitized error. It never
+holds values of variables, payloads, credentials or Secret contents.
 
-Admins get the integration, connection id, definition (its position, from 1),
-destination, configuration id and version, outcome and reason. Other users get
-only the integration and outcome. The final outcome of every delivery
-(`succeeded`, `failed`, `skipped`) is an entry of the audit log (`entity:
-delivery`, `url`: the destination, `method`: the integration), kept as long as
-other entries (`AUDIT_TTL` days); failures are also logged. Entries never
-contain credentials or values of variables. Error messages are classified where
-the answer says so (401, 403, other status, no connection, timeout, template
-not rendered) and credentials are removed from them.
-
-Kubernetes and SCP run at the same time, each in its own order: connections in
-the order of the database, their definitions in list order. Every matching
-definition runs; a failure does not stop the next one. Definitions writing to
-the same destination overwrite each other in that order.
-
-## Matching definitions
-
-Kubernetes Secret definitions, SCP uploads, and AWS Secrets Manager and Azure
-Key Vault rules match configurations the same way (`matchesDefinition`), for
-every base that exists:
-
-| Definition value | Matches |
+| Outcome | Meaning |
 |---|---|
-| A specific value | only that value |
-| `null` (Any value) | any value, including none |
-| Missing, or an empty string (Empty value only) | only configurations without a value for that base |
+| `pending` | waits for earlier deliveries to its destination |
+| `running` | being sent by an instance |
+| `succeeded` | the destination accepted it; it says nothing about the destination later |
+| `failed` | not delivered: refused by the destination, not reachable, or not sendable (a Secret name that is not valid, a template that no longer exists) |
+| `unknown` | sent, but no answer arrived (timeout, connection reset, the instance stopped); the destination may or may not have it |
+| `skipped` | the connection is disabled, or the definition changed or was removed after it was started |
+| `refused` | the user who started it may no longer deliver the configuration |
 
-A missing value never means any value. Adding a base therefore changes no
-match: existing definitions have no value for it, and match the configurations
-that have none, as all existing configurations do. Only bases that exist are
-compared: a value of a deleted base is ignored, so a definition limited by it
-matches more configurations; the base model page lists these effects before a
-deletion is saved. Vault tokens of base values are pairs of a base and a value,
-and are not matched this way.
+Error messages are classified where the answer says so (401, 403, other
+status, no connection, timeout, template not rendered) and credentials are
+removed from them. Records are kept `EXECUTION_TTL` days (30 by default).
 
-The order of the bases does not change matching or Secret names; it changes
-constant variable inheritance.
+**Order.** Deliveries to one destination run one after another, in the order
+they were started; different destinations run at the same time. A destination
+is identified by a key: Kubernetes, the scheme, host, port and path of the
+cluster URL, the namespace and the Secret name; SCP, the host, port and path.
+Connections and definitions that write to the same destination share it.
+Sequences are numbered in the transaction that records them, so one
+destination's records are committed in their order. An instance runs a
+destination only while it holds its lease, a document of
+`executionDestination` renewed while it runs (2 minutes); every instance looks
+for work when it records some and every 5 seconds. A record left running by an
+instance whose lease ran out becomes `unknown`. This needs only MongoDB, works
+with several instances and is no global lock.
 
-### Definitions saved before 4.0.0
+**When a delivery runs**, it uses the version saved, with the constant
+variables and secrets as they are then, and is checked again: the user who
+started it must still exist, not be blocked, have `configuration.modify`
+(`constantVariable.modify` for a constant-variables save) and the
+`configurationModel` roles of the configuration where they exist, and its
+secrets must be within the allowed prefixes; otherwise it is `refused`. The
+definition must still match the configuration and write to the same
+destination; otherwise it is `skipped`.
 
-At startup, `migrateMatching` rewrites, once, the definitions of connections
-not yet marked with `matching: 2`, so that they match what they matched, where
-the current rules can express it (`migratedDefinition`). Connections saved
-through the API are marked. The rewrite is idempotent and safe with several
-instances.
+**Effective revision**: `<version>.<changes>`, where changes is the sum of the
+versions of the constant variables that apply to the configuration, which only
+grows. Two deliveries of one version with different constants have different
+revisions.
 
-| Integration | Before | Rewritten | What changes |
-|---|---|---|---|
-| SCP | `null` meant "no value" (an exact match) | `null` becomes missing | nothing |
-| AWS, Azure | missing or empty meant any value; bases a configuration does not use were not checked | missing or empty becomes `null` | a value no longer also matches configurations without a value for that base |
-| Kubernetes | missing matched nothing | unchanged | such definitions now match configurations without a value for that base, and deliver to them |
+**API.**
 
-API clients that send definitions must use these rules: in an AWS or Azure
-rule, a base left out now means Empty value only, not any value.
-
-## Kubernetes
-
-- Secret name: the definition's name, or the value of the last base the
-  configuration uses (bases in the order of the database), with `{Base}`
-  replaced by the base value (every occurrence) and lowercased, as before. A
-  `{Base}` for a base the configuration does not use, or a resulting name that
-  is not an RFC 1123 subdomain (at most 253 characters), is an error: nothing is
-  sent and nothing is renamed.
-- Namespace: an RFC 1123 label (at most 63 characters), checked when saving the
-  connection, testing it and delivering.
-- URLs: `<cluster URL>/api/v1/namespaces/<namespace>/secrets[/<name>]`; the
-  cluster URL is used as saved (paths of proxies and ports keep working), the
-  namespace and the name are encoded as path segments.
-- All variables: `POST` when the Secret does not exist, otherwise `PUT`, which
-  replaces its data. One key from a template: `POST`, or a merge `PATCH` of that
-  key only.
-- Requests time out after 30 seconds.
-
-## Activation
-
-All connections have `enabled`. LDAP and Vault use it as before. For SCP,
-Kubernetes, AWS Secrets Manager and Azure Key Vault only an explicit `false`
-disables a connection; connections saved without the flag stay active. The UI
-saves `true` and has no switch for these connections. A disabled connection can
-still be edited and tested.
-
-## Credentials of connections
-
-| Connection | Credentials |
-|---|---|
-| LDAP | `bindCredentials` |
-| Vault | `globalToken`, `token` of each entry of `tokens` |
-| SCP | `password`, `key` |
-| AWS Secrets Manager | `secretAccessKey` |
-| Azure Key Vault | `clientSecret` |
-| Kubernetes | `token` |
-
-They are encrypted when saved (AES-256-GCM with `SECRET`) and decrypted only
-in the backend. They are write-only:
-
-- Responses (`GET /connections`, `GET /connections/:id`, `PATCH /connections`)
-  never contain them. Each is replaced with `<field>Configured`, true when one
-  is saved and can be decrypted; Vault tokens have `tokenConfigured`. With a
-  `fields` filter, a credential not read has no flag.
-- In `PATCH /connections`, a credential left out keeps the saved one, a string
-  replaces it, `null` removes it (refused where it is required, such as the
-  Kubernetes token), and an empty string or another type is refused with 400.
-  A Vault token entry without `token` keeps the token saved for the same base
-  value; an entry left out of the list is removed.
-- `POST /connections/testConnection?type=...` with the `_id` of a saved
-  connection of that type uses the saved credentials for those left out. The
-  answer and its errors never contain them, and nothing is saved, also when a
-  new credential is tested. An `_id` of another type, or an unknown type, is
-  refused. The saved SCP fingerprint is used only for the saved host and port.
-- Requests are audited with credentials masked.
-
-Only admins can read, change and test connections. An admin can test a saved
-credential against another URL; that is no more than saving the URL, which
-uses the credential at the next delivery, and both are audited.
-
-## Changing connections
-
-`PATCH /connections` changes only listed fields of each type, so other fields
-of the document (for example `system`) cannot be changed. An `_id` of a
-connection of another type, a type that does not exist or a missing connection
-is refused with 400. An empty list of definitions is not saved, as before.
-Empty strings of other fields are saved (before they were ignored).
+- `GET /executions?filter=` and `GET /executions/count?filter=` (role
+  `configuration.view`): records of configurations the user may see, the
+  newest first; at most 1000 at a time.
+- `GET /executions/destinations?bases=` (`configuration.view`): the latest
+  version of the configuration of those base values, and each destination its
+  definitions match now, with the latest delivery and the latest that
+  succeeded.
+- `POST /executions/redeliver` with `bases` and, for one destination,
+  `destinationKey` (`configuration.view` and `configuration.modify`, and the
+  `configurationModel` roles): delivers the latest version again, as the
+  definitions match it now. No version is created; earlier records stay.
+  Secrets outside their allowed prefixes refuse it with 400, before anything
+  is recorded.
 
 ## Approved decisions
 
 Eight architectural decisions were approved on 2026-12-13 and replace the
-open questions this document listed. Decisions 1 and 2 and optimistic
-concurrency (8) are implemented, decision 3 except rechecks at delivery; the others are not yet: the sections above describe the current behaviour, and
+open questions this document listed. Decisions 1, 2, 3, 5, 6 and 8 are
+implemented, except for Hooks (see 8); decisions 4 and 7 are not yet: the sections above describe the current behaviour, and
 each decision says how it differs ("Current gap"). When a decision is
 implemented, the sections above are updated and its gap is removed.
 
@@ -279,10 +219,8 @@ Implemented:
   that reads them (see Resolution and detail 9), when a configuration or
   constant variables are saved and when a secret is read.
 
-Current gap:
-
-- Deliveries are not rechecked when they run (see detail 8); they run 100 ms
-  after the save, with the roles of the save.
+- Deliveries are checked again when they run, with the roles the user has
+  then (see What saving starts).
 
 ### 4. Sensitive values in Hooks
 
@@ -317,9 +255,9 @@ identifiable. A successful record states the outcome of that execution only,
 not that the destination still holds that content. Reading follows existing
 authorization; ordinary users cannot change records.
 
-Current gap: outcomes are audit-log entries (`entity: delivery`), admin-only,
-kept `AUDIT_TTL` days; the configuration page shows only the plan of the save
-just made (`__delivery`).
+Implemented for SCP and Kubernetes (see What saving starts): the Deliveries
+panel of the configuration page and the Deliveries page. Hooks are not
+recorded yet; they belong to decision 4.
 
 ### 6. Manual redelivery only
 
@@ -335,7 +273,8 @@ manual rollback at the destination, and compensation of successful
 operations. Restoring a configuration version remains a Tower operation and is
 not a rollback of a delivery.
 
-Current gap: no redelivery; a new delivery needs a new save.
+Implemented: `POST /executions/redeliver`, and "Deliver again" in the
+Deliveries panel, for one destination or all, after a confirmation.
 
 ### 7. Sensitive Hook headers
 
@@ -391,18 +330,17 @@ newer version changed (values of passwords masked), with "Save my changes as
 version #n" (an explicit save based on the newer version) and "Discard my
 changes and load version #n".
 
-Current gap (ordering): deliveries of one save run Kubernetes and SCP
-concurrently, in definition order, in the process that saved; two saves can
-deliver in either order.
+Ordering is implemented for SCP and Kubernetes (see What saving starts).
+Current gap: Hooks still run in the background of the save, unordered; their
+boundary (detail 10) comes with decision 4.
 
 ## Implementation details to establish
 
 The decisions are approved; these details are not. Each has a proposal to
 review.
 
-1. **Retention of execution records.** Proposed: 30 days by default,
-   configurable by administrators (a TTL index, as for the audit log, with its
-   own setting).
+1. **Retention of execution records.** Done: 30 days by default,
+   `EXECUTION_TTL` days (a TTL index, as for the audit log).
 2. **Migration of Hook headers.** Proposed: every existing header becomes
    sensitive and is encrypted at startup. Administrators reclassify ordinary
    ones by entering their value again.
@@ -419,20 +357,24 @@ review.
    per key, and an instance takes the oldest pending record of a key only when
    no record of that key is running, with an atomic update and a lease that
    expires if the instance stops. This uses MongoDB only, works with several
-   instances and needs no global lock.
+   instances and needs no global lock. Done, with the lease in a document per
+   destination rather than in the records, and sequences numbered in the
+   transaction that records them.
 5. **Effective revision and delivery sequence.** Proposed: the configuration
    version plus a counter of the latest constant-variable change that applies
    to it; the sequence of a destination orders operations, whichever revision
-   they carry.
+   they carry. Done: `<version>.<changes>`, changes being the sum of the
+   versions of the constant variables that apply.
 6. **Conflict resolution in the UI.** Done as proposed, see decision 8.
 7. **Ambiguous outcomes.** Proposed: an outcome `unknown` when a request was
    sent and no answer arrived (timeout, connection lost); it is never shown as
-   failed or succeeded.
+   failed or succeeded. Done.
 8. **Consistency between check, save and delivery.** Proposed: the
    authorization check and the revision check run inside the save transaction,
    and the delivery uses the revision saved there, rechecking decision 3 with
    the initiating user's roles at execution time. If the roles were removed in
-   between, the execution is refused and recorded.
+   between, the execution is refused and recorded. Done: the roles are read
+   again from the user's groups when the delivery runs.
 9. **Authorization of external secrets** (decision 3). Tower has no access
    rules for secrets; the credential that matches a configuration decides what
    can be read. Proposed: secrets are resolved only with credentials whose

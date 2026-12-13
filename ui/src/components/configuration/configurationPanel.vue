@@ -176,7 +176,6 @@
 			/>
 			<delivery-notice
 				v-if="delivery"
-				:admin="userSt.hasAdminRights"
 				:deliveries="delivery.items"
 				:version="delivery.version"
 				@dismiss="delivery = null"
@@ -431,6 +430,14 @@
 			@promote="promoteConfiguration"
 			@restore="fullRevert"
 		/>
+		<deliveries-panel
+			v-if="deliveriesOpen"
+			:bases="deliveryBases"
+			:can-redeliver="userCanModify"
+			:version="versionSummary?.version"
+			class="tw:flex-none"
+			@close="deliveriesOpen = false"
+		/>
 	</div>
 </template>
 
@@ -461,6 +468,7 @@ import {
 import ConfigurationVariableRow from 'components/configuration/configurationVariableRow.vue';
 import NewConfigurationVariablePanel from 'components/configuration/newConfigurationVariablePanel.vue';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
+import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { Import, ImportDetails } from 'components/models';
@@ -529,6 +537,8 @@ const adding = ref(false);
 
 // The history panel is open, and an earlier version is being loaded in it
 const historyOpen = ref(false);
+// The deliveries panel is open, in the place of the history
+const deliveriesOpen = ref(false);
 const historyLoading = ref(false);
 const historyError = ref(false);
 
@@ -951,6 +961,7 @@ const getConfiguration = async () => {
 	adding.value = false;
 	loadError.value = false;
 	historyOpen.value = false;
+	deliveriesOpen.value = false;
 	configurationVariables.value = null;
 	constVariables.value = [];
 	configurationModelRules.value = [];
@@ -1954,9 +1965,30 @@ const startAdding = () => {
 const toggleHistory = () => {
 	historyOpen.value = !historyOpen.value;
 	if (historyOpen.value) {
+		deliveriesOpen.value = false;
 		version.value = latestIndex.value;
 	}
 };
+
+/**
+ * Opens or closes the deliveries of the configuration
+ */
+const toggleDeliveries = () => {
+	deliveriesOpen.value = !deliveriesOpen.value;
+	if (deliveriesOpen.value) {
+		historyOpen.value = false;
+	}
+};
+
+// Values of every base of the configuration, null for those it has none
+const deliveryBases = computed(() => {
+	const bases: Record<string, string | null> = {};
+	for (const base of baseSt.getBases) {
+		bases[base.name] =
+			props.configModel.find((el) => el.base === base.name)?.name ?? null;
+	}
+	return bases;
+});
 
 /**
  * There is at least one saved version to show in the history
@@ -2119,6 +2151,8 @@ defineExpose({
 	toggleHistory,
 	historyOpen,
 	hasHistory,
+	toggleDeliveries,
+	deliveriesOpen,
 	importConfiguration,
 	exportConfiguration,
 	importEnabled,

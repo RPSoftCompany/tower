@@ -44,7 +44,9 @@ test('is read-only for users who can only view it', async ({ page }) => {
 	await expect(page.getByLabel('New variable name')).toHaveCount(0);
 });
 
-test('says which deliveries saving started', async ({ page }) => {
+test('follows the deliveries saving started, and delivers again', async ({
+	page,
+}) => {
 	const token = await getAdminToken();
 	const model = await api(
 		'POST',
@@ -91,24 +93,58 @@ test('says which deliveries saving started', async ({ page }) => {
 
 		const notice = page.getByTestId('delivery-notice');
 		await expect(notice.getByText('Version #1 saved')).toBeVisible();
-		await expect(notice.getByRole('status')).toHaveText(
-			'1 delivery started, 1 not sent.',
-		);
 		await expect(notice.getByText('qa-delivery/qa-app')).toBeVisible();
-		await expect(notice.getByText('Started', { exact: true })).toBeVisible();
 		await expect(
-			notice.getByText(/Not sent: "not_valid" is not a valid Secret name/),
+			notice.getByText(/Failed: "not_valid" is not a valid Secret name/),
 		).toBeVisible();
+		// The outcome follows, once the cluster did not answer
+		await expect(notice.getByRole('status')).toHaveText('2 failed.', {
+			timeout: 15_000,
+		});
+		await expect(notice.getByText(/Failed: Could not connect/)).toBeVisible();
 		await expect(notice).not.toContainText('qa-delivery-token');
 		await expect(
-			notice.getByRole('link', { name: 'Settings › Logs' }),
+			notice.getByRole('link', { name: 'Deliveries' }),
 		).toBeVisible();
 
-		// Stays until dismissed, also after the toast
-		await notice
-			.getByRole('button', { name: 'Dismiss the delivery summary' })
+		// The destinations of the configuration, beside it
+		await page.getByRole('button', { name: 'Deliveries' }).click();
+		const panel = page.getByRole('complementary', { name: 'Deliveries' });
+		const destinations = panel.getByRole('list', { name: 'Destinations' });
+		await expect(destinations.getByRole('listitem')).toHaveCount(2);
+		await expect(panel.getByText('Never delivered successfully')).toHaveCount(
+			2,
+		);
+		await expect(
+			panel.getByText(/"not_valid" is not a valid Secret name/),
+		).toBeVisible();
+		// Only the destination that can be sent to
+		await expect(
+			panel.getByRole('button', { name: /^Deliver again to/ }),
+		).toHaveCount(1);
+
+		await panel
+			.getByRole('button', { name: 'Deliver again to qa-delivery/qa-app' })
 			.click();
-		await expect(notice).toBeHidden();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toContainText('No version is created');
+		await dialog.getByRole('button', { name: 'Deliver again' }).click();
+		await expect(page.getByText('1 delivery started')).toBeVisible();
+
+		// Every delivery of the configuration, on the page of all of them
+		await panel
+			.getByRole('link', { name: 'All deliveries of this configuration' })
+			.click();
+		await expect(page).toHaveURL(/\/deliveries\?bases=/);
+		await expect(page.getByText('3 deliveries')).toBeVisible();
+		await expect(page.getByText('Delivered again')).toBeVisible();
+		await page.getByRole('combobox', { name: 'Started by' }).click();
+		await page.getByRole('option', { name: 'Delivered again' }).click();
+		await expect(page.getByText('1 delivery', { exact: true })).toBeVisible();
+		await page
+			.getByRole('button', { name: /^Show all deliveries, not only/ })
+			.click();
+		await expect(page).toHaveURL(/\/deliveries$/);
 	} finally {
 		await api('DELETE', `/connections/${connection._id}`, null, token);
 		await api('DELETE', `/configurationModels/${model._id}`, null, token).catch(

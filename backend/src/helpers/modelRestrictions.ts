@@ -57,3 +57,44 @@ export const getHiddenModels = (
           const [, base, name] = MODEL_VIEW_ROLE.exec(role.name);
           return { base, name };
         });
+
+/**
+ * Why a user may not view, or modify, the configuration of these base values,
+ * or undefined when they may. A model is restricted only where its role
+ * exists.
+ *
+ * @param {string[]} modelRoles - Names of all existing roles which match MODEL_ROLE.
+ */
+export const modelAccessError = (
+  modelRoles: string[],
+  userRoles: string[],
+  bases: Record<string, unknown>,
+  modify: boolean,
+): string | undefined => {
+  if (userRoles.includes('admin')) {
+    return undefined;
+  }
+
+  for (const [base, value] of Object.entries(bases ?? {})) {
+    if (!value) {
+      continue;
+    }
+
+    const role = `configurationModel.${base}.${value}`;
+    if (
+      modelRoles.includes(`${role}.view`) &&
+      !userRoles.includes(`${role}.view`)
+    ) {
+      return `Not allowed to view configurations of ${base} ${value}`;
+    }
+    if (
+      modify &&
+      modelRoles.includes(`${role}.modify`) &&
+      !userRoles.includes(`${role}.modify`)
+    ) {
+      return `Not allowed to modify configurations of ${base} ${value}`;
+    }
+  }
+
+  return undefined;
+};

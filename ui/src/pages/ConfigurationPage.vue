@@ -100,6 +100,16 @@
 							@click="toggleHistory"
 						/>
 						<q-btn
+							v-if="hasHistory && configurationPanel"
+							:aria-pressed="deliveriesOpen"
+							:class="{ 'tower-btn-secondary--on': deliveriesOpen }"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_local_shipping"
+							label="Deliveries"
+							@click="toggleDeliveries"
+						/>
+						<q-btn
 							v-if="
 								promotionCandidates.length > 0 &&
 								basesCount === Object.keys(baseModelComputed).length &&
@@ -249,6 +259,14 @@ const historyOpen = computed(() => !!currentPanel.value?.historyOpen);
 /**
  * Opens or closes the history panel
  */
+const deliveriesOpen = computed(
+	() => !!configurationPanel.value?.deliveriesOpen,
+);
+
+const toggleDeliveries = () => {
+	configurationPanel.value?.toggleDeliveries();
+};
+
 const toggleHistory = () => {
 	currentPanel.value?.toggleHistory();
 };

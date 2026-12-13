@@ -38,10 +38,10 @@ import { ConfigurationModel } from '../configuration-models/configuration-models
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
 import { runInBackground } from '../../helpers/backgroundHelper';
-import { DeliveryPlan } from '../connections/delivery';
 import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
+import { ExecutionsService } from '../executions/executions.service';
 import { V1Service } from '../v1/v1.service';
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
 import { MaxConfigurationModule } from '../max-configuration/max-configuration.module';
@@ -71,6 +71,8 @@ export class ConfigurationsService implements OnModuleInit {
     private readonly hooksService: HooksService,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
+    @Inject(forwardRef(() => ExecutionsService))
+    private readonly executionsService: ExecutionsService,
     @Inject(forwardRef(() => V1Service))
     private readonly v1Service: V1Service,
   ) {}
@@ -634,37 +636,22 @@ export class ConfigurationsService implements OnModuleInit {
         ),
       );
 
-      // Saved: an error after this must not look like a failed save
-      let plan: DeliveryPlan;
+      // Saved: an error after this must not look like a failed save. The
+      // deliveries are recorded and run in the background, in order
+      let started: any[];
       try {
-        plan = await this.connectionsService.planDelivery(out.saved);
-      } catch (e) {
-        this.logger.error(`Deliveries could not be planned: ${e.message}`);
-      }
-
-      // Runs as before, after the save; the outcomes are in the audit log
-      runInBackground(this.logger, () =>
-        this.connectionsService.deliverConfiguration(
-          userRoles,
-          out.saved,
+        started = await this.executionsService.enqueue(
+          [out.saved],
           'configuration',
           userId,
-          plan,
-        ),
-      );
+        );
+      } catch (e) {
+        this.logger.error(`Deliveries could not be started: ${e.message}`);
+      }
 
-      // Destinations are settings of connections, which only admins can read
-      const admin = userRoles.includes('admin');
       return {
         ...out.saved.toJSON(),
-        __delivery: plan?.operations.map((el) =>
-          admin
-            ? { ...el.result }
-            : {
-                integration: el.result.integration,
-                outcome: el.result.outcome,
-              },
-        ),
+        __delivery: started,
       } as Configuration;
     } finally {
       await session.endSession();

@@ -21,6 +21,7 @@ import {
 } from '../constant-variables/constant-variables.schema';
 import { HooksModule } from '../hooks/hooks.module';
 import { ConnectionsModule } from '../connections/connections.module';
+import { ExecutionsModule } from '../executions/executions.module';
 import { V1Module } from '../v1/v1.module';
 import {
   maxConfiguration,
@@ -47,6 +48,7 @@ import {
     ]),
     HooksModule,
     forwardRef(() => ConnectionsModule),
+    forwardRef(() => ExecutionsModule),
     forwardRef(() => V1Module),
   ],
   controllers: [ConfigurationsController],

@@ -7,6 +7,7 @@ import { AccessTokenModule } from './modules/access-token/access-token.module';
 import { GroupsModule } from './modules/groups/groups.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { ConnectionsModule } from './modules/connections/connections.module';
+import { ExecutionsModule } from './modules/executions/executions.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ConfigurationModelsModule } from './modules/configuration-models/configuration-models.module';
 import { ConfigurationsModule } from './modules/configurations/configurations.module';
@@ -31,6 +32,7 @@ import { SsoModule } from './modules/sso/sso.module';
     MaxConfigurationModule,
     V1Module,
     ConnectionsModule,
+    ExecutionsModule,
     MembersModule,
     AccessTokenModule,
     BaseConfigurationsModule,

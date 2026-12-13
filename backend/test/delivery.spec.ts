@@ -5,6 +5,8 @@ import { ConnectionsService } from '../src/modules/connections/connections.servi
 import {
   configurationBasesOf,
   deliveryErrorOf,
+  destinationKeyOf,
+  isAmbiguousError,
   kubernetesNamespaceError,
   kubernetesSecretName,
   kubernetesSecretsUrl,
@@ -121,7 +123,6 @@ describe('Delivery of configurations', () => {
   let service: any;
   let v1: any;
   let connections: any[];
-  let audits: any[];
   let constants: any[];
 
   beforeAll(async () => {
@@ -146,7 +147,6 @@ describe('Delivery of configurations', () => {
     cluster.requests.length = 0;
     cluster.existing.clear();
     cluster.failures.clear();
-    audits = [];
     constants = [...CONSTANTS];
 
     v1 = Object.create(V1Service.prototype);
@@ -169,11 +169,15 @@ describe('Delivery of configurations', () => {
       findOne: async ({ _id }: any) => (_id === 'template' ? template : null),
       findById: async (id: string) => (id === 'template' ? template : null),
     };
-    service.auditModel = { create: async (el: any) => audits.push(el) };
   });
 
-  const deliver = (configuration: any, trigger: any = 'configuration') =>
-    service.deliverConfiguration([], configuration, trigger, 'user');
+  // As a delivery runs: planned, then executed; the trigger does not matter
+  const deliver = async (configuration: any, _trigger?: string) =>
+    service.executeDelivery(
+      await service.planDelivery(configuration),
+      [],
+      configuration,
+    );
 
   const writes = () =>
     cluster.requests
@@ -398,19 +402,10 @@ describe('Delivery of configurations', () => {
       );
       expect(JSON.stringify(results)).not.toContain(TOKEN);
       expect(JSON.stringify(results)).not.toContain(DB_PASSWORD);
-      expect(JSON.stringify(audits)).not.toContain(TOKEN);
-      expect(JSON.stringify(audits)).not.toContain(DB_PASSWORD);
-      expect(audits.map((el) => [el.entity, el.status, el.url])).toEqual([
-        ['delivery', 'ERROR', 'billing/denied'],
-        ['delivery', 'ERROR', 'billing/allowed'],
+      expect(results.map((el) => el.destination)).toEqual([
+        'billing/denied',
+        'billing/allowed',
       ]);
-      expect(JSON.parse(audits[0].query)).toEqual({
-        trigger: 'configuration',
-        connectionId: 'k8s-1',
-        definition: 1,
-        configurationId: 'configuration',
-        version: 3,
-      });
     });
 
     it('a disabled connection is skipped; one saved without the flag is not', async () => {
@@ -429,7 +424,6 @@ describe('Delivery of configurations', () => {
 
       expect(results.map((el) => el.outcome)).toEqual(['skipped', 'succeeded']);
       expect(writes()).toHaveLength(1);
-      expect(audits[0].status).toBe('SKIPPED');
     });
 
     it('sends nothing for names that are not valid in Kubernetes', async () => {
@@ -491,7 +485,6 @@ describe('Delivery of configurations', () => {
 
       expect(await deliver(asRead())).toEqual([]);
       expect(cluster.requests).toEqual([]);
-      expect(audits).toEqual([]);
     });
 
     it('a template that no longer exists is a failure', async () => {
@@ -531,6 +524,12 @@ describe('Delivery of configurations', () => {
           connectionId: 'k8s-1',
           definition: 1,
           destination: 'billing/billing',
+          destinationKey: JSON.stringify([
+            'k8s',
+            cluster.url,
+            'billing',
+            'billing',
+          ]),
           configurationId: 'configuration',
           version: 3,
           outcome: 'pending',
@@ -800,6 +799,47 @@ describe('Kubernetes names and URLs', () => {
     expect(kubernetesSecretsUrl('https://c', 'a/b?c', 'd%2F#')).toBe(
       'https://c/api/v1/namespaces/a%2Fb%3Fc/secrets/d%252F%23',
     );
+  });
+});
+
+describe('Destinations', () => {
+  it('are the same whichever way the cluster or the server is written', () => {
+    const key = (url: string) =>
+      destinationKeyOf(
+        'KubernetesConnection',
+        { url, namespace: 'n' },
+        {},
+        's',
+      );
+    expect(key('https://K8S.example.com/')).toBe(
+      key('https://k8s.example.com:443'),
+    );
+    expect(key('https://k8s.example.com/a/')).toBe(
+      key('https://k8s.example.com:443/a'),
+    );
+    expect(key('https://k8s.example.com')).not.toBe(
+      key('http://k8s.example.com'),
+    );
+    expect(
+      destinationKeyOf('KubernetesConnection', { url: 'x' }, {}, undefined),
+    ).toBeUndefined();
+
+    const scp = (host: string, port?: number) =>
+      destinationKeyOf('SCP', { host, port }, { path: '/etc/app.json' });
+    expect(scp('Server.example.com')).toBe(scp('server.example.com', 22));
+    expect(scp('server.example.com', 2222)).not.toBe(scp('server.example.com'));
+  });
+
+  it('may have received a request without an answer', () => {
+    expect(isAmbiguousError({ code: 'ECONNABORTED' })).toBe(true);
+    expect(isAmbiguousError({ code: 'ECONNRESET' })).toBe(true);
+    expect(isAmbiguousError({ message: 'socket hang up' })).toBe(true);
+    // Never sent, or answered
+    expect(isAmbiguousError({ code: 'ECONNREFUSED' })).toBe(false);
+    expect(isAmbiguousError({ code: 'ENOTFOUND' })).toBe(false);
+    expect(
+      isAmbiguousError({ code: 'ECONNABORTED', response: { status: 500 } }),
+    ).toBe(false);
   });
 });
 

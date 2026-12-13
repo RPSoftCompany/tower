@@ -35,6 +35,7 @@ import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConfigurationsModule } from '../configurations/configurations.module';
 import { ConnectionsService } from '../connections/connections.service';
+import { ExecutionsService } from '../executions/executions.service';
 import { MaxConstantVariable } from '../max-constant-variable/max-constant-variable.schema';
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
@@ -60,6 +61,8 @@ export class ConstantVariablesService implements OnModuleInit {
     private maxConfigurationModel: Model<MaxConfigurationModule>,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
+    @Inject(forwardRef(() => ExecutionsService))
+    private readonly executionsService: ExecutionsService,
     private readonly hooksService: HooksService,
   ) {}
 
@@ -383,12 +386,7 @@ export class ConstantVariablesService implements OnModuleInit {
       );
 
       // Also the first constant variables of these bases change configurations
-      await this.onConstantVariablesChange(
-        userRoles,
-        userId,
-        changeFilter,
-        allBases,
-      );
+      await this.onConstantVariablesChange(userId, changeFilter);
     });
 
     return created;
@@ -735,10 +733,8 @@ export class ConstantVariablesService implements OnModuleInit {
    * constant variables apply to, one configuration after another.
    */
   private async onConstantVariablesChange(
-    userRoles: string[],
     userId: string,
     bases: BaseModelStatement,
-    allBases: BaseConfiguration[],
   ) {
     for (const key in bases) {
       if (!bases[key]) {
@@ -755,18 +751,13 @@ export class ConstantVariablesService implements OnModuleInit {
         .catch((e) => {
           this.logger.error(e);
         });
+    }
 
-      try {
-        await this.connectionsService.deliverConfiguration(
-          userRoles,
-          configuration,
-          'constantVariables',
-          userId,
-          await this.connectionsService.planDelivery(configuration, allBases),
-        );
-      } catch (e) {
-        this.logger.error(`Deliveries failed: ${e.message}`);
-      }
+    // Recorded and run in order, one save starting them all
+    try {
+      await this.executionsService.enqueue(all, 'constantVariables', userId);
+    } catch (e) {
+      this.logger.error(`Deliveries could not be started: ${e.message}`);
     }
   }
 

@@ -58,15 +58,15 @@ import {
   secretsOfNew,
   withoutSecrets,
 } from './credentials';
-import { Audit } from '../audits/audits.schema';
 import {
   configurationBasesOf,
   DeliveryIntegration,
   DeliveryOperation,
   DeliveryPlan,
   DeliveryResult,
-  DeliveryTrigger,
   deliveryErrorOf,
+  destinationKeyOf,
+  isAmbiguousError,
   KUBERNETES_TIMEOUT_MS,
   kubernetesNamespaceError,
   kubernetesSecretName,
@@ -127,8 +127,6 @@ export class ConnectionsService implements OnModuleInit {
     private restModel: Model<RestConfigurationDocument>,
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfigurationDocument>,
-    @InjectModel(Audit.name)
-    private auditModel: Model<any>,
     @Inject(forwardRef(() => V1Service)) private readonly v1Service: V1Service,
   ) {}
 
@@ -978,12 +976,23 @@ export class ConnectionsService implements OnModuleInit {
           const namespaceError = kubernetesNamespaceError(connection.namespace);
           result.destination = `${connection.namespace}/${secret.name ?? '?'}`;
           operation.secretName = secret.name;
+          result.destinationKey = destinationKeyOf(
+            result.integration,
+            connection,
+            item,
+            secret.name,
+          );
           if (namespaceError || secret.error) {
             result.outcome = 'failed';
             result.error = namespaceError ?? secret.error;
           }
         } else {
           result.destination = `${connection.host}:${connection.port ?? 22}:${item.path}`;
+          result.destinationKey = destinationKeyOf(
+            result.integration,
+            connection,
+            item,
+          );
           if (!item.template?.id) {
             result.outcome = 'failed';
             result.error = 'The upload has no template';
@@ -1055,6 +1064,7 @@ export class ConnectionsService implements OnModuleInit {
                   operation.connection.password,
                   operation.connection.key,
                 ]),
+                isAmbiguousError(e),
               );
             }
           }
@@ -1067,71 +1077,22 @@ export class ConnectionsService implements OnModuleInit {
     return plan.operations.map((el) => el.result);
   }
 
-  /**
-   * Plans, runs and records the deliveries of a configuration.
-   */
-  async deliverConfiguration(
-    userRoles: string[],
-    configuration: Configuration,
-    trigger: DeliveryTrigger,
-    userId?: string,
-    plan?: DeliveryPlan,
+  private finish(
+    operation: DeliveryOperation,
+    error?: string,
+    ambiguous = false,
   ) {
-    plan ??= await this.planDelivery(configuration);
-    const results = await this.executeDelivery(plan, userRoles, configuration);
-    await this.recordDelivery(results, trigger, userId);
-
-    return results;
-  }
-
-  private finish(operation: DeliveryOperation, error?: string) {
-    operation.result.outcome = error ? 'failed' : 'succeeded';
+    operation.result.outcome = error
+      ? ambiguous
+        ? 'unknown'
+        : 'failed'
+      : 'succeeded';
     operation.result.time = new Date().toISOString();
     if (error) {
       operation.result.error = error;
-    }
-  }
-
-  /**
-   * Each delivery is an entry of the audit log, kept as long as the others
-   * (AUDIT_TTL). Failures are logged too.
-   */
-  private async recordDelivery(
-    results: DeliveryResult[],
-    trigger: DeliveryTrigger,
-    userId?: string,
-  ) {
-    for (const result of results) {
-      const where = `${result.integration} ${result.connectionId} #${result.definition} ${result.destination}`;
-      if (result.outcome === 'failed') {
-        this.logger.error(`Delivery ${where} failed: ${result.error}`);
-      }
-
-      try {
-        await this.auditModel.create({
-          entity: 'delivery',
-          method: result.integration,
-          url: result.destination,
-          query: JSON.stringify({
-            trigger,
-            connectionId: result.connectionId,
-            definition: result.definition,
-            configurationId: result.configurationId,
-            version: result.version,
-          }),
-          userId,
-          status:
-            result.outcome === 'succeeded'
-              ? 'SUCCESS'
-              : result.outcome === 'skipped'
-                ? 'SKIPPED'
-                : 'ERROR',
-          statusCode: result.outcome,
-          errorDescription: result.error,
-        });
-      } catch (e) {
-        this.logger.error(`Error saving audit: ${e.message}`);
-      }
+      this.logger.error(
+        `Delivery ${operation.result.integration} ${operation.result.connectionId} #${operation.result.definition} ${operation.result.destination} ${operation.result.outcome}: ${error}`,
+      );
     }
   }
 
@@ -1180,7 +1141,7 @@ export class ConnectionsService implements OnModuleInit {
     return fingerprint;
   }
 
-  private async deliverSCP(operation: DeliveryOperation, effective: any) {
+  async deliverSCP(operation: DeliveryOperation, effective: any) {
     const { connection, item } = operation;
     const template: RestConfiguration = await this.restModel.findById(
       item.template.id,
@@ -1225,10 +1186,7 @@ export class ConnectionsService implements OnModuleInit {
     }
   }
 
-  private async deliverKubernetes(
-    operation: DeliveryOperation,
-    effective: any,
-  ) {
+  async deliverKubernetes(operation: DeliveryOperation, effective: any) {
     const { connection, item, secretName } = operation;
     const headers = { Authorization: `Bearer ${connection.token}` };
     const options = { headers, timeout: KUBERNETES_TIMEOUT_MS };

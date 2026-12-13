@@ -17,17 +17,22 @@
   -->
 
 <template>
-	<!-- What saving started: deliveries run after the save, so only failures
-	     known before sending are final here -->
+	<!-- What saving started; outcomes follow as the deliveries run -->
 	<section
 		aria-labelledby="tower-delivery-title"
 		class="tower-delivery"
-		:class="{ 'tower-delivery--warning': failed > 0 }"
+		:class="{ 'tower-delivery--warning': problems > 0 }"
 		data-testid="delivery-notice"
 	>
 		<div class="tower-delivery__header">
 			<q-icon
-				:name="failed > 0 ? 'sym_o_warning' : 'sym_o_check_circle'"
+				:name="
+					problems > 0
+						? 'sym_o_warning'
+						: open > 0
+							? 'sym_o_schedule'
+							: 'sym_o_check_circle'
+				"
 				aria-hidden="true"
 				class="tower-delivery__icon"
 				size="1.25rem"
@@ -47,7 +52,7 @@
 			/>
 		</div>
 		<ul class="tower-delivery__list">
-			<li v-for="(item, index) of deliveries" :key="index">
+			<li v-for="(item, index) of items" :key="item._id ?? index">
 				<span class="tower-delivery__integration">{{
 					INTEGRATION[item.integration] ?? item.integration
 				}}</span>
@@ -62,61 +67,130 @@
 			</li>
 		</ul>
 		<div class="tower-delivery__text">
-			Deliveries run after the save. Their results are recorded in the audit
-			log<template v-if="admin">
-				(<router-link class="tower-link" to="/settings/logs"
-					>Settings › Logs</router-link
-				>)</template
+			Deliveries run after the save, one after another for each destination.
+			Their outcomes are kept in
+			<router-link class="tower-link" :to="deliveriesLink"
+				>Deliveries</router-link
 			>.
 		</div>
 	</section>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
-import { Delivery } from 'components/configuration/delivery';
+import { computed, onBeforeUnmount, Ref, ref, watch } from 'vue';
+import { towerAxios } from 'boot/axios';
+import {
+	Delivery,
+	INTEGRATION,
+	isOpen,
+	OUTCOME,
+} from 'components/configuration/delivery';
 
 const props = defineProps<{
 	version: number | undefined;
 	deliveries: Array<Delivery>;
-	admin: boolean;
 }>();
 
 const emit = defineEmits(['dismiss']);
 
-const INTEGRATION: Record<string, string> = {
-	KubernetesConnection: 'Kubernetes',
-	SCP: 'SCP',
-};
+// How often, and for how long, outcomes are asked for
+const POLL_MS = 1500;
+const POLL_FOR_MS = 120_000;
 
-const failed = computed(
-	() => props.deliveries.filter((el) => el.outcome === 'failed').length,
+const items: Ref<Array<Delivery>> = ref([]);
+let timer: ReturnType<typeof setTimeout> | undefined;
+let until = 0;
+
+const open = computed(
+	() => items.value.filter((el) => isOpen(el.outcome)).length,
 );
 
-const summary = computed(() => {
-	const started = props.deliveries.filter(
-		(el) => el.outcome === 'pending',
-	).length;
-	const parts = [
-		`${started} ${started === 1 ? 'delivery' : 'deliveries'} started`,
-	];
-	if (failed.value > 0) {
-		parts.push(`${failed.value} not sent`);
-	}
-	const skipped = props.deliveries.length - started - failed.value;
-	if (skipped > 0) {
-		parts.push(`${skipped} skipped`);
-	}
-	return `${parts.join(', ')}.`;
+const problems = computed(
+	() =>
+		items.value.filter((el) =>
+			['failed', 'unknown', 'refused'].includes(el.outcome),
+		).length,
+);
+
+const deliveriesLink = computed(() => {
+	const correlationId = items.value[0]?.correlationId;
+	return correlationId
+		? { path: '/deliveries', query: { correlationId } }
+		: { path: '/deliveries' };
 });
 
-const stateText = (item: Delivery) => {
-	if (item.outcome === 'failed') {
-		return item.error ? `Not sent: ${item.error}` : 'Not sent';
+const summary = computed(() => {
+	const count = (outcome: string) =>
+		items.value.filter((el) => el.outcome === outcome).length;
+	const parts: Array<string> = [];
+	if (open.value > 0) {
+		parts.push(
+			`${open.value} ${open.value === 1 ? 'delivery' : 'deliveries'} in progress`,
+		);
 	}
-	if (item.outcome === 'skipped') {
-		return item.error ? `Skipped: ${item.error}` : 'Skipped';
+	const outcomes: Array<[string, string]> = [
+		['succeeded', 'delivered'],
+		['failed', 'failed'],
+		['unknown', 'unknown'],
+		['refused', 'refused'],
+		['skipped', 'skipped'],
+	];
+	for (const [outcome, text] of outcomes) {
+		const n = count(outcome);
+		if (n > 0) {
+			parts.push(`${n} ${text}`);
+		}
 	}
-	return 'Started';
+	return parts.length > 0 ? `${parts.join(', ')}.` : 'No deliveries.';
+});
+
+const stateText = (item: Delivery) =>
+	item.error
+		? `${OUTCOME[item.outcome]}: ${item.error}`
+		: OUTCOME[item.outcome];
+
+/**
+ * Outcomes of the deliveries started, until they end
+ */
+const poll = async () => {
+	timer = undefined;
+	const correlationId = items.value[0]?.correlationId;
+	if (!correlationId || open.value === 0 || Date.now() > until) {
+		return;
+	}
+	try {
+		const filter = { where: { correlationId }, limit: 1000 };
+		const response = await towerAxios.get(
+			`/executions?filter=${encodeURIComponent(JSON.stringify(filter))}`,
+		);
+		const byId = new Map(
+			(response.data as Array<Delivery>).map((el) => [el._id, el]),
+		);
+		items.value = items.value.map((el) => byId.get(el._id) ?? el);
+	} catch (e) {
+		// Tried again; the page shows the outcomes too
+	}
+	if (open.value > 0) {
+		timer = setTimeout(poll, POLL_MS);
+	}
 };
+
+watch(
+	() => props.deliveries,
+	(deliveries) => {
+		items.value = [...deliveries];
+		until = Date.now() + POLL_FOR_MS;
+		if (timer) {
+			clearTimeout(timer);
+		}
+		timer = setTimeout(poll, POLL_MS);
+	},
+	{ immediate: true },
+);
+
+onBeforeUnmount(() => {
+	if (timer) {
+		clearTimeout(timer);
+	}
+});
 </script>

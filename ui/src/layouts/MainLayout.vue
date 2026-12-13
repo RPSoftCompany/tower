@@ -47,6 +47,12 @@
 					link="/configuration"
 					title="Configuration"
 				/>
+				<drawer-link
+					:check-reg-ex="/^\/deliveries/"
+					icon="sym_o_local_shipping"
+					link="/deliveries"
+					title="Deliveries"
+				/>
 				<expansion-link
 					:items="archiveLinks"
 					icon="sym_o_archive"

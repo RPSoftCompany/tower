@@ -275,17 +275,39 @@ Tailwind 4 needs Chrome or Edge 111, Firefox 128 or Safari 16.4.
 
 ## Configuration delivery
 
-After a save, the configuration page shows what saving started
-(`delivery-notice`, above the variables) until it is dismissed or another
-configuration is opened; the toast still says the configuration was saved.
-"Version #n saved", a status line ("1 delivery started, 1 not sent."), then
-one line per delivery: integration, destination (admins only) and state:
-Started, Not sent with the reason known before sending (such as a Secret name
-that is not valid), or Skipped for a disabled connection. Deliveries run after
-the save, so their outcome is not known here: the notice says they are
-recorded in the audit log, with a link to Settings › Logs for admins. A notice
-with something not sent uses the warning colour and icon; the text says it
-too.
+- **Outcomes** read as a word with a dot (`.tower-outcome--<outcome>`), never
+  colour alone: Waiting, Sending (accent), Delivered (success), Failed and
+  Refused (error, also the word), Unknown (warning), Skipped (muted). Each has
+  a tooltip saying what it means; Delivered says the destination may have
+  changed since, Unknown that it may or may not have it.
+- **After a save** the configuration page shows what saving started
+  (`delivery-notice`, above the variables) until it is dismissed or another
+  configuration is opened: "Version #n saved", a status line ("1 delivery in
+  progress, 1 failed."), one line per delivery (integration, destination,
+  outcome with its error), and a link to the deliveries of that save. The
+  outcomes follow, every 1.5 s for at most 2 minutes, until none is waiting or
+  sending. Something failed, unknown or refused turns it to the warning
+  colour and icon.
+- **Deliveries panel**: a toolbar button beside History, for a saved
+  configuration, opens the destinations in the place of the History panel
+  (one of the two at a time), on the same inspector surface. A summary line
+  (version, number of destinations, "Deliver all again"), then one item per
+  destination: integration and destination, the latest delivery (outcome,
+  version, time, user) and its error, the latest success when the latest did
+  not succeed ("Never delivered successfully" otherwise), and why a delivery
+  now would not be sent when that is something else. "Deliver again" is an
+  icon button on the row with its own label, shown to users who may modify
+  the configuration, for destinations that can be sent to. Both ask first: the
+  version is resolved again with today's constants and secrets, no version is
+  created and earlier deliveries stay. Outcomes follow while one runs. The
+  footer links to all deliveries of the configuration.
+- **Deliveries page** (main navigation, below Configuration): a data card
+  with filters (Outcome, Integration, Started by, Destination) and the count;
+  a configuration or one save chosen by a link is a removable chip. The table
+  (Time, Configuration linking to it, Version with the revision as its title,
+  Destination with its integration, Outcome with the error, Started by with
+  the user) shows 50 at a time, the newest first, with Newer and Older.
+  Outcomes follow while one runs.
 
 ## Save conflicts
 

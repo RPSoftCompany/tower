@@ -7,13 +7,25 @@ import { BaseConfiguration } from '../base-configurations/base-configurations.sc
 export type DeliveryIntegration = 'KubernetesConnection' | 'SCP';
 
 /**
- * pending: planned, runs in the background after the save.
+ * pending: waits for the earlier deliveries to its destination.
+ * running: sent, or being sent, by an instance.
  * succeeded, failed: what the destination answered.
- * skipped: the definition matches, but its connection is disabled.
+ * unknown: sent, but no answer arrived (timeout, connection lost, the
+ * instance stopped); the destination may or may not have it.
+ * skipped: the definition no longer applies, or its connection is disabled.
+ * refused: the user who started it may no longer deliver this configuration.
  */
-export type DeliveryOutcome = 'pending' | 'succeeded' | 'failed' | 'skipped';
+export type DeliveryOutcome =
+  | 'pending'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'unknown'
+  | 'skipped'
+  | 'refused';
 
-export type DeliveryTrigger = 'configuration' | 'constantVariables';
+export type DeliveryTrigger =
+  'configuration' | 'constantVariables' | 'redelivery';
 
 /**
  * One delivery of a configuration by one definition of one connection. It
@@ -26,6 +38,8 @@ export interface DeliveryResult {
   definition: number;
   // Kubernetes: namespace/secret, SCP: host:port:path
   destination: string;
+  // The same destination has the same key, whichever connection writes to it
+  destinationKey?: string;
   configurationId?: string;
   version?: number;
   outcome: DeliveryOutcome;
@@ -206,6 +220,50 @@ export const kubernetesSecretsUrl = (
 ) =>
   `${clusterUrl}/api/v1/namespaces/${encodeURIComponent(namespace)}/secrets` +
   (name === undefined ? '' : `/${encodeURIComponent(name)}`);
+
+/**
+ * The identity of a destination, for ordering the deliveries to it:
+ * Kubernetes: the scheme, host, port and path of the cluster, the namespace
+ * and the Secret; SCP: the host, port and path. Undefined when it is not
+ * known, such as a Secret without a valid name.
+ */
+export const destinationKeyOf = (
+  integration: DeliveryIntegration,
+  connection: any,
+  item: any,
+  secretName?: string,
+): string | undefined => {
+  if (integration === 'KubernetesConnection') {
+    if (!secretName) {
+      return undefined;
+    }
+    let cluster = `${connection.url ?? ''}`;
+    try {
+      const url = new URL(cluster);
+      const port = url.port || (url.protocol === 'http:' ? '80' : '443');
+      cluster = `${url.protocol}//${url.hostname.toLowerCase()}:${port}${url.pathname.replace(/\/+$/, '')}`;
+    } catch {
+      // Kept as it is: the delivery fails with its own error
+    }
+    return JSON.stringify(['k8s', cluster, connection.namespace, secretName]);
+  }
+
+  return JSON.stringify([
+    'scp',
+    `${connection.host ?? ''}`.toLowerCase(),
+    Number(connection.port ?? 22),
+    item?.path,
+  ]);
+};
+
+/**
+ * Whether a request may have reached its destination without an answer: the
+ * outcome is unknown, not failed.
+ */
+export const isAmbiguousError = (e: any) =>
+  !e?.response &&
+  (['ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE'].includes(e?.code) ||
+    /socket hang up/i.test(`${e?.message ?? ''}`));
 
 const MAX_ERROR = 300;
 
