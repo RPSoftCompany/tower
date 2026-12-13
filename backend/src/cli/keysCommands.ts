@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { readFile, stat } from 'fs/promises';
 import { mongo } from 'mongoose';
 import { parseArgs } from 'util';
-import { DecryptionError } from '../crypto/envelope';
+import { DecryptionError, secretKey } from '../crypto/envelope';
 import { allInstances, freshInstances, FRESH_MS } from '../crypto/instances';
 import {
   KEY_FORMAT,
@@ -21,9 +21,11 @@ import {
   ALGORITHMS,
   clearKeys,
   decryptSecret,
+  encryptSecret,
   installKeys,
   LoadedKey,
   Purpose,
+  takeUsage,
 } from '../crypto/keys';
 import {
   MASTER_KEY_VARIABLE,
@@ -72,6 +74,10 @@ Commands:
                             --new-master-key-file <file> or typed
   rotate-jwt-key            New key for access tokens; the old one still
                             verifies them until it is revoked
+  rotate-data-key           Re-encrypts every stored secret, history included,
+                            with a new data key; can be run again to continue.
+                            --accept-unreadable activates it although some
+                            values cannot be decrypted
   revoke-jwt-key <key id>   Tokens signed with that retired key stop working
   destroy-key <key id>      Erases a retired data key no value uses any more
   abort                     Ends an incomplete operation
@@ -86,6 +92,7 @@ const OPTIONS = {
   json: { type: 'boolean' },
   all: { type: 'boolean' },
   'assume-stopped': { type: 'boolean' },
+  'accept-unreadable': { type: 'boolean' },
   'new-master-key-file': { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const;
@@ -94,6 +101,7 @@ type Options = {
   json?: boolean;
   all?: boolean;
   'assume-stopped'?: boolean;
+  'accept-unreadable'?: boolean;
   'new-master-key-file'?: string;
   help?: boolean;
 };
@@ -787,6 +795,282 @@ const destroyKey = async (context: Context): Promise<Result> => {
   };
 };
 
+//====================================================
+// Data key rotation
+//====================================================
+
+const BATCH = 100;
+// Values that cannot be decrypted, kept in the checkpoint to report them
+const KEPT_FAILURES = 1000;
+
+interface RotationCheckpoint {
+  newKeyId?: string;
+  // _id of the last document done, per collection
+  done?: Record<string, unknown>;
+  reencrypted?: number;
+  skipped?: number;
+  failures?: Failure[];
+  failureCount?: number;
+}
+
+const saveCheckpoint = (
+  db: mongo.Db,
+  id: string,
+  checkpoint: RotationCheckpoint,
+  session?: mongo.ClientSession,
+) =>
+  db
+    .collection<any>(STATE)
+    .updateOne(
+      { _id: STATE_ID, 'maintenance.operationId': id },
+      { $set: { 'maintenance.checkpoint': checkpoint } },
+      session ? { session } : {},
+    );
+
+// Encryptions of the batch, added to the keyring (section 4.2)
+const flushUsage = async (db: mongo.Db) => {
+  const usage = takeUsage();
+  if (usage.length > 0) {
+    await db.collection<any>(KEYS).bulkWrite(
+      usage.map(([id, count]) => ({
+        updateOne: {
+          filter: { _id: id },
+          update: { $inc: { 'usage.encryptions': count } },
+        },
+      })),
+    );
+  }
+};
+
+const rotateDataKey = async (context: Context): Promise<Result> => {
+  const { db, client, io, options } = context;
+  const { material, keys } = await openWithMasterKey(db, io);
+  try {
+    const operation = await beginMaintenance(context, 'rotate-data-key');
+    const checkpoint: RotationCheckpoint = {
+      done: {},
+      reencrypted: 0,
+      skipped: 0,
+      failures: [],
+      failureCount: 0,
+      ...operation.checkpoint,
+    };
+    const current = keys.find(
+      (el) => el.purpose === 'data-encryption' && el.status === 'active',
+    ) as LoadedKey;
+
+    // The new key: created once, found again when continuing
+    let newKey = keys.find(
+      (el) =>
+        el.purpose === 'data-encryption' &&
+        el.status === 'pending' &&
+        (!checkpoint.newKeyId || el.id === checkpoint.newKeyId),
+    );
+    if (!newKey) {
+      const doc = keyDoc('data-encryption');
+      const bytes = randomBytes(32);
+      const wrapped = wrapKey(material, doc, bytes);
+      checkpoint.newKeyId = doc._id;
+      await inTransaction(client, async (session) => {
+        await db.collection<any>(KEYS).insertOne(
+          {
+            ...doc,
+            status: 'pending',
+            wrapped,
+            createdAt: new Date(),
+            rotatedFrom: current.id,
+            usage: { encryptions: 0 },
+          },
+          { session },
+        );
+        await saveCheckpoint(db, operation.id, checkpoint, session);
+      });
+      newKey = {
+        id: doc._id,
+        purpose: 'data-encryption',
+        status: 'pending',
+        key: secretKey(bytes),
+        encryptions: 0,
+      };
+      bytes.fill(0);
+    }
+    checkpoint.newKeyId = newKey.id;
+    const newKeyId = newKey.id;
+
+    // Encrypts with the new key, decrypts with any
+    installKeys([
+      ...keys
+        .filter((el) => el.id !== newKeyId)
+        .map((el) =>
+          el.purpose === 'data-encryption' && el.status === 'active'
+            ? { ...el, status: 'retired' as const }
+            : el,
+        ),
+      { ...newKey, status: 'active' },
+    ]);
+
+    try {
+      for (const { name, filter, secretsOf } of SECRET_COLLECTIONS) {
+        for (;;) {
+          const last = checkpoint.done?.[name];
+          const docs = await db
+            .collection<any>(name)
+            .find(
+              last === undefined
+                ? filter
+                : { $and: [filter, { _id: { $gt: last } }] },
+            )
+            .sort({ _id: 1 })
+            .limit(BATCH)
+            .toArray();
+          if (docs.length === 0) {
+            break;
+          }
+          for (const doc of docs) {
+            const changes: Record<string, string> = {};
+            for (const secret of secretsOf(doc)) {
+              if (keyIdOf(secret.value) === newKeyId) {
+                checkpoint.skipped!++;
+                continue;
+              }
+              let plaintext: string;
+              try {
+                plaintext = decryptSecret(secret.aad, secret.value);
+              } catch (e) {
+                checkpoint.failureCount!++;
+                if (checkpoint.failures!.length < KEPT_FAILURES) {
+                  checkpoint.failures!.push({
+                    collection: name,
+                    id: `${doc._id}`,
+                    what: secret.label,
+                    reason: e instanceof DecryptionError ? e.reason : 'error',
+                  });
+                }
+                continue;
+              }
+              changes[secret.path] = encryptSecret(secret.aad, plaintext);
+              checkpoint.reencrypted!++;
+            }
+            if (Object.keys(changes).length > 0) {
+              await db
+                .collection<any>(name)
+                .updateOne({ _id: doc._id }, { $set: changes });
+            }
+          }
+          checkpoint.done![name] = docs[docs.length - 1]._id;
+          await flushUsage(db);
+          await saveCheckpoint(db, operation.id, checkpoint);
+        }
+      }
+
+      // Every value read again: under the new key, or known to be unreadable
+      const failed = new Set(
+        (checkpoint.failures ?? []).map(
+          (el) => `${el.collection} ${el.id} ${el.what}`,
+        ),
+      );
+      let remaining = 0;
+      for (const { name, filter, secretsOf } of SECRET_COLLECTIONS) {
+        for await (const doc of db.collection<any>(name).find(filter)) {
+          for (const secret of secretsOf(doc)) {
+            if (keyIdOf(secret.value) === newKeyId) {
+              try {
+                decryptSecret(secret.aad, secret.value);
+              } catch {
+                remaining++;
+              }
+            } else if (!failed.has(`${name} ${doc._id} ${secret.label}`)) {
+              remaining++;
+            }
+          }
+        }
+      }
+      if (
+        remaining > 0 &&
+        remaining > (checkpoint.failureCount ?? 0) - failed.size
+      ) {
+        throw new CliError(
+          `${remaining} values are not under the new key after the rotation: run rotate-data-key again`,
+        );
+      }
+    } finally {
+      clearKeys();
+    }
+
+    const failures = checkpoint.failures ?? [];
+    const failureCount = checkpoint.failureCount ?? 0;
+    const report = (title: string) => [
+      title,
+      `  ${checkpoint.reencrypted} values re-encrypted, ${checkpoint.skipped} already under the new key, ${failureCount} cannot be decrypted.`,
+      ...failures
+        .slice(0, LISTED)
+        .map((el) => `  ${el.collection} ${el.id}: ${el.what} (${el.reason})`),
+      ...(failureCount > LISTED
+        ? [`  … and ${failureCount - LISTED} more (see --json)`]
+        : []),
+    ];
+    const json = {
+      newKey: newKeyId,
+      previousKey: current.id,
+      reencrypted: checkpoint.reencrypted,
+      skipped: checkpoint.skipped,
+      unreadable: failureCount,
+      failures,
+    };
+
+    if (failureCount > 0 && !options['accept-unreadable']) {
+      return {
+        lines: [
+          ...report(
+            `Not activated: ${failureCount} values cannot be decrypted.`,
+          ),
+          'Either:',
+          '  tower-keys abort, start Tower, replace or remove those values, then rotate again; or',
+          '  tower-keys rotate-data-key --accept-unreadable, which activates the new key and keeps',
+          `  ${current.id} retired for them (it cannot be destroyed while they exist).`,
+        ],
+        json: { ...json, activated: false },
+        exitCode: 1,
+      };
+    }
+
+    const now = new Date();
+    await inTransaction(client, async (session) => {
+      await db
+        .collection<any>(KEYS)
+        .updateOne(
+          { _id: current.id, status: 'active' },
+          { $set: { status: 'retired', retiredAt: now } },
+          { session },
+        );
+      const activated = await db
+        .collection<any>(KEYS)
+        .updateOne(
+          { _id: newKeyId, status: 'pending' },
+          { $set: { status: 'active', activatedAt: now } },
+          { session },
+        );
+      if (activated.modifiedCount !== 1) {
+        throw new CliError('The new key could not be activated');
+      }
+      await endMaintenance(db, operation.id, session);
+    });
+
+    return {
+      lines: [
+        ...report(`Data key ${newKeyId} is active; ${current.id} is retired.`),
+        failureCount > 0
+          ? `${current.id} stays retired for the values that cannot be decrypted.`
+          : `Once backups made before now are no longer needed: tower-keys destroy-key ${current.id}`,
+        'Start Tower again.',
+      ],
+      json: { ...json, activated: true },
+    };
+  } finally {
+    material.kek.fill(0);
+  }
+};
+
 const abort = async ({ db, client }: Context): Promise<Result> => {
   const state = await stateOf(db);
   if (!state.maintenance) {
@@ -821,6 +1105,7 @@ const COMMANDS: Record<string, (context: Context) => Promise<Result>> = {
   verify,
   'rotate-master-key': rotateMasterKey,
   'rotate-jwt-key': rotateJwtKey,
+  'rotate-data-key': rotateDataKey,
   'revoke-jwt-key': revokeJwtKey,
   'destroy-key': destroyKey,
   abort,

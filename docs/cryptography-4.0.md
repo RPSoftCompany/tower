@@ -568,7 +568,20 @@ See `docs/import-export-4.0.md`.
   old key stays active). `rotate-search-key` and `rebuild-password-index`
   come with the password index (Phase F).
 
+### Phase E, part 2: data key rotation (implemented)
+
+- `rotate-data-key` creates a `pending` key and records it in
+  `maintenance.checkpoint` with the `_id` reached in each collection; each
+  batch of 100 documents is decrypted with any key, encrypted with the new
+  one (its usage counted), and the checkpoint saved. Run again, it
+  continues; values already under the new key are skipped.
+- A verification pass reads every value again before activation, which
+  happens in one transaction (old key retired, new key active, maintenance
+  cleared).
+- Values that cannot be decrypted are listed (up to 1000 kept in the
+  checkpoint); the key is activated only with `--accept-unreadable`, and
+  the old key then cannot be destroyed while they exist.
+
 ### Left for later phases
 
-- Phase E, part 2: `rotate-data-key`.
 - Phase F: the password index; the search key exists but is not used yet.

@@ -15,6 +15,8 @@ import {
 } from '../src/crypto/keyring';
 import { clearKeys, installKeys } from '../src/crypto/keys';
 import {
+  decryptCredential,
+  decryptVariables,
   encryptCredential,
   encryptHeader,
   encryptVariables,
@@ -502,5 +504,132 @@ describe('tower-keys', () => {
     expect((await run(['status'], { env: {} })).err).toBe(
       'DATABASE_URL is not set',
     );
+  });
+
+  // Corrupts the password of a saved configuration
+  const corrupt = async (db: mongoose.mongo.Db, configuration: any) => {
+    const value = configuration.variables[0].value as string;
+    await db.collection('configuration').updateOne(
+      { _id: configuration._id },
+      {
+        $set: {
+          'variables.0.value': `${value.slice(0, -4)}${value.endsWith('AAAA') ? 'BBBB' : 'AAAA'}`,
+        },
+      },
+    );
+  };
+
+  it('re-encrypts every stored secret with a new data key', async () => {
+    const { connection, db, run, masterKey } = await setUp();
+    const old = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'data-encryption' });
+
+    const rotated = await run(['rotate-data-key', '--json']);
+    expect(rotated.code).toBe(0);
+    const report = JSON.parse(rotated.out);
+    expect(report).toMatchObject({
+      previousKey: old._id,
+      reencrypted: 5,
+      skipped: 0,
+      unreadable: 0,
+      activated: true,
+    });
+
+    const keys = await db
+      .collection<any>(KEYS)
+      .find({ purpose: 'data-encryption' })
+      .toArray();
+    expect(keys.map((el) => [el._id, el.status]).sort()).toEqual(
+      [
+        [old._id, 'retired'],
+        [report.newKey, 'active'],
+      ].sort(),
+    );
+    expect(
+      Number(keys.find((el) => el._id === report.newKey).usage.encryptions),
+    ).toBe(5);
+
+    // Everything under the new key, with the same plaintext
+    const verified = JSON.parse((await run(['verify', '--all', '--json'])).out);
+    expect(verified.valuesByKey).toEqual({ [report.newKey]: 5 });
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const saved = await db.collection('configuration').findOne({});
+    expect(decryptVariables('configuration', saved).variables[0].value).toBe(
+      'kc-password-1',
+    );
+    const ldap = await db.collection('connection').findOne({ system: 'LDAP' });
+    expect(decryptCredential(ldap, 'bindCredentials')).toBe(
+      'kc-ldap-credential',
+    );
+    clearKeys();
+
+    // The old key is no longer used
+    expect((await run(['destroy-key', old._id])).code).toBe(0);
+    expect((await run(['verify', '--all'])).code).toBe(0);
+  });
+
+  it('activates nothing while values cannot be decrypted, unless accepted', async () => {
+    const { db, run, configuration } = await setUp();
+    await corrupt(db, configuration);
+    const old = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'data-encryption' });
+
+    const stopped = await run(['rotate-data-key']);
+    expect(stopped.code).toBe(1);
+    expect(stopped.out).toContain(
+      'Not activated: 1 values cannot be decrypted.',
+    );
+    expect(stopped.out).toContain(
+      `configuration ${configuration._id}: password "P" (authentication-failed)`,
+    );
+    expect((await run(['status'])).out).toContain('rotate-data-key since');
+
+    // Run again: continues, nothing re-encrypted twice
+    const accepted = JSON.parse(
+      (await run(['rotate-data-key', '--accept-unreadable', '--json'])).out,
+    );
+    expect(accepted).toMatchObject({
+      activated: true,
+      reencrypted: 4,
+      unreadable: 1,
+    });
+    const state = await db.collection<any>(STATE).findOne({ _id: STATE_ID });
+    expect(state.maintenance).toBeNull();
+
+    // The old key stays for the unreadable value
+    const destroy = await run(['destroy-key', old._id]);
+    expect(destroy.code).toBe(1);
+    expect(destroy.err).toContain('1 stored values still use key');
+  });
+
+  it('can be aborted halfway, every value staying readable', async () => {
+    const { db, run, configuration } = await setUp();
+    await corrupt(db, configuration);
+    const old = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'data-encryption' });
+
+    expect((await run(['rotate-data-key'])).code).toBe(1);
+    expect((await run(['abort'])).out).toContain(
+      'rotate-data-key aborted. 1 new key(s) kept as retired.',
+    );
+    expect(
+      (await db.collection<any>(KEYS).findOne({ _id: old._id })).status,
+    ).toBe('active');
+
+    const verified = JSON.parse((await run(['verify', '--all', '--json'])).out);
+    expect(verified.unreadable).toHaveLength(1);
+    expect(
+      Object.values(verified.valuesByKey).reduce(
+        (a: number, b: number) => a + b,
+        0,
+      ),
+    ).toBe(5);
+
+    // Fixed, then rotated again from the start
+    await db.collection('configuration').deleteOne({ _id: configuration._id });
+    expect((await run(['rotate-data-key'])).code).toBe(0);
   });
 });

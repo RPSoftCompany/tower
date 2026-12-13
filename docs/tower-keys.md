@@ -32,6 +32,8 @@ Commands that change the keyring (`rotate-*`, `revoke-jwt-key`,
   running anyway stops at its next heartbeat when it sees the keyring
   changed.
 - Start Tower again after the command, with the master key it says.
+- `rotate-data-key` takes time in proportion to the number of stored
+  versions: plan the downtime for it.
 
 ## Commands
 
@@ -42,6 +44,7 @@ Commands that change the keyring (`rotate-*`, `revoke-jwt-key`,
 | `rotate-master-key` | Wraps the same keys with a new master key. The new key comes from `--new-master-key-file <file>` (readable only by its owner: `chmod 600`) or is typed twice on a terminal; never as an argument. No data changes, nobody is signed out. |
 | `rotate-jwt-key` | New key for access tokens. The old one is retired: tokens it signed keep working. |
 | `revoke-jwt-key <id>` | Erases a retired JWT key: every token it signed stops working, including technical tokens, which must be issued again. |
+| `rotate-data-key` | New data key: re-encrypts every stored secret, the history of configurations and constant variables included, in batches, then activates the new key and retires the old one. Run it again to continue after an interruption; values already re-encrypted are skipped. If some values cannot be decrypted, the new key is not activated and they are listed: `abort`, start Tower, replace or remove them, and rotate again; or add `--accept-unreadable`, which activates the new key and keeps the old one retired for them. |
 | `destroy-key <id>` | Erases a retired data key, after checking that no stored value uses it. |
 | `abort` | Ends an incomplete operation. A key it was introducing is kept, retired, so nothing becomes unreadable. |
 
@@ -67,8 +70,8 @@ If the master key, or the database together with the master key, may have
 been read, re-wrapping is not enough (section 9.4):
 
 1. `rotate-master-key`.
-2. `rotate-data-key` (re-encrypts every stored secret; next release step),
-   then `destroy-key` the old data key.
+2. `rotate-data-key`, then `destroy-key` the old data key (the database
+   still holds it until then; older backups always do).
 3. `rotate-jwt-key`, then `revoke-jwt-key` the old key: everyone signs in
    again, and technical tokens are issued again.
 4. Change the real credentials stored in Tower (configuration passwords,
