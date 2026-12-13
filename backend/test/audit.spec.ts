@@ -5,7 +5,7 @@ import { serializeForAudit } from '../src/helpers/auditHelper';
 import { runInBackground } from '../src/helpers/backgroundHelper';
 
 describe('serializeForAudit', () => {
-  const clean = (value: any) => JSON.parse(serializeForAudit(value));
+  const clean = (value: any) => JSON.parse(serializeForAudit(value).value);
 
   it('masks secrets', () => {
     expect(
@@ -22,16 +22,16 @@ describe('serializeForAudit', () => {
         nested: [{ token: 'x', name: 'n' }],
       }),
     ).toEqual({
-      access_token: '***',
-      newPassword: '***',
-      clientSecret: '***',
-      bindCredentials: '***',
-      secretAccessKey: '***',
-      key: '***',
-      globalToken: '***',
-      searchText: '***',
-      headers: '***',
-      nested: [{ token: '***', name: 'n' }],
+      access_token: '[REDACTED]',
+      newPassword: '[REDACTED]',
+      clientSecret: '[REDACTED]',
+      bindCredentials: '[REDACTED]',
+      secretAccessKey: '[REDACTED]',
+      key: '[REDACTED]',
+      globalToken: '[REDACTED]',
+      searchText: '[REDACTED]',
+      headers: '[REDACTED]',
+      nested: [{ token: '[REDACTED]', name: 'n' }],
     });
   });
 
@@ -44,19 +44,19 @@ describe('serializeForAudit', () => {
           { name: 'port', type: 'number', value: 80 },
         ],
       }).variables.map((el) => el.value),
-    ).toEqual(['***', '***', 80]);
+    ).toEqual(['[REDACTED]', '[REDACTED]', 80]);
   });
 
   it('masks secrets in serialized filters', () => {
     expect(clean({ filter: '{"where":{"password":"x","name":"n"}}' })).toEqual({
-      filter: '{"where":{"password":"***","name":"n"}}',
+      filter: '{"where":{"password":"[REDACTED]","name":"n"}}',
     });
   });
 
   it('keeps everything else', () => {
     const value = { name: 'n', useGlobalToken: true, list: [1, null, 'a'] };
     expect(clean(value)).toEqual(value);
-    expect(serializeForAudit(undefined)).toBeUndefined();
+    expect(serializeForAudit(undefined).value).toBeUndefined();
   });
 });
 

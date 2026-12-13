@@ -99,7 +99,11 @@ export class SsoService {
         method: provider === 'sso' ? 'POST' : 'GET',
         query: {},
         body: result.username ? { username: result.username } : undefined,
-        __userData: { _id: result.userId },
+        // The name is the user's only when signing in succeeded
+        __userData: {
+          _id: result.userId,
+          username: result.userId ? result.username : undefined,
+        },
       },
       result.error
         ? { status: 'ERROR', statusCode: 401, errorDescription: result.error }

@@ -16,8 +16,13 @@
 - **Hook headers are write-only.** At the first start every existing header becomes sensitive: its value is encrypted and `GET /hooks` returns `valueConfigured` instead. To keep a header readable, enter its value again and clear Sensitive. In `PUT /hooks/:id/hookObject`, leave `value` out to keep a sensitive one; it must be entered again when the URL moves to another server. Authentication headers are always sensitive.
 - **Hooks get no sensitive values by default.** Existing and new Hooks leave out variables of type Password, Vault, AWS SM and Azure Key Vault; choose All variables on a Hook (`payload: 'all'`) to send them, passwords decrypted. Configuration · After create Hooks also get constant variables now, the same after a configuration save and a constant-variables save.
 
+- **The audit API returns no credentials and matches only metadata.** `GET /audits` and `/audits/count` accept in `where` and `order` only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; filters on `body`, `query` or `errorDescription` are refused with 400. Bodies, query parameters, paths and errors are returned without credentials, also those of records saved before 3.7; what cannot be checked is returned as `[REDACTED]`. `GET /audits` returns at most 1000 records, the newest first unless ordered otherwise. Removed values are now `[REDACTED]`, not `***`.
+- **Audit records saved before 3.7 may still contain credentials** in the database and its backups, though the API no longer returns them. See [SECURITY.md](SECURITY.md).
+
 ### Added
 
+- Audit API: `GET /audits/events` (filtered, ordered and paged events, with the total), `GET /audits/events/:id` (an event with its query parameters, body and error, without credentials, saying what was removed or withheld) and `GET /audits/facets` (the entities, methods, status codes and users recorded).
+- Audit records keep the name of the user, so events of deleted or renamed users still show who made them.
 - Find path (Ctrl+K, or ⌘K on a Mac): finds saved configurations and levels of constant variables by their values or base names, and opens them. `GET /configurations/paths?q=&kind=&limit=` returns at most 50, only of what the user can see, and says when more match.
 - Browse hierarchy: choose a path in columns, one per base, change several values before opening it, end it at any base to open its constant variables, and cancel without changing the page.
 - Pinned and recent paths, kept for each user: pin the path shown with the star next to it; Find path lists pinned and recently opened paths before anything is typed. Only paths the user can open now are listed. `GET /pathPreferences`, `POST` and `DELETE /pathPreferences/pinned`, `POST /pathPreferences/recent`, and `POST /pathPreferences/cleanup` to remove paths of deleted models.
@@ -42,6 +47,8 @@
 
 ### Fixed
 
+- `GET /audits/count` counted records of all users when filtered by `user`.
+- Error descriptions in the audit log may contain credentials: they are removed before saving.
 - With reduced motion requested, dialogs, menus and fades appear at once.
 - Archive: changing the version of a column, and Time archive: changing the date of a column, loaded the configuration selected at that moment instead of the column's own.
 - Archive and Time archive: a configuration shown at its first version had no column heading (path and version).
