@@ -27,6 +27,14 @@
 				@change="onPathChange"
 			>
 				<template #actions>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_account_tree"
+						label="Browse hierarchy"
+						no-caps
+						@click="browsing = true"
+					/>
 					<find-path-button />
 				</template>
 				<template v-if="shown" #footer>
@@ -50,6 +58,12 @@
 					</span>
 				</template>
 			</configuration-navigator>
+			<hierarchy-browser
+				v-model="browsing"
+				:confirmation-of="confirmationOf"
+				:selection="selection"
+				@apply="onPathChange"
+			/>
 		</div>
 		<transition
 			enter-active-class="animated fadeIn"
@@ -162,6 +176,9 @@
 
 <script lang="ts" setup>
 import FindPathButton from 'components/navigator/findPathButton.vue';
+import HierarchyBrowser, {
+	BrowserConfirmation,
+} from 'components/navigator/hierarchyBrowser.vue';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import {
 	computed,
@@ -191,6 +208,7 @@ import {
 	isValid,
 	kindOf,
 	PathContext,
+	PathKind,
 	PathSegment,
 	PathSelection,
 	pathKey,
@@ -265,6 +283,35 @@ const openLabelOf = (prefix: Array<PathSegment>) => {
 	return last && kindOf(prefix, context.value) === 'constants'
 		? `Open constants at ${last.base.name}: ${valueText(last.name)}`
 		: null;
+};
+
+const browsing = ref(false);
+
+// Browse hierarchy opens what the selected path is
+const confirmationOf = (
+	path: Array<PathSegment>,
+	kind: PathKind,
+	valid: boolean,
+): BrowserConfirmation => {
+	if (kind === 'configuration') {
+		return {
+			label: 'Open configuration',
+			reason: valid ? undefined : 'Change the values marked first.',
+		};
+	}
+	if (kind === 'constants') {
+		return {
+			label: 'Open constants',
+			reason: valid ? undefined : 'Change the values marked first.',
+		};
+	}
+	return {
+		label: 'Open',
+		reason:
+			path.length === 0
+				? 'Choose a value first.'
+				: 'Choose a value other than Empty value for the last base.',
+	};
 };
 
 /**

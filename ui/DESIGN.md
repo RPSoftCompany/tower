@@ -376,6 +376,26 @@ archive will too.
   first about unsaved changes. States: searching, could not search (Try
   again), nothing found ("No saved path matches"), and "Only the first 20 are
   shown" when more match.
+- **Browse hierarchy** (`hierarchyBrowser.vue`, the button next to Find
+  path): Miller columns in a dialog, one per base of the path and one more for
+  the next base ("Not in the path", on the subtle surface). Each column has
+  its base heading and icon, Empty value first and the values its
+  restrictions allow; the chosen one has a check, the selected tint and
+  `aria-selected`, and a value no longer allowed is shown in red with an
+  error icon. Columns are 14–22rem wide and scroll sideways when they do not
+  fit; only a long list scrolls inside its column, and from 11 values a
+  labelled filter comes first. Keyboard: arrows, Home and End in a column,
+  Left and Right between columns, Enter or Space choose.
+- The browser works on a draft of the path: values after a changed one are
+  kept, nothing on the page changes until the selection is applied, and
+  Cancel or Escape drops only the draft. "End path here" (named "End the path
+  at <base>") removes the values after a base, which is not the same as
+  Empty value. Under the columns: the selected path, what it is (a
+  configuration, the constant variables of a value, or why it cannot be
+  opened, with the restriction), Cancel, and the page's action: "Open
+  configuration" or "Open constants" on the configuration page, disabled
+  with the reason next to it. Applying is one path change, asking first
+  about unsaved changes.
 - The URL stays as before: values of the bases that apply, `_` for Empty
   value. A new panel is made for each path, so nothing loaded or edited for
   one path is shown under another.

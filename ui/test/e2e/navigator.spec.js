@@ -289,6 +289,88 @@ test('finds a saved path by its values, and opens it', async ({ page }) => {
 	await expect(finder).toHaveCount(0);
 });
 
+test('browses the hierarchy on a draft, and opens it at once', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	const browser = page.getByRole('dialog', { name: 'Browse hierarchy' });
+	const column = (base) =>
+		browser.getByRole('listbox', { name: base, exact: true });
+	const choose = (base, value) =>
+		column(base).getByRole('option', { name: value, exact: true }).click();
+	const confirm = (name) => browser.getByRole('button', { name, exact: true });
+
+	// Cancel changes nothing
+	await page.getByRole('button', { name: 'Browse hierarchy' }).click();
+	await choose('Environment', 'NAVSTAGE');
+	await browser.getByRole('button', { name: 'Cancel' }).click();
+	await expect(browser).toHaveCount(0);
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	// Starts from the path; several changes, then one transition
+	await page.getByRole('button', { name: 'Browse hierarchy' }).click();
+	await expect(
+		column(TENANT).getByRole('option', { selected: true }),
+	).toContainText('globex');
+	await choose(TENANT, 'acme');
+	// The rest is kept; a value its restrictions no longer allow is marked
+	await choose('Environment', 'NAVSTAGE');
+	await expect(
+		column(TENANT).getByRole('option', { selected: true }),
+	).toContainText('acme');
+	await expect(browser).toContainText('Qa Tenant: acme is only available');
+	await expect(confirm('Open configuration')).toBeDisabled();
+	await choose(TENANT, 'globex');
+	await choose(COUNTRY, 'Empty value');
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(browser).toContainText('NAVSTAGE / Empty value / globex');
+	await confirm('Open configuration').click();
+	await expect(browser).toHaveCount(0);
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/_/globex');
+
+	// Ended at a base: different from Empty value
+	await page.getByRole('button', { name: 'Browse hierarchy' }).click();
+	await browser
+		.getByRole('button', { name: `End the path at ${COUNTRY}` })
+		.click();
+	await expect(browser).toContainText('NAVSTAGE / Empty value');
+	await expect(confirm('Open')).toBeDisabled();
+	await browser
+		.getByRole('button', { name: 'End the path at Environment' })
+		.click();
+	// The next base can be added again
+	await expect(column(COUNTRY)).toBeVisible();
+	await expect(
+		column(COUNTRY).getByRole('option', { selected: true }),
+	).toHaveCount(0);
+	await confirm('Open constants').click();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE');
+	await expect(
+		page.getByRole('heading', { name: 'Constant variables', exact: true }),
+	).toBeVisible();
+
+	// The keyboard: across columns, and down a column
+	await page.getByRole('button', { name: 'Browse hierarchy' }).click();
+	await expect(
+		column('Environment').getByRole('option', { name: 'NAVSTAGE' }),
+	).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(
+		column(COUNTRY).getByRole('option', { name: 'Empty value' }),
+	).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(
+		column(COUNTRY).getByRole('option', { selected: true }),
+	).toContainText('spain');
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL('/configuration/NAVSTAGE');
+});
+
 test('asks about unsaved changes only when another path is opened', async ({
 	page,
 }) => {
