@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { prefixesOf } from './secretScopes';
 
 /**
  * Credentials of connections. They are write-only: responses never contain
@@ -129,14 +130,25 @@ export const mergeVaultTokens = (saved: any[], tokens: any) => {
         );
       }
 
-      return { base, name, token: previous.token };
+      return {
+        base,
+        name,
+        token: previous.token,
+        prefixes:
+          prefixesOf(el.prefixes, 'prefixes') ?? previous.prefixes ?? [],
+      };
     }
 
     if (typeof el.token !== 'string' || el.token === '') {
       throw invalid(`The Vault token for ${base} ${name}`);
     }
 
-    return { base, name, token: el.token };
+    return {
+      base,
+      name,
+      token: el.token,
+      prefixes: prefixesOf(el.prefixes, 'prefixes') ?? [],
+    };
   });
 };
 

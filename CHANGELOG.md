@@ -20,6 +20,7 @@
 - Saving a configuration answers with `__delivery`, the SCP and Kubernetes deliveries it started; the configuration page shows them until dismissed. Outcomes of deliveries are in the audit log (entity `delivery`).
 - Every base of a connection definition offers Any value, Empty value only, or a value; SCP uploads no longer require a value for every base. Adding a base model changes no match.
 - Deleting base models lists the connection definitions they limit before saving.
+- Vault tokens, the Vault shared token, and Secrets Manager and Key Vault rules can list allowed secret prefixes. Variables of the configurations they serve can refer only to secrets starting with one of them: saving a configuration or constant variables that refer to others is refused with 400, and such secrets are not read. Without prefixes, nothing changes.
 
 ### Changed
 

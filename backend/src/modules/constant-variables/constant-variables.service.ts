@@ -332,6 +332,14 @@ export class ConstantVariablesService implements OnModuleInit {
 
     await this.checkAffectedConfigurations(userRoles, changeFilter);
 
+    // Secrets they bring to those configurations must be within the
+    // prefixes of the credentials that would read them there
+    await this.connectionsService.checkConstantSecretReferences(
+      allBases,
+      createConstantVariableDto.variables,
+      await this.maxConfigurationModel.find(this.scopeOf(changeFilter)),
+    );
+
     createConstantVariableDto.createdBy = userId;
     createConstantVariableDto.__metadata = __metadata;
 
@@ -677,6 +685,18 @@ export class ConstantVariablesService implements OnModuleInit {
     };
   }
 
+  // The configurations constants apply to: those with these values
+  private scopeOf(changeFilter: Record<string, unknown>) {
+    const scope = {};
+    for (const key in changeFilter) {
+      if (changeFilter[key]) {
+        scope[key.replace(/^__metadata\./, '')] = changeFilter[key];
+      }
+    }
+
+    return scope;
+  }
+
   /**
    * Refuses constant variables that would change configurations the user is
    * not allowed to see: the whole effective configuration of each must be
@@ -695,13 +715,7 @@ export class ConstantVariablesService implements OnModuleInit {
       return;
     }
 
-    // The configurations these constants apply to: those with these values
-    const scope = {};
-    for (const key in changeFilter) {
-      if (changeFilter[key]) {
-        scope[key.replace(/^__metadata\./, '')] = changeFilter[key];
-      }
-    }
+    const scope = this.scopeOf(changeFilter);
 
     // Counted: the decrypting find hooks fail on no result
     const affected = await this.maxConfigurationModel.countDocuments(

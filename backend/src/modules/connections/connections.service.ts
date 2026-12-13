@@ -27,10 +27,7 @@ import { Vault } from './VaultConnection.schema';
 import sftp from 'ssh2-sftp-client';
 import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
-import {
-  decryptIfEncrypted,
-  decryptPassword,
-} from '../../helpers/encryptionHelper';
+import { decryptIfEncrypted } from '../../helpers/encryptionHelper';
 import {
   RestConfiguration,
   RestConfigurationDocument,
@@ -38,7 +35,7 @@ import {
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import { Configuration } from '../configurations/configuration.schema';
-import { V1Service } from '../v1/v1.service';
+import { copyOfConfiguration, V1Service } from '../v1/v1.service';
 import {
   BaseConfiguration,
   BaseConfigurationDocument,
@@ -78,6 +75,12 @@ import {
   MATCHING_VERSION,
   migratedDefinition,
 } from './delivery';
+import {
+  allowsSecret,
+  prefixesOf,
+  SECRET_TYPES,
+  secretNotAllowed,
+} from './secretScopes';
 
 // Fields of each connection, other than credentials, that a request changes
 const UPDATABLE_FIELDS: Record<string, string[]> = {
@@ -90,7 +93,7 @@ const UPDATABLE_FIELDS: Record<string, string[]> = {
     'usernameAttribute',
     'searchBase',
   ],
-  Vault: ['enabled', 'url', 'useGlobalToken'],
+  Vault: ['enabled', 'url', 'useGlobalToken', 'globalTokenPrefixes'],
   SCP: ['enabled', 'authType', 'username', 'host', 'port', 'hostKey'],
   AWSConnection: [
     'enabled',
@@ -264,6 +267,7 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Invalid connection details');
       }
 
+      this.normalizePrefixes(values);
       return publicConnection(
         await this.connectionModel.create({
           ...secretsOfNew(values),
@@ -283,6 +287,7 @@ export class ConnectionsService implements OnModuleInit {
       throw new BadRequestException('Invalid system id');
     }
 
+    this.normalizePrefixes(values);
     this.assignProvided(existingConnection, values, fields);
 
     // An empty list is not saved, a connection keeps at least one rule
@@ -320,6 +325,30 @@ export class ConnectionsService implements OnModuleInit {
     }
 
     return publicConnection(await existingConnection.save());
+  }
+
+  /**
+   * Prefixes of secrets, as saved: the Vault shared token's, and those of
+   * each AWS and Azure rule (__prefixes__, left out when there are none).
+   * Vault tokens are normalized with mergeVaultTokens.
+   */
+  private normalizePrefixes(values: any) {
+    if (values.system === Vault.name && 'globalTokenPrefixes' in values) {
+      values.globalTokenPrefixes =
+        prefixesOf(values.globalTokenPrefixes, 'globalTokenPrefixes') ?? [];
+    }
+
+    if (
+      [AWSConnection.name, AzureConnection.name].includes(values.system) &&
+      Array.isArray(values.items)
+    ) {
+      values.items = values.items.map((item: any) => {
+        const prefixes = prefixesOf(item?.__prefixes__, '__prefixes__');
+        const rest = { ...item };
+        delete rest.__prefixes__;
+        return prefixes?.length ? { ...rest, __prefixes__: prefixes } : rest;
+      });
+    }
   }
 
   private assignProvided(connection: any, values: any, fields: string[]) {
@@ -623,40 +652,166 @@ export class ConnectionsService implements OnModuleInit {
     const vaultVariableName = variableName.replace(/.*\//, '');
     const vaultVariablePath = variableName.replace(/\/[^/]*$/, '');
 
-    if (!connection.enabled) {
-      return '';
+    const credentials = this.vaultCredentials(connection, configurationBases);
+    const allowed = credentials.filter((el) =>
+      allowsSecret(el.prefixes, variableName),
+    );
+    if (allowed.length < credentials.length && allowed.length === 0) {
+      throw secretNotAllowed(undefined, variableName);
     }
 
-    if (connection.useGlobalToken) {
-      const token = decryptPassword(connection.globalToken);
-      return await this.requestVault(
-        token,
+    for (const credential of allowed) {
+      const value = await this.requestVault(
+        decryptIfEncrypted(credential.token),
         `${connection.url}/v1/${vaultVariablePath}`,
         vaultVariableName,
       );
-    } else {
-      for (const key in configurationBases) {
-        const found = connection.tokens.find((el) => {
-          return el.base === key && el.name === configurationBases[key];
-        });
 
-        if (found && found.token) {
-          const token = decryptIfEncrypted(found.token);
-
-          const value = await this.requestVault(
-            token,
-            `${connection.url}/v1/${vaultVariablePath}`,
-            vaultVariableName,
-          );
-
-          if (value) {
-            return value;
-          }
-        }
+      // The shared token is the only one: its answer is used, as before
+      if (value || connection.useGlobalToken) {
+        return value;
       }
     }
 
     return '';
+  }
+
+  /**
+   * The Vault tokens a configuration may use, in the order they are tried:
+   * the shared token, or the tokens of its base values.
+   */
+  private vaultCredentials(
+    connection: Vault | null,
+    configurationBases: Record<string, unknown>,
+  ): Array<{ token: string; prefixes?: string[] }> {
+    if (!connection?.enabled) {
+      return [];
+    }
+
+    if (connection.useGlobalToken) {
+      return connection.globalToken
+        ? [
+            {
+              token: connection.globalToken,
+              prefixes: connection.globalTokenPrefixes,
+            },
+          ]
+        : [];
+    }
+
+    const result = [];
+    for (const key in configurationBases) {
+      const found = (connection.tokens ?? []).find(
+        (el) => el.base === key && el.name === configurationBases[key],
+      );
+      if (found?.token) {
+        result.push({ token: found.token, prefixes: found.prefixes });
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * The rule of AWS or Azure that resolves secrets of a configuration: the
+   * first matching rule of the first enabled connection.
+   */
+  private secretRuleOf(
+    connections: Array<any>,
+    configurationBases: Record<string, string | null>,
+  ) {
+    for (const connection of connections) {
+      if (connection.enabled === false) {
+        continue;
+      }
+
+      const item = (connection.items ?? []).find((el: any) =>
+        matchesDefinition(el, configurationBases),
+      );
+      if (item) {
+        return { connection, item };
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Refuses variables of a configuration, including the constants it
+   * inherits, that refer to secrets outside the prefixes of the credential
+   * that would read them. Nothing is read from Vault, AWS or Azure.
+   */
+  async checkSecretReferences(
+    userRoles: string[],
+    allBases: BaseConfiguration[],
+    configuration: any,
+  ) {
+    const effective = await this.v1Service.incorporateConstantVariables(
+      userRoles,
+      allBases,
+      copyOfConfiguration(configuration),
+    );
+
+    await this.checkReferences(allBases, configuration, effective.variables);
+  }
+
+  /**
+   * Refuses constant variables that would bring, to configurations they apply
+   * to, references to secrets outside the prefixes of their credentials.
+   */
+  async checkConstantSecretReferences(
+    allBases: BaseConfiguration[],
+    constants: Array<any>,
+    configurations: Array<any>,
+  ) {
+    for (const configuration of configurations) {
+      const own = new Set(
+        (configuration.variables ?? []).map((el: any) => el.name),
+      );
+      const applied = constants.filter(
+        (el) => el.forced || (el.addIfAbsent && !own.has(el.name)),
+      );
+      await this.checkReferences(allBases, configuration, applied);
+    }
+  }
+
+  private async checkReferences(
+    allBases: BaseConfiguration[],
+    configuration: any,
+    variables: Array<any>,
+  ) {
+    const secrets = (variables ?? []).filter((el) =>
+      SECRET_TYPES.includes(el.type),
+    );
+    if (secrets.length === 0) {
+      return;
+    }
+
+    const bases = configurationBasesOf(allBases, configuration);
+    const vaultBases = Object.fromEntries(
+      Object.entries(bases).filter(([, value]) => value),
+    );
+    const vault = await this.connectionModel.findOne({ system: Vault.name });
+    const aws = this.secretRuleOf(await this.getAWSConnections(), bases);
+    const azure = this.secretRuleOf(await this.getAzureConnections(), bases);
+
+    for (const variable of secrets) {
+      const reference = `${variable.value ?? ''}`;
+      let allowed = true;
+      if (variable.type === 'Vault') {
+        const credentials = this.vaultCredentials(vault as any, vaultBases);
+        allowed =
+          credentials.length === 0 ||
+          credentials.some((el) => allowsSecret(el.prefixes, reference));
+      } else {
+        const rule = variable.type === 'AWS SM' ? aws : azure;
+        allowed = !rule || allowsSecret(rule.item.__prefixes__, reference);
+      }
+
+      if (!allowed) {
+        throw secretNotAllowed(variable.name, reference);
+      }
+    }
   }
 
   /**
@@ -693,6 +848,10 @@ export class ConnectionsService implements OnModuleInit {
 
       for (const item of connection.items) {
         if (matchesDefinition(item, configurationBases)) {
+          if (!allowsSecret(item.__prefixes__, variableName)) {
+            throw secretNotAllowed(undefined, variableName);
+          }
+
           const client = awsClientOf(connection);
 
           try {
@@ -745,6 +904,10 @@ export class ConnectionsService implements OnModuleInit {
 
       for (const item of connection.items) {
         if (matchesDefinition(item, configurationBases)) {
+          if (!allowsSecret(item.__prefixes__, variableName)) {
+            throw secretNotAllowed(undefined, variableName);
+          }
+
           try {
             const credentials = new ClientSecretCredential(
               connection.tenantId,

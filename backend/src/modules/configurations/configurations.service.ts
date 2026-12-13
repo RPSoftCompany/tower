@@ -583,6 +583,14 @@ export class ConfigurationsService implements OnModuleInit {
           );
         }
 
+        // Secrets it refers to, also through inherited constants, must be
+        // within the prefixes of the credentials that would read them
+        await this.connectionsService.checkSecretReferences(
+          userRoles,
+          allBases,
+          newConfigurationObject,
+        );
+
         const max = await this.configurationModel.findOne(
           queryObject,
           { version: true },

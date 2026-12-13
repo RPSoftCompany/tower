@@ -23,6 +23,25 @@ or for several deliveries, gives the same result. Steps:
 3. `AWS SM` variables, then `AZURE keyVault` variables. A variable with no
    matching connection keeps its value.
 
+Allowed secret prefixes: the Vault shared token, each Vault token of a base
+value, and each Secrets Manager and Key Vault rule can list prefixes
+(`globalTokenPrefixes`, `prefixes` of a token, `__prefixes__` of a rule). A
+credential with prefixes reads only secrets whose path, id or name starts with
+one of them; without prefixes it reads any secret it can, as before. The check
+runs twice:
+
+- when a configuration is saved, for its variables and the constants it
+  inherits, and when constant variables are saved, for every configuration
+  they apply to: a reference outside the prefixes refuses the save with 400,
+  naming the variable and the reference it was given, never the prefixes;
+- when a secret is read: a reference outside the prefixes is refused before
+  anything is requested from Vault, AWS or Azure.
+
+For Vault, a reference is allowed when at least one token the configuration
+may use allows it; tokens that do not are not tried. For Secrets Manager and
+Key Vault, the rule that matches first decides. A configuration without a
+matching credential is not checked: its variables keep their value.
+
 `renderConfiguration` renders an endpoint template for a resolved configuration
 without changing it. JSON templates escape `"` in values.
 
@@ -196,7 +215,7 @@ Empty strings of other fields are saved (before they were ignored).
 
 Eight architectural decisions were approved on 2026-12-13 and replace the
 open questions this document listed. Decisions 1 and 2 and optimistic
-concurrency (8) are implemented, decision 3 in part; the others are not yet: the sections above describe the current behaviour, and
+concurrency (8) are implemented, decision 3 except rechecks at delivery; the others are not yet: the sections above describe the current behaviour, and
 each decision says how it differs ("Current gap"). When a decision is
 implemented, the sections above are updated and its gap is removed.
 
@@ -256,12 +275,12 @@ Implemented:
   its models, so a user who can see all the models of a configuration can see
   all its constants: the whole effective configuration is checked by these two
   checks, without a filter that would leave constants out.
+- External secrets are limited by allowed secret prefixes of the credential
+  that reads them (see Resolution and detail 9), when a configuration or
+  constant variables are saved and when a secret is read.
 
 Current gap:
 
-- External secrets have no authorization in Tower. Their value is a path or
-  name chosen by whoever edits the variable, and it is resolved with the
-  credentials that match the configuration (see detail 9).
 - Deliveries are not rechecked when they run (see detail 8); they run 100 ms
   after the save, with the roles of the save.
 
@@ -419,6 +438,10 @@ review.
    can be read. Proposed: secrets are resolved only with credentials whose
    definition matches the configuration explicitly; the Vault shared token is
    used only where an administrator allows it; and each definition can limit
-   paths or names with prefixes. Needs a decision, since it can stop existing
-   secrets from resolving.
+   paths or names with prefixes. Done: secrets are read only with the
+   credentials that match the configuration (Vault tokens of its base values,
+   or the shared token; the first matching Secrets Manager or Key Vault rule),
+   and each of them can list allowed prefixes. Without prefixes, nothing
+   changes for existing secrets. The shared token is allowed by an
+   administrator choosing Shared token, as before; its prefixes limit it.
 10. **Ordering boundary of Hooks.** Proposed: the Hook's method and URL.

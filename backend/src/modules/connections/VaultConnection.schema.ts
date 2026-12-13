@@ -15,6 +15,10 @@ export class Vault {
   @Prop({ required: false })
   globalToken: string;
 
+  // Prefixes of the secrets the shared token may read; none: any
+  @Prop({ required: false, type: [String] })
+  globalTokenPrefixes?: string[];
+
   @Prop({ required: false })
   url: string;
 
@@ -30,6 +34,9 @@ export class VaultConnectionToken {
   base: string;
   @Prop({ required: true })
   token: string;
+  // Prefixes of the secrets this token may read; none: any
+  @Prop({ required: false, type: [String] })
+  prefixes?: string[];
 }
 
 export const VaultConnectionSchema = SchemaFactory.createForClass(Vault);

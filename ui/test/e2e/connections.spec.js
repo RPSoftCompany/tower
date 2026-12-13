@@ -204,12 +204,12 @@ test('adds a Vault token with the inline form', async ({ page }) => {
 	await expect(saveBar(page)).toBeHidden();
 	// The saved token is left out, so the backend keeps it
 	expect(sent.tokens).toEqual([
-		{ base, name: values[0] },
-		{ base, name: values[1], token: 'qa-new' },
+		{ base, name: values[0], prefixes: [] },
+		{ base, name: values[1], token: 'qa-new', prefixes: [] },
 	]);
 	expect((await vaultOf(token)).tokens).toEqual([
-		{ base, name: values[0], tokenConfigured: true },
-		{ base, name: values[1], tokenConfigured: true },
+		{ base, name: values[0], tokenConfigured: true, prefixes: [] },
+		{ base, name: values[1], tokenConfigured: true, prefixes: [] },
 	]);
 });
 
@@ -255,10 +255,69 @@ test('replaces and removes Vault tokens until saved', async ({ page }) => {
 	);
 	await expect(saveBar(page)).toBeHidden();
 	expect(sent.tokens).toEqual([
-		{ base, name: values[0], token: 'qa-replaced' },
+		{ base, name: values[0], token: 'qa-replaced', prefixes: [] },
 	]);
 	expect((await vaultOf(token)).tokens).toEqual([
-		{ base, name: values[0], tokenConfigured: true },
+		{ base, name: values[0], tokenConfigured: true, prefixes: [] },
+	]);
+});
+
+test('limits Vault tokens to secret paths', async ({ page }) => {
+	const { token, base, values } = await openVault(page, ['qa-one']);
+	const row = page.locator('.tower-token-table tbody tr').first();
+	await expect(row).toContainText('Any');
+
+	await page
+		.getByRole('button', {
+			name: `Change the allowed secret paths for ${base}: ${values[0]}`,
+		})
+		.click();
+	const paths = page.getByLabel(
+		`Allowed secret paths for ${base}: ${values[0]}`,
+		{ exact: true },
+	);
+	await expect(paths).toBeFocused();
+	await paths.fill(' secret/data/qa/, ,secret/data/shared/ ');
+	await page.getByRole('button', { name: 'Apply' }).click();
+	await expect(row).toContainText('secret/data/qa/, secret/data/shared/');
+	await expect(
+		page.getByText('Allowed paths change when you save'),
+	).toBeVisible();
+
+	const sent = await savedBody(page, () =>
+		saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+	);
+	await expect(saveBar(page)).toBeHidden();
+	// Without a token: the saved one stays, with the new paths
+	expect(sent.tokens).toEqual([
+		{
+			base,
+			name: values[0],
+			prefixes: ['secret/data/qa/', 'secret/data/shared/'],
+		},
+	]);
+	expect((await vaultOf(token)).tokens).toEqual([
+		{
+			base,
+			name: values[0],
+			tokenConfigured: true,
+			prefixes: ['secret/data/qa/', 'secret/data/shared/'],
+		},
+	]);
+
+	// The shared token has its own
+	await page.getByRole('radio', { name: /^Shared token/ }).click();
+	await page
+		.getByRole('textbox', { name: 'Allowed secret paths' })
+		.fill('secret/data/all/');
+	await page.getByLabel('Vault token', { exact: true }).fill('qa-shared');
+	const shared = await savedBody(page, () =>
+		saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+	);
+	await expect(saveBar(page)).toBeHidden();
+	expect(shared.globalTokenPrefixes).toEqual(['secret/data/all/']);
+	expect((await vaultOf(token)).globalTokenPrefixes).toEqual([
+		'secret/data/all/',
 	]);
 });
 
@@ -1019,6 +1078,35 @@ test.describe('Secrets Manager', () => {
 		const [saved] = await awsOf(token);
 		expect(saved.accessKeyId).toBe('QAREPLACEKEY2');
 		expect(saved.secretAccessKeyConfigured).toBe(true);
+	});
+
+	test('limits a rule to secret prefixes', async ({ page }) => {
+		const token = await getAdminToken();
+		await seed('QAPREFIXKEY333');
+		await open(page);
+		await item(page, '…Y333').click();
+		// A single rule is shown expanded
+		const prefixes = page.getByRole('textbox', {
+			name: 'Allowed secret prefixes',
+		});
+		// Typed as is: the comma and the space stay until the next prefix
+		await prefixes.pressSequentially('qa-billing-, ');
+		await expect(prefixes).toHaveValue('qa-billing-, ');
+		await prefixes.pressSequentially('qa-shared-');
+		await expect(
+			page.getByText('Only secret names or ARNs starting with'),
+		).toContainText('qa-billing-, qa-shared-');
+
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
+		await expect(saveBar(page)).toBeHidden();
+		const expected = {
+			[bases[0].name]: valueOf(bases[0]),
+			__prefixes__: ['qa-billing-', 'qa-shared-'],
+		};
+		expect(sent.items).toEqual([expected]);
+		expect((await awsOf(token))[0].items).toEqual([expected]);
 	});
 
 	test('stages rule removal and asks before switching', async ({ page }) => {

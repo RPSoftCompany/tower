@@ -287,4 +287,86 @@ describe('Revisions and access of saves (e2e)', () => {
       expect(visible.status).toBe(201);
     });
   });
+
+  describe('secret references', () => {
+    let vault: any;
+    const latest = async (collection: string, filter: any) =>
+      ((await db.collection(collection).findOne(filter)) as any)?.version ?? 0;
+    const secret = (value: string) => [
+      { name: 'db', value, type: 'Vault', forced: true, addIfAbsent: true },
+    ];
+
+    beforeAll(async () => {
+      vault = await db.collection('connection').findOne({ system: 'Vault' });
+      // A token of dev that may read only secrets under dev/
+      await db.collection('connection').updateOne(
+        { system: 'Vault' },
+        {
+          $set: {
+            enabled: true,
+            useGlobalToken: false,
+            url: 'http://127.0.0.1:1',
+            tokens: [
+              {
+                base: 'Environment',
+                name: 'dev',
+                token: 'not-used',
+                prefixes: ['dev/'],
+              },
+            ],
+          },
+        },
+        { upsert: true },
+      );
+    });
+
+    afterAll(async () => {
+      if (vault) {
+        await db
+          .collection('connection')
+          .replaceOne({ system: 'Vault' }, vault);
+      } else {
+        await db.collection('connection').deleteOne({ system: 'Vault' });
+      }
+    });
+
+    it('of a configuration must be within the prefixes of its token', async () => {
+      const scope = { Project: 'billing', Environment: 'dev' };
+      const basedOnVersion = await latest('maxConfiguration', scope);
+
+      let response = await post('/configurations', {
+        ...scope,
+        basedOnVersion,
+        variables: secret('prod/db'),
+      });
+      expect(response.status).toBe(400);
+      expect(response.data.message).toBe(
+        'Variable db refers to "prod/db", which is not among the secrets allowed for this configuration',
+      );
+      expect(await latest('maxConfiguration', scope)).toBe(basedOnVersion);
+
+      response = await post('/configurations', {
+        ...scope,
+        basedOnVersion,
+        variables: secret('dev/db'),
+      });
+      expect(response.status).toBe(201);
+    });
+
+    it('of constants must be within the prefixes where they apply', async () => {
+      const basedOnVersion = await latest('maxConstantVariable', {
+        Project: 'billing',
+        Environment: null,
+      });
+
+      // They apply to billing in dev, whose token may read only dev/
+      const response = await post('/constantVariables', {
+        Project: 'billing',
+        basedOnVersion,
+        variables: secret('prod/db'),
+      });
+      expect(response.status).toBe(400);
+      expect(response.data.message).toContain('"prod/db"');
+    });
+  });
 });

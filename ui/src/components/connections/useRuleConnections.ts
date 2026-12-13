@@ -317,6 +317,13 @@ export const useRuleConnections = <T extends RuleConnection>(
 				item[base.name] = value;
 			}
 		}
+		// Prefixes of the secrets the rule allows, where there are some
+		if (
+			Array.isArray(rule.item.__prefixes__) &&
+			rule.item.__prefixes__.length > 0
+		) {
+			item.__prefixes__ = rule.item.__prefixes__;
+		}
 		return item;
 	};
 

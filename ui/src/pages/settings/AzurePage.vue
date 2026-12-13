@@ -288,6 +288,7 @@
 					ref="rulesSection"
 					v-model:rules="rules"
 					:bases="basesSt.getBases"
+					:item-options="{ secretPrefixes: 'secret names' }"
 					:models="models"
 					description="Define which configurations use this Key Vault connection."
 					variables="AZURE keyVault"

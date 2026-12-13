@@ -138,6 +138,17 @@
 						class="tower-pending"
 						>New token
 					</span>
+					<q-input
+						:hint="PREFIXES_HINT"
+						:model-value="globalPrefixesText"
+						class="tw:mt-4"
+						label="Allowed secret paths"
+						outlined
+						@update:model-value="setGlobalPrefixes(`${$event ?? ''}`)"
+					/>
+					<span v-if="globalPrefixesChanged" class="tower-pending"
+						>Allowed paths change when you save</span
+					>
 					<span v-if="hiddenChanges > 0" class="tower-settings-note tw:mt-2">
 						{{ hiddenChanges === 1 ? '1 change' : `${hiddenChanges} changes` }}
 						to token assignments will be saved too. Switch to Per-base-value
@@ -231,6 +242,12 @@
 							aria-required="true"
 							label="Vault token"
 						/>
+						<q-input
+							v-model="newPrefixes"
+							:hint="PREFIXES_HINT"
+							label="Allowed secret paths"
+							outlined
+						/>
 						<div class="tower-token-create__actions">
 							<q-btn flat label="Cancel" no-caps @click="closeCreate" />
 							<q-btn
@@ -263,6 +280,7 @@
 								<th scope="col">Base</th>
 								<th scope="col">Value</th>
 								<th scope="col">Token</th>
+								<th scope="col">Allowed secret paths</th>
 								<th scope="col"><span class="tw:sr-only">Actions</span></th>
 							</tr>
 						</thead>
@@ -298,6 +316,12 @@
 											>{{ STATE_TEXT[row.state] }}</span
 										>
 									</td>
+									<td class="tower-token-table__value">
+										<span v-if="(row.prefixes ?? []).length > 0">{{
+											(row.prefixes ?? []).join(', ')
+										}}</span>
+										<span v-else class="tower-token-table__none">Any</span>
+									</td>
 									<td class="tower-token-table__actions">
 										<q-btn
 											v-if="row.state === 'removed'"
@@ -319,6 +343,14 @@
 												@click="openReplace(row)"
 											/>
 											<q-btn
+												:aria-label="`Change the allowed secret paths for ${row.base}: ${row.name}`"
+												class="tower-token-table__action"
+												flat
+												icon="sym_o_rule"
+												padding="xs"
+												@click="openPrefixes(row)"
+											/>
+											<q-btn
 												:aria-label="`Remove Vault token for ${row.base}: ${row.name}`"
 												class="tower-token-table__action"
 												flat
@@ -333,7 +365,7 @@
 									v-if="replacing === row.key"
 									class="tower-token-table__editor"
 								>
-									<td colspan="4">
+									<td colspan="5">
 										<form
 											class="tower-token-replace"
 											@keydown.esc="closeReplace"
@@ -363,6 +395,41 @@
 										</form>
 									</td>
 								</tr>
+								<tr
+									v-if="editingPrefixes === row.key"
+									class="tower-token-table__editor"
+								>
+									<td colspan="5">
+										<form
+											class="tower-token-replace"
+											@keydown.esc="closePrefixes"
+											@submit.prevent="applyPrefixes(row)"
+										>
+											<q-input
+												v-model="prefixDraft"
+												:data-prefixes="row.key"
+												:hint="PREFIXES_HINT"
+												:label="`Allowed secret paths for ${row.base}: ${row.name}`"
+												class="tw:flex-1 tw:min-w-0"
+												dense
+												outlined
+											/>
+											<q-btn
+												flat
+												label="Cancel"
+												no-caps
+												@click="closePrefixes"
+											/>
+											<q-btn
+												class="tw:bg-action"
+												flat
+												label="Apply"
+												no-caps
+												type="submit"
+											/>
+										</form>
+									</td>
+								</tr>
 							</template>
 						</tbody>
 					</table>
@@ -372,7 +439,8 @@
 						<span>
 							For a configuration, Tower tries the tokens of its base values one
 							after another and uses the first one that returns the requested
-							variable.
+							variable. A token with allowed secret paths reads only secrets
+							whose path starts with one of them.
 						</span>
 					</div>
 				</div>
@@ -414,6 +482,7 @@ import {
 	withSecrets,
 } from 'components/connections/credentials';
 import { navigationStore } from 'stores/navigation';
+import { prefixesFrom } from 'components/connections/configurationRules';
 
 //====================================================
 // Interfaces
@@ -424,6 +493,8 @@ interface VaultToken {
 	// A new token, or the replacement of the saved one, never sent to the browser
 	token?: string | undefined;
 	tokenConfigured?: boolean | undefined;
+	// Prefixes of the secret paths the token may read; none: any
+	prefixes?: Array<string> | undefined;
 }
 
 interface Vault {
@@ -434,11 +505,12 @@ interface Vault {
 	// The change of the shared token: the saved one is never sent to the browser
 	globalToken?: SecretChange;
 	globalTokenConfigured?: boolean | undefined;
+	globalTokenPrefixes: Array<string>;
 	url: string;
 	_id: string;
 }
 
-type RowState = 'saved' | 'new' | 'replaced' | 'removed';
+type RowState = 'saved' | 'new' | 'replaced' | 'changed' | 'removed';
 
 interface Row extends VaultToken {
 	key: string;
@@ -466,10 +538,14 @@ const MODES = [
 	},
 ] as const;
 
+const PREFIXES_HINT =
+	'Separated by commas, such as secret/data/billing/. Variables can refer only to secrets whose path starts with one of these. Empty: any that the token can read.';
+
 const STATE_TEXT: Record<RowState, string> = {
 	saved: '',
 	new: 'New token',
 	replaced: 'Replacement pending',
+	changed: 'Allowed paths change when you save',
 	removed: 'Removed when you save',
 };
 
@@ -494,6 +570,12 @@ let valuesRequest = 0;
 const replacing: Ref<string | null> = ref(null);
 const replacement = ref('');
 
+const newPrefixes = ref('');
+const editingPrefixes: Ref<string | null> = ref(null);
+const prefixDraft = ref('');
+// The shared token's prefixes as typed, so that a comma being typed stays
+const globalPrefixesDraft: Ref<string | null> = ref(null);
+
 //====================================================
 // onMounted
 //====================================================
@@ -508,8 +590,15 @@ const keyOf = (token: VaultToken) => JSON.stringify([token.base, token.name]);
 
 const copy = (value: Vault): Vault => ({
 	...value,
-	tokens: value.tokens.map((el) => ({ ...el })),
+	globalTokenPrefixes: [...value.globalTokenPrefixes],
+	tokens: value.tokens.map((el) => ({
+		...el,
+		prefixes: [...(el.prefixes ?? [])],
+	})),
 });
+
+const samePrefixes = (a?: Array<string>, b?: Array<string>) =>
+	JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
 const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
@@ -533,6 +622,22 @@ const globalTokenChanged = computed(() =>
 	secretChanged(draft.value?.globalToken),
 );
 
+const globalPrefixesChanged = computed(
+	() =>
+		!!draft.value &&
+		!!saved.value &&
+		!samePrefixes(
+			draft.value.globalTokenPrefixes,
+			saved.value.globalTokenPrefixes,
+		),
+);
+
+const globalPrefixesText = computed(
+	() =>
+		globalPrefixesDraft.value ??
+		(draft.value?.globalTokenPrefixes ?? []).join(', '),
+);
+
 // Saved tokens in their order, with what happens to them, then the new ones
 const rows = computed((): Array<Row> => {
 	if (!draft.value || !saved.value) {
@@ -548,7 +653,11 @@ const rows = computed((): Array<Row> => {
 		return {
 			...current,
 			key,
-			state: current.token ? 'replaced' : 'saved',
+			state: current.token
+				? 'replaced'
+				: samePrefixes(current.prefixes, el.prefixes)
+					? 'saved'
+					: 'changed',
 		};
 	});
 	const old = new Set(result.map((el) => el.key));
@@ -597,6 +706,7 @@ const changeCount = computed(() => {
 			!same(now.url, then.url),
 			now.useGlobalToken !== then.useGlobalToken,
 			secretChanged(now.globalToken),
+			globalPrefixesChanged.value,
 		].filter(Boolean).length +
 		rows.value.filter((el) => el.state !== 'saved').length
 	);
@@ -615,10 +725,12 @@ const fromData = (data: Record<string, unknown>): Vault => ({
 	url: `${data.url ?? ''}`,
 	useGlobalToken: !!data.useGlobalToken,
 	globalTokenConfigured: !!data.globalTokenConfigured,
+	globalTokenPrefixes: [...((data.globalTokenPrefixes ?? []) as Array<string>)],
 	tokens: ((data.tokens ?? []) as Array<VaultToken>).map((el) => ({
 		base: el.base,
 		name: el.name,
 		tokenConfigured: !!el.tokenConfigured,
+		prefixes: [...(el.prefixes ?? [])],
 	})),
 	_id: `${data._id ?? ''}`,
 });
@@ -687,6 +799,7 @@ const closeCreate = () => {
 	newBase.value = null;
 	newValue.value = null;
 	newToken.value = '';
+	newPrefixes.value = '';
 	valueNames.value = [];
 	valuesRequest++;
 	loadingValues.value = false;
@@ -700,11 +813,13 @@ const addToken = () => {
 		base: newBase.value,
 		name: newValue.value,
 		token: newToken.value,
+		prefixes: prefixesFrom(newPrefixes.value),
 	});
 	closeCreate();
 };
 
 const openReplace = async (row: Row) => {
+	closePrefixes();
 	replacing.value = row.key;
 	replacement.value = '';
 	await nextTick();
@@ -756,11 +871,43 @@ const keepToken = (row: Row) => {
 	}
 };
 
+const setGlobalPrefixes = (text: string) => {
+	globalPrefixesDraft.value = text;
+	if (draft.value) {
+		draft.value.globalTokenPrefixes = prefixesFrom(text);
+	}
+};
+
+const openPrefixes = async (row: Row) => {
+	closeReplace();
+	editingPrefixes.value = row.key;
+	prefixDraft.value = (row.prefixes ?? []).join(', ');
+	await nextTick();
+	document
+		.querySelector<HTMLInputElement>(`input[data-prefixes='${row.key}']`)
+		?.focus();
+};
+
+const closePrefixes = () => {
+	editingPrefixes.value = null;
+	prefixDraft.value = '';
+};
+
+const applyPrefixes = (row: Row) => {
+	const token = draft.value?.tokens.find((el) => keyOf(el) === row.key);
+	if (token) {
+		token.prefixes = prefixesFrom(prefixDraft.value);
+	}
+	closePrefixes();
+};
+
 const discard = () => {
 	if (saved.value) {
 		draft.value = copy(saved.value);
 	}
+	globalPrefixesDraft.value = null;
 	closeReplace();
+	closePrefixes();
 	closeCreate();
 };
 
@@ -774,10 +921,16 @@ const save = async () => {
 		// Tokens left out are kept by the backend
 		const response = await towerAxios.patch('/connections', {
 			...withSecrets(snapshot, ['globalToken']),
+			globalTokenPrefixes: snapshot.globalTokenPrefixes,
 			tokens: snapshot.tokens.map((el) =>
 				el.token
-					? { base: el.base, name: el.name, token: el.token }
-					: { base: el.base, name: el.name },
+					? {
+							base: el.base,
+							name: el.name,
+							token: el.token,
+							prefixes: el.prefixes ?? [],
+						}
+					: { base: el.base, name: el.name, prefixes: el.prefixes ?? [] },
 			),
 		});
 		saved.value = fromData(response.data);

@@ -716,8 +716,14 @@ Deviations from the Connections specification:
   not show the old one. Remove of a saved token keeps the row, struck
   through, with "Removed when you save" and Keep; remove of a new one just
   takes it away. Rows show "New token" or "Replacement pending".
-- Every added, replaced or removed token counts as one change in the save
-  bar.
+- Allowed secret paths: the shared token has a field under it, and each
+  token a column ("Any" when empty) with an action that opens the paths under
+  the row, like Replace. The add form has the field too. Paths are typed
+  separated by commas; what is typed stays as typed while the field is
+  edited, and is saved trimmed, without empty ones. A changed row shows
+  "Allowed paths change when you save".
+- Every added, replaced, removed or limited token counts as one change in the
+  save bar.
 - The test result says "Vault server responded" and that token validity and
   access to secrets were not checked, which is all the test does.
 
@@ -786,6 +792,14 @@ Deviations from the SCP specification:
 - No upload count for a new connection, no overflow menu, no read-only
   state (Settings is only for administrators); deleting a server is
   immediate, after a confirmation, as before.
+
+### Allowed secret prefixes
+
+- Secrets Manager and Key Vault rules have an "Allowed secret prefixes" field
+  under the base conditions, with the same comma rule as Vault. A rule with
+  prefixes says "Only secret names starting with …" (Secrets Manager: "secret
+  names or ARNs") in its summary. A rule without them says nothing: it reads
+  what its connection can, as before.
 
 ### Secrets Manager
 

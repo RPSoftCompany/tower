@@ -96,6 +96,15 @@
 								All bases match any value.
 							</div>
 						</template>
+						<div
+							v-if="secretPrefixes && prefixesOfItem(rule.item).length > 0"
+							class="tower-upload__scope"
+						>
+							Only {{ secretPrefixes }} starting with
+							<span class="tower-rule__value">{{
+								prefixesOfItem(rule.item).join(', ')
+							}}</span>
+						</div>
 					</div>
 					<span
 						v-if="!rule.removed && errorOf?.(rule)"
@@ -172,6 +181,15 @@
 							</template>
 						</tower-select>
 					</div>
+					<q-input
+						v-if="secretPrefixes"
+						:hint="`Separated by commas. Variables of the configurations this rule matches can refer only to ${secretPrefixes} that start with one of these. Empty: any that the connection can read.`"
+						:model-value="prefixesText(rule)"
+						class="tower-rule__prefixes"
+						label="Allowed secret prefixes"
+						outlined
+						@update:model-value="setPrefixes(rule, `${$event ?? ''}`)"
+					/>
 					<div class="tower-rule__match" role="status">
 						<span class="tw:font-medium">Matches:</span>
 						{{ matchText(rule.item) }}
@@ -191,6 +209,8 @@ import {
 	conditionOf,
 	conditionOption,
 	conditionOptions,
+	prefixesFrom,
+	prefixesOfItem,
 	Rule,
 	RuleItem,
 	RuleState,
@@ -213,6 +233,9 @@ const props = defineProps<{
 	errorOf?: ((rule: Rule) => string) | undefined;
 	// Fields of a new item other than its bases
 	blank?: (() => RuleItem) | undefined;
+	// What the rule's secrets are called, such as "secret names": shows the
+	// prefixes of the secrets a rule allows (__prefixes__)
+	secretPrefixes?: string | undefined;
 }>();
 
 const emit = defineEmits(['update:rules']);
@@ -231,6 +254,8 @@ const STATE: Record<RuleState, string> = {
 // Data
 //====================================================
 const expanded: Ref<Set<string>> = ref(new Set());
+// Prefixes as typed, by rule: kept, so that a comma being typed stays
+const prefixDrafts: Ref<Map<string, string>> = ref(new Map());
 let ruleKey = 0;
 
 //====================================================
@@ -247,6 +272,19 @@ const optionsOf = (base: string) =>
 
 const selected = (item: RuleItem, base: string) =>
 	conditionOption(optionsOf(base), conditionOf(item, base));
+
+const prefixesText = (rule: Rule) =>
+	prefixDrafts.value.get(rule.key) ?? prefixesOfItem(rule.item).join(', ');
+
+const setPrefixes = (rule: Rule, text: string) => {
+	prefixDrafts.value = new Map(prefixDrafts.value).set(rule.key, text);
+	const prefixes = prefixesFrom(text);
+	if (prefixes.length > 0) {
+		rule.item.__prefixes__ = prefixes;
+	} else {
+		delete rule.item.__prefixes__;
+	}
+};
 
 const conditionText = (item: RuleItem, name: string) => {
 	const condition = conditionOf(item, name);
@@ -316,6 +354,7 @@ const remove = (rule: Rule) => {
  * Starts the editing of saved rules, opening the only one
  */
 const reset = (items: Array<RuleItem>): Array<Rule> => {
+	prefixDrafts.value = new Map();
 	const rules = items.map((item) => ({
 		key: `r${++ruleKey}`,
 		item: { ...item },

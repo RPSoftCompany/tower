@@ -100,8 +100,27 @@ export const conditionOption = (
 		: options[condition.kind === 'any' ? 0 : 1]!;
 
 // The value of a field for comparing: an empty value is undefined, any value
-// is null
-const comparable = (value: unknown) => (value === '' ? undefined : value);
+// is null; lists, such as prefixes, by content, an empty one as none
+const comparable = (value: unknown) => {
+	if (Array.isArray(value)) {
+		return value.length > 0 ? JSON.stringify(value) : undefined;
+	}
+	return value === '' ? undefined : value;
+};
+
+// Prefixes of the secrets a rule allows, from what was typed: separated by
+// commas, trimmed, without empty ones
+export const prefixesFrom = (text: string): Array<string> => [
+	...new Set(
+		text
+			.split(',')
+			.map((el) => el.trim())
+			.filter((el) => el),
+	),
+];
+
+export const prefixesOfItem = (item: RuleItem): Array<string> =>
+	Array.isArray(item.__prefixes__) ? (item.__prefixes__ as Array<string>) : [];
 
 export const ruleStateOf = (
 	rule: Rule,

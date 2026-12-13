@@ -348,6 +348,7 @@
 					ref="rulesSection"
 					v-model:rules="rules"
 					:bases="basesSt.getBases"
+					:item-options="{ secretPrefixes: 'secret names or ARNs' }"
 					:models="models"
 					description="Define which configurations use this AWS Secrets Manager connection."
 					variables="AWS SM"
