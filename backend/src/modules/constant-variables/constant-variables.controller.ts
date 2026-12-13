@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpException,
   Inject,
@@ -37,6 +38,7 @@ import {
 } from '../../crypto/password-values.interceptor';
 import { revealedPassword } from '../../crypto/passwordVariables';
 import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
+import { ExportVariablesDto } from '../../crypto/export-variables.dto';
 import { REQUEST } from '@nestjs/core';
 import { Statement } from '../../helpers/clauses';
 import { Request } from 'express';
@@ -200,6 +202,31 @@ export class ConstantVariablesController {
       id,
     );
     return { exists: !!exists };
+  }
+
+  @Post(':id/export')
+  @ApiOperation({
+    description:
+      'A saved version of constant variables as a file with the values of its passwords, body `{ "passwords": "included" }`, for a user who can see it: the same permission as reveal. Recorded in the audit log with the number of passwords included. A password that cannot be decrypted is omitted as unreadable. 404 when the version cannot be found or seen.',
+  })
+  @Roles(['configuration.view'])
+  @ShowsPasswords()
+  @HttpCode(200)
+  @Header('Content-Disposition', 'attachment')
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async export(@Param('id') id: string, @Body() body: ExportVariablesDto) {
+    const exported = await this.constantVariablesService.exportFile(
+      (this.request as any).__userData.__roles,
+      id,
+    );
+    if (!exported) {
+      throw new NotFoundException();
+    }
+    (this.request as any).__auditBody = {
+      included: exported.included,
+      omitted: exported.omitted,
+    };
+    return exported.file;
   }
 
   @Post(':id/reveal')

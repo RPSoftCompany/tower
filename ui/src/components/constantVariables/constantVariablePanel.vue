@@ -224,7 +224,7 @@
 <script lang="ts" setup>
 import {
 	keepsSaved,
-	needsNewValue,
+	passwordsBlockedText,
 	savedVariable,
 } from 'components/configuration/passwords';
 import { computed, nextTick, onBeforeMount, Ref, ref, watch } from 'vue';
@@ -239,14 +239,18 @@ import {
 	ConstantVariableValue,
 	ConstantVariableValueToDisplay,
 	valueAsString,
-	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import SavePanel from 'components/basic/savePanel.vue';
 import NewConstantVariablePanel from 'components/constantVariables/newConstantVariablePanel.vue';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import InfoTip from 'components/basic/infoTip.vue';
 import EmptyState from 'components/basic/emptyState.vue';
-import { Import, ImportDetails } from 'components/models';
+import { Import } from 'components/models';
+import {
+	exportedFile,
+	importedVariables,
+	ImportError,
+} from 'components/configuration/variablesFile';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
 import { cloneDeep } from 'lodash';
@@ -373,13 +377,9 @@ const differentThanShownVersion = computed(() => {
 
 // Why saving is not possible now: passwords whose saved value cannot be
 // decrypted and was not replaced
-const blockedText = computed(() => {
-	const count =
-		constVariables.value?.variables.filter(needsNewValue).length ?? 0;
-	return count > 0
-		? `${count} ${count === 1 ? 'password cannot' : 'passwords cannot'} be decrypted: replace or remove`
-		: '';
-});
+const blockedText = computed(() =>
+	passwordsBlockedText(constVariables.value?.variables ?? []),
+);
 
 /**
  * Returns array of all variable names in current configuration
@@ -736,102 +736,75 @@ const loadNewerVersion = async () => {
 };
 
 /**
- * Exports current configuration as JSON string
- * @returns {string} JSON string of current configuration
+ * The variables of the editor, unsaved edits included, as a file without
+ * values of passwords (docs/import-export-4.0.md)
  */
-const exportConfiguration = () => {
+const exportConfiguration = (models: Record<string, string>) => {
 	if (!constVariables.value?.variables) {
 		return;
 	}
 
-	const exportDetails = exportJSON();
-	return JSON.stringify(exportDetails);
+	return exportedFile(
+		'constantVariables',
+		models,
+		constVariablesArchive.value[latestIndex.value]?.version,
+		constVariables.value.variables,
+	);
 };
 
 /**
- * Creates export object from current configuration
- * @returns {ImportDetails} Object containing exportable configuration
+ * The saved version an export with passwords is made from: the latest
  */
-const exportJSON = () => {
-	const obj: ImportDetails = {
-		constantVariables: [],
-	};
-
-	constVariables.value?.variables.forEach((el) => {
-		if (obj.constantVariables) {
-			obj.constantVariables.push({
-				name: el.name,
-				type: el.type,
-				value: el.value,
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
-		}
-	});
-
-	return obj;
-};
+const savedVersionId = computed(
+	() => constVariablesArchive.value[latestIndex.value]?._id ?? '',
+);
 
 /**
- * Imports configuration from provided import details
- * @param {Import} importDetails - Import configuration data
- * @throws Will display error notification if import fails
+ * Reads a file for the editor: what it changes, and how to apply it once the
+ * user has seen that (undefined when it cannot be imported). Nothing is
+ * saved until the user saves.
+ *
+ * @param {Import} importDetails - The file read
  */
 const importConfiguration = (importDetails: Import) => {
-	let data = null;
+	let imported: ReturnType<typeof importedVariables>;
 	try {
-		data = JSON.parse(importDetails.fileData as string);
+		imported = importedVariables(
+			importDetails.fileData ?? '',
+			'constantVariables',
+			constVariables.value?.variables ?? [],
+			constVariablesArchive.value[latestIndex.value]?.variables ?? [],
+		);
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			icon: 'sym_o_error',
-			message: 'Error importing configuration - invalid file data',
+			message: `Not imported: ${e instanceof ImportError ? e.message : 'the file cannot be read'}`,
 		});
-
 		return;
 	}
 
-	if (data) {
-		if (!data.constantVariables || data.constantVariables.length === 0) {
+	return {
+		summary: imported.summary,
+		apply: () => {
+			if (!constVariables.value) {
+				constVariables.value = {
+					effectiveDate: new Date(),
+					id: '',
+					variables: [],
+				};
+			}
+			constVariables.value.variables =
+				imported.variables as Array<ConstantVariableValue>;
+
 			$q.notify({
-				color: 'negative',
+				color: 'positive',
 				position: 'top',
-				icon: 'sym_o_error',
-				message:
-					'Error importing constant variables - constant variables data not present',
+				message: 'Variables imported: review them and save',
 			});
-
-			return;
-		}
-		if (!constVariables.value) {
-			constVariables.value = {
-				effectiveDate: new Date(),
-				id: '',
-				variables: [],
-			};
-		}
-
-		const newVariables: Array<ConstantVariableValue> = [];
-
-		data.constantVariables.forEach((el: ConstantVariableValue) => {
-			newVariables.push({
-				name: el.name,
-				type: el.type,
-				value: valueConverter(el.value, el.type),
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
-		});
-
-		constVariables.value.variables = newVariables;
-
-		$q.notify({
-			color: 'positive',
-			position: 'top',
-			message: 'Constant variables imported successfully',
-		});
-	}
+		},
+	};
 };
 
 /**
@@ -1120,6 +1093,7 @@ defineExpose({
 	hasHistory,
 	importConfiguration,
 	exportConfiguration,
+	savedVersionId,
 	userCanModify,
 	importEnabled,
 });

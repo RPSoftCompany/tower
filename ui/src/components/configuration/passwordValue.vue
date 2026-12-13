@@ -68,8 +68,8 @@
 		:aria-label="label"
 		:debounce="300"
 		:disable="readonly"
-		:error="!!error"
-		:error-message="error"
+		:error="!!shownError"
+		:error-message="shownError"
 		:hide-bottom-space="true"
 		:model-value="modelValue ?? ''"
 		:type="visible ? 'text' : 'password'"
@@ -104,7 +104,11 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
-import { PasswordSource, UNREADABLE } from 'components/configuration/passwords';
+import {
+	PasswordSource,
+	REQUIRED,
+	UNREADABLE,
+} from 'components/configuration/passwords';
 import { revealPassword } from 'components/configuration/revealPassword';
 
 const props = defineProps<{
@@ -132,6 +136,14 @@ const label = computed(() => `Value of ${props.name}`);
 const shownSource = computed(() => props.revealSource ?? props.source);
 const saved = computed(
 	() => props.modelValue === undefined && !!shownSource.value,
+);
+// Imported without a value, and none is saved
+const shownError = computed(
+	() =>
+		props.error ||
+		(props.modelValue === undefined && props.valueState === REQUIRED
+			? 'Enter a value: the file had none'
+			: ''),
 );
 const unreadable = computed(
 	() => !props.revealSource && props.valueState === UNREADABLE,

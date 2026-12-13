@@ -23,6 +23,8 @@ export interface ConstantVariable {
 	effectiveDate: Date;
 	variables: Array<ConstantVariableValue>;
 	id: string;
+	// Saved versions: the id in the database
+	_id?: string | undefined;
 	createdBy?: Member;
 	// Saved versions have one, from 1
 	version?: number;

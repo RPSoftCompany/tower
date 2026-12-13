@@ -100,6 +100,7 @@ describe('Passwords of configurations and constants (e2e)', () => {
         model('Project', 'revhidden'),
         model('Environment', 'revdev'),
         model('Environment', 'revprod'),
+        model('Environment', 'revexport'),
       ]);
 
     // The user may not see the hidden project
@@ -316,6 +317,107 @@ describe('Passwords of configurations and constants (e2e)', () => {
     );
     expect(copied.status).toBe(400);
     expect(copied.data.message).toContain('cannot be decrypted');
+  });
+
+  it('exports a version with its passwords, and records how many', async () => {
+    const EXPORT = { Project: 'revshop', Environment: 'revexport' };
+    const saved = await save(EXPORT, [
+      { name: 'A', type: 'string', value: 'plain' },
+      { name: 'P', type: 'password', value: 'rev-export-pw' },
+      { name: 'Q', type: 'password', value: 'rev-export-lost' },
+    ]);
+    expect(saved.status).toBe(201);
+    const id = new Types.ObjectId(saved.data._id);
+    const [doc] = await db
+      .collection('configuration')
+      .find({ _id: id })
+      .toArray();
+    const value = doc.variables[2].value as string;
+    await db.collection('configuration').updateOne(
+      { _id: id },
+      {
+        $set: {
+          'variables.2.value': `${value.slice(0, -4)}${value.endsWith('AAAA') ? 'BBBB' : 'AAAA'}`,
+        },
+      },
+    );
+
+    const path = `/configurations/${saved.data._id}/export`;
+    expect((await call('post', path, {})).status).toBe(400);
+    expect(
+      (
+        await call('post', `/configurations/${hiddenId}/export`, {
+          passwords: 'included',
+        })
+      ).status,
+    ).toBe(404);
+
+    const exported = await call('post', path, { passwords: 'included' });
+    expect(exported.status).toBe(200);
+    expect(exported.headers['cache-control']).toBe('no-store');
+    expect(exported.headers['content-disposition']).toBe('attachment');
+    expect(exported.data).toMatchObject({
+      format: 'tower/variables/2',
+      kind: 'configuration',
+      source: { models: EXPORT, version: 1 },
+      passwords: 'included',
+      variables: [
+        { name: 'A', type: 'string', value: 'plain' },
+        { name: 'P', type: 'password', value: 'rev-export-pw' },
+        {
+          name: 'Q',
+          type: 'password',
+          valueOmitted: true,
+          valueState: 'unreadable',
+        },
+      ],
+    });
+    expect(exported.data.variables[2].value).toBeUndefined();
+
+    // The audit record says how many, never which values
+    let audit: any = null;
+    for (let i = 0; i < 20 && !audit; i++) {
+      audit = await db
+        .collection('audit')
+        .findOne({ url: path, statusCode: 200 });
+      if (!audit) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(JSON.parse(audit.body)).toEqual({ included: 1, omitted: 1 });
+    expect(JSON.stringify(audit)).not.toContain('rev-export');
+
+    const constants = await call('post', '/constantVariables', {
+      Project: 'revshop',
+      Environment: 'revexport',
+      basedOnVersion: 0,
+      variables: [
+        {
+          name: 'K',
+          type: 'password',
+          value: 'rev-export-const',
+          forced: true,
+          addIfAbsent: false,
+        },
+      ],
+    });
+    const constFile = await call(
+      'post',
+      `/constantVariables/${constants.data._id}/export`,
+      { passwords: 'included' },
+    );
+    expect(constFile.status).toBe(200);
+    expect(constFile.data).toMatchObject({
+      kind: 'constantVariables',
+      source: { models: EXPORT },
+      variables: [
+        {
+          name: 'K',
+          type: 'password',
+          value: 'rev-export-const',
+          forced: true,
+          addIfAbsent: false,
+        },
+      ],
+    });
   });
 
   it('applies to constant variables, inherited ones included', async () => {

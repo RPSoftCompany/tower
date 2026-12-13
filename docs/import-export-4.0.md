@@ -1,8 +1,16 @@
-# Tower 4.0 import and export of variables — proposal
+# Tower 4.0 import and export of variables
 
-Status: **approved** (P-1 to P-5 as proposed), part of Phase D of
-[cryptography-4.0.md](cryptography-4.0.md). Decisions to take are marked
-**[P-n]** and listed at the end.
+Status: **implemented** (P-1 to P-5 as proposed), part of Phase D of
+[cryptography-4.0.md](cryptography-4.0.md). Decisions are marked **[P-n]**
+and listed at the end.
+
+Implementation: `ui/src/components/configuration/variablesFile.ts` (format,
+checks, export without passwords), `backend/src/crypto/variablesFile.ts` and
+the `export` handlers of the configuration and constant-variable controllers
+(export with passwords). The audit record of an export with passwords has the
+body `{ "included": n, "omitted": m }` in place of the request body. An
+exported file also carries `valueKey` of `AWS SM` variables, which 3.x
+exports left out.
 
 ## 1. Today
 

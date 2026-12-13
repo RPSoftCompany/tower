@@ -29,7 +29,9 @@ export const saveAudit = async (
     const pathname: string = request._parsedUrl.pathname;
     const url = pathOf(pathname);
     const query = serializeForAudit(request.query);
-    const body = serializeForAudit(request.body);
+    // A handler may record a summary instead of the request body
+    // (export with passwords: how many were included)
+    const body = serializeForAudit(request.__auditBody ?? request.body);
     const error = errorForAudit(result.error);
     const username = request.__userData?.username;
 

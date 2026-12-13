@@ -16,9 +16,10 @@ export interface PasswordSource {
 }
 
 export interface PasswordFields {
-	// Set by the server: a value is saved, or it cannot be decrypted
+	// Set by the server: a value is saved, or it cannot be decrypted. Set by
+	// an import: the file had no value, and none is saved (required)
 	valueConfigured?: boolean | undefined;
-	valueState?: 'unreadable' | undefined;
+	valueState?: 'unreadable' | 'required' | undefined;
 	// Where the saved value is. Kept while the value is not replaced
 	source?: PasswordSource | undefined;
 	// Where the value shown is, when another one overrides it (a forced
@@ -27,6 +28,7 @@ export interface PasswordFields {
 }
 
 export const UNREADABLE = 'unreadable';
+export const REQUIRED = 'required';
 
 const isObject = (value: unknown): value is Record<string, any> =>
 	value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -139,9 +141,26 @@ export const keepsSaved = (
 
 /**
  * Whether a password cannot be saved as it is: its saved value cannot be
- * decrypted, and no new one was entered
+ * decrypted, or an import had none, and no new one was entered
  */
 export const needsNewValue = (variable: Record<string, any>) =>
 	variable.type === 'password' &&
 	variable.value === undefined &&
-	variable.valueState === UNREADABLE;
+	(variable.valueState === UNREADABLE || variable.valueState === REQUIRED);
+
+/**
+ * Why the variables cannot be saved as they are, or '' when they can
+ */
+export const passwordsBlockedText = (variables: Array<Record<string, any>>) => {
+	const blocked = variables.filter(needsNewValue);
+	const unreadable = blocked.filter((el) => el.valueState === UNREADABLE);
+	const required = blocked.length - unreadable.length;
+	if (unreadable.length > 0) {
+		const count = unreadable.length;
+		return `${count} ${count === 1 ? 'password cannot' : 'passwords cannot'} be decrypted: replace or remove`;
+	}
+	if (required > 0) {
+		return `${required} ${required === 1 ? 'password needs' : 'passwords need'} a value: enter or remove`;
+	}
+	return '';
+};

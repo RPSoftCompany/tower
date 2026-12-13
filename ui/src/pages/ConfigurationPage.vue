@@ -18,6 +18,70 @@
 
 <template>
 	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
+		<!-- Export with passwords: a file anyone can read the passwords from -->
+		<q-dialog v-model="exportDialog" persistent>
+			<q-card class="tw:w-120">
+				<q-card-section>
+					<div class="text-h6">Export with passwords?</div>
+				</q-card-section>
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div class="tw:text-negative">
+						The file will contain the passwords in plain text. Anyone who gets
+						it can read them.
+					</div>
+					<div>
+						It is made from the saved version: unsaved changes are not included.
+					</div>
+					<div class="tw:text-secondary">
+						The export is recorded in the audit log.
+					</div>
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						color="negative"
+						flat
+						label="Export with passwords"
+						@click="runExportWithPasswords"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+		<!-- What an import changes, before it replaces the variables -->
+		<q-dialog
+			:model-value="!!pendingImport"
+			persistent
+			@update:model-value="(open) => !open && (pendingImport = null)"
+		>
+			<q-card v-if="pendingImport" class="tw:w-120">
+				<q-card-section>
+					<div class="text-h6">Import variables?</div>
+				</q-card-section>
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>
+						From {{ pendingImport.summary.source }}. The variables in the table
+						are replaced; nothing is saved until you save.
+					</div>
+					<template v-for="group of importGroups" :key="group.label">
+						<div v-if="group.names.length > 0">
+							<strong>{{ group.label }} ({{ group.names.length }})</strong>:
+							{{ group.names.slice(0, 20).join(', ')
+							}}{{ group.names.length > 20 ? ', …' : '' }}
+						</div>
+					</template>
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						flat
+						label="Replace variables"
+						@click="applyImport"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
 		<div>
 			<h1>{{ title }}</h1>
 			<p class="tower-page-description">{{ description }}</p>
@@ -75,12 +139,14 @@
 					v-model:filter="filter"
 					:showDiffEnabled="false"
 					:exportEnabled="exportEnabled"
+					:exportWithPasswordsEnabled="!!savedVersionId"
 					:importEnabled="importEnabled"
 					:showTitle="false"
 					filter-label="Filter variables"
 					:title="title"
 					class="tower-data-card__header"
 					@exportClicked="exportConfiguration"
+					@exportWithPasswordsClicked="confirmExportWithPasswords"
 					@importClicked="importConfiguration"
 				>
 					<template #afterFilter>
@@ -193,11 +259,16 @@ import {
 	watch,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useQuasar } from 'quasar';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ConstantVariablePanel from 'components/constantVariables/constantVariablePanel.vue';
 import ConfigurationPanel from 'components/configuration/configurationPanel.vue';
 import ConfigurationNavigator from 'components/navigator/configurationNavigator.vue';
 import fileDownload from 'js-file-download';
+import {
+	exportWithPasswords,
+	ImportSummary,
+} from 'components/configuration/variablesFile';
 import { Import } from 'components/models';
 import { Configuration } from 'components/configuration/configuration';
 import { basesStore } from 'stores/bases';
@@ -237,6 +308,7 @@ const modelsSt = configurationModelsStore();
 const navigationSt = navigationStore();
 const route = useRoute();
 const router = useRouter();
+const $q = useQuasar();
 
 //====================================================
 // Path
@@ -509,30 +581,75 @@ const startAdding = () => {
  * - Additional identifiers from `baseModelComputed.value` are appended to the filename.
  * - The file is downloaded only if data is successfully retrieved.
  */
-const exportConfiguration = () => {
-	let data = null;
-	let filename = '';
-
-	if (constVariablePanel.value) {
-		filename = 'constVariables';
-		data = constVariablePanel.value.exportConfiguration();
-	} else if (configurationPanel.value) {
-		filename = 'configuration';
-		data = configurationPanel.value.exportConfiguration();
+const exportFilename = (withPasswords: boolean) => {
+	let filename = constVariablePanel.value ? 'constVariables' : 'configuration';
+	Object.values(baseModelComputed.value).forEach((el) => {
+		filename += `-${el}`;
+	});
+	if (withPasswords) {
+		filename += '-with-passwords';
 	}
 
+	if (filename.length >= 123) {
+		filename = filename.substring(0, 122);
+	}
+
+	return `${filename}.json`;
+};
+
+const exportConfiguration = () => {
+	const data = (
+		constVariablePanel.value ?? configurationPanel.value
+	)?.exportConfiguration(baseModelComputed.value);
+
 	if (data) {
-		Object.values(baseModelComputed.value).forEach((el) => {
-			filename += `-${el}`;
-		});
+		fileDownload(data, exportFilename(false));
+	}
+};
 
-		if (filename.length >= 123) {
-			filename = filename.substring(0, 122);
-		}
+// The saved version, for an export with passwords
+const savedVersionId = computed(
+	(): string =>
+		(constVariablePanel.value ?? configurationPanel.value)?.savedVersionId ??
+		'',
+);
 
-		filename = `${filename}.json`;
+/**
+ * Export with passwords: by the server, from the saved version, after a
+ * confirmation (docs/import-export-4.0.md)
+ */
+const exportDialog = ref(false);
+const confirmExportWithPasswords = () => {
+	if (savedVersionId.value) {
+		exportDialog.value = true;
+	}
+};
 
+const runExportWithPasswords = async () => {
+	const id = savedVersionId.value;
+	if (!id) {
+		return;
+	}
+	const kind = constVariablePanel.value ? 'constantVariables' : 'configuration';
+	const filename = exportFilename(true);
+
+	try {
+		const { data, omitted } = await exportWithPasswords(kind, id);
 		fileDownload(data, filename);
+		if (omitted > 0) {
+			$q.notify({
+				color: 'warning',
+				position: 'top',
+				message: `${omitted} ${omitted === 1 ? 'password' : 'passwords'} could not be decrypted and ${omitted === 1 ? 'was' : 'were'} left out`,
+			});
+		}
+	} catch {
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			icon: 'sym_o_error',
+			message: 'The export with passwords failed',
+		});
 	}
 };
 
@@ -545,12 +662,38 @@ const exportConfiguration = () => {
  * @function
  * @param {Import} importDetails - The import details used to configure the import process.
  */
+const pendingImport: Ref<{
+	summary: ImportSummary;
+	apply: () => void;
+} | null> = ref(null);
+
 const importConfiguration = (importDetails: Import) => {
-	if (constVariablePanel.value) {
-		constVariablePanel.value.importConfiguration(importDetails);
-	} else if (configurationPanel.value) {
-		configurationPanel.value.importConfiguration(importDetails);
-	}
+	pendingImport.value =
+		(constVariablePanel.value ?? configurationPanel.value)?.importConfiguration(
+			importDetails,
+		) ?? null;
+};
+
+const importGroups = computed(() => {
+	const summary = pendingImport.value?.summary;
+	return summary
+		? [
+				{ label: 'Added', names: summary.added },
+				{ label: 'Changed', names: summary.changed },
+				{ label: 'Removed', names: summary.removed },
+				{ label: 'Saved passwords kept', names: summary.passwordsKept },
+				{ label: 'Passwords replaced', names: summary.passwordsReplaced },
+				{
+					label: 'Passwords that need a value',
+					names: summary.passwordsRequired,
+				},
+			]
+		: [];
+});
+
+const applyImport = () => {
+	pendingImport.value?.apply();
+	pendingImport.value = null;
 };
 
 /**

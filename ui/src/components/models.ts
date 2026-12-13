@@ -16,15 +16,7 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-import { ConfigurationVariable } from 'components/configuration/configuration';
-import { ConstantVariableValue } from 'components/constantVariables/constantVariable';
-
 export interface Import {
 	inputFile: Blob | string | null;
 	fileData?: string;
-}
-
-export interface ImportDetails {
-	configurationVariables?: Array<ConfigurationVariable>;
-	constantVariables?: Array<ConstantVariableValue>;
 }

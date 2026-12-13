@@ -231,3 +231,189 @@ test('reveals a password inherited from constant variables', async ({
 		await remove();
 	}
 });
+
+const download = async (page, item) => {
+	const started = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: item }).click();
+	return started;
+};
+
+const fileText = async (downloaded) => {
+	const { readFile } = await import('node:fs/promises');
+	return readFile(await downloaded.path(), 'utf8');
+};
+
+const importSummary = (page) =>
+	page.getByRole('dialog').filter({ hasText: 'Import variables?' });
+
+const importFile = async (page, text) => {
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Import from a file' }).click();
+	await page
+		.getByRole('dialog')
+		.locator('input[type=file]')
+		.setInputFiles({
+			name: 'variables.json',
+			mimeType: 'application/json',
+			buffer: Buffer.from(text),
+		});
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+};
+
+test('exports without passwords, and keeps them when imported back', async ({
+	page,
+}) => {
+	const { served, remove } = await setUp('QAPWEXPORT', ['qa-pw-export']);
+	const other = await setUp('QAPWEXPORTTWO', ['qa-pw-other']);
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QAPWEXPORT');
+		await expect(secretRow(page)).toContainText('••••••••');
+
+		const text = await fileText(await download(page, 'Export to a file'));
+		expect(text).not.toContain('qa-pw');
+		expect(JSON.parse(text)).toMatchObject({
+			format: 'tower/variables/2',
+			kind: 'configuration',
+			source: { models: { Environment: 'QAPWEXPORT' }, version: 1 },
+			passwords: 'omitted',
+			variables: [
+				{ name: 'greeting', type: 'string', value: 'hello0' },
+				{ name: 'secret', type: 'password', valueOmitted: true },
+			],
+		});
+
+		// Back into the same configuration: the saved password is kept
+		const changed = JSON.parse(text);
+		changed.variables[0].value = 'imported';
+		await importFile(page, JSON.stringify(changed));
+		const summary = importSummary(page);
+		await expect(summary).toContainText('Changed (1): greeting');
+		await expect(summary).toContainText('Saved passwords kept (1): secret');
+		await summary.getByRole('button', { name: 'Replace variables' }).click();
+		await expect(secretRow(page)).toContainText('••••••••');
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Version #2')).toBeVisible();
+		expect(await served()).toBe('greeting=imported;secret=qa-pw-export;');
+
+		// Into another configuration: each password needs a value
+		await page.goto('/configuration/QAPWEXPORTTWO');
+		await expect(secretRow(page)).toContainText('••••••••');
+		await page
+			.getByRole('button', { name: 'Replace the value of secret' })
+			.click();
+		await page.getByRole('textbox', { name: 'Value of secret' }).fill('x');
+		await importFile(page, text.replace('"secret"', '"token"'));
+		await expect(importSummary(page)).toContainText(
+			'Passwords that need a value (1): token',
+		);
+		await importSummary(page)
+			.getByRole('button', { name: 'Replace variables' })
+			.click();
+		await expect(
+			page.getByText('Enter a value: the file had none'),
+		).toBeVisible();
+		await expect(
+			page.getByText('1 password needs a value: enter or remove'),
+		).toBeVisible();
+		await page
+			.getByRole('textbox', { name: 'Value of token' })
+			.fill('qa-pw-token');
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Version #2')).toBeVisible();
+		expect(await other.served()).toBe('greeting=hello0;token=qa-pw-token;');
+	} finally {
+		await remove();
+		await other.remove();
+	}
+});
+
+test('exports the saved version with passwords after a confirmation', async ({
+	page,
+}) => {
+	const { remove } = await setUp('QAPWEXPORTALL', ['qa-pw-all']);
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QAPWEXPORTALL');
+		await page.getByLabel('Value of greeting').fill('unsaved');
+
+		await page.getByRole('button', { name: 'More actions' }).click();
+		await page
+			.getByRole('menuitem', { name: 'Export with passwords…' })
+			.click();
+		const confirm = page.getByRole('dialog');
+		await expect(confirm).toContainText('passwords in plain text');
+		await expect(confirm).toContainText('unsaved changes are not included');
+		const started = page.waitForEvent('download');
+		await confirm
+			.getByRole('button', { name: 'Export with passwords' })
+			.click();
+		const downloaded = await started;
+		expect(downloaded.suggestedFilename()).toBe(
+			'configuration-QAPWEXPORTALL-with-passwords.json',
+		);
+		expect(JSON.parse(await fileText(downloaded))).toMatchObject({
+			passwords: 'included',
+			variables: [
+				{ name: 'greeting', value: 'hello0' },
+				{ name: 'secret', type: 'password', value: 'qa-pw-all' },
+			],
+		});
+	} finally {
+		await remove();
+	}
+});
+
+test('imports nothing from a file with a problem, and reads files of 3.x', async ({
+	page,
+}) => {
+	const { served, remove } = await setUp('QAPWIMPORT', ['qa-pw-import']);
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QAPWIMPORT');
+
+		await importFile(
+			page,
+			JSON.stringify({
+				configurationVariables: [{ name: 'n', type: 'number', value: 'many' }],
+			}),
+		);
+		await expect(
+			page.getByText('Not imported: The value of n is not a valid number'),
+		).toBeVisible();
+		await importFile(
+			page,
+			JSON.stringify({
+				constantVariables: [{ name: 'c', type: 'string', value: '1' }],
+			}),
+		);
+		await expect(
+			page.getByText(
+				'Not imported: The file holds constant variables, not configuration',
+			),
+		).toBeVisible();
+		await expect(page.getByLabel('Value of greeting')).toHaveValue('hello0');
+
+		await importFile(
+			page,
+			JSON.stringify({
+				configurationVariables: [
+					{ name: 'greeting', type: 'string', value: 'old' },
+					{ name: 'secret', type: 'password', value: 'qa-pw-3x' },
+				],
+			}),
+		);
+		await expect(importSummary(page)).toContainText(
+			'Passwords replaced (1): secret',
+		);
+		await importSummary(page)
+			.getByRole('button', { name: 'Replace variables' })
+			.click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Version #2')).toBeVisible();
+		expect(await served()).toBe('greeting=old;secret=qa-pw-3x;');
+	} finally {
+		await remove();
+	}
+});

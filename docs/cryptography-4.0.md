@@ -532,7 +532,7 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
 
 ### Left for later phases
 
-- Phase D: export and import (`docs/import-export-4.0.md`); Find variable
-  value searches skip passwords; the review of logs and errors.
+- Phase D: Find variable value searches skip passwords; the review of logs
+  and errors. (Export and import: done, `docs/import-export-4.0.md`.)
 - Phase E: `tower-keys`, instance heartbeats (section 9.2), rotation.
 - Phase F: the password index; the search key exists but is not used yet.

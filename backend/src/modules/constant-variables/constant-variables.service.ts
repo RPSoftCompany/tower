@@ -1,4 +1,5 @@
 import { decryptVariables, withCombination } from '../../crypto/secrets';
+import { variablesFile } from '../../crypto/variablesFile';
 import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
   BadRequestException,
@@ -475,6 +476,27 @@ export class ConstantVariablesService implements OnModuleInit {
         });
       }
     }
+  }
+
+  /**
+   * A saved version as a file with the values of its passwords, for export
+   * (docs/import-export-4.0.md); null when the user cannot see it.
+   */
+  async exportFile(userRoles: string[], id: string) {
+    const record = await this.findById(userRoles, id);
+    if (!record) {
+      return null;
+    }
+
+    const bases = await this.baseConfigurationModel
+      .find()
+      .sort({ sequenceNumber: 1 })
+      .exec();
+    return variablesFile(
+      'constantVariables',
+      record,
+      bases.map((el) => el.name),
+    );
   }
 
   /**

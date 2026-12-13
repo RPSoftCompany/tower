@@ -95,11 +95,12 @@
 				>
 					<q-tooltip :delay="500">More actions</q-tooltip>
 					<q-menu anchor="bottom right" self="top right">
-						<q-list class="tw:min-w-44" dense>
+						<q-list class="tw:min-w-44" dense role="menu">
 							<q-item
 								v-if="exportEnabled"
 								v-close-popup
 								clickable
+								role="menuitem"
 								@click="emits('exportClicked')"
 							>
 								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
@@ -108,9 +109,22 @@
 								<q-item-section>Export to a file</q-item-section>
 							</q-item>
 							<q-item
+								v-if="exportWithPasswordsEnabled"
+								v-close-popup
+								clickable
+								role="menuitem"
+								@click="emits('exportWithPasswordsClicked')"
+							>
+								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+									<q-icon name="sym_o_key" />
+								</q-item-section>
+								<q-item-section>Export with passwords…</q-item-section>
+							</q-item>
+							<q-item
 								v-if="importEnabled"
 								v-close-popup
 								clickable
+								role="menuitem"
 								@click="showImportDialog = true"
 							>
 								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
@@ -148,6 +162,8 @@ const props = withDefaults(
 		showDiff?: boolean;
 		importEnabled?: boolean;
 		exportEnabled?: boolean;
+		// The saved version can be exported with its passwords
+		exportWithPasswordsEnabled?: boolean;
 		showDiffEnabled?: boolean;
 		showTitle?: boolean;
 		filterLabel?: string;
@@ -171,6 +187,7 @@ const emits = defineEmits([
 	'update:showDiff',
 	'importClicked',
 	'exportClicked',
+	'exportWithPasswordsClicked',
 ]);
 
 //====================================================

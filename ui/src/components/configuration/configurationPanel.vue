@@ -448,6 +448,7 @@
 import {
 	keepsSaved,
 	needsNewValue,
+	passwordsBlockedText,
 	savedVariable,
 } from 'components/configuration/passwords';
 import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
@@ -479,7 +480,12 @@ import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import { Import, ImportDetails } from 'components/models';
+import { Import } from 'components/models';
+import {
+	exportedFile,
+	importedVariables,
+	ImportError,
+} from 'components/configuration/variablesFile';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
 import { v4 as uuidv4 } from 'uuid';
@@ -1422,123 +1428,80 @@ const loadNewerVersion = async () => {
 };
 
 /**
- * Exports the current configuration in JSON format.
- *
- * This function checks if the required configuration variables are available.
- * If they are present, it retrieves the export details through `exportJSON` and
- * returns the serialized JSON string representation of the configuration.
- * If configuration variables are missing, the function returns undefined.
- *
- * @function
- * @returns {string|undefined} The exported configuration as a JSON string, or undefined if the configuration is not available.
+ * The variables of the editor, unsaved edits included, as a file without
+ * values of passwords (docs/import-export-4.0.md)
  */
-const exportConfiguration = () => {
+const exportConfiguration = (models: Record<string, string>) => {
 	if (!configurationVariables.value?.variables) {
 		return;
 	}
 
-	let exportDetails: ImportDetails | null | string;
-
-	exportDetails = exportJSON();
-	return JSON.stringify(exportDetails);
+	return exportedFile(
+		'configuration',
+		models,
+		configurationVariablesArchive.value[latestIndex.value]?.version,
+		configurationVariables.value.variables,
+	);
 };
 
 /**
- * Exports configuration variables in JSON format.
- *
- * The function processes a list of configuration variables and creates an object that includes the name, type,
- * and value of each variable. It returns the constructed object containing these details.
- *
- * @returns {ImportDetails} A JSON object containing the exported configuration variables
+ * The saved version an export with passwords is made from: the latest
  */
-const exportJSON = () => {
-	const obj: ImportDetails = {
-		configurationVariables: [],
-	};
-
-	configurationVariables.value?.variables.forEach((el) => {
-		if (obj.configurationVariables) {
-			obj.configurationVariables.push({
-				name: el.name,
-				type: el.type,
-				value: el.value,
-			});
-		}
-	});
-
-	return obj;
-};
+const savedVersionId = computed(
+	() => configurationVariablesArchive.value[latestIndex.value]?._id ?? '',
+);
 
 /**
- * Imports and processes configuration data from a file.
+ * Reads a file for the editor: what it changes, and how to apply it once the
+ * user has seen that (undefined when it cannot be imported). Nothing is
+ * saved until the user saves.
  *
- * This function parses configuration data, validates its structure, and updates the application's variable store if the data is valid.
- * If the imported data is invalid or missing key components, appropriate error notifications are displayed to the user.
- *
- * @param {Import} importDetails - The import details containing the file data to be parsed.
- * @throws Will notify the user if the file data cannot be parsed or if the configuration data is invalid or incomplete.
+ * @param {Import} importDetails - The file read
  */
 const importConfiguration = (importDetails: Import) => {
-	let data = null;
+	let imported: ReturnType<typeof importedVariables>;
 	try {
-		data = JSON.parse(importDetails.fileData as string);
+		imported = importedVariables(
+			importDetails.fileData ?? '',
+			'configuration',
+			configurationVariables.value?.variables ?? [],
+			configurationVariablesArchive.value[latestIndex.value]?.variables ?? [],
+		);
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
 			icon: 'sym_o_error',
-			message: 'Error importing configuration - invalid file data',
+			message: `Not imported: ${e instanceof ImportError ? e.message : 'the file cannot be read'}`,
 		});
-
 		return;
 	}
 
-	if (data) {
-		if (
-			!data.configurationVariables ||
-			data.configurationVariables.length === 0
-		) {
+	return {
+		summary: imported.summary,
+		apply: () => {
+			if (!configurationVariables.value) {
+				configurationVariables.value = {
+					createdBy: undefined,
+					description: '',
+					draft: false,
+					effectiveDate: new Date(),
+					version: -1,
+					id: '',
+					promoted: false,
+					variables: [],
+				};
+			}
+			configurationVariables.value.variables =
+				imported.variables as Array<ConfigurationVariable>;
+
 			$q.notify({
-				color: 'negative',
+				color: 'positive',
 				position: 'top',
-				icon: 'sym_o_error',
-				message:
-					'Error importing configuration - configuration data not present',
+				message: 'Variables imported: review them and save',
 			});
-
-			return;
-		}
-		if (!configurationVariables.value) {
-			configurationVariables.value = {
-				createdBy: undefined,
-				description: '',
-				draft: false,
-				effectiveDate: new Date(),
-				version: -1,
-				id: '',
-				promoted: false,
-				variables: [],
-			};
-		}
-
-		const newVariables: Array<ConfigurationVariable> = [];
-
-		data.configurationVariables.forEach((el: ConfigurationVariable) => {
-			newVariables.push({
-				name: el.name,
-				type: el.type,
-				value: valueConverter(el.value, el.type),
-			});
-		});
-
-		configurationVariables.value.variables = newVariables;
-
-		$q.notify({
-			color: 'positive',
-			position: 'top',
-			message: 'Configuration imported successfully',
-		});
-	}
+		},
+	};
 };
 
 /**
@@ -2112,10 +2075,7 @@ const blockedText = computed(() => {
 	if (invalidRows.value.length > 0) {
 		return errorCountText.value;
 	}
-	const count = unreadablePasswords.value.length;
-	return count > 0
-		? `${count} ${count === 1 ? 'password cannot' : 'passwords cannot'} be decrypted: replace or remove`
-		: '';
+	return passwordsBlockedText(configurationVariables.value?.variables ?? []);
 });
 
 // Once every error is fixed, the table shows everything again
@@ -2218,6 +2178,7 @@ defineExpose({
 	deliveriesOpen,
 	importConfiguration,
 	exportConfiguration,
+	savedVersionId,
 	importEnabled,
 	userCanModify,
 	showPromotionCandidatesDialog,
