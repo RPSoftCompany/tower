@@ -36,152 +36,194 @@
 			@retry-facets="loadFacets"
 		/>
 
-		<section
-			aria-label="Audit events"
-			class="tower-data-card tower-audit__card"
-		>
-			<div class="tower-data-card__header tower-audit__summary">
-				<span aria-live="polite" class="tower-audit__count">{{
-					countText
-				}}</span>
-				<span class="tower-filter-count">Times in {{ zone }}</span>
-			</div>
-			<q-linear-progress
-				v-if="loading"
-				aria-hidden="true"
-				class="tower-audit__progress"
-				indeterminate
-				size="2px"
-			/>
-			<div class="tower-data-card__scroll tower-audit__scroll">
-				<empty-state
-					v-if="rangeProblem"
-					icon="sym_o_date_range"
-					text="Events are loaded once the start and the end are valid."
-					title="Check the custom range"
-				/>
-				<empty-state
-					v-else-if="error"
-					error
-					icon="sym_o_error"
-					:text="errorText"
-					title="Audit events could not be loaded"
-				>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						label="Try again"
-						no-caps
-						@click="load"
-					/>
-				</empty-state>
-				<empty-state
-					v-else-if="!loaded"
-					icon="sym_o_hourglass_empty"
-					title="Loading audit events"
-				/>
-				<empty-state
-					v-else-if="events.length === 0"
-					:icon="filtered ? 'sym_o_filter_alt_off' : 'sym_o_receipt_long'"
-					:text="emptyText"
-					:title="emptyTitle"
-				>
-					<q-btn
-						v-if="view.range !== 'all'"
-						class="tower-btn-secondary"
-						flat
-						label="Show all history"
-						no-caps
-						@click="changeFilters({ ...view, range: 'all', from: '', to: '' })"
-					/>
-					<q-btn
-						v-if="filtered"
-						class="tower-btn-secondary"
-						flat
-						label="Reset filters"
-						no-caps
-						@click="reset"
-					/>
-				</empty-state>
-				<audit-table
-					v-else
-					:events="events"
-					:loading="loading"
-					:view="view"
-					:zone="zone"
-					@sort="sortBy"
-				/>
-			</div>
-			<nav
-				v-if="loaded && !error && total > 0"
-				aria-label="Pages of audit events"
-				class="tower-data-card__header tower-audit__pages"
+		<!-- The events, and beside them the one opened, while one is -->
+		<div ref="workspace" class="tower-audit__workspace">
+			<section
+				aria-label="Audit events"
+				class="tower-data-card tower-audit__card"
 			>
-				<span class="tower-filter-count">{{ rangeText }}</span>
-				<span class="tw:flex-1"></span>
-				<label :for="`${id}-rows`" class="tower-filter-count"
-					>Rows per page</label
+				<div class="tower-data-card__header tower-audit__summary">
+					<span aria-live="polite" class="tower-audit__count">{{
+						countText
+					}}</span>
+					<span class="tower-filter-count">Times in {{ zone }}</span>
+				</div>
+				<q-linear-progress
+					v-if="loading"
+					aria-hidden="true"
+					class="tower-audit__progress"
+					indeterminate
+					size="2px"
+				/>
+				<div class="tower-data-card__scroll tower-audit__scroll">
+					<empty-state
+						v-if="rangeProblem"
+						icon="sym_o_date_range"
+						text="Events are loaded once the start and the end are valid."
+						title="Check the custom range"
+					/>
+					<empty-state
+						v-else-if="error"
+						error
+						icon="sym_o_error"
+						:text="errorText"
+						title="Audit events could not be loaded"
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							label="Try again"
+							no-caps
+							@click="load"
+						/>
+					</empty-state>
+					<empty-state
+						v-else-if="!loaded"
+						icon="sym_o_hourglass_empty"
+						title="Loading audit events"
+					/>
+					<empty-state
+						v-else-if="events.length === 0"
+						:icon="filtered ? 'sym_o_filter_alt_off' : 'sym_o_receipt_long'"
+						:text="emptyText"
+						:title="emptyTitle"
+					>
+						<q-btn
+							v-if="view.range !== 'all'"
+							class="tower-btn-secondary"
+							flat
+							label="Show all history"
+							no-caps
+							@click="
+								changeFilters({ ...view, range: 'all', from: '', to: '' })
+							"
+						/>
+						<q-btn
+							v-if="filtered"
+							class="tower-btn-secondary"
+							flat
+							label="Reset filters"
+							no-caps
+							@click="reset"
+						/>
+					</empty-state>
+					<audit-table
+						v-else
+						:events="events"
+						:loading="loading"
+						:view="view"
+						:selected="selectedEvent?.id ?? ''"
+						:zone="zone"
+						@open="openEvent"
+						@sort="sortBy"
+					/>
+				</div>
+				<nav
+					v-if="loaded && !error && total > 0"
+					aria-label="Pages of audit events"
+					class="tower-data-card__header tower-audit__pages"
 				>
-				<q-select
-					:for="`${id}-rows`"
-					:model-value="view.rows"
-					:options="ROWS_PER_PAGE"
-					aria-label="Rows per page"
-					borderless
-					class="tower-audit__rows"
-					dense
-					dropdown-icon="sym_o_keyboard_arrow_down"
-					options-dense
-					@update:model-value="go({ ...view, rows: $event, page: 1 })"
+					<span class="tower-filter-count">{{ rangeText }}</span>
+					<span class="tw:flex-1"></span>
+					<label :for="`${id}-rows`" class="tower-filter-count"
+						>Rows per page</label
+					>
+					<q-select
+						:for="`${id}-rows`"
+						:model-value="view.rows"
+						:options="ROWS_PER_PAGE"
+						aria-label="Rows per page"
+						borderless
+						class="tower-audit__rows"
+						dense
+						dropdown-icon="sym_o_keyboard_arrow_down"
+						options-dense
+						@update:model-value="go({ ...view, rows: $event, page: 1 })"
+					/>
+					<q-btn
+						:disable="view.page <= 1 || loading"
+						aria-label="First page"
+						flat
+						icon="sym_o_first_page"
+						padding="xs"
+						@click="go({ ...view, page: 1 })"
+					/>
+					<q-btn
+						:disable="view.page <= 1 || loading"
+						aria-label="Previous page"
+						flat
+						icon="sym_o_chevron_left"
+						padding="xs"
+						@click="go({ ...view, page: view.page - 1 })"
+					/>
+					<span class="tower-filter-count tower-audit__page"
+						>Page {{ view.page }} of {{ pageCount }}</span
+					>
+					<q-btn
+						:disable="view.page >= pageCount || loading"
+						aria-label="Next page"
+						flat
+						icon="sym_o_chevron_right"
+						padding="xs"
+						@click="go({ ...view, page: view.page + 1 })"
+					/>
+					<q-btn
+						:disable="view.page >= pageCount || loading"
+						aria-label="Last page"
+						flat
+						icon="sym_o_last_page"
+						padding="xs"
+						@click="go({ ...view, page: pageCount })"
+					/>
+				</nav>
+			</section>
+			<aside
+				v-if="selectedEvent && !narrow"
+				aria-label="Audit event"
+				class="tower-audit__inspector"
+				@keydown.esc="closeEvent"
+			>
+				<audit-inspector
+					ref="inspector"
+					:event="selectedEvent"
+					@close="closeEvent"
 				/>
-				<q-btn
-					:disable="view.page <= 1 || loading"
-					aria-label="First page"
-					flat
-					icon="sym_o_first_page"
-					padding="xs"
-					@click="go({ ...view, page: 1 })"
-				/>
-				<q-btn
-					:disable="view.page <= 1 || loading"
-					aria-label="Previous page"
-					flat
-					icon="sym_o_chevron_left"
-					padding="xs"
-					@click="go({ ...view, page: view.page - 1 })"
-				/>
-				<span class="tower-filter-count tower-audit__page"
-					>Page {{ view.page }} of {{ pageCount }}</span
-				>
-				<q-btn
-					:disable="view.page >= pageCount || loading"
-					aria-label="Next page"
-					flat
-					icon="sym_o_chevron_right"
-					padding="xs"
-					@click="go({ ...view, page: view.page + 1 })"
-				/>
-				<q-btn
-					:disable="view.page >= pageCount || loading"
-					aria-label="Last page"
-					flat
-					icon="sym_o_last_page"
-					padding="xs"
-					@click="go({ ...view, page: pageCount })"
-				/>
-			</nav>
-		</section>
+			</aside>
+		</div>
+
+		<!-- In a narrow window the event takes the whole width, as a dialog -->
+		<q-dialog
+			:model-value="!!selectedEvent && narrow"
+			:maximized="$q.screen.lt.sm"
+			aria-label="Audit event"
+			position="right"
+			@hide="narrow && closeEvent()"
+		>
+			<div v-if="selectedEvent" class="tower-audit__dialog">
+				<audit-inspector :event="selectedEvent" @close="closeEvent" />
+			</div>
+		</q-dialog>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import {
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	useId,
+	watch,
+} from 'vue';
+import { useQuasar } from 'quasar';
 import { useRoute, useRouter } from 'vue-router';
 import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 import EmptyState from 'components/basic/emptyState.vue';
 import AuditFilters from 'components/audit/auditFilters.vue';
 import AuditTable from 'components/audit/auditTable.vue';
+import AuditInspector from 'components/audit/auditInspector.vue';
 import {
 	AuditEventSummary,
 	AuditFacets,
@@ -291,6 +333,12 @@ const load = async () => {
 		error.value = null;
 		loaded.value = true;
 
+		// The event opened is not among the results any more: it is closed,
+		// never replaced by another
+		if (view.value.event && !selectedEvent.value) {
+			await go({ ...view.value, event: '' }, true);
+		}
+
 		// The page is past the end, for example after events expired
 		if (view.value.page > 1 && events.value.length === 0 && total.value > 0) {
 			await go(
@@ -372,6 +420,60 @@ const emptyText = computed(() => {
 });
 
 //====================================================
+// The event opened
+//====================================================
+const $q = useQuasar();
+
+// Beside the events only when both fit, the table at its full width: an
+// inspector must not make the table unreadable. Otherwise it is a dialog.
+const SIDE_BY_SIDE = 76 * 16;
+const workspace = ref<HTMLElement | null>(null);
+const narrow = ref(false);
+const observer = new ResizeObserver(([entry]) => {
+	narrow.value = (entry?.contentRect.width ?? 0) < SIDE_BY_SIDE;
+});
+
+watch(workspace, (element, previous) => {
+	if (previous) {
+		observer.unobserve(previous);
+	}
+
+	if (element) {
+		narrow.value = element.clientWidth < SIDE_BY_SIDE;
+		observer.observe(element);
+	}
+});
+const inspector = ref<InstanceType<typeof AuditInspector> | null>(null);
+
+const selectedEvent = computed(() =>
+	view.value.event
+		? (events.value.find((el) => el.id === view.value.event) ?? null)
+		: null,
+);
+
+// Back closes it again
+const openEvent = async (event: AuditEventSummary) => {
+	await go({ ...view.value, event: event.id });
+	await nextTick();
+	await inspector.value?.focus();
+};
+
+const closeEvent = async () => {
+	const id = view.value.event;
+
+	if (!id) {
+		return;
+	}
+
+	await go({ ...view.value, event: '' });
+	await nextTick();
+	// The focus goes back to the row it came from
+	document
+		.querySelector<HTMLElement>(`[data-details="${CSS.escape(id)}"]`)
+		?.focus();
+};
+
+//====================================================
 // Values of the filters
 //====================================================
 const facets = ref<AuditFacets | null>(null);
@@ -406,5 +508,8 @@ onMounted(async () => {
 	await Promise.all([load(), loadFacets()]);
 });
 
-onBeforeUnmount(() => controller?.abort());
+onBeforeUnmount(() => {
+	controller?.abort();
+	observer.disconnect();
+});
 </script>

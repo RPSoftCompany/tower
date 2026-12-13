@@ -5903,8 +5903,251 @@ button.tower-path-segment__open {
 	font-size: var(--tower-text-label);
 }
 
+.tower-audit__workspace {
+	display: flex;
+	flex: 1 1 auto;
+	gap: 1rem;
+	min-height: 0;
+	margin-top: 1rem;
+}
+
 .tower-audit__card {
 	position: relative;
+	min-width: 0;
+	margin-top: 0;
+}
+
+// Beside the events while one is open; it never takes their room when closed
+.tower-audit__inspector {
+	display: flex;
+	flex: 0 0 30rem;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-audit__dialog {
+	display: flex;
+	flex-direction: column;
+	width: min(34rem, 100vw);
+	height: 100%;
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-audit-inspector {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	font-size: var(--tower-text-control);
+}
+
+.tower-audit-inspector__header {
+	h3:focus {
+		outline: none;
+	}
+
+	h3:focus-visible {
+		outline: 2px solid var(--tower-accent);
+		outline-offset: 2px;
+	}
+}
+
+.tower-audit-inspector__body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 0.75rem 1rem 1rem;
+	overflow: auto;
+}
+
+.tower-audit-inspector__summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-audit-inspector__method {
+	padding: 0.125rem 0.5rem;
+	border-radius: var(--tower-radius-label);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-audit-inspector__entity {
+	flex: 1 1 auto;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.tower-audit-inspector__outcome {
+	flex: none;
+}
+
+.tower-audit-inspector__section {
+	padding-top: 1rem;
+}
+
+.tower-audit-inspector__heading {
+	margin: 0 0 0.5rem;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+}
+
+.tower-audit-inspector__facts {
+	display: grid;
+	grid-template-columns: minmax(8rem, auto) 1fr;
+	gap: 0.375rem 1rem;
+	margin: 0;
+
+	dt {
+		color: var(--tower-text-secondary);
+	}
+
+	dd {
+		min-width: 0;
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-audit-inspector__number {
+	font-variant-numeric: tabular-nums;
+}
+
+.tower-audit-inspector__copyable {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.25rem;
+	align-items: center;
+}
+
+.tower-audit-inspector__path {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-start;
+	padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+
+	.tower-mono {
+		flex: 1 1 auto;
+		padding-top: 0.125rem;
+		font-size: 0.8125rem;
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-audit-inspector__panel {
+	padding-top: 0.75rem;
+}
+
+.tower-copy {
+	display: inline-flex;
+	flex: none;
+	gap: 0.25rem;
+	align-items: center;
+}
+
+.tower-copy__status {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+
+	&--error {
+		color: var(--tower-error);
+	}
+}
+
+.tower-audit-payload__state {
+	display: flex;
+	gap: 0.75rem;
+	align-items: flex-start;
+	padding: 1rem;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text-secondary);
+
+	&--withheld .q-icon {
+		color: var(--tower-warning);
+	}
+
+	&--error {
+		color: var(--tower-error);
+	}
+}
+
+.tower-audit-payload__state-title {
+	color: var(--tower-text);
+	font-weight: 500;
+}
+
+.tower-audit-payload__state-text {
+	margin-top: 0.125rem;
+	font-size: var(--tower-text-label);
+}
+
+.tower-audit-payload__note {
+	display: flex;
+	gap: 0.375rem;
+	align-items: flex-start;
+	margin: 0.5rem 0 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+
+	.q-icon {
+		flex: none;
+		color: var(--tower-warning);
+	}
+}
+
+.tower-audit-payload__toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 0.5rem 0 0.25rem;
+}
+
+// Long content scrolls in the viewer, not the page
+.tower-audit-payload__code {
+	max-height: 24rem;
+	margin: 0;
+	padding: 0.75rem;
+	overflow: auto;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text);
+	font-family: var(--tower-font-mono);
+	font-size: 0.75rem;
+	line-height: 1.125rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+
+	&--error {
+		border-color: var(--tower-error-border);
+		background-color: var(--tower-error-soft);
+	}
+}
+
+.tower-json--key {
+	color: var(--tower-accent);
+}
+
+.tower-json--number,
+.tower-json--literal {
+	color: var(--tower-info);
+}
+
+.tower-json--redacted {
+	color: var(--tower-text-muted);
+	font-style: italic;
 }
 
 .tower-audit__summary {
@@ -5985,6 +6228,24 @@ button.tower-path-segment__open {
 	tbody tr:hover td {
 		background-color: var(--tower-surface-hover);
 	}
+}
+
+.tower-audit-table__row {
+	cursor: pointer;
+}
+
+// Selected: a quiet background, and a straight line flush with the row's edge
+.tower-audit-table .tower-audit-table__row--selected td {
+	background-color: var(--tower-surface-selected);
+
+	&:first-child {
+		box-shadow: inset 2px 0 0 var(--tower-accent);
+	}
+}
+
+.tower-audit-table__details {
+	width: 2.75rem;
+	text-align: right;
 }
 
 // The header names the column; the button sorts by it

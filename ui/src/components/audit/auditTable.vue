@@ -50,15 +50,20 @@
 						/>
 					</button>
 				</th>
-				<slot name="header" />
+				<th class="tower-audit-table__details" scope="col">
+					<span class="tw:sr-only">Details</span>
+				</th>
 			</tr>
 		</thead>
 		<tbody>
+			<!-- A click on a row opens it too; the button is the way for the keyboard -->
 			<tr
 				v-for="event of events"
 				:key="event.id"
-				:class="rowClass?.(event)"
+				:class="{ 'tower-audit-table__row--selected': event.id === selected }"
 				:data-event="event.id"
+				class="tower-audit-table__row"
+				@click="open(event, $event)"
 			>
 				<td class="tower-audit-table__date">
 					<div class="tower-audit-table__time">
@@ -83,11 +88,7 @@
 					</div>
 				</td>
 				<td class="tower-audit-table__method">
-					<span
-						:class="`tower-method--${methodTone(event.method)}`"
-						class="tower-method"
-						>{{ event.method }}</span
-					>
+					<audit-method :method="event.method" />
 				</td>
 				<td class="tower-audit-table__entity">
 					<div class="tower-audit-table__resource">
@@ -96,38 +97,32 @@
 					<div class="tower-audit-table__path tower-mono">{{ event.url }}</div>
 				</td>
 				<td class="tower-audit-table__outcome">
-					<span
-						:class="`tower-audit-outcome--${outcomeOf(event).tone}`"
-						class="tower-audit-outcome"
-					>
-						<q-icon
-							:name="OUTCOME_ICON[outcomeOf(event).tone]"
-							aria-hidden="true"
-							size="1rem"
-						/>
-						{{ outcomeOf(event).text }}
-					</span>
-					<div
-						v-if="outcomeOf(event).detail"
-						class="tower-audit-table__secondary"
-					>
-						{{ outcomeOf(event).detail }}
-					</div>
+					<audit-outcome :event="event" />
 				</td>
-				<slot :event="event" name="row" />
+				<td class="tower-audit-table__details">
+					<q-btn
+						:aria-label="`Details of ${event.method} ${event.url}, ${timeOf(event.date).time}`"
+						:aria-pressed="event.id === selected"
+						:data-details="event.id"
+						flat
+						icon="sym_o_chevron_right"
+						padding="xs"
+						@click.stop="emit('open', event)"
+					/>
+				</td>
 			</tr>
 		</tbody>
 	</table>
 </template>
 
 <script lang="ts" setup>
+import AuditMethod from 'components/audit/auditMethod.vue';
+import AuditOutcome from 'components/audit/auditOutcome.vue';
 import {
 	AuditEventSummary,
 	AuditSort,
 	AuditView,
 	entityText,
-	OutcomeView,
-	outcomeOf,
 	timeOf,
 	userOf,
 } from 'components/audit/audit';
@@ -137,10 +132,14 @@ const props = defineProps<{
 	view: AuditView;
 	loading: boolean;
 	zone: string;
-	rowClass?: (event: AuditEventSummary) => Record<string, boolean>;
+	/** The id of the event in the inspector */
+	selected: string;
 }>();
 
-const emit = defineEmits<{ sort: [sort: AuditSort] }>();
+const emit = defineEmits<{
+	sort: [sort: AuditSort];
+	open: [event: AuditEventSummary];
+}>();
 
 const COLUMNS: Array<{ sort: AuditSort; label: string }> = [
 	{ sort: 'date', label: 'Timestamp' },
@@ -149,13 +148,6 @@ const COLUMNS: Array<{ sort: AuditSort; label: string }> = [
 	{ sort: 'entity', label: 'Resource' },
 	{ sort: 'outcome', label: 'Outcome' },
 ];
-
-const OUTCOME_ICON: Record<OutcomeView['tone'], string> = {
-	success: 'sym_o_check_circle',
-	failure: 'sym_o_cancel',
-	mismatch: 'sym_o_warning',
-	other: 'sym_o_help',
-};
 
 const ariaSortOf = (sort: AuditSort) =>
 	props.view.sort === sort
@@ -173,11 +165,15 @@ const nextDirectionOf = (sort: AuditSort) => {
 	return sort === 'date' ? 'descending' : 'ascending';
 };
 
-const methodTone = (method: string) => {
-	if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-		return 'read';
+// Selecting text of a row does not open it
+const open = (event: AuditEventSummary, click: MouseEvent) => {
+	if (
+		window.getSelection()?.toString() ||
+		(click.target as Element).closest('button, a')
+	) {
+		return;
 	}
 
-	return method === 'DELETE' ? 'delete' : 'write';
+	emit('open', event);
 };
 </script>

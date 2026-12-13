@@ -89,6 +89,8 @@ export interface AuditView extends AuditFilters {
 	/** From 1 */
 	page: number;
 	rows: number;
+	/** The event shown in the inspector */
+	event: string;
 }
 
 export const DEFAULT_VIEW: AuditView = {
@@ -106,6 +108,7 @@ export const DEFAULT_VIEW: AuditView = {
 	descending: true,
 	page: 1,
 	rows: DEFAULT_ROWS,
+	event: '',
 };
 
 const RANGE_TEXT: Record<AuditRange, string> = {
@@ -201,6 +204,9 @@ export const viewOf = (query: LocationQuery): AuditView => {
 	const rows = Number(one(query.rows));
 	view.rows = ROWS_PER_PAGE.includes(rows) ? rows : DEFAULT_ROWS;
 
+	const event = one(query.event);
+	view.event = /^[0-9a-f]{24}$/i.test(event) ? event : '';
+
 	return view;
 };
 
@@ -237,6 +243,7 @@ export const queryOf = (view: AuditView): LocationQueryRaw => {
 	);
 	set('page', `${view.page}`, '1');
 	set('rows', `${view.rows}`, `${DEFAULT_ROWS}`);
+	set('event', view.event);
 
 	return query;
 };
@@ -578,3 +585,108 @@ export const isoOfLocalInput = (value: string) => {
 /** The number of events, as a phrase */
 export const eventsText = (count: number) =>
 	`${count.toLocaleString()} ${count === 1 ? 'event' : 'events'}`;
+
+//====================================================
+// One event, with what the request contained
+//====================================================
+
+/** A request part or error, as the API returns it, without credentials */
+export type AuditPayload =
+	| { state: 'notRecorded' }
+	| { state: 'empty' }
+	| { state: 'withheld'; reason: 'unparseable' | 'unsupported' }
+	| {
+			state: 'recorded';
+			format: 'json' | 'text';
+			text: string;
+			/** true or false when known; null when the record does not say */
+			redactedBeforeSaving: boolean | null;
+			redactedOnReading: boolean;
+	  };
+
+export interface AuditEventDetail extends AuditEventSummary {
+	query: AuditPayload;
+	body: AuditPayload;
+	error: AuditPayload;
+	redactionRecorded: boolean;
+	urlRedacted: boolean;
+}
+
+export type AuditPart = 'query' | 'body' | 'error';
+
+/** The time with milliseconds and its date, in one line */
+export const fullTimeOf = (iso: string | null) => {
+	const { time, date } = timeOf(iso);
+
+	return date ? `${date}, ${time}` : time;
+};
+
+/** The zone and its offset from UTC at that time, such as UTC+01:00 */
+export const zoneAt = (iso: string | null, zone = timeZone()) => {
+	const date = iso ? new Date(iso) : new Date();
+
+	if (isNaN(date.getTime())) {
+		return zone;
+	}
+
+	const offset =
+		new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			timeZoneName: 'longOffset',
+		})
+			.formatToParts(date)
+			.find((el) => el.type === 'timeZoneName')
+			?.value.replace('GMT', 'UTC') ?? '';
+
+	return `${zone} (${offset === 'UTC' ? 'UTC+00:00' : offset})`;
+};
+
+export interface JsonToken {
+	kind: 'key' | 'string' | 'number' | 'literal' | 'redacted' | 'plain';
+	text: string;
+}
+
+const REDACTED_TOKEN = '"[REDACTED]"';
+
+/**
+ * Formatted JSON cut into tokens to color. Shown as text, never as markup.
+ */
+export const jsonTokensOf = (text: string): JsonToken[] => {
+	const tokens: JsonToken[] = [];
+	const pattern =
+		/("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g;
+	let last = 0;
+
+	for (const match of text.matchAll(pattern)) {
+		if (match.index > last) {
+			tokens.push({ kind: 'plain', text: text.slice(last, match.index) });
+		}
+
+		if (match[1] !== undefined) {
+			tokens.push({
+				kind: match[2]
+					? 'key'
+					: match[1] === REDACTED_TOKEN
+						? 'redacted'
+						: 'string',
+				text: match[1],
+			});
+
+			if (match[2]) {
+				tokens.push({ kind: 'plain', text: match[2] });
+			}
+		} else if (match[3] !== undefined) {
+			tokens.push({ kind: 'number', text: match[3] });
+		} else {
+			tokens.push({ kind: 'literal', text: match[4] ?? '' });
+		}
+
+		last = match.index + match[0].length;
+	}
+
+	if (last < text.length) {
+		tokens.push({ kind: 'plain', text: text.slice(last) });
+	}
+
+	return tokens;
+};

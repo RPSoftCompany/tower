@@ -275,3 +275,172 @@ test('never shows the answer of an older request', async ({ page }) => {
 	).toBeVisible();
 	await expect(rows(page)).toHaveCount(EVENTS + 1);
 });
+
+//====================================================
+// The event inspector
+//====================================================
+
+const inspector = (page) =>
+	page.locator('.tower-audit-inspector').filter({ visible: true });
+const details = (page, id) => page.locator(`[data-details="${id}"]`);
+
+test('opens an event beside the list, and closes it back to its row', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	await page.goto(`/settings/logs?q=${RUN}&method=DELETE&outcome=success`);
+	await expect(rows(page)).toHaveCount(EVENTS);
+
+	const id = await rows(page).first().getAttribute('data-event');
+	await details(page, id).click();
+
+	await expect(page).toHaveURL(new RegExp(`event=${id}`));
+	await expect(
+		page.getByRole('complementary', { name: 'Audit event' }),
+	).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Audit event', level: 3 }),
+	).toBeFocused();
+	await expect(details(page, id)).toHaveAttribute('aria-pressed', 'true');
+	await expect(inspector(page)).toContainText(id);
+	await expect(inspector(page)).toContainText(
+		`/promotions/${idOf(EVENTS - 1)}`,
+	);
+	await expect(inspector(page)).toContainText(/UTC[+-]\d\d:\d\d/);
+	await expect(
+		inspector(page).getByRole('tab', { name: 'Query parameters' }),
+	).toHaveAttribute('aria-selected', 'true');
+
+	// Filters and page stay as they were
+	await page.getByRole('button', { name: 'Close audit event' }).click();
+	await expect(page).not.toHaveURL(/event=/);
+	await expect(page).toHaveURL(new RegExp(`q=${RUN}`));
+	await expect(inspector(page)).toHaveCount(0);
+	await expect(details(page, id)).toBeFocused();
+
+	// Back opens it again
+	await page.goBack();
+	await expect(inspector(page)).toContainText(id);
+
+	// A click on the row opens it too
+	const other = await rows(page).nth(2).getAttribute('data-event');
+	await rows(page).nth(2).locator('td').first().click();
+	await expect(inspector(page)).toContainText(other);
+});
+
+test('a failed event opens on its error', async ({ page }) => {
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	await page.goto(`/settings/logs?q=${RUN}&outcome=failure`);
+	await expect(rows(page)).toHaveCount(1);
+	await rows(page).first().locator('td').first().click();
+
+	await expect(
+		inspector(page).getByRole('tab', { name: 'Error details' }),
+	).toHaveAttribute('aria-selected', 'true');
+	await expect(inspector(page)).toContainText('Anonymous');
+	await expect(inspector(page)).toContainText('401');
+});
+
+test('never shows what a request held, and says it was removed', async ({
+	page,
+}) => {
+	// A fictional secret, unique to this run
+	const secret = `fict-inspector-${RUN}`;
+	await fetch('http://localhost:3140/members/login', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ username: `nobody-${RUN}`, password: secret }),
+	});
+	await new Promise((resolve) => setTimeout(resolve, 500));
+
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	await page.goto('/settings/logs?q=members/login&outcome=failure');
+	await rows(page).first().locator('td').first().click();
+	await inspector(page).getByRole('tab', { name: 'Request body' }).click();
+
+	const body = inspector(page).getByRole('region', { name: 'request body' });
+	await expect(body).toContainText(`nobody-${RUN}`);
+	await expect(body).toContainText('[REDACTED]');
+	await expect(inspector(page)).toContainText(
+		'Sensitive values were removed before the event was saved.',
+	);
+	expect(await page.content()).not.toContain(secret);
+	await expect(page.getByRole('button', { name: /reveal|show/i })).toHaveCount(
+		0,
+	);
+});
+
+test('shows only the details of the event opened last', async ({ page }) => {
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	await page.goto(`/settings/logs?q=${RUN}&method=DELETE&outcome=success`);
+	await expect(rows(page)).toHaveCount(EVENTS);
+	const first = await rows(page).nth(0).getAttribute('data-event');
+	const second = await rows(page).nth(1).getAttribute('data-event');
+
+	// The details of the first come late, and wrong
+	let release;
+	const released = new Promise((resolve) => (release = resolve));
+	await page.route(`**/audits/events/${first}`, async (route) => {
+		await released;
+		await route
+			.fulfill({
+				json: {
+					id: first,
+					query: {
+						state: 'recorded',
+						format: 'text',
+						text: 'stale-answer',
+						redactedBeforeSaving: false,
+						redactedOnReading: false,
+					},
+					body: { state: 'notRecorded' },
+					error: { state: 'notRecorded' },
+				},
+			})
+			.catch(() => {});
+	});
+
+	await details(page, first).click();
+	await expect(inspector(page)).toContainText('Loading event details');
+	await details(page, second).click();
+	await expect(inspector(page)).toContainText(second);
+	await expect(inspector(page)).not.toContainText('Loading event details');
+	release();
+	await page.waitForTimeout(800);
+	await expect(inspector(page)).not.toContainText('stale-answer');
+	await expect(inspector(page)).toContainText(second);
+});
+
+test('closes the event when it leaves the results', async ({ page }) => {
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	await page.goto(`/settings/logs?q=${RUN}&method=DELETE&outcome=success`);
+	const id = await rows(page).first().getAttribute('data-event');
+	await details(page, id).click();
+	await expect(inspector(page)).toContainText(id);
+
+	// Only the anonymous DELETE failed
+	await choose(page, 'Outcome', 'Failed');
+	await expect(rows(page)).toHaveCount(1);
+	await expect(inspector(page)).toHaveCount(0);
+	await expect(page).not.toHaveURL(/event=/);
+});
+
+test('in a narrow window the event is a dialog', async ({ page }) => {
+	await page.setViewportSize({ width: 820, height: 900 });
+	await loginAsAdmin(page);
+	await page.goto(`/settings/logs?q=${RUN}&method=DELETE&outcome=success`);
+	const id = await rows(page).first().getAttribute('data-event');
+	await details(page, id).click();
+
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toBeVisible();
+	await expect(dialog).toContainText(id);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(page).not.toHaveURL(/event=/);
+});
