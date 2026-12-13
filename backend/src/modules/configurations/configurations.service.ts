@@ -34,6 +34,7 @@ import { ConfigurationModel } from '../configuration-models/configuration-models
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
 import { runInBackground } from '../../helpers/backgroundHelper';
+import { DeliveryPlan } from '../connections/delivery';
 import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
@@ -604,14 +605,30 @@ export class ConfigurationsService implements OnModuleInit {
           out.saved,
         ),
       );
+
+      // Saved: an error after this must not look like a failed save
+      let plan: DeliveryPlan;
+      try {
+        plan = await this.connectionsService.planDelivery(out.saved);
+      } catch (e) {
+        this.logger.error(`Deliveries could not be planned: ${e.message}`);
+      }
+
+      // Runs as before, after the save; the outcomes are in the audit log
       runInBackground(this.logger, () =>
-        this.connectionsService.executeSCPHook(userRoles, out.bases, out.saved),
-      );
-      runInBackground(this.logger, () =>
-        this.connectionsService.executeKubernetesHook(out.bases, out.saved),
+        this.connectionsService.deliverConfiguration(
+          userRoles,
+          out.saved,
+          'configuration',
+          userId,
+          plan,
+        ),
       );
 
-      return out.saved;
+      return {
+        ...out.saved.toJSON(),
+        __delivery: plan?.operations.map((el) => ({ ...el.result })),
+      } as Configuration;
     } finally {
       await session.endSession();
     }

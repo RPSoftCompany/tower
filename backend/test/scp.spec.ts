@@ -72,7 +72,9 @@ describe('SCP', () => {
     service.logger = { error: jest.fn() };
     service.restModel = { findById: async () => ({}) };
     service.v1Service = {
-      compileConfiguration: async () => ({ template: 'content' }),
+      incorporateAll: async (_: any, __: any, configuration: any) =>
+        configuration,
+      renderConfiguration: async () => ({ template: 'content' }),
     };
     service.connectionModel = { collection: { updateOne } };
   });
@@ -95,18 +97,31 @@ describe('SCP', () => {
 
   const push = async (port: number, hostKey?: string) => {
     updateOne.mockClear();
-    service.logger.error.mockClear();
-    await service.requestSCP(connection(port, hostKey), [], [], {
-      variables: [],
-    });
+    const scp = connection(port, hostKey);
+    const [result] = await service.executeDelivery(
+      {
+        allBases: [],
+        operations: [
+          {
+            result: { integration: 'SCP', outcome: 'pending' },
+            connection: scp,
+            item: scp.items[0],
+          },
+        ],
+      },
+      [],
+      { variables: [] },
+    );
+    return result;
   };
 
   let hostKey: string;
 
   it('remembers the server and uses the port of the connection', async () => {
-    await push(first.port);
+    const result = await push(first.port);
 
-    expect(service.logger.error.mock.calls).toEqual([]);
+    expect(result.error).toBeUndefined();
+    expect(result.outcome).toBe('succeeded');
     expect(first.files['/file']).toBe('content');
     hostKey = updateOne.mock.calls[0][1].$set.hostKey;
     expect(hostKey).toMatch(/^SHA256:[\w+/]{43}$/);
@@ -121,11 +136,12 @@ describe('SCP', () => {
   });
 
   it('sends nothing to a different server, even the password', async () => {
-    await push(second.port, hostKey);
+    const result = await push(second.port, hostKey);
 
     expect(second.logins).toEqual([]);
     expect(second.files).toEqual({});
-    expect(service.logger.error.mock.calls[0][0]).toContain('is different');
+    expect(result.outcome).toBe('failed');
+    expect(result.error).toContain('is different');
   });
 
   it('test of a connection checks the server', async () => {

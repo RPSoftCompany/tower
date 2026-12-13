@@ -31,7 +31,6 @@ import {
 import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConfigurationsModule } from '../configurations/configurations.module';
-import { V1Service } from '../v1/v1.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { MaxConstantVariable } from '../max-constant-variable/max-constant-variable.schema';
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
@@ -56,8 +55,6 @@ export class ConstantVariablesService implements OnModuleInit {
     private maxConstantVariable: Model<MaxConstantVariableModule>,
     @InjectModel(maxConfiguration.name)
     private maxConfigurationModel: Model<MaxConfigurationModule>,
-    @Inject(forwardRef(() => V1Service))
-    private readonly v1Service: V1Service,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
     private readonly hooksService: HooksService,
@@ -353,17 +350,13 @@ export class ConstantVariablesService implements OnModuleInit {
         created,
       );
 
-      if (previousVariables === null) {
-        return;
-      } else {
-        await this.onConstantVariablesChange(
-          userRoles,
-          created,
-          previousVariables,
-          changeFilter,
-          allBases,
-        );
-      }
+      // Also the first constant variables of these bases change configurations
+      await this.onConstantVariablesChange(
+        userRoles,
+        userId,
+        changeFilter,
+        allBases,
+      );
     });
 
     return created;
@@ -661,76 +654,42 @@ export class ConstantVariablesService implements OnModuleInit {
   }
 
   /**
-   * Handles changes in constant variables by updating configurations, executing hooks,
-   * and managing connections. This method performs operations such as querying configurations,
-   * incorporating updates, and executing specific service hooks.
-   *
-   * @param {string[]} userRoles An array of user roles used for authorization and scoping actions.
-   * @param {ConstantVariable} currentConstantVariables The current state of constant variables.
-   * @param {ConstantVariable} previousConstantVariables The previous state of constant variables before the change.
-   * @param {BaseModelStatement} bases Base model statement object used to filter configurations.
-   * @param {BaseConfiguration[]} allBases A collection of base configurations affecting the behavior of the method.
-   * @return {Promise<void>} A promise that resolves when all operations have been successfully executed.
+   * Runs the after hooks and the deliveries of every configuration the saved
+   * constant variables apply to, one configuration after another.
    */
   private async onConstantVariablesChange(
     userRoles: string[],
-    currentConstantVariables: ConstantVariable,
-    previousConstantVariables: ConstantVariable,
+    userId: string,
     bases: BaseModelStatement,
     allBases: BaseConfiguration[],
   ) {
-    // Find all configurations
     for (const key in bases) {
       if (!bases[key]) {
-        bases[key] = null;
         delete bases[key];
       }
     }
 
-    const query: any = bases;
-
-    const all: Configuration[] = await this.maxConfigurationModel.find(query);
+    const all: Configuration[] = await this.maxConfigurationModel.find(bases);
 
     for (const configuration of all) {
+      // The hook gets the configuration as saved, as before
       this.hooksService
         .executeHook('afterCreate', 'Configuration', configuration)
-        .then(() => {
-          // IGNORE
-        })
         .catch((e) => {
           this.logger.error(e);
         });
 
-      // SCP
-      const bases: any = {};
-      for (const base of allBases) {
-        bases[base.name] = configuration[base.name];
+      try {
+        await this.connectionsService.deliverConfiguration(
+          userRoles,
+          configuration,
+          'constantVariables',
+          userId,
+          await this.connectionsService.planDelivery(configuration, allBases),
+        );
+      } catch (e) {
+        this.logger.error(`Deliveries failed: ${e.message}`);
       }
-
-      const newConfig = await this.v1Service.incorporateAll(
-        userRoles,
-        allBases,
-        configuration,
-      );
-
-      // Kubernetes
-      this.connectionsService
-        .executeSCPHook(userRoles, bases, newConfig)
-        .then(() => {
-          // IGNORE
-        })
-        .catch(() => {
-          // IGNORE
-        });
-
-      this.connectionsService
-        .executeKubernetesHook(bases, newConfig)
-        .then(() => {
-          // IGNORE
-        })
-        .catch(() => {
-          // IGNORE
-        });
     }
   }
 

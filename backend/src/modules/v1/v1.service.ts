@@ -32,6 +32,31 @@ import { AzureConnection } from '../connections/AzureConnection.schema';
 import { KeyVaultSecret } from '@azure/keyvault-secrets';
 import { GetSecretValueCommandOutput } from '@aws-sdk/client-secrets-manager/dist-types/commands';
 import { isNil } from '@nestjs/common/utils/shared.utils';
+import { decryptIfEncrypted } from '../../helpers/encryptionHelper';
+
+/**
+ * A plain copy of a configuration, with copies of its variables. Passwords are
+ * decrypted: a configuration just saved still has them encrypted.
+ */
+export const copyOfConfiguration = (configuration: any): Configuration => {
+  const plain =
+    typeof configuration?.toObject === 'function'
+      ? configuration.toObject()
+      : configuration;
+
+  return {
+    ...plain,
+    variables: (plain?.variables ?? []).map((el) => ({
+      ...el,
+      value:
+        el.type === 'password'
+          ? decryptIfEncrypted(el.value)
+          : Array.isArray(el.value)
+            ? [...el.value]
+            : el.value,
+    })),
+  };
+};
 
 @Injectable()
 export class V1Service {
@@ -143,12 +168,20 @@ export class V1Service {
     allBases: BaseConfiguration[],
     template: RestConfiguration,
   ) {
-    configuration = await this.incorporateAll(
-      userRoles,
-      allBases,
-      configuration,
+    return this.renderConfiguration(
+      await this.incorporateAll(userRoles, allBases, configuration),
+      template,
     );
+  }
 
+  /**
+   * Renders the template of an endpoint for a configuration already resolved
+   * by incorporateAll, as GET /v1 returns it.
+   */
+  async renderConfiguration(
+    configuration: Configuration,
+    template: Pick<RestConfiguration, 'template' | 'returnType'>,
+  ) {
     let contentType = 'application/json';
     if (template.returnType === 'plain text') {
       contentType = 'text/plain';
@@ -166,23 +199,17 @@ export class V1Service {
     };
   }
 
-  /**
-   * Asynchronously incorporates various configurations and variables into the provided configuration object.
-   *
-   * @param {string[]} userRoles - Array of user roles utilized during the incorporation process.
-   * @param {BaseConfiguration[]} allBases - Array of base configurations to be used.
-   * @param {Configuration} configuration - The initial configuration object to be augmented.
-   * @return {Promise<Configuration>} A promise that resolves to the updated configuration object.
-   */
   async incorporateAll(
     userRoles: string[],
     allBases: BaseConfiguration[],
     configuration: Configuration,
   ) {
+    // The effective configuration is a copy: the one given stays as saved, so
+    // that resolving it again, or for another delivery, gives the same result
     configuration = await this.incorporateConstantVariables(
       userRoles,
       allBases,
-      configuration,
+      copyOfConfiguration(configuration),
     );
 
     const variables = await this.incorporateVaultVariables(
@@ -335,26 +362,30 @@ export class V1Service {
 
     const clone: any = {};
 
+    // Escaped in copies: the configuration given can be rendered again
     for (const key in configuration) {
       if (Array.isArray(configuration[key])) {
-        if (contentType === 'application/json') {
-          configuration[key].map((el) => {
-            if (
-              (el.type === 'string' || el.type === 'password') &&
-              `${el.value}`.includes('"')
-            ) {
-              el.value = JSON.stringify(el.value).slice(1, -1);
-            } else if (el.type === 'list') {
-              el.value = el.value.map((listEl) => {
-                listEl = JSON.stringify(listEl).slice(1, -1);
-                return listEl;
-              });
-            }
-
+        clone[key] = configuration[key].map((el) => {
+          if (contentType !== 'application/json' || !el) {
             return el;
-          });
-        }
-        clone[key] = [...configuration[key]];
+          }
+
+          if (
+            (el.type === 'string' || el.type === 'password') &&
+            `${el.value}`.includes('"')
+          ) {
+            return { ...el, value: JSON.stringify(el.value).slice(1, -1) };
+          } else if (el.type === 'list' && Array.isArray(el.value)) {
+            return {
+              ...el,
+              value: el.value.map((listEl) =>
+                JSON.stringify(listEl).slice(1, -1),
+              ),
+            };
+          }
+
+          return el;
+        });
       } else {
         clone[key] = configuration[key];
       }
@@ -598,7 +629,10 @@ export class V1Service {
 
     for (let i = 0; i < all.length; i++) {
       const key = variableIteratorArray[i];
-      configuration.variables[key].value = all[i].value;
+      // No connection for the configuration: the name stays, as with AWS
+      if (!isNil(all[i])) {
+        configuration.variables[key].value = all[i].value;
+      }
     }
 
     return configuration.variables;

@@ -53,6 +53,22 @@ import { ClientSecretCredential } from '@azure/identity';
 import { SecretClient } from '@azure/keyvault-secrets';
 import { KubernetesConnection } from './KubernetesConnection.schema';
 import { isEmpty } from 'lodash';
+import { Audit } from '../audits/audits.schema';
+import {
+  configurationBasesOf,
+  DeliveryIntegration,
+  DeliveryOperation,
+  DeliveryPlan,
+  DeliveryResult,
+  DeliveryTrigger,
+  deliveryErrorOf,
+  KUBERNETES_TIMEOUT_MS,
+  kubernetesNamespaceError,
+  kubernetesSecretName,
+  kubernetesSecretsUrl,
+  matchesKubernetesDefinition,
+  matchesScpUpload,
+} from './delivery';
 
 @Injectable()
 export class ConnectionsService implements OnModuleInit {
@@ -65,6 +81,8 @@ export class ConnectionsService implements OnModuleInit {
     private restModel: Model<RestConfigurationDocument>,
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfigurationDocument>,
+    @InjectModel(Audit.name)
+    private auditModel: Model<any>,
     @Inject(forwardRef(() => V1Service)) private readonly v1Service: V1Service,
   ) {}
 
@@ -262,8 +280,10 @@ export class ConnectionsService implements OnModuleInit {
           }
 
           return await existingConnection.save();
+        } else {
+          throw new BadRequestException('Invalid system id');
         }
-      } else if (KubernetesConnection.name) {
+      } else if (createConnectionDto.system === KubernetesConnection.name) {
         const KubernetesConn =
           createConnectionDto as CreateKubernetesConnectionDto;
 
@@ -282,6 +302,8 @@ export class ConnectionsService implements OnModuleInit {
           }
 
           return await existingConnection.save();
+        } else {
+          throw new BadRequestException('Invalid system id');
         }
       } else {
         throw new BadRequestException('Invalid system name');
@@ -507,13 +529,19 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Connection not provided');
       }
 
+      const namespaceError = kubernetesNamespaceError(connection.namespace);
+      if (namespaceError) {
+        throw new BadRequestException(namespaceError);
+      }
+
       try {
         await axios.get(
-          `${connection.url}/api/v1/namespaces/${connection.namespace}/secrets`,
+          kubernetesSecretsUrl(connection.url, connection.namespace),
           {
             headers: {
               Authorization: `Bearer ${connection.token}`,
             },
+            timeout: KUBERNETES_TIMEOUT_MS,
           },
         );
       } catch (e) {
@@ -600,6 +628,11 @@ export class ConnectionsService implements OnModuleInit {
     _valueKey: string,
   ) {
     for (const connection of connections) {
+      // Only an explicit false: connections saved without the flag stay active
+      if (connection.enabled === false) {
+        continue;
+      }
+
       for (const item of connection.items) {
         let valid = true;
         for (const key in configurationBases) {
@@ -617,7 +650,7 @@ export class ConnectionsService implements OnModuleInit {
               VersionStage: 'AWSCURRENT',
             });
 
-            return client.send(command);
+            return await client.send(command);
           } catch (e) {
             throw new BadRequestException(e.message);
           }
@@ -654,6 +687,11 @@ export class ConnectionsService implements OnModuleInit {
     variableName: string,
   ) {
     for (const connection of connections) {
+      // Only an explicit false: connections saved without the flag stay active
+      if (connection.enabled === false) {
+        continue;
+      }
+
       for (const item of connection.items) {
         let valid = true;
         for (const key in configurationBases) {
@@ -674,7 +712,7 @@ export class ConnectionsService implements OnModuleInit {
 
             const client = new SecretClient(url, credentials);
 
-            return client.getSecret(variableName);
+            return await client.getSecret(variableName);
           } catch (e) {
             throw new BadRequestException(e.message);
           }
@@ -686,68 +724,210 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Executes an SCP hook by aggregating configurations, filtering items, and making SCP requests based on user roles and the provided configuration.
-   *
-   * @param {string[]} userRoles - Array of user roles used to determine access permissions and scope of the SCP hook execution.
-   * @param {Object} configurationBases - Object containing key-value pairs used to filter items within the hook execution.
-   * @param {Configuration} configuration - Configuration object containing additional details required for the execution of the SCP hook.
-   * @return {Promise<void>} A Promise that resolves when the SCP hook execution is completed.
+   * The deliveries of a configuration: every definition of every SCP and
+   * Kubernetes connection that matches it, in the order of the connections and
+   * of their definitions. Nothing is sent yet.
    */
-  async executeSCPHook(
-    userRoles: string[],
-    configurationBases: any,
+  async planDelivery(
     configuration: Configuration,
-  ) {
-    const filter = {
-      input: '$items',
-      as: 'item',
-      cond: { $and: [] },
+    allBases?: BaseConfiguration[],
+  ): Promise<DeliveryPlan> {
+    allBases ??= await this.baseConfigurationModel.find();
+    const bases = configurationBasesOf(allBases, configuration);
+    const operations: DeliveryOperation[] = [];
+
+    const connections: any[] = await this.connectionModel.find({
+      system: { $in: [SCP.name, KubernetesConnection.name] },
+    });
+
+    const identity = {
+      configurationId: (configuration as any)?._id
+        ? `${(configuration as any)._id}`
+        : undefined,
+      version: configuration?.version,
     };
 
-    const project: any = {
-      authType: 1,
-      key: 1,
-      host: 1,
-      port: 1,
-      hostKey: 1,
-      username: 1,
-      password: 1,
-    };
+    for (const connection of connections) {
+      const kubernetes = connection.system === KubernetesConnection.name;
+      const items: any[] = connection.items ?? [];
 
-    for (const key in configurationBases) {
-      filter.cond.$and.push({
-        $eq: [`$$item.${key}`, configurationBases[key]],
+      items.forEach((item, index) => {
+        const matches = kubernetes
+          ? matchesKubernetesDefinition(item, bases)
+          : matchesScpUpload(item, bases);
+        if (!matches) {
+          return;
+        }
+
+        const result: DeliveryResult = {
+          integration: kubernetes ? 'KubernetesConnection' : 'SCP',
+          connectionId: `${connection._id}`,
+          definition: index + 1,
+          destination: '',
+          ...identity,
+          outcome: 'pending',
+        };
+        const operation: DeliveryOperation = { result, connection, item };
+
+        if (kubernetes) {
+          const secret = kubernetesSecretName(item, bases);
+          const namespaceError = kubernetesNamespaceError(connection.namespace);
+          result.destination = `${connection.namespace}/${secret.name ?? '?'}`;
+          operation.secretName = secret.name;
+          if (namespaceError || secret.error) {
+            result.outcome = 'failed';
+            result.error = namespaceError ?? secret.error;
+          }
+        } else {
+          result.destination = `${connection.host}:${connection.port ?? 22}:${item.path}`;
+          if (!item.template?.id) {
+            result.outcome = 'failed';
+            result.error = 'The upload has no template';
+          }
+        }
+
+        // Only an explicit false: connections saved without the flag stay active
+        if (connection.enabled === false && result.outcome === 'pending') {
+          result.outcome = 'skipped';
+          result.error = 'The connection is disabled';
+        }
+
+        operations.push(operation);
       });
     }
 
-    project.items = {
-      $filter: filter,
-    };
+    return { operations, allBases };
+  }
 
-    const aggregation = [
-      {
-        $match: {
-          system: SCP.name,
-          items: { $elemMatch: configurationBases },
-        },
-      },
-      {
-        $project: project,
-      },
-    ];
+  /**
+   * Runs the deliveries planned. The effective configuration, with constant
+   * variables and secrets of Vault, AWS and Azure, is resolved once, for all
+   * of them. A failed delivery does not stop the next ones.
+   */
+  async executeDelivery(
+    plan: DeliveryPlan,
+    userRoles: string[],
+    configuration: Configuration,
+  ): Promise<DeliveryResult[]> {
+    const pending = plan.operations.filter(
+      (el) => el.result.outcome === 'pending',
+    );
 
-    const connections: SCP[] =
-      await this.connectionModel.aggregate(aggregation);
+    if (pending.length > 0) {
+      let effective: Configuration;
+      try {
+        effective = await this.v1Service.incorporateAll(
+          userRoles,
+          plan.allBases,
+          configuration,
+        );
+      } catch (e) {
+        const error = `The configuration could not be resolved: ${deliveryErrorOf(e)}`;
+        for (const operation of pending) {
+          this.finish(operation, error);
+        }
+      }
 
-    const allBases = await this.baseConfigurationModel.find();
+      if (effective) {
+        // The order of each integration is kept; they do not wait for each other
+        const run = async (integration: DeliveryIntegration) => {
+          for (const operation of pending) {
+            if (operation.result.integration !== integration) {
+              continue;
+            }
 
-    for (const connection of connections) {
-      const allPromises = [];
-      allPromises.push(
-        this.requestSCP(connection, userRoles, allBases, configuration),
-      );
+            try {
+              if (integration === 'SCP') {
+                await this.deliverSCP(operation, effective);
+              } else {
+                await this.deliverKubernetes(operation, effective);
+              }
+              this.finish(operation);
+            } catch (e) {
+              this.finish(
+                operation,
+                deliveryErrorOf(e, [
+                  operation.connection.token,
+                  operation.connection.password,
+                  operation.connection.key,
+                ]),
+              );
+            }
+          }
+        };
 
-      await Promise.all(allPromises);
+        await Promise.all([run('SCP'), run('KubernetesConnection')]);
+      }
+    }
+
+    return plan.operations.map((el) => el.result);
+  }
+
+  /**
+   * Plans, runs and records the deliveries of a configuration.
+   */
+  async deliverConfiguration(
+    userRoles: string[],
+    configuration: Configuration,
+    trigger: DeliveryTrigger,
+    userId?: string,
+    plan?: DeliveryPlan,
+  ) {
+    plan ??= await this.planDelivery(configuration);
+    const results = await this.executeDelivery(plan, userRoles, configuration);
+    await this.recordDelivery(results, trigger, userId);
+
+    return results;
+  }
+
+  private finish(operation: DeliveryOperation, error?: string) {
+    operation.result.outcome = error ? 'failed' : 'succeeded';
+    operation.result.time = new Date().toISOString();
+    if (error) {
+      operation.result.error = error;
+    }
+  }
+
+  /**
+   * Each delivery is an entry of the audit log, kept as long as the others
+   * (AUDIT_TTL). Failures are logged too.
+   */
+  private async recordDelivery(
+    results: DeliveryResult[],
+    trigger: DeliveryTrigger,
+    userId?: string,
+  ) {
+    for (const result of results) {
+      const where = `${result.integration} ${result.connectionId} #${result.definition} ${result.destination}`;
+      if (result.outcome === 'failed') {
+        this.logger.error(`Delivery ${where} failed: ${result.error}`);
+      }
+
+      try {
+        await this.auditModel.create({
+          entity: 'delivery',
+          method: result.integration,
+          url: result.destination,
+          query: JSON.stringify({
+            trigger,
+            connectionId: result.connectionId,
+            definition: result.definition,
+            configurationId: result.configurationId,
+            version: result.version,
+          }),
+          userId,
+          status:
+            result.outcome === 'succeeded'
+              ? 'SUCCESS'
+              : result.outcome === 'skipped'
+                ? 'SKIPPED'
+                : 'ERROR',
+          statusCode: result.outcome,
+          errorDescription: result.error,
+        });
+      } catch (e) {
+        this.logger.error(`Error saving audit: ${e.message}`);
+      }
     }
   }
 
@@ -796,301 +976,136 @@ export class ConnectionsService implements OnModuleInit {
     return fingerprint;
   }
 
-  /**
-   * Initiates a secure copy protocol (SCP) request based on a given connection configuration, user roles, and templates.
-   * Verifies the connection type, handles authentication, compiles configuration data, and uploads it to the remote server.
-   *
-   * @param {SCP} connection An object representing the SCP configuration, including host, port, authentication type, and connection-specific details.
-   * @param {string[]} userRoles An array of strings representing the roles assigned to the user, used to determine permissions and configurations.
-   * @param {any} allBases A data structure containing base-level configurations needed for compiling the template.
-   * @param {Configuration} configuration An object representing the configuration to be compiled and uploaded, including variables and other parameters.
-   * @return {Promise<void>} Resolves after the SCP request completes successfully, or logs an error and completes if an issue occurs.
-   */
-  private async requestSCP(
-    connection: SCP,
-    userRoles: string[],
-    allBases: any,
-    configuration: Configuration,
-  ) {
-    for (const connectionItem of connection.items) {
-      if (connectionItem.template.id) {
-        const template: RestConfiguration = await this.restModel.findById(
-          connectionItem.template.id,
-        );
-
-        if (template) {
-          const sftpConnection = new sftp();
-
-          try {
-            const hostKey = await this.connectSftp(sftpConnection, {
-              ...connection,
-              password: decryptPassword(connection.password),
-              key: decryptPassword(connection.key),
-            });
-
-            if (!connection.hostKey) {
-              // Remember the server, so that nobody can pretend to be it later
-              connection.hostKey = hostKey;
-              await this.connectionModel.collection.updateOne(
-                {
-                  _id: (connection as any)._id,
-                  hostKey: { $in: [null, ''] },
-                } as any,
-                { $set: { hostKey } },
-              );
-            }
-
-            configuration.variables = configuration.variables.map((el) => {
-              if (el.type === 'password') {
-                el.value = decryptIfEncrypted(el.value);
-              }
-
-              return el;
-            });
-
-            const all = await this.v1Service.compileConfiguration(
-              userRoles,
-              configuration,
-              allBases,
-              template,
-            );
-
-            const stream = new Readable();
-            stream.push(all.template);
-            stream.push(null);
-
-            await sftpConnection.put(stream, connectionItem.path);
-          } catch (e) {
-            this.logger.error(`Error during the SCP connection: ${e.message}`);
-          } finally {
-            await sftpConnection.end().catch(() => undefined);
-          }
-        }
-      }
+  private async deliverSCP(operation: DeliveryOperation, effective: any) {
+    const { connection, item } = operation;
+    const template: RestConfiguration = await this.restModel.findById(
+      item.template.id,
+    );
+    if (!template) {
+      throw new Error('The template of the upload no longer exists');
     }
-  }
 
-  /**
-   * Executes a Kubernetes hook by iterating through all Kubernetes connections,
-   * and processing requests based on the provided configurations.
-   *
-   * @param {any} configurationBases - Base configurations required for the Kubernetes hook execution.
-   * @param {Configuration} configuration - Additional configuration details necessary for the operation.
-   * @return {Promise<void>} Resolves when all Kubernetes requests have been processed.
-   */
-  async executeKubernetesHook(
-    configurationBases: any,
-    configuration: Configuration,
-  ) {
-    const allConnections = await this.connectionModel.find({
-      system: KubernetesConnection.name,
-    });
+    const sftpConnection = new sftp();
 
-    for (const connection of allConnections) {
-      const kubernetesConnection =
-        connection as unknown as KubernetesConnection;
-      const promises = [];
-      promises.push(
-        this.requestKubernetes(
-          kubernetesConnection,
-          configurationBases,
-          configuration,
-        ),
+    try {
+      const hostKey = await this.connectSftp(sftpConnection, {
+        ...connection,
+        password: decryptIfEncrypted(connection.password),
+        key: decryptIfEncrypted(connection.key),
+      });
+
+      if (!connection.hostKey) {
+        // Remember the server, so that nobody can pretend to be it later
+        connection.hostKey = hostKey;
+        await this.connectionModel.collection.updateOne(
+          {
+            _id: connection._id,
+            hostKey: { $in: [null, ''] },
+          } as any,
+          { $set: { hostKey } },
+        );
+      }
+
+      const rendered = await this.v1Service.renderConfiguration(
+        effective,
+        template,
       );
 
-      await Promise.all(promises);
+      const stream = new Readable();
+      stream.push(rendered.template);
+      stream.push(null);
+
+      await sftpConnection.put(stream, item.path);
+    } finally {
+      await sftpConnection.end().catch(() => undefined);
     }
   }
 
-  /**
-   * Handles Kubernetes secret management based on the provided configuration and connection details.
-   *
-   * @param {KubernetesConnection} kubernetesConnection - The connection details required to interact with the Kubernetes API.
-   * @param {any} configurationBases - A collection of base configuration items used for validation and secret naming.
-   * @param {Configuration} configuration - A configuration object containing variables and other settings for secret management.
-   * @return {Promise<void>} A promise that resolves when the Kubernetes secrets are successfully processed.
-   */
-  private async requestKubernetes(
-    kubernetesConnection: KubernetesConnection,
-    configurationBases: any,
-    configuration: Configuration,
+  private async deliverKubernetes(
+    operation: DeliveryOperation,
+    effective: any,
   ) {
-    for (const connectionItem of kubernetesConnection.items) {
-      let valid = true;
+    const { connection, item, secretName } = operation;
+    const headers = { Authorization: `Bearer ${connection.token}` };
+    const options = { headers, timeout: KUBERNETES_TIMEOUT_MS };
 
-      for (const base in configurationBases) {
-        if (
-          connectionItem[base] !== null &&
-          connectionItem[base] !== configurationBases[base]
-        ) {
-          valid = false;
-        }
+    let stringData: Record<string, string>;
+    if (item.__mode__ === 'Full') {
+      stringData = {};
+      for (const variable of effective.variables) {
+        stringData[variable.name] = `${variable.value}`;
+      }
+    } else {
+      const template = await this.restModel.findOne({
+        _id: item.__template__,
+      });
+      if (!template) {
+        throw new Error('The template of the definition no longer exists');
       }
 
-      if (valid) {
-        const values = {};
-        configuration.variables.forEach((variable) => {
-          if (variable.type === 'password') {
-            values[variable.name] = `${decryptIfEncrypted(variable.value)}`;
-          } else {
-            values[variable.name] = `${variable.value}`;
-          }
-        });
-
-        try {
-          let secretName: string = connectionItem.__secretName__ as string;
-          let i = Object.keys(configurationBases).length - 1;
-          while (!secretName && i >= 0) {
-            const baseName = Object.keys(configurationBases)[i];
-            secretName = configurationBases[`${baseName}`];
-            i--;
-          }
-
-          if (!secretName) {
-            this.logger.error(`Can't establish secretName`);
-          } else {
-            let isNew = false;
-
-            for (const base of Object.keys(configurationBases)) {
-              secretName = secretName.replace(
-                `{${base}}`,
-                configurationBases[base],
-              );
-            }
-            secretName = secretName.toLowerCase();
-
-            try {
-              await axios.get(
-                `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                {
-                  headers: {
-                    Authorization: `Bearer ${kubernetesConnection.token}`,
-                  },
-                },
-              );
-            } catch (e) {
-              if (e.response?.status === 404) {
-                isNew = true;
-              }
-            }
-
-            if (connectionItem.__mode__ === 'Full') {
-              if (isNew) {
-                await axios.post(
-                  `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets`,
-                  {
-                    apiVersion: 'v1',
-                    kind: 'Secret',
-                    metadata: {
-                      name: secretName,
-                      annotations: {
-                        'tower-update-timestamp': `${new Date().toISOString()}`,
-                      },
-                    },
-                    type: 'Opaque',
-                    stringData: values,
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${kubernetesConnection.token}`,
-                    },
-                  },
-                );
-              } else {
-                await axios.put(
-                  `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                  {
-                    apiVersion: 'v1',
-                    kind: 'Secret',
-                    metadata: {
-                      name: secretName,
-                      annotations: {
-                        'tower-update-timestamp': `${new Date().toISOString()}`,
-                      },
-                    },
-                    type: 'Opaque',
-                    stringData: values,
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${kubernetesConnection.token}`,
-                    },
-                  },
-                );
-              }
-            } else {
-              const template = await this.restModel.findOne({
-                _id: connectionItem.__template__,
-              });
-
-              if (template) {
-                configuration.variables.map((variable) => {
-                  if (variable.type === 'password') {
-                    variable.value = decryptIfEncrypted(variable.value);
-                  }
-
-                  return variable;
-                });
-
-                const renderedData = await this.v1Service.renderTemplate(
-                  template.template,
-                  template.returnType,
-                  configuration,
-                );
-                const stringData = {};
-                stringData[`${connectionItem.__variableName__}`] = renderedData;
-
-                if (isNew) {
-                  await axios.post(
-                    `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets`,
-                    {
-                      apiVersion: 'v1',
-                      kind: 'Secret',
-                      metadata: {
-                        name: secretName,
-                        annotations: {
-                          'tower-update-timestamp': `${new Date().toISOString()}`,
-                        },
-                      },
-                      type: 'Opaque',
-                      stringData: stringData,
-                    },
-                    {
-                      headers: {
-                        Authorization: `Bearer ${kubernetesConnection.token}`,
-                      },
-                    },
-                  );
-                } else {
-                  await axios.patch(
-                    `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                    {
-                      apiVersion: 'v1',
-                      kind: 'Secret',
-                      metadata: {
-                        name: secretName,
-                        annotations: {
-                          'tower-update-timestamp': `${new Date().toISOString()}`,
-                        },
-                      },
-                      type: 'Opaque',
-                      stringData: stringData,
-                    },
-                    {
-                      headers: {
-                        Authorization: `Bearer ${kubernetesConnection.token}`,
-                        'Content-Type': 'application/merge-patch+json',
-                      },
-                    },
-                  );
-                }
-              }
-            }
-          }
-        } catch (e) {
-          this.logger.error(e.message);
-        }
+      let rendered: string;
+      try {
+        rendered = (
+          await this.v1Service.renderConfiguration(effective, template)
+        ).template;
+      } catch (e) {
+        throw new Error(`The template could not be rendered: ${e.message}`);
       }
+      stringData = { [`${item.__variableName__}`]: rendered };
+    }
+
+    let isNew = false;
+    try {
+      await axios.get(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        options,
+      );
+    } catch (e) {
+      // Other errors as before: a token may update Secrets without reading them
+      if (e.response?.status === 404) {
+        isNew = true;
+      }
+    }
+
+    const body = {
+      apiVersion: 'v1',
+      kind: 'Secret',
+      metadata: {
+        name: secretName,
+        annotations: {
+          'tower-update-timestamp': `${new Date().toISOString()}`,
+        },
+      },
+      type: 'Opaque',
+      stringData,
+    };
+
+    if (isNew) {
+      await axios.post(
+        kubernetesSecretsUrl(connection.url, connection.namespace),
+        body,
+        options,
+      );
+    } else if (item.__mode__ === 'Full') {
+      // Replaces the data of the Secret
+      await axios.put(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        body,
+        options,
+      );
+    } else {
+      // Changes only the key
+      await axios.patch(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        body,
+        {
+          ...options,
+          headers: {
+            ...headers,
+            'Content-Type': 'application/merge-patch+json',
+          },
+        },
+      );
     }
   }
 
