@@ -4797,6 +4797,78 @@ textarea:-webkit-autofill {
 	font-weight: 500;
 }
 
+// A save refused because another version was saved meanwhile
+.tower-conflict {
+	display: grid;
+	gap: 0.5rem;
+	margin: 0 0 0.75rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid color-mix(in srgb, var(--tower-warning) 45%, transparent);
+	border-radius: var(--tower-radius-control);
+	background-color: color-mix(
+		in srgb,
+		var(--tower-warning) 7%,
+		var(--tower-surface-elevated)
+	);
+}
+
+.tower-conflict__header {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+
+.tower-conflict__icon {
+	color: var(--tower-warning);
+}
+
+.tower-conflict__title {
+	font-weight: 600;
+}
+
+.tower-conflict__subtitle {
+	font-weight: 500;
+	font-size: var(--tower-text-label);
+}
+
+.tower-conflict__text {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-conflict__list {
+	display: grid;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+		align-items: baseline;
+	}
+}
+
+.tower-conflict__name,
+.tower-conflict__value {
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-label);
+	overflow-wrap: anywhere;
+}
+
+.tower-conflict__kind {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-conflict__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
 // Configuration rules of a connection: base values a configuration must have
 .tower-rule__summary {
 	display: flex;

@@ -116,3 +116,123 @@ test('says which deliveries saving started', async ({ page }) => {
 		);
 	}
 });
+
+// A model of its own, with version 1 saved through the API
+const conflictSetUp = async (name) => {
+	const token = await getAdminToken();
+	const model = await api(
+		'POST',
+		'/configurationModels',
+		{
+			base: 'Environment',
+			name,
+			rules: [],
+			restrictions: [],
+			options: { hasRestrictions: false, forceComment: false },
+		},
+		token,
+	);
+	const save = (basedOnVersion, greeting, secret) =>
+		api(
+			'POST',
+			'/configurations',
+			{
+				Environment: name,
+				basedOnVersion,
+				variables: [
+					{ name: 'greeting', type: 'string', value: greeting },
+					{ name: 'secret', type: 'password', value: secret },
+				],
+			},
+			token,
+		);
+	await save(0, 'one', 'first-secret');
+	return { token, model, save };
+};
+
+const addVariable = async (page, name, value) => {
+	await page.getByRole('button', { name: 'Add variable' }).click();
+	await page.getByLabel('New variable name').fill(name);
+	await page.getByLabel('New variable value').fill(value);
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+};
+
+test('keeps the draft when another version was saved, and saves it when asked', async ({
+	page,
+}) => {
+	const { token, model, save } = await conflictSetUp('QACONFLICT');
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QACONFLICT');
+		await expect(page.getByText('Version #1')).toBeVisible();
+		await addVariable(page, 'mine', 'draft');
+
+		// Saved by someone else meanwhile
+		await save(1, 'two', 'second-secret');
+		await page.getByRole('button', { name: 'Save changes' }).click();
+
+		const notice = page.getByTestId('conflict-notice');
+		await expect(
+			notice.getByText('Version #2 was saved while you were editing'),
+		).toBeVisible();
+		await expect(notice.getByRole('alert')).toHaveText(
+			'Your changes, based on version #1, were not saved. They are still here.',
+		);
+		await expect(notice.getByText('one → two')).toBeVisible();
+		// Values of passwords are not shown, also not in a conflict
+		await expect(notice).toContainText('secret');
+		await expect(page.getByText('second-secret')).toHaveCount(0);
+		await expect(page.getByText('mine', { exact: true })).toBeVisible();
+
+		await notice
+			.getByRole('button', { name: 'Save my changes as version #3' })
+			.click();
+		await expect(notice).toBeHidden();
+		await expect(page.getByText('Version #3')).toBeVisible();
+		const [latest] = await api(
+			'GET',
+			`/configurations?filter=${JSON.stringify({
+				where: { Environment: 'QACONFLICT' },
+				order: 'version DESC',
+				limit: 1,
+			})}`,
+			null,
+			token,
+		);
+		expect(latest.version).toBe(3);
+		expect(latest.variables.map((el) => el.name).sort()).toEqual([
+			'greeting',
+			'mine',
+			'secret',
+		]);
+	} finally {
+		await api('DELETE', `/configurationModels/${model._id}`, null, token).catch(
+			() => undefined,
+		);
+	}
+});
+
+test('drops the draft when the newer version is chosen', async ({ page }) => {
+	const { token, model, save } = await conflictSetUp('QACONFLICTTWO');
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QACONFLICTTWO');
+		await expect(page.getByText('Version #1')).toBeVisible();
+		await addVariable(page, 'mine', 'draft');
+		await save(1, 'two', 'second-secret');
+		await page.getByRole('button', { name: 'Save changes' }).click();
+
+		const notice = page.getByTestId('conflict-notice');
+		await notice
+			.getByRole('button', { name: 'Discard my changes and load version #2' })
+			.click();
+		await expect(notice).toBeHidden();
+		await expect(page.getByText('Version #2')).toBeVisible();
+		await expect(page.getByText('mine', { exact: true })).toHaveCount(0);
+		await expect(page.getByText('Unsaved changes')).toBeHidden();
+	} finally {
+		await api('DELETE', `/configurationModels/${model._id}`, null, token).catch(
+			() => undefined,
+		);
+	}
+});

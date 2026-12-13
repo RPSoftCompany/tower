@@ -15,12 +15,13 @@ test('restores an earlier version from the history', async ({ page }) => {
 		},
 		token,
 	);
-	for (const value of ['one', 'two']) {
+	for (const [index, value] of ['one', 'two'].entries()) {
 		await api(
 			'POST',
 			'/configurations',
 			{
 				Environment: 'HIST',
+				basedOnVersion: index,
 				variables: [{ name: 'greeting', type: 'string', value }],
 			},
 			token,

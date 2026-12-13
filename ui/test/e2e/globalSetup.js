@@ -47,6 +47,7 @@ export default async () => {
 		'/configurations',
 		{
 			Environment: 'PROD',
+			basedOnVersion: 0,
 			variables: [{ name: 'greeting', type: 'string', value: 'hello-prod' }],
 		},
 		token,

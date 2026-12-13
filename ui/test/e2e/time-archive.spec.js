@@ -22,6 +22,7 @@ test('changing the date of the first column loads that column', async ({
 		'/configurations',
 		{
 			Environment: 'TIMED',
+			basedOnVersion: 0,
 			variables: [{ name: 'greeting', type: 'string', value: 'hello' }],
 		},
 		token,

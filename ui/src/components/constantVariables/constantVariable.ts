@@ -23,6 +23,8 @@ export interface ConstantVariable {
 	variables: Array<ConstantVariableValue>;
 	id: string;
 	createdBy?: Member;
+	// Saved versions have one, from 1
+	version?: number;
 }
 
 export interface ConstantVariableValue {

@@ -20,6 +20,7 @@ import { CreateConstantVariableDto } from './dto/create-constant-variable.dto';
 import {
   ApiBasicAuth,
   ApiBearerAuth,
+  ApiOperation,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -49,6 +50,10 @@ export class ConstantVariablesController {
   ) {}
 
   @Post()
+  @ApiOperation({
+    description:
+      'Saves a new version of the constant variables of these bases. `basedOnVersion` is required: the latest version the change is based on, 0 when there is none. If another version was saved since, the answer is 409 with `currentVersion`. Refused with 403 when the constants apply to configurations the user is not allowed to see.',
+  })
   @Roles(['configuration.view', 'constantVariable.modify'])
   @ApiResponse({ status: 201 })
   @HttpCode(201)

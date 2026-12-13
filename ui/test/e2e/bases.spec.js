@@ -37,6 +37,7 @@ test('creates a value, gives it a rule and enforces it', async ({ page }) => {
 			'/configurations',
 			{
 				Environment: 'STAGE',
+				basedOnVersion: 0,
 				variables: [{ name: 'port', type: 'string', value: 'abc' }],
 			},
 			token,

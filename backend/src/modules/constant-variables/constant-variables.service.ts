@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -9,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { CreateConstantVariableDto } from './dto/create-constant-variable.dto';
 import {
+  basedOnVersionOf,
+  checkBasedOnVersion,
   getHiddenModels,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
@@ -202,6 +205,12 @@ export class ConstantVariablesService implements OnModuleInit {
     userId: string,
     createConstantVariableDto: CreateConstantVariableDto,
   ) {
+    // Checked first: the before hook is not called for a change refused here
+    const basedOnVersion = basedOnVersionOf(
+      createConstantVariableDto.basedOnVersion,
+    );
+    delete createConstantVariableDto.basedOnVersion;
+
     await this.hooksService.executeHook(
       'beforeCreate',
       'ConstantVariable',
@@ -321,27 +330,42 @@ export class ConstantVariablesService implements OnModuleInit {
       throw new BadRequestException('At least one base model has to be used');
     }
 
-    const previousVariables: MaxConstantVariable =
-      await this.maxConstantVariable.findOne(changeFilter);
-
-    let version = 1;
-    if (previousVariables !== null) {
-      version = previousVariables.version + 1;
-    }
+    await this.checkAffectedConfigurations(userRoles, changeFilter);
 
     createConstantVariableDto.createdBy = userId;
-    createConstantVariableDto.version = version;
     createConstantVariableDto.__metadata = __metadata;
 
-    const created: ConstantVariable = await this.constantVariableModel.create(
-      createConstantVariableDto,
-    );
+    // The version check and both writes are one transaction: a save committed
+    // meanwhile makes it retry, and the retry finds the newer version
+    const session = await this.constantVariableModel.startSession();
+    let created: ConstantVariable;
+    try {
+      created = await session.withTransaction(async (transactionSession) => {
+        const previousVariables = (await this.maxConstantVariable.findOne(
+          changeFilter,
+          null,
+          { session: transactionSession },
+        )) as unknown as MaxConstantVariable | null;
 
-    await this.maxConstantVariable.updateOne(
-      changeFilter,
-      { $set: createConstantVariableDto },
-      { upsert: true },
-    );
+        const current = previousVariables?.version ?? 0;
+        checkBasedOnVersion(basedOnVersion, current);
+
+        const toSave = { ...createConstantVariableDto, version: current + 1 };
+        const [saved] = await this.constantVariableModel.create([toSave], {
+          session: transactionSession,
+        });
+
+        await this.maxConstantVariable.updateOne(
+          changeFilter,
+          { $set: toSave },
+          { upsert: true, session: transactionSession },
+        );
+
+        return saved;
+      });
+    } finally {
+      await session.endSession();
+    }
 
     runInBackground(this.logger, async () => {
       await this.hooksService.executeHook(
@@ -651,6 +675,45 @@ export class ConstantVariablesService implements OnModuleInit {
     return {
       $nor: rolesNin,
     };
+  }
+
+  /**
+   * Refuses constant variables that would change configurations the user is
+   * not allowed to see: the whole effective configuration of each must be
+   * accessible to the user who changes it. Names of such configurations are
+   * not disclosed.
+   *
+   * Constants of a configuration are set at subsets of its models, so a user
+   * who can see every model of a configuration can see its constants too.
+   */
+  private async checkAffectedConfigurations(
+    userRoles: string[],
+    changeFilter: Record<string, unknown>,
+  ) {
+    const hidden = (await this.getRolesMatch(userRoles)).$nor;
+    if (hidden.length === 0) {
+      return;
+    }
+
+    // The configurations these constants apply to: those with these values
+    const scope = {};
+    for (const key in changeFilter) {
+      if (changeFilter[key]) {
+        scope[key.replace(/^__metadata\./, '')] = changeFilter[key];
+      }
+    }
+
+    // Counted: the decrypting find hooks fail on no result
+    const affected = await this.maxConfigurationModel.countDocuments(
+      { ...scope, $or: hidden },
+      { limit: 1 },
+    );
+
+    if (affected > 0) {
+      throw new ForbiddenException(
+        'These constant variables apply to configurations you are not allowed to access. Nothing was saved.',
+      );
+    }
   }
 
   /**

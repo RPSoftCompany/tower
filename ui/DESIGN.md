@@ -287,6 +287,22 @@ recorded in the audit log, with a link to Settings › Logs for admins. A notice
 with something not sent uses the warning colour and icon; the text says it
 too.
 
+## Save conflicts
+
+A save names the version it is based on. If another version was saved
+meanwhile, the backend refuses it and the configuration or constant
+variables page keeps the draft and shows `conflict-notice` above the
+variables, in the warning colour: "Version #n was saved while you were
+editing", announced (`role="alert"`) as "Your changes, based on version #m,
+were not saved. They are still here.", then what version #n changed,
+variable by variable (Added, Removed, Changed with before → after; passwords
+as a mask), what saving over it means, and two actions: "Save my changes as
+version #n+1" (primary) and "Discard my changes and load version #n". The
+notice stays until one is chosen or another configuration is opened; there is
+no dismiss, since the draft would then fail again. If the newer version cannot
+be read, the notice says so and keeps both actions. The previous check, which
+reloaded the page and lost the draft, is gone.
+
 ## Archive and Time archive
 
 Same layout as the configuration page: title and description, the selector

@@ -195,8 +195,8 @@ Empty strings of other fields are saved (before they were ignored).
 ## Approved decisions
 
 Eight architectural decisions were approved on 2026-12-13 and replace the
-open questions this document listed. Decisions 1 and 2 are implemented; the
-others are not yet: the sections above describe the current behaviour, and
+open questions this document listed. Decisions 1 and 2 and optimistic
+concurrency (8) are implemented, decision 3 in part; the others are not yet: the sections above describe the current behaviour, and
 each decision says how it differs ("Current gap"). When a decision is
 implemented, the sections above are updated and its gap is removed.
 
@@ -245,24 +245,25 @@ protected values. A user must not be able to have Tower deliver a secret they
 are not allowed to read, for example a production credential referenced from a
 development configuration.
 
+Implemented:
+
+- Saving a configuration (also a restore or a promotion candidate) needs,
+  for every model of the configuration, `configurationModel.<base>.<name>.view`
+  and `.modify` where those roles exist; otherwise 401 (view) or 403 (modify).
+- Saving constant variables is refused with 403, before anything is saved, when
+  they apply to a configuration with a model the user cannot see. The answer
+  names no configuration. Constants of a configuration are set at subsets of
+  its models, so a user who can see all the models of a configuration can see
+  all its constants: the whole effective configuration is checked by these two
+  checks, without a filter that would leave constants out.
+
 Current gap:
 
-- Configuration saves check only the `view` role of each model
-  (`configurationModel.<base>.<name>.view`), not `modify`; constant variables
-  check both.
-- Constants are filtered by the user's roles when resolving. For a
-  configuration save the filter removes nothing, since the user can view all
-  the models of the configuration and constants apply only at subsets of them.
-  For a constant-variables save it can remove constants from the delivered
-  configurations; it must become a check that refuses instead of a filter.
-- Saving constant variables does not check the configurations they apply to:
-  a constant set at `Environment: DEV` reaches every DEV configuration,
-  including those of models the user cannot view.
 - External secrets have no authorization in Tower. Their value is a path or
   name chosen by whoever edits the variable, and it is resolved with the
-  credentials that match the configuration. The Vault shared token
-  (`globalToken`) is used for every configuration, and AWS and Azure rules
-  that match any value (see decision 2) do the same.
+  credentials that match the configuration (see detail 9).
+- Deliveries are not rechecked when they run (see detail 8); they run 100 ms
+  after the save, with the roles of the save.
 
 ### 4. Sensitive values in Hooks
 
@@ -360,10 +361,20 @@ skipped or superseded. It works across several backend instances (not only an
 in-memory mutex) and is not a global lock. Authorization holds from check to
 delivery. Ambiguous outcomes are reported as such.
 
-Current gap: saves are last-write-wins (each creates the next version); the
-first change is not tied to a revision. Deliveries of one save run
-Kubernetes and SCP concurrently, in definition order, in the process that
-saved; two saves can deliver in either order.
+Optimistic concurrency is implemented. `POST /configurations` and `POST
+/constantVariables` require `basedOnVersion`, the latest version the change is
+based on (0 when there is none); without it they answer 400. The check and the
+writes are one transaction: if another version was saved since, the answer is
+409 with `currentVersion`, and nothing is saved, no version is created and
+nothing is delivered. Two saves at the same time based on the same version:
+one is saved, the other gets 409. The UI keeps the draft and shows what the
+newer version changed (values of passwords masked), with "Save my changes as
+version #n" (an explicit save based on the newer version) and "Discard my
+changes and load version #n".
+
+Current gap (ordering): deliveries of one save run Kubernetes and SCP
+concurrently, in definition order, in the process that saved; two saves can
+deliver in either order.
 
 ## Implementation details to establish
 
@@ -394,10 +405,7 @@ review.
    version plus a counter of the latest constant-variable change that applies
    to it; the sequence of a destination orders operations, whichever revision
    they carry.
-6. **Conflict resolution in the UI.** Proposed: the save sends the version the
-   page loaded; on 409 the page keeps the draft, shows the newer version and
-   the differences variable by variable (values the user cannot see are not
-   shown), and saves only after the user chooses.
+6. **Conflict resolution in the UI.** Done as proposed, see decision 8.
 7. **Ambiguous outcomes.** Proposed: an outcome `unknown` when a request was
    sent and no answer arrived (timeout, connection lost); it is never shown as
    failed or succeeded.

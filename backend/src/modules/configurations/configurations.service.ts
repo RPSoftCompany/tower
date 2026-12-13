@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -9,7 +10,10 @@ import {
 } from '@nestjs/common';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
 import {
+  basedOnVersionOf,
+  checkBasedOnVersion,
   getHiddenModels,
+  MODEL_ROLE,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
@@ -388,6 +392,11 @@ export class ConfigurationsService implements OnModuleInit {
     userRoles: string[],
     userId: string,
   ): Promise<Configuration> {
+    // Checked first: the before hook is not called for a change refused here
+    const basedOnVersion = basedOnVersionOf(
+      createConfigurationDto.basedOnVersion,
+    );
+
     await this.hooksService.executeHook(
       'beforeCreate',
       'Configuration',
@@ -400,7 +409,7 @@ export class ConfigurationsService implements OnModuleInit {
       const out = await session.withTransaction(async (transactionSession) => {
         const allRoles: Array<Role> = await this.rolesModel.find(
           {
-            name: MODEL_VIEW_ROLE,
+            name: MODEL_ROLE,
           },
           null,
           { session: transactionSession },
@@ -466,6 +475,18 @@ export class ConfigurationsService implements OnModuleInit {
                 ) {
                   throw new UnauthorizedException();
                 }
+              }
+
+              // Saving changes the configuration: modify is needed too, where
+              // the role exists
+              if (
+                allRolesString.includes(`${currentRole}.modify`) &&
+                !userRoles.includes('admin') &&
+                !userRoles.includes(`${currentRole}.modify`)
+              ) {
+                throw new ForbiddenException(
+                  `Not allowed to modify configurations of ${base.name} ${createConfigurationDto[base.name]}`,
+                );
               }
 
               let validationOk = false;
@@ -571,11 +592,10 @@ export class ConfigurationsService implements OnModuleInit {
           },
         );
 
-        if (max) {
-          newConfigurationObject.version = max.version + 1;
-        } else {
-          newConfigurationObject.version = 1;
-        }
+        // Read in the transaction: a save committed meanwhile makes it retry,
+        // and the retry finds the newer version
+        checkBasedOnVersion(basedOnVersion, max?.version ?? 0);
+        newConfigurationObject.version = (max?.version ?? 0) + 1;
 
         newConfigurationObject.createdBy = userId;
         newConfigurationObject.comment = createConfigurationDto.comment;

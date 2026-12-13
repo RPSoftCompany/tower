@@ -167,6 +167,13 @@
 				<q-spinner-clock color="secondary" size="3em" />
 				<div class="tw:mt-3">Please wait, loading...</div>
 			</q-inner-loading>
+			<conflict-notice
+				v-if="conflict"
+				:conflict="conflict"
+				:saving="saving"
+				@keep-mine="saveConfiguration(conflict.current)"
+				@load-theirs="loadNewerVersion"
+			/>
 			<delivery-notice
 				v-if="delivery"
 				:admin="userSt.hasAdminRights"
@@ -430,6 +437,8 @@
 <script lang="ts" setup>
 import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
 import { Delivery } from 'components/configuration/delivery';
+import ConflictNotice from 'components/configuration/conflictNotice.vue';
+import { changesBetween, Conflict } from 'components/configuration/conflict';
 import { computed, nextTick, onBeforeMount, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { basesStore } from 'stores/bases';
@@ -472,6 +481,8 @@ const delivery: Ref<{
 	items: Array<Delivery>;
 } | null> = ref(null);
 const navigationSt = navigationStore();
+// A save refused because another version was saved meanwhile
+const conflict: Ref<Conflict | null> = ref(null);
 
 //====================================================
 // Props
@@ -1275,41 +1286,13 @@ const showCommentsDialog = () => {
  *
  * Note: Handles async operations with proper use of `try-catch` blocks and async/await syntax.
  */
-const saveConfiguration = async () => {
-	// Check if configuration with a higher version exists already
-	currentConfigurationFilter.limit = 1;
-	const currentConfigurationRequest = await towerAxios.get(
-		`configurations?filter=${JSON.stringify(currentConfigurationFilter, null, '')}`,
-	);
-
-	if (
-		currentConfigurationRequest.status === 200 &&
-		currentConfigurationRequest.data[0]
-	) {
-		let currentVersion = 0;
-		if (
-			configurationVariablesArchive.value &&
-			configurationVariablesArchive.value.length > 0
-		) {
-			currentVersion =
-				configurationVariablesArchive.value[
-					configurationVariablesArchive.value.length - 1
-				]?.version ?? 0;
-		}
-
-		if (currentVersion !== currentConfigurationRequest.data[0].version) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Trying to update old configuration version, save aborted',
-			});
-
-			await getConfiguration();
-
-			return;
-		}
-	}
+const saveConfiguration = async (basedOn?: unknown) => {
+	// The version the draft is based on: the latest loaded, unless the user
+	// chose to save over a newer one. The backend refuses a stale one with 409.
+	const basedOnVersion =
+		typeof basedOn === 'number'
+			? basedOn
+			: (configurationVariablesArchive.value[latestIndex.value]?.version ?? 0);
 
 	if (configurationVariables.value?.variables) {
 		saving.value = true;
@@ -1322,6 +1305,7 @@ const saveConfiguration = async () => {
 				description: '',
 				draft: false,
 				comment: comment.value,
+				basedOnVersion,
 			};
 			props.configModel.forEach((el) => {
 				if (el && el.name !== '__NONE__') {
@@ -1331,6 +1315,15 @@ const saveConfiguration = async () => {
 
 			response = await towerAxios.post('/configurations', data);
 		} catch (err) {
+			if (err instanceof AxiosError && err.response?.status === 409) {
+				saving.value = false;
+				await showConflict(
+					basedOnVersion,
+					Number(err.response.data?.currentVersion),
+				);
+				return;
+			}
+
 			let error = (err as any).message;
 
 			if (err instanceof AxiosError) {
@@ -1348,6 +1341,7 @@ const saveConfiguration = async () => {
 		}
 
 		if (response && response.status === 201) {
+			conflict.value = null;
 			$q.notify({
 				color: 'positive',
 				position: 'top',
@@ -1364,6 +1358,35 @@ const saveConfiguration = async () => {
 
 		saving.value = false;
 	}
+};
+
+/**
+ * Shows what the newer version changed, compared with the version the draft
+ * is based on. The draft is kept.
+ */
+const showConflict = async (basedOn: number, current: number) => {
+	const before =
+		configurationVariablesArchive.value[latestIndex.value]?.variables ?? [];
+	try {
+		const filter = { ...currentConfigurationFilter, limit: 1 };
+		const response = await towerAxios.get(
+			`configurations?filter=${JSON.stringify(filter, null, '')}`,
+		);
+		const newer = response.data?.[0];
+		conflict.value = {
+			basedOn,
+			current: newer?.version ?? current,
+			changes: changesBetween(before, newer?.variables ?? []),
+		};
+	} catch {
+		conflict.value = { basedOn, current, changes: [], unknown: true };
+	}
+};
+
+// The user chose the newer version: the draft is dropped
+const loadNewerVersion = async () => {
+	conflict.value = null;
+	await getConfiguration();
 };
 
 /**
@@ -1872,6 +1895,7 @@ watch(
 	() => {
 		// It was about another configuration
 		delivery.value = null;
+		conflict.value = null;
 		return getConfiguration();
 	},
 	{

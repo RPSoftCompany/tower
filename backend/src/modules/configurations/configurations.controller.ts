@@ -21,6 +21,7 @@ import { CreateConfigurationDto } from './dto/create-configuration.dto';
 import {
   ApiBasicAuth,
   ApiBearerAuth,
+  ApiOperation,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -138,6 +139,10 @@ export class ConfigurationsController {
   }
 
   @Post()
+  @ApiOperation({
+    description:
+      'Saves a new version of a configuration. `basedOnVersion` is required: the latest version the change is based on, 0 for a new configuration. If another version was saved since, the answer is 409 with `currentVersion`, and nothing is saved or delivered. Where `configurationModel.<base>.<name>.modify` roles exist, the user needs them for every model of the configuration.',
+  })
   @UseGuards(TowerAuthGuard)
   @Roles(['configuration.view', 'configuration.modify'])
   @ApiBearerAuth()

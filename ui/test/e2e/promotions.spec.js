@@ -185,6 +185,7 @@ test('starts a configuration without versions from a promotion candidate', async
 		'/configurations',
 		{
 			Environment: a,
+			basedOnVersion: 0,
 			variables: [{ name: 'greeting', type: 'string', value: 'promoted' }],
 		},
 		token,

@@ -34,6 +34,7 @@ const setUp = async (name, variables) => {
 		'/configurations',
 		{
 			Environment: name,
+			basedOnVersion: 0,
 			variables: variables.map(([n, value]) => ({
 				name: n,
 				type: 'string',

@@ -26,6 +26,14 @@
 				<q-spinner-clock color="secondary" size="3em" />
 				<div class="tw:mt-3">Please wait, loading...</div>
 			</q-inner-loading>
+			<conflict-notice
+				v-if="conflict"
+				:conflict="conflict"
+				:saving="loading"
+				class="tw:w-full tw:flex-none"
+				@keep-mine="saveConstantVariables(conflict.current)"
+				@load-theirs="loadNewerVersion"
+			/>
 			<new-constant-variable-panel
 				v-if="userCanModify && !loading && adding"
 				ref="newVariablePanel"
@@ -233,6 +241,9 @@ import { Import, ImportDetails } from 'components/models';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
 import { cloneDeep } from 'lodash';
+import { AxiosError } from 'axios';
+import ConflictNotice from 'components/configuration/conflictNotice.vue';
+import { changesBetween, Conflict } from 'components/configuration/conflict';
 
 //====================================================
 // Const
@@ -272,6 +283,10 @@ const emit = defineEmits(['clearFilter']);
 const constVariables: Ref<ConstantVariable | null> = ref(null);
 /** Archive of past constant variable configurations */
 const constVariablesArchive: Ref<Array<ConstantVariable>> = ref([]);
+// A save refused because another version was saved meanwhile
+const conflict: Ref<Conflict | null> = ref(null);
+// The filter of the latest load, to read the newer version of a conflict
+let latestFilter: any = {};
 /** Loading state indicator */
 const loading = ref(false);
 
@@ -489,6 +504,7 @@ const getConstantVariables = async () => {
 		}
 	});
 
+	latestFilter = filter;
 	try {
 		const response = await towerAxios.get(
 			`constantVariables?filter=${JSON.stringify(filter, null, '')}`,
@@ -593,12 +609,19 @@ const addNewConstantVariable = (variable: ConstantVariableValueToDisplay) => {
  * Saves current configuration to the server
  * @throws Will display error notification if save fails
  */
-const saveConstantVariables = async () => {
+const saveConstantVariables = async (basedOn?: unknown) => {
+	// The version the draft is based on: the latest loaded, unless the user
+	// chose to save over a newer one. The backend refuses a stale one with 409.
+	const basedOnVersion =
+		typeof basedOn === 'number'
+			? basedOn
+			: (constVariablesArchive.value[latestIndex.value]?.version ?? 0);
 	loading.value = true;
 
 	if (constVariables.value) {
 		const full: any = {
 			variables: [],
+			basedOnVersion,
 		};
 
 		constVariables.value.variables.forEach((el) => {
@@ -621,6 +644,7 @@ const saveConstantVariables = async () => {
 		try {
 			const response = await towerAxios.post('constantVariables', full);
 			if (response.status === 201) {
+				conflict.value = null;
 				await getConstantVariables();
 
 				$q.notify({
@@ -631,16 +655,56 @@ const saveConstantVariables = async () => {
 				});
 			}
 		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				icon: 'sym_o_error',
-				message: 'Error saving constant variables',
-			});
+			if (e instanceof AxiosError && e.response?.status === 409) {
+				await showConflict(
+					basedOnVersion,
+					Number(e.response.data?.currentVersion),
+				);
+			} else {
+				const detail =
+					e instanceof AxiosError && e.response?.status === 403
+						? `: ${e.response.data?.message}`
+						: '';
+				$q.notify({
+					color: 'negative',
+					position: 'top',
+					icon: 'sym_o_error',
+					message: `Error saving constant variables${detail}`,
+				});
+			}
 		}
 	}
 
 	loading.value = false;
+};
+
+/**
+ * Shows what the newer version changed, compared with the version the draft
+ * is based on. The draft is kept.
+ */
+const showConflict = async (basedOn: number, current: number) => {
+	const before =
+		constVariablesArchive.value[latestIndex.value]?.variables ?? [];
+	try {
+		const filter = { ...latestFilter, limit: 1 };
+		const response = await towerAxios.get(
+			`constantVariables?filter=${JSON.stringify(filter, null, '')}`,
+		);
+		const newer = response.data?.[0];
+		conflict.value = {
+			basedOn,
+			current: newer?.version ?? current,
+			changes: changesBetween(before as any, newer?.variables ?? []),
+		};
+	} catch {
+		conflict.value = { basedOn, current, changes: [], unknown: true };
+	}
+};
+
+// The user chose the newer version: the draft is dropped
+const loadNewerVersion = async () => {
+	conflict.value = null;
+	await getConstantVariables();
 };
 
 /**
@@ -825,10 +889,18 @@ const isDifferentThan = (version?: number) => {
 //====================================================
 // Watch
 //====================================================
-watch(() => props.configModel, getConstantVariables, {
-	immediate: false,
-	deep: true,
-});
+watch(
+	() => props.configModel,
+	() => {
+		// It was about other constant variables
+		conflict.value = null;
+		return getConstantVariables();
+	},
+	{
+		immediate: false,
+		deep: true,
+	},
+);
 
 watch(isDifferent, (current) => {
 	if (current && !loading.value) {

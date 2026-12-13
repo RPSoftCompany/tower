@@ -202,6 +202,7 @@ describe('Configurations (e2e)', () => {
       const response = await axios.post(
         `${axiosHost}/configurations`,
         {
+          basedOnVersion: 0,
           variables: [
             {
               name: 'string',
@@ -327,6 +328,7 @@ describe('Configurations (e2e)', () => {
       await axios.post(
         `${axiosHost}/configurations`,
         {
+          basedOnVersion: 0,
           variables: [
             {
               name: 'string',
