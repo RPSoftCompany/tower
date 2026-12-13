@@ -36,13 +36,10 @@ export class AuditInterceptor implements NestInterceptor {
         });
       }),
       catchError((err) => {
-        const error = err.response?.message ?? err.message;
-
         void saveAudit(this.auditModel, this.logger, request, {
           status: 'ERROR',
           statusCode: err.status ? err.status : -1,
-          errorDescription:
-            typeof error === 'object' ? JSON.stringify(error) : error,
+          error: err,
         });
 
         this.logger.error(err);

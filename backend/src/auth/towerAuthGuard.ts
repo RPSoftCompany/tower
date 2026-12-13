@@ -100,7 +100,7 @@ export class TowerAuthGuard implements CanActivate {
     await saveAudit(this.auditModel, this.logger, request, {
       status: 'ERROR',
       statusCode: 401,
-      errorDescription: 'Unauthorized',
+      error: 'Unauthorized',
     });
 
     throw new UnauthorizedException();

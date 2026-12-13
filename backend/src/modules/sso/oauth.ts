@@ -275,9 +275,10 @@ export const setupOAuth = (app: INestApplication) => {
       } catch (e) {
         // Only the message, the error contains also the client secret
         logger.error(`Login with ${name} failed: ${e.message}`);
+        // Only its class and code are saved, never its message
         await ssoService.audit(name, {
           username: account?.username,
-          error: e.message,
+          error: e,
         });
         fail('failed');
       }

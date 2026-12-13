@@ -341,6 +341,39 @@ test('a failed event opens on its error', async ({ page }) => {
 	).toHaveAttribute('aria-selected', 'true');
 	await expect(inspector(page)).toContainText('Anonymous');
 	await expect(inspector(page)).toContainText('401');
+	// Saved as a summary: a permitted message
+	await expect(
+		inspector(page).getByRole('region', { name: 'error details' }),
+	).toContainText('"message": "Unauthorized"');
+});
+
+test('withholds historical error descriptions, and keeps the outcome', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1920, height: 1000 });
+	await loginAsAdmin(page);
+	// The server withholds them; this one answers as it does for one
+	await page.route(/\/audits\/events\/[0-9a-f]{24}$/, async (route) => {
+		const response = await route.fetch();
+		const json = await response.json();
+		await route.fulfill({
+			response,
+			json: { ...json, error: { state: 'withheld', reason: 'historical' } },
+		});
+	});
+	await page.goto(`/settings/logs?q=${RUN}&outcome=failure`);
+	await rows(page).first().locator('td').first().click();
+
+	await expect(inspector(page)).toContainText(
+		/Error details withheld\.\s*This historical error description may contain sensitive information and cannot be safely displayed\./,
+	);
+	await expect(inspector(page)).toContainText('401');
+	await expect(
+		inspector(page).getByRole('button', { name: /reveal|show/i }),
+	).toHaveCount(0);
+	await expect(
+		inspector(page).getByRole('button', { name: 'Copy error details' }),
+	).toHaveCount(0);
 });
 
 test('never shows what a request held, and says it was removed', async ({

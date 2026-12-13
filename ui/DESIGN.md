@@ -224,7 +224,8 @@ Visually minimal, structurally explicit, accessible by design.
 
 - Light muted text is `#696d67` instead of `#71756f`, and light warning
   `#8f601a`, to reach 4.5:1 on the sidebar.
-- No inspector panel: Tower has no data to show in it.
+- No inspector panel, except in the Audit log: elsewhere Tower has no data
+  to show in it.
 - Material Symbols are kept instead of a new icon set (see Icons).
 - The orange logo is kept.
 - The save bar is hidden when there is nothing to save, instead of showing a
@@ -1111,3 +1112,105 @@ Deviations from the Kubernetes specification and its mockup:
   the saved one.
 - The same limits as Secrets Manager: no overlap detection, no read-only
   state.
+
+## Audit log
+
+Settings › Audit (`pages/settings/AuditPage.vue`, `components/audit/`), for
+administrators only. A read-only view of recorded API requests.
+
+**Layout.** Heading and description; a filter card; the events card (count,
+"Times in <zone>", table, pagination); the inspector beside the table while an
+event is open.
+
+**Filters** (`auditFilters.vue`, `basic/filterSelect.vue`). Row 1: search,
+Time range, User, Entity, Method, Outcome. Row 2: HTTP status code, the quick
+filters (All requests / Exclude GET / Failed requests, which set Method and
+Outcome: one state, not a second one), the custom start and end in your time
+zone, Reset filters (disabled at the defaults) and Refresh. Every value has a
+visible label. Facets (users, entities, methods, codes) come from
+`GET /audits/facets`, without counts; users distinguish names, deleted users
+(last recorded name, or the ID) and Anonymous.
+
+**State in the URL.** Filters, sort, page, rows per page and the open event
+are query parameters; only values differing from the defaults are written.
+A change pushes a history entry (search replaces it), so Back and Forward
+work. Unknown or invalid values are dropped, and the URL is corrected.
+Defaults: Last 7 days, newest first, 20 rows. Show all history drops the time
+limit; retention (`AUDIT_TTL`) is unchanged.
+
+**Search** covers metadata only: path, entity and user name, on the server
+over all matching events, at most 200 characters. Request bodies, query
+parameters and errors are not searched, and paths of records saved before
+redaction existed are not searched where they may contain credentials.
+
+**Table** (`auditTable.vue`). Five sortable columns: Timestamp (local time with
+milliseconds, date below), User, Method (text, colour only adds), Resource
+(entity name and path), Outcome (icon and text; the HTTP code and its reason;
+a status that disagrees with the code shows both; `-1` is "Unknown status
+code"). Headers are buttons with `aria-sort`; the caption names the time zone.
+Narrow windows scroll the table inside its card. Empty states say why nothing
+is shown (no events, none match, none in the range) with Show all history or
+Reset filters; errors keep the filters and offer Try again. Answers to older
+requests are discarded.
+
+**Inspector** (`auditInspector.vue`, `auditPayload.vue`). A click on a row or
+its Details button opens the event: selected row with the selection tint and a
+2 px accent edge, `aria-pressed` on the button, focus moved to the inspector's
+heading and back to the button on close (× or Escape). 30 rem beside the
+table when the workspace is at least 76 rem wide; otherwise a dialog from the
+right, full screen on phones (the table would be unreadable beside it at
+1440 px). Contents: summary (method, entity, outcome); event information (local
+time, zone with UTC offset, original UTC time, user, entity, method, recorded
+status, HTTP status code, event ID); the request path; tabs Query parameters,
+Request body, Error details (failed events open on Error details). Payloads
+are shown in a read-only `<pre>`, JSON coloured by tokens rendered as text,
+never as markup. States: loading, failed to load (Try again; 404 says the
+event may have expired), empty, not recorded, withheld (could not be checked
+for credentials), unavailable, and recorded with a note saying whether values
+were removed before saving, on reading, or both. Copy buttons for the UTC
+time, event ID, path and payloads say Copied or Could not copy. No action
+reveals what was removed. Details of an event are shown only for the event
+open now; the inspector closes when its event leaves the results.
+
+**Sanitization** (`backend/src/helpers/auditSanitizer.ts`). Before saving, the
+URL, query and body are sanitized: values of sensitive names (passwords,
+secrets, tokens, keys, sessions...) and values of `password` variables become
+`[REDACTED]`; text is masked for PEM keys, Bearer/Basic credentials, JWTs, URL
+user info, `secret=value` pairs and long opaque tokens. Errors are saved as a
+summary: class, code, and the message only when it is in
+`PERMITTED_ERROR_MESSAGES` (Tower's literal messages; a unit test compares the
+list with the sources). What was changed is recorded in `redaction`
+(`errorFormat: 'structured'` marks summaries). On reading, every record is
+sanitized again, in the new API and the legacy one; `***` of records from 3.7
+is recognised as masked. A payload that cannot be parsed is withheld, and so is
+every error description without the structured marker.
+
+The inspector names each case: "Error details withheld. This historical error
+description may contain sensitive information and cannot be safely
+displayed."; "Error message not recorded." when only the message existed; and
+a note when the message of a summary was left out.
+
+**Older records.** Records saved before Tower 3.7 may hold credentials in
+plain text, and error descriptions before 4.0 free text. They are not rewritten
+or deleted; they are protected when read. A migration removing the values from
+the database awaits approval (see `SECURITY.md`).
+
+**API**, admin only:
+
+- `GET /audits/events`: `q`, `from`, `to` (ISO with zone), `user` (ID or
+  `none`), `entity`, `method`, `notMethod`, `outcome`, `statusCode` (a code,
+  `Nxx` or `unknown`), `sort`, `order`, `skip`, `limit` (at most 100).
+  Unknown parameters are refused with 400. Returns `{ items, total }`.
+- `GET /audits/events/:id`: the summary plus `query`, `body` and `error`
+  payloads with their state.
+- `GET /audits/facets`.
+- Legacy `GET /audits` and `/audits/count` remain, limited to metadata fields
+  and sanitized output.
+
+**Intentional restrictions.** No search, filter, sort or facet over request
+bodies, query parameters or error descriptions; the legacy API refuses them
+too. No export. Times are shown in the browser's time zone, which is named in
+the table and the inspector, with the original UTC time beside it.
+
+**Limitations.** Counts are exact, so a very large unfiltered range counts
+many documents.

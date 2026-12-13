@@ -5823,6 +5823,8 @@ button.tower-path-segment__open {
 	flex-direction: column;
 	height: 100%;
 	min-height: 0;
+	// When the window is too short (zoom), the page scrolls in its place
+	overflow-y: auto;
 }
 
 .tower-audit__header {
@@ -5905,9 +5907,10 @@ button.tower-path-segment__open {
 
 .tower-audit__workspace {
 	display: flex;
-	flex: 1 1 auto;
+	flex: 1 0 auto;
 	gap: 1rem;
-	min-height: 0;
+	height: 0;
+	min-height: 22rem;
 	margin-top: 1rem;
 }
 

@@ -86,7 +86,7 @@ export class SsoService {
    */
   async audit(
     provider: string,
-    result: { userId?: string; username?: string; error?: string },
+    result: { userId?: string; username?: string; error?: unknown },
   ) {
     const pathname =
       provider === 'sso' ? '/sso/callback' : `/sso/${provider}/callback`;
@@ -106,7 +106,7 @@ export class SsoService {
         },
       },
       result.error
-        ? { status: 'ERROR', statusCode: 401, errorDescription: result.error }
+        ? { status: 'ERROR', statusCode: 401, error: result.error }
         : { status: 'SUCCESS', statusCode: 302 },
     );
   }

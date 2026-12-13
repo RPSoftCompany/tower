@@ -594,7 +594,14 @@ export const eventsText = (count: number) =>
 export type AuditPayload =
 	| { state: 'notRecorded' }
 	| { state: 'empty' }
-	| { state: 'withheld'; reason: 'unparseable' | 'unsupported' }
+	| {
+			state: 'withheld';
+			/**
+			 * historical: an error saved as free text; omitted: the message of the
+			 * error was not recorded, nothing else was
+			 */
+			reason: 'unparseable' | 'unsupported' | 'historical' | 'omitted';
+	  }
 	| {
 			state: 'recorded';
 			format: 'json' | 'text';

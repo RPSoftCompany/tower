@@ -110,9 +110,12 @@ const stateTitle = computed(() => {
 				error: 'No error recorded for this event.',
 			}[props.part];
 		case 'withheld':
-			return props.payload.reason === 'unparseable'
-				? 'Withheld for security reasons'
-				: 'Unavailable';
+			return {
+				unparseable: 'Withheld for security reasons',
+				unsupported: 'Unavailable',
+				historical: 'Error details withheld.',
+				omitted: 'Error message not recorded.',
+			}[props.payload.reason];
 		default:
 			return '';
 	}
@@ -123,9 +126,14 @@ const stateText = computed(() => {
 		return '';
 	}
 
-	return props.payload.reason === 'unparseable'
-		? `Some recorded information is unavailable because it may contain sensitive data: the ${NAMES[props.part]} could not be checked for credentials.`
-		: `The ${NAMES[props.part]} is recorded in a form Tower cannot show safely.`;
+	return {
+		unparseable: `Some recorded information is unavailable because it may contain sensitive data: the ${NAMES[props.part]} could not be checked for credentials.`,
+		unsupported: `The ${NAMES[props.part]} is recorded in a form Tower cannot show safely.`,
+		historical:
+			'This historical error description may contain sensitive information and cannot be safely displayed.',
+		omitted:
+			'The message of this error may have contained sensitive information, so it was not saved. The outcome and HTTP status code are kept.',
+	}[props.payload.reason];
 });
 
 // Removal is said only where the server knows it happened
@@ -149,7 +157,10 @@ const removalText = computed(
 	() =>
 		({
 			both: 'Sensitive values were removed before the event was saved, and more when it was read.',
-			beforeSaving: 'Sensitive values were removed before the event was saved.',
+			beforeSaving:
+				props.part === 'error'
+					? 'The error message was not saved, as it may have contained sensitive information. Only the type and code of the error are shown.'
+					: 'Sensitive values were removed before the event was saved.',
 			onReading:
 				'Sensitive values have been removed from the recorded payload as it was read.',
 			'': '',

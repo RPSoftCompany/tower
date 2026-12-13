@@ -76,7 +76,7 @@ export const setupSso = (app: INestApplication) => {
       try {
         login = await ssoService.login(session.id_token);
       } catch (e) {
-        await ssoService.audit('sso', { error: e.message });
+        await ssoService.audit('sso', { error: e });
         throw e;
       }
 

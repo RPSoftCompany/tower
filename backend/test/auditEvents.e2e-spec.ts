@@ -21,6 +21,10 @@ const S = {
   error: 'fict-err-5Bs2Wo8M',
   path: 'fict-path-3Ra9Ty4E',
   newQuery: 'fict-new-7Pe5Ig1V',
+  // Forms no credential name or pattern recognizes
+  phrase: 'violet-anchor-fict-tundra-Ze48',
+  symbols: 'fict~P3!q%Wd',
+  spaced: 'f i c t 5 2 8 0 q x',
 };
 const SECRETS = Object.values(S);
 
@@ -34,6 +38,8 @@ const expectNoSecret = (value: unknown) => {
 
 describe('Audit events (e2e)', () => {
   const RUN = `qaaudit${Date.now()}`;
+  // Records with free-text errors, apart from those counted by RUN
+  const HISTORY = `qahistory${Date.now()}`;
   const deletedWithName = new Types.ObjectId();
   const deletedWithoutName = new Types.ObjectId();
   const pathOwner = new Types.ObjectId();
@@ -138,6 +144,38 @@ describe('Audit events (e2e)', () => {
       },
     };
 
+    // Free-text errors: before 4.0, and of a 4.0 build before errors were
+    // saved as summaries
+    Object.assign(fixtures, {
+      historicalError: {
+        entity: 'connections',
+        url: `/connections/${HISTORY}/text`,
+        method: 'POST',
+        query: '{}',
+        status: 'ERROR',
+        statusCode: 500,
+        errorDescription: `vault unreachable, used ${S.phrase} and ${S.symbols}`,
+        date: new Date(now - 5000),
+      },
+      unstructuredError: {
+        entity: 'connections',
+        url: `/connections/${HISTORY}/v1`,
+        method: 'PATCH',
+        query: '{}',
+        status: 'ERROR',
+        statusCode: 502,
+        errorDescription: `{"message":"bind refused: ${S.spaced}"}`,
+        redaction: {
+          version: 1,
+          url: false,
+          query: false,
+          body: false,
+          errorDescription: false,
+        },
+        date: new Date(now - 6000),
+      },
+    });
+
     for (const [name, fixture] of Object.entries(fixtures)) {
       const { insertedId } = await auditModel.collection.insertOne(fixture);
       ids[name] = `${insertedId}`;
@@ -200,7 +238,8 @@ describe('Audit events (e2e)', () => {
       expect(record.query).toContain('[REDACTED]');
       expect(record.username).toBe('admin');
       expect(record.redaction).toMatchObject({
-        version: 1,
+        version: 2,
+        errorFormat: 'structured',
         query: true,
         body: false,
       });
@@ -269,10 +308,7 @@ describe('Audit events (e2e)', () => {
           { from: new Date(Date.now() - 2 * 3600 * 1000).toISOString() },
           [ids.raw, ids.malformed, ids.masked],
         ],
-        [
-          { to: new Date(Date.now() - 3600 * 1000).toISOString() },
-          [ids.old],
-        ],
+        [{ to: new Date(Date.now() - 3600 * 1000).toISOString() }, [ids.old]],
       ];
 
       for (const [params, expected] of cases) {
@@ -357,7 +393,7 @@ describe('Audit events (e2e)', () => {
       expect(response.data.error).toEqual({ state: 'notRecorded' });
     });
 
-    it('withholds what cannot be checked, and sanitizes errors', async () => {
+    it('withholds what cannot be checked, and historical errors', async () => {
       const response = await get(`/audits/events/${ids.malformed}`);
 
       expectNoSecret(response.data);
@@ -369,10 +405,9 @@ describe('Audit events (e2e)', () => {
         state: 'withheld',
         reason: 'unparseable',
       });
-      expect(response.data.error).toMatchObject({
-        state: 'recorded',
-        format: 'text',
-        redactedOnReading: true,
+      expect(response.data.error).toEqual({
+        state: 'withheld',
+        reason: 'historical',
       });
       expect(response.data.statusCode).toBeNull();
     });
@@ -402,6 +437,91 @@ describe('Audit events (e2e)', () => {
         (await get('/audits/events/000000000000000000000000')).status,
       ).toBe(404);
       expect((await get('/audits/events/x')).status).toBe(404);
+    });
+  });
+
+  describe('error descriptions', () => {
+    it.each(['historicalError', 'unstructuredError'])(
+      'are withheld when saved as free text: %s',
+      async (name) => {
+        const response = await get(`/audits/events/${ids[name]}`);
+
+        expect(response.status).toBe(200);
+        expectNoSecret(response.data);
+        expect(response.data.error).toEqual({
+          state: 'withheld',
+          reason: 'historical',
+        });
+        // The rest of the event stays
+        expect(response.data).toMatchObject({
+          status: 'ERROR',
+          statusCode: name === 'historicalError' ? 500 : 502,
+          entity: 'connections',
+        });
+        expect(response.data.query).toEqual({ state: 'empty' });
+      },
+    );
+
+    it('are withheld by the legacy API too', async () => {
+      const response = await legacy('/audits', {
+        where: { url: { like: HISTORY } },
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.length).toBe(2);
+      expectNoSecret(response.data);
+      for (const record of response.data) {
+        expect(record.errorDescription).toBe('[REDACTED]');
+        expect(record.status).toBe('ERROR');
+      }
+    });
+
+    it('are saved as a summary, without arbitrary messages', async () => {
+      const search = (searchText: string) =>
+        get(
+          `/configurations/findVariable?${new URLSearchParams({
+            searchText,
+            valueOrName: 'true',
+            isRegex: 'true',
+          })}`,
+        );
+      // The message of this error repeats the expression given
+      const unusual = `fict-rx-Wb71Ka9C ${S.spaced}((`;
+      expect((await search(unusual)).status).toBe(400);
+      // And this one is a literal of Tower
+      expect((await search('x'.repeat(1001))).status).toBe(400);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      const [kept, omitted]: any[] = await auditModel.collection
+        .find({ url: '/configurations/findVariable', status: 'ERROR' })
+        .sort({ date: -1 })
+        .limit(2)
+        .toArray();
+
+      expect(JSON.stringify(omitted)).not.toContain('fict-rx-Wb71Ka9C');
+      expectNoSecret(omitted);
+      expect(JSON.parse(omitted.errorDescription)).toEqual({
+        type: 'BadRequestException',
+      });
+      expect(omitted.redaction).toMatchObject({
+        errorFormat: 'structured',
+        errorDescription: true,
+      });
+      expect(JSON.parse(kept.errorDescription)).toEqual({
+        type: 'BadRequestException',
+        message: 'Invalid regular expression',
+      });
+
+      const detail = await get(`/audits/events/${omitted._id}`);
+      expect(JSON.stringify(detail.data)).not.toContain('fict-rx-Wb71Ka9C');
+      expect(detail.data.error).toMatchObject({
+        state: 'recorded',
+        format: 'json',
+        redactedBeforeSaving: true,
+      });
+      expect(
+        (await get(`/audits/events/${kept._id}`)).data.error.text,
+      ).toContain('Invalid regular expression');
     });
   });
 

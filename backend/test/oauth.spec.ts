@@ -309,7 +309,9 @@ describe('audit', () => {
     await login('github');
     expect(entry()).toMatchObject({
       status: 'ERROR',
-      errorDescription: 'timeout',
+      // The message is not saved, only the class of the error
+      errorDescription: '{"type":"Error"}',
+      redaction: expect.objectContaining({ errorDescription: true }),
     });
   });
 

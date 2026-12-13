@@ -195,7 +195,7 @@ export class AuditsService implements OnModuleInit {
       ...summary,
       query: payloadOf(record.query, redaction?.query),
       body: payloadOf(record.body, redaction?.body),
-      error: errorOf(record.errorDescription, redaction?.errorDescription),
+      error: errorOf(record.errorDescription, redaction),
       redactionRecorded: !!redaction,
       urlRedacted: !!redaction?.url || summary.url !== record.url,
     };
@@ -329,7 +329,7 @@ export class AuditsService implements OnModuleInit {
         statusCode:
           record.statusCode === undefined ? undefined : `${record.statusCode}`,
         errorDescription: legacyText(
-          errorOf(record.errorDescription, redaction?.errorDescription),
+          errorOf(record.errorDescription, redaction),
         ),
         date:
           record.date instanceof Date ? record.date.toISOString() : record.date,

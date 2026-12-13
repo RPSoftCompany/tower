@@ -52,7 +52,10 @@ export interface AuditRedaction {
   url: boolean;
   query: boolean;
   body: boolean;
+  /** For structured errors: a message was left out */
   errorDescription: boolean;
+  /** 'structured' when the error was saved as a summary (from version 2) */
+  errorFormat?: string;
 }
 
 const AuditsSchema = SchemaFactory.createForClass(Audit);

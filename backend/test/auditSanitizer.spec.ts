@@ -162,21 +162,14 @@ describe('audit sanitizer', () => {
     });
   });
 
-  it('sanitizes errors before saving and when reading', () => {
-    expectNone(errorForAudit(`token=${S.token}`).value);
-    expectNone(errorForAudit({ message: 'x', password: S.password }).value);
-    expect(errorForAudit(`{"password":"${S.password}"`).value).toBe(REDACTED);
+  it('saves errors as a summary, and withholds older ones', () => {
+    expectNone(errorForAudit(`token=${S.token}`));
+    expectNone(errorForAudit({ message: 'x', password: S.password }));
+    expect(errorForAudit(`token=${S.token}`).omitted).toBe(true);
 
-    const historical = errorOf(`Vault said: X-Vault-Token: ${S.vault}`);
-    expectNone(historical);
-    expect(historical).toMatchObject({
-      state: 'recorded',
-      format: 'text',
-      redactedOnReading: true,
-    });
-    expect(errorOf(`["${S.password}"`)).toEqual({
+    expect(errorOf(`Vault said: X-Vault-Token: ${S.vault}`)).toEqual({
       state: 'withheld',
-      reason: 'unparseable',
+      reason: 'historical',
     });
   });
 
