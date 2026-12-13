@@ -255,6 +255,40 @@ test('filters a long list of values', async ({ page }) => {
 });
 
 // Last: it saves a new version
+test('finds a saved path by its values, and opens it', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration');
+	await page.getByRole('button', { name: 'Find path' }).click();
+
+	const finder = page.getByRole('dialog', { name: 'Find path' });
+	const field = finder.getByRole('combobox', { name: 'Values or base names' });
+	await expect(field).toBeFocused();
+	await field.fill('navprod glob');
+	const results = finder.getByRole('listbox');
+	await expect(results.getByRole('option')).toHaveCount(1);
+	await expect(results.getByRole('option')).toContainText('spain');
+
+	await field.fill('nothing-is-called-this');
+	await expect(finder).toContainText('No saved path matches');
+
+	// One base only (its name without spaces), then the keyboard
+	await field.fill(`environment:navprod qatenant:globex`);
+	await expect(results.getByRole('option')).toHaveCount(1);
+	await field.press('Enter');
+	await expect(finder).toHaveCount(0);
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	// The shortcut opens it anywhere, empty
+	await page.goto('/deliveries');
+	await page.locator('body').click();
+	await page.keyboard.press('Control+k');
+	await expect(finder).toBeVisible();
+	await expect(field).toHaveValue('');
+	await page.keyboard.press('Escape');
+	await expect(finder).toHaveCount(0);
+});
+
 test('asks about unsaved changes only when another path is opened', async ({
 	page,
 }) => {

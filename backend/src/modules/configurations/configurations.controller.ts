@@ -242,6 +242,31 @@ export class ConfigurationsController {
     }
   }
 
+  @Get('paths')
+  @UseGuards(TowerAuthGuard)
+  @Roles(['configuration.view'])
+  @ApiQuery({ name: 'q', required: false })
+  @ApiQuery({
+    name: 'kind',
+    required: false,
+    enum: ['all', 'configuration', 'constants'],
+  })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiBearerAuth()
+  @ApiBasicAuth()
+  findPaths(
+    @Query('q') q?: string,
+    @Query('kind') kind?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.configurationsService.findPaths(
+      (this.request as any).__userData.__roles,
+      q,
+      kind,
+      limit,
+    );
+  }
+
   @Get(':id')
   @UseGuards(TowerAuthGuard)
   @Roles(['configuration.view'])

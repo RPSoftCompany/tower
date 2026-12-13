@@ -26,6 +26,9 @@
 				:selection="selection"
 				@change="onPathChange"
 			>
+				<template #actions>
+					<find-path-button />
+				</template>
 				<template v-if="shown" #footer>
 					<!-- Flashes when what is shown changes -->
 					<span :key="contextKey" class="tower-flash tower-meta">
@@ -158,6 +161,7 @@
 </template>
 
 <script lang="ts" setup>
+import FindPathButton from 'components/navigator/findPathButton.vue';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import {
 	computed,

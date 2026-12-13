@@ -85,6 +85,7 @@
 				</transition>
 			</router-view>
 		</q-page-container>
+		<path-finder />
 	</q-layout>
 </template>
 
@@ -93,7 +94,9 @@ import DrawerLink from 'components/drawer/drawerLink.vue';
 import { LinkProps } from 'components/drawer/types';
 import ExpansionLink from 'components/drawer/expansionLink.vue';
 import { basesStore } from 'stores/bases';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
+import PathFinder from 'components/navigator/pathFinder.vue';
+import { isFinderShortcut, pathFinderStore } from 'stores/pathFinder';
 import { Base } from 'components/bases/base';
 import UserLink from 'components/drawer/userLink.vue';
 import { userStore } from 'stores/user';
@@ -152,4 +155,15 @@ const allBases = computed((): Array<LinkProps> => {
 const hasAdminRights = computed(() => {
 	return userSt.hasAdminRights;
 });
+
+// Ctrl+K, or ⌘K on a Mac, opens Find path from anywhere but a code editor
+const finder = pathFinderStore();
+const onKeydown = (event: KeyboardEvent) => {
+	if (isFinderShortcut(event)) {
+		event.preventDefault();
+		finder.show();
+	}
+};
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 </script>

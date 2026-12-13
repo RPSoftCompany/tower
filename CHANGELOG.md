@@ -18,6 +18,7 @@
 
 ### Added
 
+- Find path (Ctrl+K, or ⌘K on a Mac): finds saved configurations and levels of constant variables by their values or base names, and opens them. `GET /configurations/paths?q=&kind=&limit=` returns at most 50, only of what the user can see, and says when more match.
 - When another version was saved while a configuration or constant variables were edited, saving keeps the changes and shows what the newer version changed, to save them over it or load it.
 - `POST /connections/testConnection` with the `_id` of a saved connection tests with its saved credentials.
 - **Deliveries** to SCP and Kubernetes are recorded, with their outcome (delivered, failed, unknown when no answer arrived, skipped, refused), never with the values sent; records are kept `EXECUTION_TTL` days (30 by default). Saving a configuration answers with `__delivery`, the deliveries it started, which the configuration page follows until they end. A Deliveries panel beside a configuration shows each destination with its latest delivery and the latest that succeeded, and can deliver the latest version again to one destination or all; a Deliveries page lists every delivery of the configurations the user may see. API: `GET /executions`, `GET /executions/count`, `GET /executions/destinations`, `POST /executions/redeliver`.

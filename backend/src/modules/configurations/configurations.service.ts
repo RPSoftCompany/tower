@@ -47,6 +47,18 @@ import { MaxConfigurationModule } from '../max-configuration/max-configuration.m
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
 import { MaxConstantVariable } from '../max-constant-variable/max-constant-variable.schema';
 
+import {
+  CANDIDATES,
+  DEFAULT_RESULTS,
+  FoundPath,
+  MAX_RESULTS,
+  parseQuery,
+  PathKind,
+  pathOf,
+  ranked,
+  termsFilter,
+} from './configurationPaths';
+
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
   private readonly logger = new Logger(ConfigurationsService.name);
@@ -646,6 +658,95 @@ export class ConfigurationsService implements OnModuleInit {
     } finally {
       await session.endSession();
     }
+  }
+
+  /**
+   * Saved configurations and levels of constant variables whose path matches
+   * a query, among those the user can see (see configurationPaths.ts). Only
+   * base values, the version, its date and the number of variables are read.
+   */
+  async findPaths(
+    userRoles: string[],
+    query: unknown,
+    kind: unknown,
+    limit: unknown,
+  ) {
+    if (
+      kind !== undefined &&
+      !['all', 'configuration', 'constants'].includes(`${kind}`)
+    ) {
+      throw new BadRequestException(
+        'kind must be all, configuration or constants',
+      );
+    }
+    const max = Math.min(
+      MAX_RESULTS,
+      Math.max(1, Number(limit) || DEFAULT_RESULTS),
+    );
+
+    const bases: Array<{ name: string }> = await this.baseConfigurationModel
+      .find({}, { name: 1 })
+      .sort({ sequenceNumber: 1 })
+      .lean();
+    const terms = parseQuery(query, bases);
+    if (terms.length === 0) {
+      return { items: [], more: false };
+    }
+
+    const conditions: any[] = termsFilter(terms, bases);
+    if (!userRoles.includes('admin')) {
+      const allRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_VIEW_ROLE,
+      });
+      const hidden = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
+      if (hidden.length > 0) {
+        conditions.push({ $nor: hidden });
+      }
+    }
+
+    const projection: any = {
+      version: 1,
+      effectiveDate: 1,
+      variables: { $size: { $ifNull: ['$variables', []] } },
+    };
+    for (const base of bases) {
+      projection[base.name] = 1;
+    }
+
+    const models: any[] = await this.configurationModelModel
+      .find({}, { base: 1, name: 1, options: 1, template: 1 })
+      .lean();
+
+    const found: FoundPath[] = [];
+    let truncated = false;
+    const sources: Array<[PathKind, Model<any>]> = [];
+    if (kind !== 'constants') {
+      sources.push(['configuration', this.maxConfiguration]);
+    }
+    if (kind !== 'configuration') {
+      sources.push(['constants', this.maxConstantVariable]);
+    }
+    for (const [pathKind, model] of sources) {
+      const docs = await model.collection
+        .aggregate([
+          { $match: { $and: conditions } },
+          { $limit: CANDIDATES + 1 },
+          { $project: projection },
+        ])
+        .toArray();
+      truncated ||= docs.length > CANDIDATES;
+      for (const doc of docs.slice(0, CANDIDATES)) {
+        const path = pathOf(doc, pathKind, bases, models);
+        if (path) {
+          found.push(path);
+        }
+      }
+    }
+
+    const all = ranked(found, terms);
+    return { items: all.slice(0, max), more: truncated || all.length > max };
   }
 
   /**

@@ -365,6 +365,17 @@ archive will too.
   (`App.vue`, `unsavedSwitchDialog.vue`): Keep editing, Discard changes, and
   Save changes where the page can save (not with validation errors or when a
   comment is required). After a failed save nothing changes.
+- **Find path** (`pathFinder.vue`, opened by the button next to the path's
+  heading, which shows its shortcut, or with Ctrl+K, ⌘K on a Mac, anywhere but
+  inside a code editor): a dialog at the top of the screen with a labelled
+  field (a combobox) whose help text says how words match, All /
+  Configurations / Constants, and a list of saved paths, each base name above
+  its value, with what it is, its version and its number of variables. The
+  field has the focus from the start, so typing right after the shortcut is
+  kept. Arrows move, Enter opens; the result opens like any other path, asking
+  first about unsaved changes. States: searching, could not search (Try
+  again), nothing found ("No saved path matches"), and "Only the first 20 are
+  shown" when more match.
 - The URL stays as before: values of the bases that apply, `_` for Empty
   value. A new panel is made for each path, so nothing loaded or edited for
   one path is shown under another.
