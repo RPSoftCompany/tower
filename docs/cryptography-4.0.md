@@ -445,6 +445,8 @@ Approved as proposed.
 | D-9 | Definition of an "empty" database for first initialization | None of `configuration`, `constantVariable`, `connection`, `hook`, `member`, `v1` holds a document |
 | D-10 | CLI distribution | Same image, `node dist/cli/keys.js`, documented in the deployment guide |
 | D-11 | 3.x security patch | Decided: none. 4.0 fixes these issues (section 15) |
+| D-12 | Comparing passwords between versions | Decided: values of passwords are not compared or shown in any comparison; no comparison tags |
+| D-13 | Delivery of Phase D | Decided: three commits: reads, reveal and saves; export and import; Find variable, logs and documentation |
 
 ## 15. Tower 3.x security patch (not made)
 
@@ -508,12 +510,29 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
   so a record never expired a session (the signed `exp` of the JWT still
   did). Technical tokens (`ttl` -1) do not expire.
 
+### Phase D, part 1: reads, reveal and saves (implemented)
+
+- `crypto/passwordVariables.ts`, `crypto/password-values.interceptor.ts`:
+  every response of the configuration and constant-variable controllers is
+  `no-store` and shows each password variable (an object with a name and the
+  type password, wherever it is) as `valueConfigured`, with `valueState:
+  'unreadable'` when it cannot be decrypted. Only handlers marked
+  `ShowsPasswords` (reveal) return values.
+- `POST /configurations/:id/reveal`, `POST /constantVariables/:id/reveal`:
+  one value of a version the user can see (the same filtering as reads); 404
+  for a version they cannot see, 409 when it cannot be decrypted.
+- Saves: a password has `value` (new) or `source: { id, name }` (a saved
+  version the user can see, of the same kind), never both. The server
+  resolves sources before rules and `before*` hooks, and encrypts the value
+  again for the new record. Keep, restore, promote and rename are sources.
+- UI: the `towerAxios` response handler adds each password's source; rows
+  reveal on request, replace, and keep; a password that cannot be decrypted
+  must be replaced or removed before saving. Values of passwords are not
+  compared (D-12): Archive, history and conflicts mask them.
+
 ### Left for later phases
 
-- Phase D: save responses still contain ciphertext, and reads of
-  configurations and constants return plaintext passwords; reveal on
-  demand, keep/replace/remove operations, the UI for unreadable values,
-  `no-store`, and the review of logs and errors. Value searches of Find
-  variable still compare stored values of passwords.
+- Phase D: export and import (`docs/import-export-4.0.md`); Find variable
+  value searches skip passwords; the review of logs and errors.
 - Phase E: `tower-keys`, instance heartbeats (section 9.2), rotation.
 - Phase F: the password index; the search key exists but is not used yet.

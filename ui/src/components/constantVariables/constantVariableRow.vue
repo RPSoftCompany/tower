@@ -86,29 +86,13 @@
 					<template
 						v-if="localType.value === ConfigurationVariableType.PASSWORD"
 					>
-						<q-input
-							:aria-label="`Value of ${localName}`"
-							v-model="localValue as string"
-							:disable="disable"
-							autocomplete="off"
-							:type="passwordVisible ? 'text' : 'password'"
-							color="secondary"
-							dense
-						>
-							<template #append>
-								<q-btn
-									:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-									:icon="
-										passwordVisible
-											? 'sym_o_visibility_off'
-											: 'sym_o_visibility'
-									"
-									flat
-									padding="xs"
-									@click="passwordVisible = !passwordVisible"
-								></q-btn>
-							</template>
-						</q-input>
+						<password-value
+							v-model="localValue as string | undefined"
+							:name="localName"
+							:readonly="disable"
+							:source="source"
+							:value-state="valueState"
+						/>
 					</template>
 					<!-- Number -->
 					<template v-if="localType.value === ConfigurationVariableType.NUMBER">
@@ -294,6 +278,8 @@ import {
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import TypeSelect from 'components/basic/typeSelect.vue';
+import PasswordValue from 'components/configuration/passwordValue.vue';
+import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
 
 //====================================================
 // Props
@@ -329,8 +315,10 @@ const props = defineProps<{
 		type: ConfigurationVariableType;
 		value: string | number | Array<string> | boolean | null | undefined;
 		forced: boolean;
-		valueKey?: string;
+		valueKey?: string | undefined;
 		addIfAbsent: boolean;
+		source?: PasswordSource | undefined;
+		valueState?: string | undefined;
 	};
 	currentVersion?: {
 		type: ConfigurationVariableType;
@@ -338,6 +326,9 @@ const props = defineProps<{
 		forced: boolean;
 		addIfAbsent: boolean;
 	};
+	// Passwords: where the saved value is, and whether it can be decrypted
+	source?: PasswordSource | undefined;
+	valueState?: string | undefined;
 }>();
 
 //====================================================
@@ -378,6 +369,9 @@ const revert = () => {
 			valueKey: props.currentArchive?.valueKey,
 			forced: props.currentArchive?.forced,
 			addIfAbsent: props.currentArchive?.addIfAbsent,
+			// A password comes back with its saved value
+			source: props.currentArchive?.source,
+			valueState: props.currentArchive?.valueState,
 		});
 
 		return;
@@ -409,7 +403,10 @@ const revert = () => {
 		localAddIfAbsent.value = props.currentArchive?.addIfAbsent;
 	}
 
-	if (
+	if (passwordChanged.value !== null) {
+		// Back to the saved value
+		localValue.value = undefined;
+	} else if (
 		props.currentArchive?.value !== undefined &&
 		localValue.value !== props.currentArchive?.value
 	) {
@@ -445,9 +442,28 @@ const localForced = ref(props.forced);
 const localAddIfAbsent = ref(props.addIfAbsent);
 /** Controls visibility of delete confirmation dialog */
 const deleteDialog = ref(false);
-/** Color of the delete button */
-/** Controls password visibility */
-const passwordVisible = ref(false);
+
+/**
+ * Whether a password differs from the archive, or null when it is not a
+ * password with a saved value in both: values of passwords are not
+ * compared, only whether the saved one is kept
+ */
+const passwordChanged = computed(() => {
+	const archive = props.currentArchive;
+	if (
+		archive?.type !== ConfigurationVariableType.PASSWORD ||
+		archive.value !== undefined ||
+		!archive.source ||
+		localType.value.value !== ConfigurationVariableType.PASSWORD
+	) {
+		return null;
+	}
+
+	return !keepsSaved(
+		{ value: localValue.value, source: props.source },
+		archive,
+	);
+});
 
 //====================================================
 // Computed
@@ -463,7 +479,8 @@ const revertEnabled = computed(() => {
 		const archive = props.currentArchive;
 		return (
 			archive.type !== localType.value.value ||
-			valueAsString(archive.value) !== valueAsString(localValue.value) ||
+			(passwordChanged.value ??
+				valueAsString(archive.value) !== valueAsString(localValue.value)) ||
 			archive.addIfAbsent !== localAddIfAbsent.value ||
 			archive.forced !== localForced.value ||
 			archive.valueKey !== localKey.value
@@ -483,7 +500,8 @@ const wasModified = computed(() => {
 		const archive = props.currentVersion;
 		return (
 			archive.type !== localType.value.value ||
-			valueAsString(archive.value) !== valueAsString(localValue.value) ||
+			(passwordChanged.value ??
+				valueAsString(archive.value) !== valueAsString(localValue.value)) ||
 			archive.addIfAbsent !== localAddIfAbsent.value ||
 			archive.forced !== localForced.value
 		);
@@ -521,7 +539,16 @@ const emit = defineEmits([
 watch(
 	localType,
 	() => {
-		localValue.value = valueConverter(localValue.value, localType.value.value);
+		// A password without a new value keeps the saved one
+		if (
+			localType.value.value !== ConfigurationVariableType.PASSWORD ||
+			localValue.value !== undefined
+		) {
+			localValue.value = valueConverter(
+				localValue.value,
+				localType.value.value,
+			);
+		}
 		emit('update:type', localType.value.value);
 		emit('update:value', localValue.value);
 	},

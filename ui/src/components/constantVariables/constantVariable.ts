@@ -17,6 +17,7 @@
  */
 
 import { Member } from 'components/user/user';
+import { PasswordFields } from 'components/configuration/passwords';
 
 export interface ConstantVariable {
 	effectiveDate: Date;
@@ -27,10 +28,10 @@ export interface ConstantVariable {
 	version?: number;
 }
 
-export interface ConstantVariableValue {
+export interface ConstantVariableValue extends PasswordFields {
 	name: string;
 	value: string | number | Array<string> | boolean | null | undefined;
-	valueKey?: string;
+	valueKey?: string | undefined;
 	type: ConfigurationVariableType;
 	forced: boolean;
 	addIfAbsent: boolean;

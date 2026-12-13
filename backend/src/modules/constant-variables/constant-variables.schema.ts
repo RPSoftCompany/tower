@@ -39,6 +39,8 @@ export class ConstantVariableObject {
 
   sourceBase?: string;
   sourceModel?: string;
+  // The record it comes from, to reveal it
+  sourceId?: string;
 }
 
 export type ConstantVariableDocument = HydratedDocument<ConstantVariable>;

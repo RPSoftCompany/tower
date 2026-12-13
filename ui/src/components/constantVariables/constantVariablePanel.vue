@@ -154,6 +154,8 @@
 							:grid="2"
 							:is-new="constVar.isNew"
 							:name="constVar.name"
+							:source="constVar.source"
+							:value-state="constVar.valueState"
 							@addVariable="addNewConstantVariable"
 							@removeVariable="removeConstantVariable"
 						/>
@@ -188,7 +190,8 @@
 								constVariables?.variables.length > 0) ||
 							allDeleted
 						"
-						:save-enabled="isDifferent && !loading"
+						:blocked-text="blockedText"
+						:save-enabled="isDifferent && !loading && !blockedText"
 						@saveClicked="saveConstantVariables"
 					/>
 				</transition>
@@ -219,6 +222,11 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	keepsSaved,
+	needsNewValue,
+	savedVariable,
+} from 'components/configuration/passwords';
 import { computed, nextTick, onBeforeMount, Ref, ref, watch } from 'vue';
 import { towerAxios } from 'boot/axios';
 import { useQuasar } from 'quasar';
@@ -226,6 +234,7 @@ import { ConfigurationModel } from 'components/configurationModel/configurationM
 import { basesStore } from 'stores/bases';
 import ConstantVariableRow from 'components/constantVariables/constantVariableRow.vue';
 import {
+	ConfigurationVariableType,
 	ConstantVariable,
 	ConstantVariableValue,
 	ConstantVariableValueToDisplay,
@@ -362,6 +371,16 @@ const differentThanShownVersion = computed(() => {
 	return isDifferentThan(version.value);
 });
 
+// Why saving is not possible now: passwords whose saved value cannot be
+// decrypted and was not replaced
+const blockedText = computed(() => {
+	const count =
+		constVariables.value?.variables.filter(needsNewValue).length ?? 0;
+	return count > 0
+		? `${count} ${count === 1 ? 'password cannot' : 'passwords cannot'} be decrypted: replace or remove`
+		: '';
+});
+
 /**
  * Returns array of all variable names in current configuration
  * @returns {Array<string>} Array of variable names
@@ -408,6 +427,8 @@ const allRows = computed(() => {
 						type: archiveEl.type,
 						value: archiveEl.value,
 						valueKey: archiveEl.valueKey,
+						source: archiveEl.source,
+						valueState: archiveEl.valueState,
 						deleted: true,
 					});
 				}
@@ -625,15 +646,19 @@ const saveConstantVariables = async (basedOn?: unknown): Promise<boolean> => {
 			basedOnVersion,
 		};
 
+		// Passwords: a new value, or the saved one kept
 		constVariables.value.variables.forEach((el) => {
-			full.variables.push({
-				name: el.name,
-				type: el.type,
-				value: el.value,
-				valueKey: el.valueKey,
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
+			full.variables.push(
+				savedVariable({
+					name: el.name,
+					type: el.type,
+					value: el.value,
+					valueKey: el.valueKey,
+					addIfAbsent: el.addIfAbsent,
+					forced: el.forced,
+					source: el.source,
+				}),
+			);
 		});
 
 		baseSt.getBases.forEach((el) => {
@@ -821,8 +846,12 @@ const fullRevert = () => {
 				name: el.name,
 				type: el.type,
 				value: el.value,
+				valueKey: el.valueKey,
 				forced: el.forced,
 				addIfAbsent: el.addIfAbsent,
+				// A password comes back with the value saved in that version
+				source: el.source,
+				valueState: el.valueState,
 			});
 		});
 	}
@@ -871,6 +900,19 @@ const isDifferentThan = (version?: number) => {
 			if (!local) {
 				return true;
 			} else {
+				if (
+					local.type === ConfigurationVariableType.PASSWORD &&
+					el.type === ConfigurationVariableType.PASSWORD &&
+					el.value === undefined
+				) {
+					// Values of passwords are not here: only whether the saved one
+					// of that version is kept
+					return (
+						!keepsSaved(local, el) ||
+						local.forced !== el.forced ||
+						local.addIfAbsent !== el.addIfAbsent
+					);
+				}
 				if (local.type === 'AWS SM') {
 					if (local.valueKey !== el.valueKey) {
 						return true;

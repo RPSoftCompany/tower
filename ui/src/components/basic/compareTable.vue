@@ -409,6 +409,13 @@ const getVariableFromConfiguration = (
 	});
 
 	if (variable) {
+		// Values of passwords are not loaded, and not compared
+		if (variable.type === ConfigurationVariableType.PASSWORD) {
+			return variable.valueState === 'unreadable'
+				? 'Password (cannot be decrypted)'
+				: '••••••••';
+		}
+
 		return valueConverter(variable.value, ConfigurationVariableType.STRING);
 	}
 

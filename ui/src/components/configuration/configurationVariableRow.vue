@@ -97,34 +97,37 @@
 					</span>
 					<!-- Values that cannot be edited here read as values, not as
 					     disabled editors -->
-					<div
-						v-if="forced"
-						:aria-label="`Value of ${localName}`"
-						class="tower-readonly-value"
-						role="group"
-					>
-						<span
-							:class="{
-								'tw:whitespace-pre-wrap':
-									(localType as typeInterface)?.value ===
-									ConfigurationVariableType.TEXT,
-							}"
-							class="tower-readonly-value__text"
-							>{{ readOnlyText }}</span
-						>
-						<q-btn
+					<div v-if="forced" class="tw:flex tw:items-center tw:gap-1">
+						<password-value
 							v-if="
 								(localType as typeInterface)?.value ===
 								ConfigurationVariableType.PASSWORD
 							"
-							:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-							:icon="
-								passwordVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+							:model-value="
+								typeof localValue === 'string' ? localValue : undefined
 							"
-							flat
-							padding="xs"
-							@click="passwordVisible = !passwordVisible"
+							:name="localName"
+							:reveal-source="revealSource"
+							:source="source"
+							:value-state="valueState"
+							readonly
 						/>
+						<div
+							v-else
+							:aria-label="`Value of ${localName}`"
+							class="tower-readonly-value"
+							role="group"
+						>
+							<span
+								:class="{
+									'tw:whitespace-pre-wrap':
+										(localType as typeInterface)?.value ===
+										ConfigurationVariableType.TEXT,
+								}"
+								class="tower-readonly-value__text"
+								>{{ readOnlyText }}</span
+							>
+						</div>
 						<!-- A forced constant can only be changed where it is set -->
 						<span
 							v-if="forcedByConstant"
@@ -166,34 +169,15 @@
 								ConfigurationVariableType.PASSWORD
 							"
 						>
-							<q-input
-								:aria-label="`Value of ${localName}`"
-								v-model="localValue as string"
-								:debounce="300"
-								:disable="forced"
-								:error="!!shownError"
-								:error-message="shownError"
-								:hide-bottom-space="true"
-								:type="passwordVisible ? 'text' : 'password'"
-								autocomplete="off"
-								class="tower-password-field"
-								color="secondary"
-								dense
-							>
-								<template #append>
-									<q-btn
-										:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
-										:icon="
-											passwordVisible
-												? 'sym_o_visibility_off'
-												: 'sym_o_visibility'
-										"
-										flat
-										padding="xs"
-										@click="passwordVisible = !passwordVisible"
-									></q-btn>
-								</template>
-							</q-input>
+							<password-value
+								v-model="localValue as string | undefined"
+								:error="shownError"
+								:name="localName"
+								:readonly="forced"
+								:reveal-source="revealSource"
+								:source="source"
+								:value-state="valueState"
+							/>
 						</template>
 						<!-- Number -->
 						<template
@@ -417,6 +401,8 @@ import {
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import TypeSelect from 'components/basic/typeSelect.vue';
+import PasswordValue from 'components/configuration/passwordValue.vue';
+import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
 import { isNil } from 'lodash';
 import { ConfigurationVariable } from 'components/configuration/configuration';
 
@@ -440,6 +426,10 @@ const props = defineProps<{
 	sourceModel?: string;
 	constantForced?: boolean;
 	currentArchive?: ConfigurationVariable;
+	// Passwords: where the saved value is, and whether it can be decrypted
+	source?: PasswordSource | undefined;
+	revealSource?: PasswordSource | undefined;
+	valueState?: string | undefined;
 }>();
 
 //====================================================
@@ -461,7 +451,6 @@ const localType: Ref<typeInterface | string> = ref('');
 const localValue = ref(props.value);
 const localKey = ref(props.valueKey);
 const deleteDialog = ref(false);
-const passwordVisible = ref(false);
 
 /**
  * The value comes from a constant variable that overrides the configuration
@@ -475,9 +464,6 @@ const forcedByConstant = computed(() => {
  */
 const readOnlyText = computed(() => {
 	const type = (localType.value as typeInterface)?.value;
-	if (type === ConfigurationVariableType.PASSWORD && !passwordVisible.value) {
-		return '••••••••';
-	}
 	if (
 		type === ConfigurationVariableType.LIST &&
 		Array.isArray(localValue.value)
@@ -563,6 +549,9 @@ const revert = () => {
 			name: localName.value,
 			type: props.currentArchive?.type ?? ConfigurationVariableType.STRING,
 			value: props.currentArchive?.value,
+			// A password comes back with its saved value
+			source: props.currentArchive?.source,
+			valueState: props.currentArchive?.valueState,
 		};
 		if (props.currentArchive?.type === ConfigurationVariableType.AWS) {
 			variable.valueKey = props.currentArchive?.valueKey;
@@ -584,7 +573,10 @@ const revert = () => {
 			}
 		}
 
-		if (
+		if (isSavedPassword(props.currentArchive)) {
+			// Back to the saved value
+			localValue.value = undefined;
+		} else if (
 			props.currentArchive.value !== undefined &&
 			localValue.value !== props.currentArchive.value
 		) {
@@ -614,6 +606,10 @@ const revertEnabled = computed(() => {
 	const archive = props.currentArchive;
 	const currentLocalTypeValue = localTypeComputed.value;
 
+	if (passwordChanged.value !== null) {
+		return passwordChanged.value;
+	}
+
 	if (currentLocalTypeValue === ConfigurationVariableType.AWS) {
 		if (localKey.value !== archive.valueKey) {
 			return true;
@@ -639,6 +635,10 @@ const wasModified = computed(() => {
 		const archive = props.currentArchive;
 		const currentLocalTypeValue = localTypeComputed.value;
 
+		if (passwordChanged.value !== null) {
+			return passwordChanged.value;
+		}
+
 		return (
 			archive.type !== currentLocalTypeValue ||
 			valueConverter(archive.value, ConfigurationVariableType.STRING) !==
@@ -646,6 +646,34 @@ const wasModified = computed(() => {
 		);
 	}
 	return false;
+});
+
+/**
+ * A password of the archive, with a saved value
+ */
+const isSavedPassword = (variable?: ConfigurationVariable) =>
+	variable?.type === ConfigurationVariableType.PASSWORD &&
+	variable.value === undefined &&
+	!!variable.source;
+
+/**
+ * Whether a password differs from the archive, or null when it is not a
+ * password in both: values of passwords are not compared, only whether the
+ * saved one is kept
+ */
+const passwordChanged = computed(() => {
+	const archive = props.currentArchive;
+	if (
+		!isSavedPassword(archive) ||
+		localTypeComputed.value !== ConfigurationVariableType.PASSWORD
+	) {
+		return null;
+	}
+
+	return !keepsSaved(
+		{ value: localValue.value, source: props.source },
+		archive,
+	);
 });
 
 /**
@@ -667,10 +695,16 @@ watch(
 	localType,
 	(newValue, oldValue) => {
 		const currentLocalTypeValue = localTypeComputed.value;
-		localValue.value = valueConverter(
-			localValue.value,
-			currentLocalTypeValue as ConfigurationVariableType,
-		);
+		// A password without a new value keeps the saved one
+		if (
+			currentLocalTypeValue !== ConfigurationVariableType.PASSWORD ||
+			localValue.value !== undefined
+		) {
+			localValue.value = valueConverter(
+				localValue.value,
+				currentLocalTypeValue as ConfigurationVariableType,
+			);
+		}
 		emit('update:type', currentLocalTypeValue);
 		emit('update:value', localValue.value);
 

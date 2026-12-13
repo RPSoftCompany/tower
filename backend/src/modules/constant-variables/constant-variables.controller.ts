@@ -8,6 +8,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -30,13 +31,19 @@ import { Roles } from '../../auth/roles.decorator';
 import { ConstantVariable } from './constant-variables.schema';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
+import {
+  PasswordValuesInterceptor,
+  ShowsPasswords,
+} from '../../crypto/password-values.interceptor';
+import { revealedPassword } from '../../crypto/passwordVariables';
+import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
 import { REQUEST } from '@nestjs/core';
 import { Statement } from '../../helpers/clauses';
 import { Request } from 'express';
 
 @ApiTags('Constant Variables')
 @UseGuards(TowerAuthGuard)
-@UseInterceptors(AuditInterceptor)
+@UseInterceptors(AuditInterceptor, PasswordValuesInterceptor)
 @ApiBearerAuth()
 @ApiBasicAuth()
 @Controller('constantVariables')
@@ -193,5 +200,27 @@ export class ConstantVariablesController {
       id,
     );
     return { exists: !!exists };
+  }
+
+  @Post(':id/reveal')
+  @ApiOperation({
+    description:
+      'The value of one password of a saved version of constant variables, `{ "name": "..." }`, for a user who can see them. Reads never return values of passwords. 404 when the version cannot be found or seen, 409 when the value cannot be decrypted.',
+  })
+  @Roles(['configuration.view'])
+  @ShowsPasswords()
+  @HttpCode(200)
+  async reveal(@Param('id') id: string, @Body() body: RevealPasswordDto) {
+    const revealed = revealedPassword(
+      await this.constantVariablesService.findById(
+        (this.request as any).__userData.__roles,
+        id,
+      ),
+      body?.name,
+    );
+    if (!revealed) {
+      throw new NotFoundException();
+    }
+    return revealed;
   }
 }

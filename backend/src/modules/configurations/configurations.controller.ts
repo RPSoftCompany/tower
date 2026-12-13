@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -26,6 +27,12 @@ import {
 } from '@nestjs/swagger';
 import { TowerAuthGuard } from '../../auth/towerAuthGuard';
 import { keysLoaded } from '../../crypto/keys';
+import {
+  PasswordValuesInterceptor,
+  ShowsPasswords,
+} from '../../crypto/password-values.interceptor';
+import { revealedPassword } from '../../crypto/passwordVariables';
+import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
 import { Configuration } from './configuration.schema';
 import { Roles } from '../../auth/roles.decorator';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
@@ -35,7 +42,7 @@ import { REQUEST } from '@nestjs/core';
 import { Request } from 'express';
 
 @ApiTags('Configurations')
-@UseInterceptors(AuditInterceptor)
+@UseInterceptors(AuditInterceptor, PasswordValuesInterceptor)
 @Controller('configurations')
 @Injectable({ scope: Scope.REQUEST })
 export class ConfigurationsController {
@@ -268,5 +275,30 @@ export class ConfigurationsController {
       id,
       (this.request as any).__userData.__roles,
     );
+  }
+
+  @Post(':id/reveal')
+  @ApiOperation({
+    description:
+      'The value of one password of a saved version, `{ "name": "..." }`, for a user who can see the configuration. Reads never return values of passwords. 404 when the version cannot be found or seen, 409 when the value cannot be decrypted.',
+  })
+  @UseGuards(TowerAuthGuard)
+  @Roles(['configuration.view'])
+  @ApiBearerAuth()
+  @ApiBasicAuth()
+  @ShowsPasswords()
+  @HttpCode(200)
+  async reveal(@Param('id') id: string, @Body() body: RevealPasswordDto) {
+    const revealed = revealedPassword(
+      await this.configurationsService.findById(
+        (this.request as any).__userData.__roles,
+        id,
+      ),
+      body?.name,
+    );
+    if (!revealed) {
+      throw new NotFoundException();
+    }
+    return revealed;
   }
 }

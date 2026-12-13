@@ -1,4 +1,5 @@
 import { decryptVariables, withCombination } from '../../crypto/secrets';
+import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
   BadRequestException,
   ForbiddenException,
@@ -214,6 +215,13 @@ export class ConstantVariablesService implements OnModuleInit {
       createConstantVariableDto.basedOnVersion,
     );
     delete createConstantVariableDto.basedOnVersion;
+
+    // Passwords kept or restored name a saved one to copy: only one the user
+    // can see. Hooks get the values
+    createConstantVariableDto.variables = await resolvePasswordSources(
+      createConstantVariableDto.variables,
+      (id) => this.findById(userRoles, id),
+    );
 
     await this.hooksService.executeHook(
       'beforeCreate',
@@ -477,6 +485,10 @@ export class ConstantVariablesService implements OnModuleInit {
    * @return {Promise<ConstantVariable>} The matching record if found, otherwise null.
    */
   async findById(userRoles: string[], id: string): Promise<ConstantVariable> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+
     const value = await this.find(userRoles, {
       where: {
         _id: new Types.ObjectId(id),
@@ -658,6 +670,7 @@ export class ConstantVariablesService implements OnModuleInit {
             const old = allContVariables[index];
             if (!old.forced) {
               allContVariables[index] = variable;
+              variable.sourceId = `${(found as any)._id}`;
               // eslint-disable-next-line @typescript-eslint/no-unused-vars
               for (const key in currentSequence) {
                 allContVariables[index].sourceBase = base.name;
@@ -668,6 +681,7 @@ export class ConstantVariablesService implements OnModuleInit {
           } else {
             variable.sourceBase = base.name;
             variable.sourceModel = currentSequence[base.name];
+            variable.sourceId = `${(found as any)._id}`;
             allContVariables.push(variable);
           }
         }

@@ -148,7 +148,8 @@
 								{{ currentTypeText(value.type) }}
 							</div>
 							<div class="fullWordWrap tower-mono tw:grow">
-								{{ value.value }}
+								<!-- Values of passwords are not loaded -->
+								{{ value.type === 'password' ? '••••••••' : value.value }}
 							</div>
 						</div>
 					</div>

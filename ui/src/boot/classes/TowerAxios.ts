@@ -19,6 +19,7 @@
 import { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 import { Router } from 'vue-router';
 import { QVueGlobals } from 'quasar';
+import { markPasswordSources } from 'components/configuration/passwords';
 
 export class TowerAxios {
 	axios: AxiosInstance;
@@ -40,7 +41,8 @@ export class TowerAxios {
 
 	addInterceptors() {
 		//onError
-		this.axios.interceptors.response.use(undefined, async (error) => {
+		// Passwords of responses name where they are saved
+		this.axios.interceptors.response.use(markPasswordSources, async (error) => {
 			await this.onError(error);
 		});
 	}

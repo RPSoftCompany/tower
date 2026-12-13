@@ -215,8 +215,8 @@ test('keeps the draft when another version was saved, and saves it when asked', 
 			'Your changes, based on version #1, were not saved. They are still here.',
 		);
 		await expect(notice.getByText('one → two')).toBeVisible();
-		// Values of passwords are not shown, also not in a conflict
-		await expect(notice).toContainText('secret');
+		// Passwords are not compared: values are not loaded (D-12)
+		await expect(notice).not.toContainText('secret');
 		await expect(page.getByText('second-secret')).toHaveCount(0);
 		await expect(page.getByText('mine', { exact: true })).toBeVisible();
 

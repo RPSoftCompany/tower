@@ -1,4 +1,5 @@
 import { withCombination } from '../../crypto/secrets';
+import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
   BadRequestException,
   ForbiddenException,
@@ -336,6 +337,13 @@ export class ConfigurationsService implements OnModuleInit {
     // Checked first: the before hook is not called for a change refused here
     const basedOnVersion = basedOnVersionOf(
       createConfigurationDto.basedOnVersion,
+    );
+
+    // Passwords kept, restored or promoted name a saved one to copy: only one
+    // the user can see. Rules and hooks get the values
+    createConfigurationDto.variables = await resolvePasswordSources(
+      createConfigurationDto.variables,
+      (id) => this.findById(userRoles, id),
     );
 
     await this.hooksService.executeHook(
@@ -899,6 +907,10 @@ export class ConfigurationsService implements OnModuleInit {
    * @return {Promise<Object|null>} A promise that resolves to the found document object if it exists, or null if not found.
    */
   async findById(userRoles: string[], id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+
     const found = await this.find(userRoles, {
       where: {
         _id: new Types.ObjectId(id),

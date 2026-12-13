@@ -387,6 +387,9 @@
 							:name="row.name"
 							:source-base="row.sourceBase"
 							:source-model="row.sourceModel"
+							:source="row.source"
+							:reveal-source="row.revealSource"
+							:value-state="row.valueState"
 							@addVariable="addNewVariable"
 							@removeVariable="removeVariable"
 						/>
@@ -399,7 +402,7 @@
 					>
 						<save-panel
 							v-if="!loading"
-							:blocked-text="invalidRows.length > 0 ? errorCountText : ''"
+							:blocked-text="blockedText"
 							:loading="saving"
 							:change-count="changeCount"
 							:save-enabled="isDifferent && !loading && !saving"
@@ -442,6 +445,11 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	keepsSaved,
+	needsNewValue,
+	savedVariable,
+} from 'components/configuration/passwords';
 import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
 import { Delivery } from 'components/configuration/delivery';
 import ConflictNotice from 'components/configuration/conflictNotice.vue';
@@ -738,6 +746,8 @@ const allRows = computed(() => {
 					array[currentIndex].value = el.value;
 					array[currentIndex].valueKey = el.valueKey ?? '';
 					array[currentIndex].type = el.type;
+					// Shows the password of the constant; its own is kept
+					array[currentIndex].revealSource = el.source;
 					array[currentIndex].sourceModel = el.sourceModel ?? '';
 					array[currentIndex].sourceBase = el.sourceBase ?? '';
 				}
@@ -753,6 +763,8 @@ const allRows = computed(() => {
 						constantVariable: true,
 						sourceBase: el.sourceBase ?? '',
 						sourceModel: el.sourceModel ?? '',
+						revealSource: el.source,
+						valueState: el.valueState,
 					});
 				}
 			}
@@ -772,6 +784,7 @@ const allRows = computed(() => {
 						type: archiveEl.type,
 						value: archiveEl.value,
 						valueKey: archiveEl.valueKey ?? '',
+						source: archiveEl.source,
 						deleted: true,
 					});
 				}
@@ -1222,6 +1235,11 @@ const checkForErrors = (array: Array<ConfigurationVariableToDisplay>) => {
 				return;
 			}
 
+			// The value of a saved password is not here: the server checks it
+			const savedPassword =
+				el.type === ConfigurationVariableType.PASSWORD &&
+				el.value === undefined;
+
 			const anyEl: any = el;
 			const messages: Array<string> = [];
 
@@ -1230,7 +1248,7 @@ const checkForErrors = (array: Array<ConfigurationVariableToDisplay>) => {
 					? new RegExp(rule.targetValue).test(anyEl[rule.targetType])
 					: anyEl[rule.targetType] === rule.targetValue;
 
-				if (!applies) {
+				if (!applies || (savedPassword && rule.conditionType === 'value')) {
 					return;
 				}
 
@@ -1311,7 +1329,8 @@ const saveConfiguration = async (basedOn?: unknown): Promise<boolean> => {
 		let response = null;
 		try {
 			const data: any = {
-				variables: configurationVariables.value?.variables,
+				// Passwords: a new value, or the saved one kept
+				variables: configurationVariables.value?.variables.map(savedVariable),
 				promoted: false,
 				description: '',
 				draft: false,
@@ -1580,7 +1599,15 @@ const isDifferentThan = (versionToCheck?: number) => {
 					return false;
 				}
 
-				if (local.type === ConfigurationVariableType.AWS) {
+				if (
+					local.type === ConfigurationVariableType.PASSWORD &&
+					el.type === ConfigurationVariableType.PASSWORD &&
+					el.value === undefined
+				) {
+					// Values of passwords are not here: only whether the saved one
+					// of that version is kept
+					return !keepsSaved(local, el);
+				} else if (local.type === ConfigurationVariableType.AWS) {
 					return (
 						local.type !== el.type ||
 						local.valueKey !== el.valueKey ||
@@ -1752,6 +1779,10 @@ const promote = () => {
 						variable.type !== ConfigurationVariableType.LIST
 							? variable.value
 							: [...(variable.value as Array<string>)],
+					valueKey: variable.valueKey,
+					// A password is copied from where it is saved
+					source: variable.source,
+					valueState: variable.valueState,
 				});
 			});
 		}
@@ -2066,9 +2097,25 @@ const invalidRows = computed(() => {
 	return allRows.value.filter((el) => !!el.error);
 });
 
+// Passwords whose saved value cannot be decrypted and was not replaced
+const unreadablePasswords = computed(
+	() => configurationVariables.value?.variables.filter(needsNewValue) ?? [],
+);
+
 const errorCountText = computed(() => {
 	const count = invalidRows.value.length;
 	return `${count} validation ${count === 1 ? 'error' : 'errors'}`;
+});
+
+// Why saving is not possible now
+const blockedText = computed(() => {
+	if (invalidRows.value.length > 0) {
+		return errorCountText.value;
+	}
+	const count = unreadablePasswords.value.length;
+	return count > 0
+		? `${count} ${count === 1 ? 'password cannot' : 'passwords cannot'} be decrypted: replace or remove`
+		: '';
 });
 
 // Once every error is fixed, the table shows everything again
@@ -2153,6 +2200,7 @@ const canSaveNow = computed(
 		!loading.value &&
 		!saving.value &&
 		invalidRows.value.length === 0 &&
+		unreadablePasswords.value.length === 0 &&
 		!commentNeeded.value,
 );
 

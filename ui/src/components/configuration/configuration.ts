@@ -17,6 +17,7 @@
  */
 
 import { ConfigurationVariableType } from 'components/constantVariables/constantVariable';
+import { PasswordFields } from 'components/configuration/passwords';
 import { Member } from 'components/user/user';
 
 export interface Configuration {
@@ -32,11 +33,11 @@ export interface Configuration {
 	createdBy?: Member | undefined;
 }
 
-export interface ConfigurationVariable {
+export interface ConfigurationVariable extends PasswordFields {
 	name: string;
 	type: ConfigurationVariableType;
 	value: string | number | Array<string> | boolean | null | undefined;
-	valueKey?: string;
+	valueKey?: string | undefined;
 }
 
 export interface ConfigurationVariableToDisplay extends ConfigurationVariable {
