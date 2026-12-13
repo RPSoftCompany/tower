@@ -561,3 +561,183 @@ test('asks about unsaved changes only when another path is opened', async ({
 	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
 	await expect(page.getByText('gone', { exact: true })).toHaveCount(0);
 });
+
+const addVariable = async (page, name, value) => {
+	await page.getByRole('button', { name: 'Add variable' }).click();
+	await page.getByLabel('New variable name').fill(name);
+	await page.getByLabel('New variable value').fill(value);
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+};
+
+test('asks about unsaved changes however another path is opened', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+	await addVariable(page, 'temp', 'kept');
+	const unsaved = page.getByText('have not been saved');
+	const kept = async () => {
+		await page.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(unsaved).toHaveCount(0);
+		await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+		await expect(page.getByLabel('Value of temp')).toHaveValue('kept');
+	};
+
+	// Find path: a search result, then a recent path
+	await page.keyboard.press('Control+k');
+	const finder = page.getByRole('dialog', { name: 'Find path' });
+	const field = finder.getByRole('combobox', { name: 'Values or base names' });
+	await field.fill('environment:navprod qatenant:globex');
+	await finder
+		.getByRole('option')
+		.filter({ hasText: 'Empty value' })
+		.first()
+		.click();
+	await expect(unsaved).toBeVisible();
+	await kept();
+
+	await page.keyboard.press('Control+k');
+	await finder
+		.getByRole('group', { name: 'Recent' })
+		.getByRole('option')
+		.filter({ hasText: 'Empty value' })
+		.first()
+		.click();
+	await expect(unsaved).toBeVisible();
+	await kept();
+
+	// Browse hierarchy: nothing is asked until the selection is applied
+	await page.getByRole('button', { name: 'Browse hierarchy' }).click();
+	const browser = page.getByRole('dialog', { name: 'Browse hierarchy' });
+	await browser
+		.getByRole('listbox', { name: 'Environment', exact: true })
+		.getByRole('option', { name: 'NAVSTAGE', exact: true })
+		.click();
+	await expect(unsaved).toHaveCount(0);
+	await browser.getByRole('button', { name: 'Open configuration' }).click();
+	await expect(unsaved).toBeVisible();
+	await kept();
+
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await page.getByRole('button', { name: 'Discard changes' }).click();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+});
+
+test('stays on the path when saving before leaving fails', async ({ page }) => {
+	const token = await getAdminToken();
+	const where = {
+		Environment: 'NAVPROD',
+		[COUNTRY]: 'spain',
+		[TENANT]: 'globex',
+	};
+	const latest = async () =>
+		(
+			await api(
+				'GET',
+				`/configurations?filter=${encodeURIComponent(
+					JSON.stringify({ where, order: 'version DESC', limit: 1 }),
+				)}`,
+				null,
+				token,
+			)
+		)[0];
+
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+	await addVariable(page, 'late', 'mine');
+
+	// Someone else saves meanwhile
+	const before = await latest();
+	await save(token, where, before.variables, before.version);
+
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: 'Save changes' })
+		.click();
+	await expect(page.getByTestId('conflict-notice')).toBeVisible();
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByLabel('Value of late')).toHaveValue('mine');
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText('NAVPROD', { exact: true })).toBeVisible();
+	expect((await latest()).version).toBe(before.version + 1);
+});
+
+test('never shows a slow answer for a path left before it came', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration');
+
+	// The configuration of the first path answers late
+	let release;
+	const released = new Promise((resolve) => (release = resolve));
+	await page.route(
+		(url) =>
+			url.pathname.endsWith('/configurations') &&
+			decodeURIComponent(url.search).includes('"NAVPROD"') &&
+			decodeURIComponent(url.search).includes('"spain"'),
+		async (route) => {
+			await released;
+			await route.continue();
+		},
+	);
+
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+	await expect(page.getByText('Not saved yet')).toBeVisible();
+	release();
+	await page.waitForTimeout(1000);
+	await expect(page.getByText('color', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('Not saved yet')).toBeVisible();
+
+	// Find path: only the last search is listed
+	let releaseSearch;
+	const searchReleased = new Promise((resolve) => (releaseSearch = resolve));
+	await page.route(
+		(url) =>
+			url.pathname.endsWith('/configurations/paths') &&
+			url.searchParams.get('q') === 'navtpl',
+		async (route) => {
+			await searchReleased;
+			await route.continue();
+		},
+	);
+	await page.keyboard.press('Control+k');
+	const finder = page.getByRole('dialog', { name: 'Find path' });
+	const field = finder.getByRole('combobox', { name: 'Values or base names' });
+	await field.fill('navtpl');
+	await page.waitForTimeout(400);
+	await field.fill('navprod spain');
+	await expect(finder.getByRole('option').first()).toContainText('spain');
+	releaseSearch();
+	await page.waitForTimeout(500);
+	await expect(
+		finder.getByRole('listbox', { name: 'Paths matching navprod spain' }),
+	).toBeVisible();
+	await expect(
+		finder.getByRole('option').filter({ hasText: 'NAVTPL' }),
+	).toHaveCount(0);
+});
+
+test('gives the focus back when a dialog closes', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVSTAGE');
+	const find = page.getByRole('button', { name: 'Find path' });
+	await find.click();
+	await page.keyboard.press('Escape');
+	await expect(find).toBeFocused();
+
+	const browse = page.getByRole('button', { name: 'Browse hierarchy' });
+	await browse.click();
+	await page.keyboard.press('Escape');
+	await expect(browse).toBeFocused();
+
+	const change = page.getByRole('button', { name: 'Change Environment value' });
+	await change.click();
+	await page.keyboard.press('Escape');
+	await expect(change).toBeFocused();
+});

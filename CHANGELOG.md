@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- With reduced motion requested, dialogs, menus and fades appear at once.
 - Archive: changing the version of a column, and Time archive: changing the date of a column, loaded the configuration selected at that moment instead of the column's own.
 - Archive and Time archive: a configuration shown at its first version had no column heading (path and version).
 - Saving a configuration delivers to Kubernetes with constant variables and with Vault, AWS and Azure secrets resolved, as saving constant variables does.

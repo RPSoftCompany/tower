@@ -1910,6 +1910,8 @@ button.tower-path-segment__open {
 .tower-browser {
 	display: flex;
 	flex-direction: column;
+	// In a short window (or zoomed in) the dialog scrolls, not the lists
+	overflow-y: auto;
 	width: min(72rem, 96vw);
 	max-width: 96vw !important;
 	max-height: min(44rem, 92vh);
@@ -1951,8 +1953,8 @@ button.tower-path-segment__open {
 // scrolls inside its column
 .tower-browser__columns {
 	display: flex;
-	flex: 1 1 auto;
-	min-height: 0;
+	flex: 1 0 auto;
+	min-height: 10rem;
 	border-top: 1px solid var(--tower-border);
 	border-bottom: 1px solid var(--tower-border);
 	overflow-x: auto;
@@ -2405,6 +2407,16 @@ button.tower-path-segment__open {
 @media (prefers-reduced-motion: reduce) {
 	.tower-flash {
 		animation: none;
+	}
+
+	// Dialogs, menus and fades (Quasar's too) appear at once
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
 	}
 }
 

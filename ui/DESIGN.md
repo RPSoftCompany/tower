@@ -327,10 +327,49 @@ reloaded the page and lost the draft, is gone.
 
 ## Configuration path
 
-`components/navigator/`: the path model (`configurationPath.ts`), the path
-bar (`configurationNavigator.vue`) and a base's value list
-(`baseValueMenu.vue`). The configuration page uses them; Archive and Time
-archive will too.
+`components/navigator/`, shared by the configuration page (configurations
+and constant variables), Archive and Time archive:
+
+- `configurationPath.ts`: the path model. A selection is the values of the
+  bases, by base name, and a depth; `segmentsOf` gives the path that applies
+  (the first base's template leaves bases out), with what is wrong with each
+  value; `kindOf` says whether it is a configuration, the constant variables
+  of a level, or nothing. Empty value (`__NONE__`, `_` in URLs) is a value;
+  ending the path is a shorter depth.
+- `configurationNavigator.vue` (the path bar) and `baseValueMenu.vue` (a
+  base's values); `hierarchyBrowser.vue` (Browse hierarchy);
+  `pathFinder.vue`, `findPathButton.vue` and `stores/pathFinder.ts` (Find
+  path); `pinPathButton.vue` and `stores/pathPreferences.ts` (pinned and
+  recent paths); `comparisonNavigator.vue` (Archive and Time archive).
+- The components show and edit a path; what it does is the page's: the
+  configuration page opens paths (through the unsaved-changes dialog),
+  Archive and Time archive select them (`openLabelOf`, `confirmationOf`, and
+  a Find path target).
+
+| | Configuration page | Archive, Time archive |
+|---|---|---|
+| Levels of constant variables | Opened | Steps of a selection, not added |
+| A value of the path | Opens its level | Nothing to open |
+| Browse hierarchy | Open configuration / Open constants | Apply selection |
+| Find path, pinned and recent | Configurations and constants, opened | Configurations only, selected |
+| Recent paths | Each path shown | Each configuration added |
+
+**Authorization**: the browser only shows; the backend decides. Value lists
+come from `/configurationModels`, which leaves out models the user may not
+view. `/configurations/paths`, `/pathPreferences` and the count behind "No
+saved versions" apply the same model roles as every configuration query, so
+a hidden path is never listed, nor said to exist. Opening a path does not
+allow saving it: saving checks permissions as before.
+
+**Storage**: pinned (50 at most) and recent (20) paths are kept on the
+backend for each user (collection `pathPreference`): base names and values
+only. They are checked again when read; paths hidden by permissions are kept,
+and `POST /pathPreferences/cleanup` removes only those of deleted bases or
+models.
+
+**Compatibility**: URLs are unchanged, so links and bookmarks still work.
+`base-toolbar` is removed. New endpoints: `GET /configurations/paths` and
+`/pathPreferences` (see Swagger, `/explorer`).
 
 - **The path is the values chosen, in base order**, only those: no empty
   pickers for the bases after it. Each segment shows the base's icon, its name
