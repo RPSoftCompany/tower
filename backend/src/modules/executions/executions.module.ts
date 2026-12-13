@@ -4,6 +4,7 @@ import { Execution, ExecutionSchema } from './execution.schema';
 import { ExecutionsService } from './executions.service';
 import { ExecutionsController } from './executions.controller';
 import { ConnectionsModule } from '../connections/connections.module';
+import { HooksModule } from '../hooks/hooks.module';
 import { Audit, AuditsSchema } from '../audits/audits.schema';
 
 @Module({
@@ -14,6 +15,7 @@ import { Audit, AuditsSchema } from '../audits/audits.schema';
       { name: Audit.name, schema: AuditsSchema },
     ]),
     forwardRef(() => ConnectionsModule),
+    HooksModule,
   ],
   controllers: [ExecutionsController],
   providers: [ExecutionsService],

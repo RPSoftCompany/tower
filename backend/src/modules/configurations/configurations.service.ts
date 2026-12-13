@@ -37,7 +37,6 @@ import { BaseConfiguration } from '../base-configurations/base-configurations.sc
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
-import { runInBackground } from '../../helpers/backgroundHelper';
 import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
@@ -626,15 +625,6 @@ export class ConfigurationsService implements OnModuleInit {
 
         return { saved: retValue, bases: queryObject };
       });
-
-      // Only after the transaction, it can be retried or fail
-      runInBackground(this.logger, () =>
-        this.hooksService.executeHook(
-          'afterCreate',
-          'Configuration',
-          out.saved,
-        ),
-      );
 
       // Saved: an error after this must not look like a failed save. The
       // deliveries are recorded and run in the background, in order

@@ -13,6 +13,17 @@ import { filterTranslator } from '../../helpers/filterTranslator';
 import { Liquid } from 'liquidjs';
 import { hookRequest } from './hookRequest';
 import { AddHookDto } from './dto/add-hook.dto';
+import { deliveryErrorOf, isAmbiguousError } from '../connections/delivery';
+import {
+  mergeHeaders,
+  migratedHookObject,
+  PAYLOAD_POLICIES,
+  payloadOf,
+  publicHook,
+  publicHookObject,
+  requestHeaders,
+  secretsOf,
+} from './hookSecrets';
 
 @Injectable()
 export class HooksService implements OnModuleInit {
@@ -84,7 +95,32 @@ export class HooksService implements OnModuleInit {
       }
     }
 
+    await this.migrateHooks();
+
     this.logger.debug('Hooks check finished');
+  }
+
+  /**
+   * Hooks saved before 4.0.0 get sensitive, encrypted headers and a payload
+   * without sensitive values (see hookSecrets.ts).
+   */
+  async migrateHooks() {
+    const all: any[] = await this.hookModel.collection.find().toArray();
+    for (const hook of all) {
+      const objects = (hook.hooks ?? []).map((el: any) =>
+        migratedHookObject(el),
+      );
+      if (objects.some((el: any) => el)) {
+        await this.hookModel.collection.updateOne(
+          { _id: hook._id },
+          {
+            $set: {
+              hooks: hook.hooks.map((el: any, i: number) => objects[i] ?? el),
+            },
+          },
+        );
+      }
+    }
   }
 
   /**
@@ -93,10 +129,10 @@ export class HooksService implements OnModuleInit {
    * @param {Statement} [filter] - An optional filter object specifying the query criteria, fields to project, sorting, and pagination.
    * @return {Promise<Array<Hook>>} A promise resolving to an array of hooks matching the filter criteria.
    */
-  find(filter?: Statement): Promise<Array<Hook>> {
+  async find(filter?: Statement): Promise<Array<Hook>> {
     const newFilter = filterTranslator(filter);
 
-    return this.hookModel.find(
+    const hooks = await this.hookModel.find(
       newFilter.where,
       newFilter.fields as ProjectionType<any>,
       {
@@ -105,6 +141,9 @@ export class HooksService implements OnModuleInit {
         skip: newFilter.skip,
       },
     );
+
+    // Values of sensitive headers never leave the backend
+    return hooks.map((el) => publicHook(el));
   }
 
   /**
@@ -163,9 +202,10 @@ export class HooksService implements OnModuleInit {
       });
 
       if (index >= 0) {
-        hook.hooks[index] = updateHookDto;
+        hook.hooks[index] = this.toSave(updateHookDto, hook.hooks[index]);
+        hook.markModified('hooks');
         await hook.save();
-        return hook.hooks[index];
+        return publicHookObject(hook.hooks[index]) as HookObject;
       }
 
       throw new BadRequestException('Invalid hook object id');
@@ -187,11 +227,11 @@ export class HooksService implements OnModuleInit {
     });
 
     if (hook) {
-      const newLength = hook.hooks.push(addHookDto);
+      const newLength = hook.hooks.push(this.toSave(addHookDto));
 
       await hook.save();
 
-      return hook.hooks[newLength - 1];
+      return publicHookObject(hook.hooks[newLength - 1]) as HookObject;
     }
 
     return null;
@@ -214,20 +254,114 @@ export class HooksService implements OnModuleInit {
         return el._id !== fk;
       });
 
-      return hook.save();
+      return publicHook(await hook.save());
     }
 
     return null;
   }
 
   /**
-   * Executes a specified hook for a given method and model with the provided variables.
-   *
-   * @param {string} method - The method name for which the hook is triggered (e.g., 'create', 'update').
-   * @param {string} model - The name of the model associated with the hook.
-   * @param {any} objectVariables - The set of variables used to parse templates and configure the hook execution.
-   * @return {Promise<void>} A promise that resolves when the hook has been executed.
-   * @throws {BadRequestException} If there is an error while executing the hook in the `before` phase.
+   * A Hook as saved: sensitive headers encrypted, or kept from the Hook saved
+   * before, and a payload policy.
+   */
+  private toSave(dto: AddHookDto | UpdateHookDto, previous?: any): HookObject {
+    if (typeof dto?.url !== 'string' || !dto.url) {
+      throw new BadRequestException('url is required');
+    }
+    const payload = dto.payload ?? previous?.payload ?? 'nonSensitive';
+    if (!PAYLOAD_POLICIES.includes(payload)) {
+      throw new BadRequestException(
+        `payload must be one of ${PAYLOAD_POLICIES.join(', ')}`,
+      );
+    }
+
+    return {
+      _id: dto._id,
+      url: dto.url,
+      method: dto.method,
+      template: dto.template,
+      payload,
+      headers: mergeHeaders(dto.headers, dto.url, previous),
+    } as HookObject;
+  }
+
+  /**
+   * The Hooks of an event, in calling order, each as a destination of the
+   * execution queue: deliveries to the same method and URL keep their order.
+   */
+  async planHooks(model: string, method: string) {
+    const hook: any = await this.hookModel.findOne({ model, method } as any);
+    return (hook?.hooks ?? []).map((hookObject: HookObject, index: number) => ({
+      hookObject,
+      result: {
+        integration: 'Hook' as const,
+        connectionId: `${hookObject._id}`,
+        definition: index + 1,
+        destination: `${hookObject.method} ${hookObject.url}`,
+        destinationKey: JSON.stringify([
+          'hook',
+          hookObject.method,
+          hookObject.url,
+        ]),
+        outcome: 'pending' as const,
+      },
+    }));
+  }
+
+  /**
+   * Calls one Hook with the data of an event. Errors never contain the
+   * values of sensitive headers; `ambiguous` says the Hook may have got it.
+   */
+  async runHook(hookObject: HookObject, objectVariables: any) {
+    let body = null;
+    try {
+      body = await this.bodyOf(hookObject, objectVariables);
+    } catch (e) {
+      throw new HookError(
+        `The request body could not be rendered: ${e.message}`,
+        false,
+      );
+    }
+    await this.send(hookObject, body);
+  }
+
+  private bodyOf(hookObject: HookObject, objectVariables: any) {
+    if (!['POST', 'PUT', 'PATCH'].includes(hookObject.method)) {
+      return null;
+    }
+    const data =
+      typeof objectVariables?.toObject === 'function'
+        ? objectVariables.toObject()
+        : objectVariables;
+
+    // Sensitive values only for Hooks allowed to get them
+    return new Liquid().parseAndRender(
+      hookObject.template ?? '',
+      payloadOf(data, hookObject.payload),
+    );
+  }
+
+  private async send(hookObject: HookObject, body: any) {
+    try {
+      await hookRequest({
+        method: hookObject.method,
+        headers: requestHeaders(hookObject.headers),
+        data: body,
+        url: hookObject.url,
+      });
+    } catch (e) {
+      let message = deliveryErrorOf(e);
+      for (const secret of secretsOf(hookObject.headers)) {
+        message = message.split(secret).join('***');
+      }
+      throw new HookError(message, isAmbiguousError(e));
+    }
+  }
+
+  /**
+   * Executes the Hooks of an event at once: a failing before Hook rejects
+   * it, a failing after Hook is logged. After hooks of configurations run
+   * through the execution queue instead (see ExecutionsService).
    */
   async executeHook(method: string, model: string, objectVariables: any) {
     const hook = await this.hookModel.findOne({
@@ -235,63 +369,38 @@ export class HooksService implements OnModuleInit {
       method: method,
     } as any);
 
-    if (hook) {
-      const engine = new Liquid();
-
-      const clone: any = {};
-      for (const key in objectVariables) {
-        if (key !== '_id' && key !== 'variables') {
-          clone[key] = objectVariables[key];
-        } else if (key === 'variables') {
-          clone[key] = [...objectVariables[key]];
-        }
+    for (const hookObject of hook?.hooks ?? []) {
+      let body = null;
+      try {
+        body = await this.bodyOf(hookObject, objectVariables);
+      } catch (e) {
+        this.logger.error(
+          `Error parsing body for ${model} ${method} hook: ${e.message}`,
+        );
       }
 
-      for (const hookObject of hook.hooks) {
-        let body = null;
-        if (['POST', 'PUT', 'PATCH'].includes(hookObject.method)) {
-          try {
-            body = await engine.parseAndRender(hookObject.template, clone);
-          } catch (e) {
-            this.logger.error(
-              `Error parsing body for ${model} ${method} hook: ${e.message}`,
-            );
-          }
-        }
-
-        const headers = {};
-        for (const header of hookObject.headers) {
-          headers[header.name] = header.value;
-        }
-
+      try {
+        await this.send(hookObject, body);
+      } catch (e) {
         if (method.startsWith('after')) {
-          try {
-            await hookRequest({
-              method: hookObject.method,
-              headers: headers,
-              data: body,
-              url: hookObject.url,
-            });
-          } catch (e) {
-            this.logger.error(
-              `Error executing ${model} ${method} hook: ${e.message}`,
-            );
-          }
+          this.logger.error(
+            `Error executing ${model} ${method} hook: ${e.message}`,
+          );
         } else {
-          try {
-            await hookRequest({
-              method: hookObject.method,
-              headers: headers,
-              data: body,
-              url: hookObject.url,
-            });
-          } catch (e) {
-            throw new BadRequestException(
-              `Error executing ${model} ${method} hook: ${e.message}`,
-            );
-          }
+          throw new BadRequestException(
+            `Error executing ${model} ${method} hook: ${e.message}`,
+          );
         }
       }
     }
+  }
+}
+
+export class HookError extends Error {
+  constructor(
+    message: string,
+    readonly ambiguous: boolean,
+  ) {
+    super(message);
   }
 }

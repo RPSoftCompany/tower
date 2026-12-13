@@ -729,8 +729,8 @@ export class ConstantVariablesService implements OnModuleInit {
   }
 
   /**
-   * Runs the after hooks and the deliveries of every configuration the saved
-   * constant variables apply to, one configuration after another.
+   * Starts the deliveries, Hooks included, of every configuration the saved
+   * constant variables apply to.
    */
   private async onConstantVariablesChange(
     userId: string,
@@ -744,16 +744,8 @@ export class ConstantVariablesService implements OnModuleInit {
 
     const all: Configuration[] = await this.maxConfigurationModel.find(bases);
 
-    for (const configuration of all) {
-      // The hook gets the configuration as saved, as before
-      this.hooksService
-        .executeHook('afterCreate', 'Configuration', configuration)
-        .catch((e) => {
-          this.logger.error(e);
-        });
-    }
-
-    // Recorded and run in order, one save starting them all
+    // Deliveries and afterCreate Hooks of the configurations, recorded and run
+    // in order, one save starting them all
     try {
       await this.executionsService.enqueue(all, 'constantVariables', userId);
     } catch (e) {

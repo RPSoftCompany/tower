@@ -551,7 +551,8 @@ another in that order. A `before…` hook gets the submitted data; if it fails o
 answers with an error, the change is rejected and the hooks after it are not
 called. An `after…` hook is called once the change is made; a failure is only
 logged. Configuration · After create is also called for the configurations a
-changed constant variable applies to. The event descriptions say only this.
+changed constant variable applies to; its calls are deliveries, recorded and
+shown in the Deliveries panel and page. The event descriptions say only this.
 
 - All events and their hooks are read in one request (`GET /hooks`), so the
   counts in the list are exact. Models and events are named from their
@@ -580,6 +581,15 @@ changed constant variable applies to. The event descriptions say only this.
   without the `tower_*` filters of endpoints. The URL and header
   values are not templates: the backend sends them as entered, and the page
   says so.
+- Headers have a Sensitive checkbox (checked and disabled for authentication
+  headers, with a tooltip saying why). A sensitive value is typed in a
+  password field; once saved it is shown as a mask with Replace, like a saved
+  credential, and leaving it untouched is no change. Clearing Sensitive on a
+  saved one opens an empty field: the old value is never shown. A changed URL
+  on another server marks the hook with an error until the sensitive values
+  are entered again; the save bar says "Fix n hooks" for any error of a hook.
+- "Variables in the request body" is a choice of two radio options with a
+  description each: Without sensitive values (default) and All variables.
 
 Deviations from the Hooks specification:
 

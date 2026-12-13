@@ -68,6 +68,7 @@ export interface DeliveryDestination {
 export const INTEGRATION: Record<string, string> = {
 	KubernetesConnection: 'Kubernetes',
 	SCP: 'SCP',
+	Hook: 'Hook',
 };
 
 export const OUTCOME: Record<DeliveryOutcome, string> = {

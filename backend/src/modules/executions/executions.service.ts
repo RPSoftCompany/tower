@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { Connection, Model, Types } from 'mongoose';
 import { Execution, ExecutionDocument } from './execution.schema';
 import { ConnectionsService } from '../connections/connections.service';
+import { HookError, HooksService } from '../hooks/hooks.service';
 import {
   configurationBasesOf,
   deliveryErrorOf,
@@ -66,7 +67,20 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     @InjectConnection() private db: Connection,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
+    private readonly hooksService: HooksService,
   ) {}
+
+  /**
+   * What saving a configuration delivers: the definitions of connections
+   * that match it, then its afterCreate Hooks.
+   */
+  private async planOf(configuration: any, allBases: any[]) {
+    const plan = await this.connectionsService.planDelivery(configuration, allBases);
+    const hooks = this.hooksService
+      ? await this.hooksService.planHooks('Configuration', 'afterCreate')
+      : [];
+    return { ...plan, operations: [...plan.operations, ...hooks] } as any;
+  }
 
   async onModuleInit() {
     const days = Number(process.env.EXECUTION_TTL) || 30;
@@ -107,10 +121,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     const records: any[] = [];
 
     for (const configuration of configurations) {
-      const plan = await this.connectionsService.planDelivery(
-        configuration,
-        allBases,
-      );
+      const plan = await this.planOf(configuration, allBases);
       const revision = await this.revisionOf(configuration, allBases);
       const bases = configurationBasesOf(allBases, configuration);
 
@@ -371,10 +382,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
         return { outcome: 'refused', error: deliveryErrorOf(e) };
       }
 
-      const plan = await this.connectionsService.planDelivery(
-        configuration as any,
-        allBases,
-      );
+      const plan = await this.planOf(configuration as any, allBases);
       const operation = plan.operations.find(
         ({ result }) =>
           result.connectionId === record.connectionId &&
@@ -386,6 +394,14 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
           outcome: 'skipped',
           error: 'The definition changed or was removed after it was started',
         };
+      }
+      if (operation.hookObject) {
+        return await this.runHook(
+          operation.hookObject,
+          roles,
+          allBases,
+          configuration,
+        );
       }
       if (operation.result.outcome !== 'pending') {
         return {
@@ -402,6 +418,32 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       return { outcome: result.outcome, error: result.error };
     } catch (e) {
       return { outcome: 'failed', error: deliveryErrorOf(e) };
+    }
+  }
+
+  /**
+   * Calls a Hook with the configuration and the constant variables the user
+   * who started it can see.
+   */
+  private async runHook(
+    hookObject: any,
+    roles: string[],
+    allBases: any[],
+    configuration: any,
+  ): Promise<Outcome> {
+    try {
+      const effective = await this.connectionsService.withConstants(
+        roles,
+        allBases,
+        configuration,
+      );
+      await this.hooksService.runHook(hookObject, effective);
+      return { outcome: 'succeeded' };
+    } catch (e) {
+      return {
+        outcome: e instanceof HookError && e.ambiguous ? 'unknown' : 'failed',
+        error: e instanceof HookError ? e.message : deliveryErrorOf(e),
+      };
     }
   }
 
@@ -624,10 +666,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       return { configuration: null, destinations: [] };
     }
 
-    const plan = await this.connectionsService.planDelivery(
-      configuration as any,
-      allBases,
-    );
+    const plan = await this.planOf(configuration as any, allBases);
     const identity = Object.fromEntries(
       Object.entries(configurationBasesOf(allBases, configuration as any)).map(
         ([base, value]) => [`bases.${base}`, value],
@@ -706,10 +745,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException('No configuration has these base values');
     }
 
-    const plan = await this.connectionsService.planDelivery(
-      configuration as any,
-      allBases,
-    );
+    const plan = await this.planOf(configuration as any, allBases);
     if (
       destinationKey !== undefined &&
       !plan.operations.some((el) => el.result.destinationKey === destinationKey)

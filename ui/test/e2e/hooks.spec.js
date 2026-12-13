@@ -47,9 +47,7 @@ test('adds a hook with headers to the selected event', async ({ page }) => {
 	await page.getByRole('button', { name: 'Add hook' }).click();
 	await expect(page.getByLabel('Destination URL')).toBeFocused();
 	await expect(page.getByText('New hook', { exact: true })).toBeVisible();
-	await expect(saveBar(page)).toContainText(
-		'Fix the destination URL of 1 hook',
-	);
+	await expect(saveBar(page)).toContainText('Fix 1 hook');
 
 	await page.getByLabel('Destination URL').fill('ftp://example.com');
 	await expect(page.getByText('Invalid URL').first()).toBeVisible();
@@ -71,7 +69,8 @@ test('adds a hook with headers to the selected event', async ({ page }) => {
 	expect(saved[0]).toMatchObject({
 		url: 'https://example.com/qa-hook',
 		method: 'GET',
-		headers: [{ name: 'X-Qa', value: 'one' }],
+		payload: 'nonSensitive',
+		headers: [{ name: 'X-Qa', value: 'one', sensitive: false }],
 	});
 	await expect(
 		page
@@ -155,7 +154,75 @@ test('edits, discards and deletes saved hooks in their order', async ({
 		'https://example.com/qa-2b',
 		'https://example.com/qa-3',
 	]);
-	expect(saved[0].headers).toEqual([{ name: 'X-Id', value: 'qa-2' }]);
+	expect(saved[0].headers).toEqual([
+		{ name: 'X-Id', value: 'qa-2', sensitive: false },
+	]);
+});
+
+test('keeps sensitive header values hidden, and sends all variables when chosen', async ({
+	page,
+}) => {
+	const token = await getAdminToken();
+	await open(page);
+
+	await page.getByRole('button', { name: 'Add hook' }).click();
+	await page
+		.getByLabel('Destination URL')
+		.fill('https://example.com/qa-secret');
+	await page.getByRole('button', { name: /^Add header to the hook/ }).click();
+	await page.keyboard.type('Authorization');
+	// Authentication headers are always sensitive
+	const sensitive = page.getByRole('checkbox', {
+		name: 'Header Authorization is sensitive',
+	});
+	await expect(sensitive).toHaveAttribute('aria-checked', 'true');
+	await expect(sensitive).toHaveAttribute('aria-disabled', 'true');
+	await expect(
+		page.getByLabel('Value of header Authorization'),
+	).toHaveAttribute('type', 'password');
+	await page
+		.getByLabel('Value of header Authorization')
+		.fill('Bearer qa-token');
+	await page.getByRole('radio', { name: /^All variables/ }).click();
+
+	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByText('Hooks saved successfully')).toBeVisible();
+
+	const all = await api('GET', '/hooks', null, token);
+	expect(JSON.stringify(all)).not.toContain('qa-token');
+	const [saved] = (await parentOf(token)).hooks;
+	expect(saved.payload).toBe('all');
+	expect(saved.headers).toEqual([
+		{ name: 'Authorization', sensitive: true, valueConfigured: true },
+	]);
+
+	// The saved value is only shown as hidden; the hook is not changed
+	await expect(
+		page.getByLabel('Value of header Authorization saved and hidden'),
+	).toBeVisible();
+	await expect(saveBar(page)).toHaveCount(0);
+
+	// Another server needs the value again
+	await page
+		.getByLabel('Destination URL')
+		.fill('https://elsewhere.example.com/qa');
+	await expect(saveBar(page)).toContainText('Fix 1 hook');
+	await expect(
+		page.getByText(
+			'The URL is on another server: enter the sensitive header values again',
+		),
+	).toBeVisible();
+	await page
+		.getByRole('button', { name: 'Replace the value of header Authorization' })
+		.click();
+	await expect(page.getByLabel('Value of header Authorization')).toBeFocused();
+	await page.keyboard.type('Bearer qa-token-2');
+	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	await expect(saveBar(page)).toHaveCount(0);
+
+	const [moved] = (await parentOf(token)).hooks;
+	expect(moved.url).toBe('https://elsewhere.example.com/qa');
+	expect(moved.headers[0].valueConfigured).toBe(true);
 });
 
 test('asks before opening another event with unsaved hooks', async ({

@@ -53,12 +53,15 @@ Consumers:
 | SCP uploads | effective, rendered with the upload's template |
 | Kubernetes, all variables | effective; every value as a string |
 | Kubernetes, one key from a template | effective, rendered as the endpoint renders it |
-| Hooks (`afterCreate` of `Configuration`) | raw: the configuration as saved, without constants |
+| Hooks (`afterCreate` of `Configuration`) | with constants, secrets not resolved; sensitive variables by the Hook's payload policy |
 | Configuration APIs (`/configurations`, archive) | raw; the time archive adds constants of that date |
 
-Hooks get the raw configuration on purpose; they are not resolved. After a
-configuration save the hook payload has `password` values encrypted, after a
-constant-variables save it has them decrypted (see decision 4).
+Hooks get the configuration with the constant variables the user who started
+it can see, whether a configuration save or a constant-variables save started
+it. Vault, Secrets Manager and Key Vault variables are not resolved. By the
+Hook's payload policy (`payload`): `nonSensitive`, the default, leaves out
+variables of type `password`, `Vault`, `AWS SM` and `AZURE keyVault`; `all`
+sends them, passwords decrypted and the others as the reference they hold.
 
 Saving a configuration and saving constant variables deliver the same content
 for the same saved state: both resolve with `incorporateAll`, and both match
@@ -74,8 +77,8 @@ not see (see decision 3).
 
 | Save | Then |
 |---|---|
-| Configuration (also restore and promotion, which save a new version) | `afterCreate` hook, in the background; deliveries of that version, recorded before the answer and run in order |
-| Constant variables (also the first ones of these bases) | in the background, for each configuration they apply to: `afterCreate` hook; then deliveries of the latest version of each, recorded together and run in order |
+| Configuration (also restore and promotion, which save a new version) | deliveries of that version, `afterCreate` Hooks included, recorded before the answer and run in order |
+| Constant variables (also the first ones of these bases) | deliveries of the latest version of each configuration they apply to, `afterCreate` Hooks included, recorded together and run in order |
 | Connection settings | nothing is delivered |
 | Deleting a connection or a definition | nothing is deleted at the destination |
 
@@ -154,10 +157,8 @@ revisions.
 ## Approved decisions
 
 Eight architectural decisions were approved on 2026-12-13 and replace the
-open questions this document listed. Decisions 1, 2, 3, 5, 6 and 8 are
-implemented, except for Hooks (see 8); decisions 4 and 7 are not yet: the sections above describe the current behaviour, and
-each decision says how it differs ("Current gap"). When a decision is
-implemented, the sections above are updated and its gap is removed.
+open questions this document listed. All eight are implemented; the sections
+above describe the behaviour.
 
 ### 1. Adding a base model is additive
 
@@ -233,9 +234,12 @@ Credentials of connections are never in a payload. Sensitive values never
 appear in execution records, audit records, logs or error messages. Existing
 Hooks must not gain access to sensitive values.
 
-Current gap: Hooks get the raw configuration, without constants; `password`
-values are encrypted after a configuration save and decrypted after a
-constant-variables save. There is no policy.
+Implemented: `payload` of a Hook, `nonSensitive` or `all` (see Representations
+of a configuration). `afterCreate` Hooks of configurations run through the
+delivery queue, with the roles of the user who started them, so a
+configuration save and a constant-variables save give the same payload. Other
+Hooks (`before…`, and `after…` of models and constant variables) are called
+during the save as before, with the same payload policy, and are not recorded.
 
 ### 5. Execution records
 
@@ -256,8 +260,9 @@ not that the destination still holds that content. Reading follows existing
 authorization; ordinary users cannot change records.
 
 Implemented for SCP and Kubernetes (see What saving starts): the Deliveries
-panel of the configuration page and the Deliveries page. Hooks are not
-recorded yet; they belong to decision 4.
+panel of the configuration page and the Deliveries page, and for
+`afterCreate` Hooks of configurations (integration `Hook`, destination
+`<method> <url>`).
 
 ### 6. Manual redelivery only
 
@@ -290,7 +295,18 @@ reveals the old one. Reuses the credential handling of connections
 (`credentials.ts`, `credential-field`). Changing a Hook's URL must not
 forward stored sensitive headers to an endpoint that was not authorized.
 
-Current gap: headers are stored in plain text and returned by `GET /hooks`.
+Implemented (`modules/hooks/hookSecrets.ts`): a header has `sensitive`; a
+sensitive value is encrypted and responses have `valueConfigured` instead.
+In a change, a sensitive header without `value` keeps the saved one, unless
+the URL is now on another origin (scheme, host and port): then it is refused
+with 400 until the value is entered again. Making a header ordinary without a
+value is refused. Authentication headers (`Authorization`,
+`Proxy-Authorization`, `Cookie`, `X-Api-Key`, `Api-Key`, `Apikey`,
+`X-Auth-Token`, `X-Access-Token`, `X-Amz-Security-Token`, `Private-Token`)
+are always sensitive. Errors have the values removed, and the audit log masks
+all headers. The Hooks page shows a saved value as hidden, with Replace. It
+follows `credentials.ts` and `credential-field` but does not use them: a
+header is a row of a table, not a field of a form.
 
 ### 8. Concurrency and ordering
 
@@ -310,7 +326,7 @@ boundary is the destination, not the configuration or connection:
 |---|---|
 | Kubernetes | cluster, namespace and resolved Secret name |
 | SCP | server and resolved file path |
-| Hooks | to be determined from the Hook semantics |
+| Hooks | HTTP method and URL |
 
 Configurations and definitions targeting the same destination share it.
 Constant-variable changes and manual redeliveries take part, with an effective
@@ -330,9 +346,8 @@ newer version changed (values of passwords masked), with "Save my changes as
 version #n" (an explicit save based on the newer version) and "Discard my
 changes and load version #n".
 
-Ordering is implemented for SCP and Kubernetes (see What saving starts).
-Current gap: Hooks still run in the background of the save, unordered; their
-boundary (detail 10) comes with decision 4.
+Ordering is implemented (see What saving starts), for `afterCreate` Hooks of
+configurations too. A Hook with no answer in time is `unknown`.
 
 ## Implementation details to establish
 
@@ -343,13 +358,13 @@ review.
    `EXECUTION_TTL` days (a TTL index, as for the audit log).
 2. **Migration of Hook headers.** Proposed: every existing header becomes
    sensitive and is encrypted at startup. Administrators reclassify ordinary
-   ones by entering their value again.
+   ones by entering their value again. Done.
 3. **Migration of Hook payload policies.** Proposed: existing Hooks get
    "non-sensitive variables only". Sensitive variables are those of type
    `password`, `Vault`, `AWS SM` and `AZURE keyVault`; in such payloads they are
    left out. This narrows what existing receivers get today (encrypted values
    after a configuration save, decrypted ones after a constant save); an
-   administrator restores it per Hook.
+   administrator restores it per Hook. Done.
 4. **Destination identity and coordination.** Proposed: a normalized key per
    destination (Kubernetes: scheme, host, port and path of the cluster URL,
    namespace, Secret name; SCP: host, port, path) and the execution-record
@@ -386,4 +401,4 @@ review.
    and each of them can list allowed prefixes. Without prefixes, nothing
    changes for existing secrets. The shared token is allowed by an
    administrator choosing Shared token, as before; its prefixes limit it.
-10. **Ordering boundary of Hooks.** Proposed: the Hook's method and URL.
+10. **Ordering boundary of Hooks.** Proposed: the Hook's method and URL. Done.

@@ -1,3 +1,4 @@
+import * as http from 'http';
 import axios from 'axios';
 import { MembersService } from '../src/modules/members/members.service';
 import { GroupsService } from '../src/modules/groups/groups.service';
@@ -308,5 +309,86 @@ describe('Deliveries of configurations (e2e)', () => {
       bases: { Project: 'shop', Environment: null },
     });
     expect(response.status).toBe(404);
+  });
+
+  it('call afterCreate Hooks of configurations through the queue, with their record', async () => {
+    const received: any[] = [];
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body });
+        res.end('ok');
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const url = `http://127.0.0.1:${(server.address() as any).port}/hook`;
+    const hooks = db.collection('hook');
+    const filter = { model: 'Configuration', method: 'afterCreate' };
+
+    try {
+      await hooks.updateOne(filter, {
+        $push: {
+          hooks: {
+            _id: 'deliveries-hook',
+            method: 'POST',
+            url,
+            template: '{{ variables | json }}',
+            payload: 'nonSensitive',
+            headers: [
+              {
+                name: 'Authorization',
+                sensitive: true,
+                value: encryptPassword('Bearer hook-token'),
+              },
+            ],
+          },
+        } as any,
+      });
+
+      const latest = await db
+        .collection('maxConfiguration')
+        .findOne({ Project: 'shop', Environment: 'dev' });
+      const response = await request('post', '/configurations', {
+        Project: 'shop',
+        Environment: 'dev',
+        basedOnVersion: latest?.version ?? 0,
+        variables: [
+          { name: 'color', value: 'green', type: 'string' },
+          { name: 'db', value: 'hook-password', type: 'password' },
+        ],
+      });
+      expect(response.status).toBe(201);
+      const hook = response.data.__delivery.find(
+        (el) => el.integration === 'Hook',
+      );
+      expect(hook).toMatchObject({
+        destination: `POST ${url}`,
+        destinationKey: JSON.stringify(['hook', 'POST', url]),
+        outcome: 'pending',
+      });
+
+      await settled();
+      const [record] = (
+        await request(
+          'get',
+          `/executions?filter=${JSON.stringify({ where: { _id: hook._id } })}`,
+        )
+      ).data;
+      expect(record.outcome).toBe('succeeded');
+
+      expect(received).toHaveLength(1);
+      expect(received[0].headers.authorization).toBe('Bearer hook-token');
+      expect(JSON.parse(received[0].body)).toEqual([
+        { name: 'color', value: 'green', type: 'string' },
+      ]);
+    } finally {
+      await hooks.updateOne(filter, {
+        $pull: { hooks: { _id: 'deliveries-hook' } } as any,
+      });
+      server.close();
+    }
   });
 });

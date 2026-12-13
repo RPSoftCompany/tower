@@ -1,7 +1,9 @@
 import {
   IsArray,
-  IsDefined,
+  IsBoolean,
   IsEnum,
+  IsIn,
+  IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
@@ -26,12 +28,23 @@ export class UpdateHookDto {
   @ValidateNested({ each: true })
   @Type(() => HookObjectHeader)
   headers: HookObjectHeader[];
+
+  // nonSensitive (default): variables of sensitive types are left out
+  @IsOptional()
+  @IsIn(['nonSensitive', 'all'])
+  payload?: 'nonSensitive' | 'all';
 }
 
 class HookObjectHeader {
   @IsString()
   name: string;
 
-  @IsDefined()
-  value: string;
+  // Left out: a sensitive header keeps its saved value
+  @IsOptional()
+  @IsString()
+  value?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  sensitive?: boolean;
 }

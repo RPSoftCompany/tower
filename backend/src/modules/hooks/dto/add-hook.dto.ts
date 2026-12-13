@@ -1,4 +1,12 @@
-import { IsDefined, IsEnum, IsString, ValidateNested } from 'class-validator';
+import {
+  IsBoolean,
+  IsDefined,
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export enum HttpMethods {
@@ -30,12 +38,23 @@ export class AddHookDto {
   @ValidateNested({ each: true })
   @Type(() => HookObjectHeader)
   headers: HookObjectHeader[];
+
+  // nonSensitive (default): variables of sensitive types are left out
+  @IsOptional()
+  @IsIn(['nonSensitive', 'all'])
+  payload?: 'nonSensitive' | 'all';
 }
 
 class HookObjectHeader {
   @IsString()
   name: string;
 
-  @IsDefined()
-  value: string;
+  // Left out: a sensitive header keeps its saved value
+  @IsOptional()
+  @IsString()
+  value?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  sensitive?: boolean;
 }

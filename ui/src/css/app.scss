@@ -3620,7 +3620,7 @@ textarea:-webkit-autofill {
 .tower-header-table__head,
 .tower-header-table__row {
 	display: grid;
-	grid-template-columns: minmax(8rem, 2fr) minmax(10rem, 3fr) auto;
+	grid-template-columns: minmax(8rem, 2fr) minmax(10rem, 3fr) 4.5rem auto;
 	align-items: center;
 	gap: 0.5rem;
 	padding: 0 0.5rem;
@@ -3645,6 +3645,21 @@ textarea:-webkit-autofill {
 	&:last-child {
 		border-bottom: 0;
 	}
+}
+
+.tower-header-table__hidden {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+}
+
+.tower-hook__payload {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
 }
 
 .tower-hook__request-group {

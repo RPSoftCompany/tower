@@ -340,6 +340,15 @@
 											/>
 										</div>
 										<div
+											v-if="(hook.headers?.length ?? 0) > 0"
+											class="tower-hook__section-text tw:mb-2"
+										>
+											Values of sensitive headers are encrypted, never shown
+											again and sent only to this server: changing it to another
+											server needs them entered again. Authentication headers
+											are always sensitive.
+										</div>
+										<div
 											v-if="(hook.headers?.length ?? 0) === 0"
 											class="tower-hook__section-text"
 										>
@@ -349,6 +358,7 @@
 											<div aria-hidden="true" class="tower-header-table__head">
 												<span>Header</span>
 												<span>Value</span>
+												<span>Sensitive</span>
 												<span />
 											</div>
 											<ul>
@@ -365,13 +375,52 @@
 														dense
 														outlined
 													/>
+													<div
+														v-if="
+															isSensitive(header) &&
+															header.valueConfigured &&
+															header.value === undefined
+														"
+														class="tower-header-table__hidden"
+													>
+														<span
+															:aria-label="`Value of header ${header.name} saved and hidden`"
+															class="tower-token-table__mask"
+															>••••••••</span
+														>
+														<q-btn
+															:aria-label="`Replace the value of header ${header.name}`"
+															class="tower-btn-secondary"
+															flat
+															label="Replace"
+															no-caps
+															padding="xs sm"
+															@click="replaceHeader(hook, index)"
+														/>
+													</div>
 													<q-input
+														v-else
 														v-model="header.value"
 														:aria-label="`Value of header ${header.name || index + 1}`"
+														:data-header-value="`${hook._id}-${index}`"
+														:type="isSensitive(header) ? 'password' : 'text'"
+														autocomplete="off"
 														class="tower-mono-input"
 														dense
 														outlined
 													/>
+													<q-checkbox
+														:aria-label="`Header ${header.name || index + 1} is sensitive`"
+														:disable="isAuthHeader(header.name)"
+														:model-value="isSensitive(header)"
+														dense
+														@update:model-value="setSensitive(header, $event)"
+													>
+														<q-tooltip v-if="isAuthHeader(header.name)"
+															>Authentication headers are always
+															sensitive</q-tooltip
+														>
+													</q-checkbox>
 													<q-btn
 														:aria-label="`Remove ${header.name || 'unnamed'} header`"
 														class="tower-hook__delete"
@@ -384,6 +433,38 @@
 											</ul>
 										</div>
 									</div>
+
+									<fieldset class="tower-hook__payload">
+										<legend class="tower-hook__section-title">
+											Variables in the request body
+										</legend>
+										<q-radio
+											v-model="hook.payload"
+											class="tower-token-mode__option"
+											color="accent"
+											val="nonSensitive"
+										>
+											<span class="tower-token-mode__label"
+												>Without sensitive values</span
+											>
+											<span class="tower-token-mode__text"
+												>Variables of type Password, Vault, AWS SM and Azure Key
+												Vault are left out.</span
+											>
+										</q-radio>
+										<q-radio
+											v-model="hook.payload"
+											class="tower-token-mode__option"
+											color="accent"
+											val="all"
+										>
+											<span class="tower-token-mode__label">All variables</span>
+											<span class="tower-token-mode__text"
+												>Passwords are sent decrypted; Vault, AWS SM and Azure
+												Key Vault variables as the reference they hold.</span
+											>
+										</q-radio>
+									</fieldset>
 
 									<div class="tower-hook__body-template">
 										<div class="tower-hook__section-title">Request body</div>
@@ -474,13 +555,15 @@
 
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
-import { Hook, HookParent } from 'pages/settings/types/hook';
+import { Hook, HookHeader, HookParent } from 'pages/settings/types/hook';
 import {
 	compareEvents,
 	copyHook,
 	describeEvent,
 	hookDiffers,
+	hookRequestOf,
 	humanize,
+	isAuthHeader,
 	MODEL_ICONS,
 	templateVariables,
 } from 'pages/settings/types/hooks';
@@ -632,13 +715,44 @@ const urlError = (hook: Hook) => {
 };
 
 // Only hooks being added or changed are checked
+const originOf = (url: string) => {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return url;
+	}
+};
+
+const headerError = (hook: Hook) => {
+	const headers = hook.headers ?? [];
+	if (headers.some((el) => !el.name.trim())) {
+		return 'Enter a name for every header';
+	}
+	if (
+		headers.some((el) => isSensitive(el) && !el.value && !el.valueConfigured)
+	) {
+		return 'Enter a value for every sensitive header';
+	}
+	if (headers.some((el) => !isSensitive(el) && el.value === undefined)) {
+		return 'Enter the values of headers that are no longer sensitive';
+	}
+	const original = saved.value.find((el) => el._id === hook._id);
+	if (
+		original &&
+		originOf(original.url) !== originOf(hook.url) &&
+		headers.some((el) => isSensitive(el) && el.value === undefined)
+	) {
+		return 'The URL is on another server: enter the sensitive header values again';
+	}
+	return '';
+};
+
 const errorsOf = (hook: Hook) => {
 	const state = stateOf(hook);
 	if (state !== 'New hook' && state !== 'Modified') {
 		return [];
 	}
-	const error = urlError(hook);
-	return error ? [error] : [];
+	return [urlError(hook), headerError(hook)].filter((el) => el);
 };
 
 const errorCount = computed(
@@ -646,9 +760,7 @@ const errorCount = computed(
 );
 
 const errorText = computed(() =>
-	errorCount.value === 1
-		? 'Fix the destination URL of 1 hook'
-		: `Fix the destination URLs of ${errorCount.value} hooks`,
+	errorCount.value === 1 ? 'Fix 1 hook' : `Fix ${errorCount.value} hooks`,
 );
 
 const hooksText = (count: number) =>
@@ -778,6 +890,7 @@ const addHook = () => {
 		method: 'GET',
 		template: '{}',
 		headers: [],
+		payload: 'nonSensitive',
 	};
 	draft.value = [...draft.value, hook];
 	expanded.value = new Set([...expanded.value, hook._id ?? '']);
@@ -785,8 +898,31 @@ const addHook = () => {
 };
 
 const addHeader = (hook: Hook) => {
-	hook.headers = [...(hook.headers ?? []), { name: '', value: '' }];
+	hook.headers = [
+		...(hook.headers ?? []),
+		{ name: '', value: '', sensitive: false },
+	];
 	void focusLater(`[data-header="${hook._id}-${hook.headers.length - 1}"]`);
+};
+
+const isSensitive = (header: HookHeader) =>
+	!!header.sensitive || isAuthHeader(header.name);
+
+// A sensitive value is never shown: changing it means typing a new one
+const replaceHeader = (hook: Hook, index: number) => {
+	const header = hook.headers?.[index];
+	if (header) {
+		header.value = '';
+		void focusLater(`[data-header-value="${hook._id}-${index}"]`);
+	}
+};
+
+const setSensitive = (header: HookHeader, value: boolean) => {
+	header.sensitive = value;
+	// An ordinary header shows its value: the hidden one must be typed again
+	if (!value && header.valueConfigured && header.value === undefined) {
+		header.value = '';
+	}
 };
 
 const removeHeader = (hook: Hook, index: number) => {
@@ -846,10 +982,13 @@ const save = async () => {
 			if (state === 'New hook') {
 				await towerAxios.post(
 					`/hooks/${parent._id}/hookObject`,
-					copyHook(hook),
+					hookRequestOf(hook),
 				);
 			} else if (state === 'Modified') {
-				await towerAxios.put(`/hooks/${parent._id}/hookObject`, copyHook(hook));
+				await towerAxios.put(
+					`/hooks/${parent._id}/hookObject`,
+					hookRequestOf(hook),
+				);
 			}
 		}
 	} catch (e) {

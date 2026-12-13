@@ -1013,6 +1013,22 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
+   * A configuration with the constant variables the user can see merged in;
+   * secrets are not resolved. What Hooks are called with.
+   */
+  withConstants(
+    userRoles: string[],
+    allBases: any[],
+    configuration: Configuration,
+  ): Promise<Configuration> {
+    return this.v1Service.incorporateConstantVariables(
+      userRoles,
+      allBases,
+      copyOfConfiguration(configuration),
+    );
+  }
+
+  /**
    * Runs the deliveries planned. The effective configuration, with constant
    * variables and secrets of Vault, AWS and Azure, is resolved once, for all
    * of them. A failed delivery does not stop the next ones.

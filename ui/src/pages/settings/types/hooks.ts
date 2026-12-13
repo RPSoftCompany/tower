@@ -73,11 +73,10 @@ export const describeEvent = (model: string, method: string) => {
 	}
 
 	if (method.startsWith('after')) {
-		const also =
-			model === 'Configuration' && method === 'afterCreate'
-				? ', and for the configurations a changed constant variable applies to'
-				: '';
-		return `Called after ${subject} is ${action}${also}. A failing hook is logged and does not undo the change.`;
+		if (model === 'Configuration' && method === 'afterCreate') {
+			return `Called after ${subject} is ${action}, and for the configurations a changed constant variable applies to. Each call is a delivery, recorded in Deliveries; a failing hook does not undo the change.`;
+		}
+		return `Called after ${subject} is ${action}. A failing hook is logged and does not undo the change.`;
 	}
 
 	return `Hooks of ${humanize(model)} ${humanize(method).toLowerCase()}.`;
@@ -86,27 +85,67 @@ export const describeEvent = (model: string, method: string) => {
 /**
  * Whether two hooks differ in anything that is saved
  */
+// Headers as compared: a sensitive value left as it is counts as no change
+const headersKey = (hook: Hook) =>
+	JSON.stringify(
+		(hook.headers ?? []).map((el) => [
+			el.name,
+			!!el.sensitive,
+			el.value ?? null,
+		]),
+	);
+
 export const hookDiffers = (a: Hook, b: Hook) =>
 	a.url !== b.url ||
 	a.method !== b.method ||
 	a.template !== b.template ||
-	JSON.stringify(a.headers ?? []) !== JSON.stringify(b.headers ?? []);
+	(a.payload ?? 'nonSensitive') !== (b.payload ?? 'nonSensitive') ||
+	headersKey(a) !== headersKey(b);
+
+// Headers sent with every request, whatever is typed
+export const AUTH_HEADERS = [
+	'authorization',
+	'proxy-authorization',
+	'cookie',
+	'x-api-key',
+	'api-key',
+	'apikey',
+	'x-auth-token',
+	'x-access-token',
+	'x-amz-security-token',
+	'private-token',
+];
+
+export const isAuthHeader = (name: string) =>
+	AUTH_HEADERS.includes(`${name}`.trim().toLowerCase());
 
 export const copyHook = (hook: Hook): Hook => {
 	const result: Hook = {
 		url: hook.url,
 		method: hook.method,
 		template: hook.template,
-		headers: (hook.headers ?? []).map((el) => ({
-			name: el.name,
-			value: el.value,
-		})),
+		payload: hook.payload ?? 'nonSensitive',
+		headers: (hook.headers ?? []).map((el) => ({ ...el })),
 	};
 	if (hook._id) {
 		result._id = hook._id;
 	}
 	return result;
 };
+
+/**
+ * What is sent to save a hook: a sensitive value not changed is left out, so
+ * that the backend keeps it.
+ */
+export const hookRequestOf = (hook: Hook): Hook => ({
+	...copyHook(hook),
+	headers: (hook.headers ?? []).map((el) => {
+		const sensitive = !!el.sensitive || isAuthHeader(el.name);
+		return el.value === undefined
+			? { name: el.name, sensitive }
+			: { name: el.name, value: el.value, sensitive };
+	}),
+});
 
 export interface TemplateVariable {
 	name: string;

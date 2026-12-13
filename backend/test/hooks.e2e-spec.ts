@@ -193,4 +193,73 @@ describe('Hooks (e2e)', () => {
     expect(response.status).toBe(200);
     expect(response.data).toBe(8);
   });
+
+  it('sensitive headers are write-only, and kept only on the same server', async () => {
+    const auth = { headers: { Authorization: `Bearer ${token}` } };
+    const path = `${axiosHost}/hooks/${existingHookId}/hookObject`;
+    const hook = {
+      _id: 'sensitive-headers',
+      url: 'https://hooks.example.com/a',
+      template: '',
+      method: 'GET',
+    };
+    const send = (method: 'post' | 'put', body: any) =>
+      axios.request({
+        method,
+        url: path,
+        data: body,
+        ...auth,
+        validateStatus: () => true,
+      });
+
+    try {
+      let response = await send('post', {
+        ...hook,
+        headers: [
+          { name: 'Authorization', value: 'Bearer hook-secret' },
+          { name: 'X-Team', value: 'billing' },
+        ],
+      });
+      expect(response.status).toBe(201);
+      expect(response.data.payload).toBe('nonSensitive');
+      expect(response.data.headers).toEqual([
+        { name: 'Authorization', sensitive: true, valueConfigured: true },
+        { name: 'X-Team', value: 'billing', sensitive: false },
+      ]);
+
+      const all = await axios.get(`${axiosHost}/hooks`, auth);
+      expect(JSON.stringify(all.data)).not.toContain('hook-secret');
+
+      // Left out: kept
+      response = await send('put', {
+        ...hook,
+        url: 'https://hooks.example.com/b',
+        payload: 'all',
+        headers: [{ name: 'Authorization', sensitive: true }],
+      });
+      expect(response.status).toBe(200);
+      expect(response.data.payload).toBe('all');
+      expect(response.data.headers).toEqual([
+        { name: 'Authorization', sensitive: true, valueConfigured: true },
+      ]);
+
+      // Another server: never with the saved value
+      response = await send('put', {
+        ...hook,
+        url: 'https://elsewhere.example.com/b',
+        headers: [{ name: 'Authorization', sensitive: true }],
+      });
+      expect(response.status).toBe(400);
+      expect(response.data.message).toContain('enter the value of header');
+
+      response = await send('put', {
+        ...hook,
+        payload: 'everything',
+        headers: [],
+      });
+      expect(response.status).toBe(400);
+    } finally {
+      await axios.delete(`${path}/sensitive-headers`, auth);
+    }
+  });
 });

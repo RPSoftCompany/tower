@@ -4,7 +4,7 @@ import { BaseConfiguration } from '../base-configurations/base-configurations.sc
  * Integrations that write a configuration somewhere when it, or its constant
  * variables, are saved.
  */
-export type DeliveryIntegration = 'KubernetesConnection' | 'SCP';
+export type DeliveryIntegration = 'KubernetesConnection' | 'SCP' | 'Hook';
 
 /**
  * pending: waits for the earlier deliveries to its destination.
