@@ -34,6 +34,7 @@
 
 - New look of the UI, in both the light and the dark theme.
 - The configuration page chooses values with a configuration path: only the values chosen are shown, each with its base name. Changing one value keeps the values after it; a value its restrictions no longer allow is marked with the reason, and the path is not opened until it is changed. A value opens the constant variables of its level. Links stay as they were.
+- Archive and Time archive use the configuration path too: the path stays after a configuration is added, so the next one differs by one value; adding needs saved versions ("No saved versions" otherwise); Find path and Browse hierarchy select a configuration there instead of opening it.
 - Unsaved changes ask with one dialog everywhere: Keep editing, Discard changes, or Save changes where the page can save them.
 - NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
 - SCP, Kubernetes, Secrets Manager and Key Vault connections with `enabled: false` are not used; ones without the flag are.
@@ -41,6 +42,8 @@
 
 ### Fixed
 
+- Archive: changing the version of a column, and Time archive: changing the date of a column, loaded the configuration selected at that moment instead of the column's own.
+- Archive and Time archive: a configuration shown at its first version had no column heading (path and version).
 - Saving a configuration delivers to Kubernetes with constant variables and with Vault, AWS and Azure secrets resolved, as saving constant variables does.
 - Deliveries no longer change the configuration they deliver: SCP and Kubernetes could alter each other's content, and secrets resolved twice were sent to AWS as secret names.
 - Saving the first constant variables of a scope delivers the configurations they apply to.

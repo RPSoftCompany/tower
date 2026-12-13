@@ -84,9 +84,8 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   between them. Containers group functions; they are not decoration, and
   single controls or table rows get none.
 - **Pages showing data for a combination of bases** have three zones: a
-  context container (the configuration path, see Configuration path; Archive
-  and Time archive still use `base-toolbar` with `context` until they move to
-  it), with below it a footer on
+  context container (the configuration path, see Configuration path), with
+  below it a footer on
   `--tower-surface-subtle`, separated by a border, always holding the latest
   version: number at 13 px medium, date and author at 12 px secondary, with
   thin separators), a data
@@ -411,11 +410,29 @@ archive will too.
 
 ## Archive and Time archive
 
-Same layout as the configuration page: title and description, the selector
-container (`<base-toolbar context>`) whose footer says how full the comparison
-is ("1 of 4 · Ready to add", or what to do first) and holds "Add to
-comparison", then a `tower-data-card` with the filter as its header and the
-comparison table (`.tower-data-card__scroll`), or an empty state.
+Same layout as the configuration page: title and description, the
+configuration path (`comparisonNavigator.vue`, the shared path bar, Browse
+hierarchy and Find path), then a `tower-data-card` with the filter as its
+header and the comparison table (`.tower-data-card__scroll`), or the empty
+state "No configurations selected".
+
+- **The path is a selection, not a page**: the values do not open anything
+  (no "Open constants"), Browse hierarchy says "Apply selection", and a
+  partial path is a step on the way. Its footer says how full the comparison
+  is ("1 of 4") and what adding needs: "Select a complete configuration
+  path", "Choose a value for every base to add its configuration", "Change
+  the values marked above", "Checking saved versions", "No saved versions",
+  "Saved versions could not be checked" (with Try again), "You may not view
+  this configuration", or "Ready to add"; "Add to comparison" is enabled
+  only then. The star pins a complete path.
+- **The path stays after it is added**, so the next configuration differs by
+  one value. Each column keeps which configuration it is: changing its
+  version or date never uses what is selected later. Adding records the
+  path as recent.
+- **Find path** on these pages finds configurations only ("Configurations
+  only" instead of the kind choice), and choosing one selects it: nothing is
+  opened or added. Pinned and recent levels of constants are not listed
+  there, and stay in the user's lists.
 
 ## Settings
 

@@ -69,7 +69,7 @@
 							class="tw:grow tw:flex tw:justify-center"
 							v-if="
 								config.configuration &&
-								config.configuration[config.version ? config.version : 1]
+								config.configuration[config.version ?? 0]
 							"
 						>
 							<div>

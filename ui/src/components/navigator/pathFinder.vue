@@ -9,10 +9,12 @@
 			<div class="tower-finder__head">
 				<h2 :id="`${id}-title`" class="tower-finder__title">Find path</h2>
 				<segmented-control
+					v-if="!finder.target"
 					v-model="kind"
 					:options="kinds"
 					label="What to find"
 				/>
+				<span v-else class="tower-finder__scope">Configurations only</span>
 			</div>
 			<div class="tower-finder__field">
 				<q-input
@@ -227,8 +229,13 @@ const state = ref<'idle' | 'loading' | 'done' | 'error'>('idle');
 
 const preferencesSt = pathPreferencesStore();
 
+// On Archive pages only configurations can be chosen
+const effectiveKind = computed(() =>
+	finder.target ? 'configuration' : kind.value,
+);
+
 const ofKind = (item: FoundPath) =>
-	kind.value === 'all' || item.kind === kind.value;
+	effectiveKind.value === 'all' || item.kind === effectiveKind.value;
 
 // Nothing typed: the pinned paths, then the recent ones not pinned
 const groups = computed(() => {
@@ -288,7 +295,7 @@ const search = async () => {
 	state.value = 'loading';
 	try {
 		const response = await towerAxios.get('/configurations/paths', {
-			params: { q, kind: kind.value, limit: 20 },
+			params: { q, kind: effectiveKind.value, limit: 20 },
 			signal,
 		});
 		items.value = response.data.items;
@@ -323,6 +330,10 @@ watch(
 
 const open = (item: FoundPath) => {
 	finder.open = false;
+	if (finder.target) {
+		finder.target.choose(item.path);
+		return;
+	}
 	const url = urlOf(item.path.map((el) => ({ name: el.value })));
 	void router.push(`/configuration${url}`);
 };

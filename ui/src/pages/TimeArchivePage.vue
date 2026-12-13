@@ -74,32 +74,11 @@
 		<p class="tower-page-description tw:flex-none">
 			Compare up to four configurations as they were at a moment in time.
 		</p>
-		<base-toolbar
+		<comparison-navigator
+			:count="archiveConfigs.length"
 			class="tw:flex-none"
-			context
-			@update:baseModels="onBaseModelChange"
-		>
-			<template #footer>
-				<div
-					class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1 tw:w-full"
-				>
-					<span class="tower-meta">
-						<span class="tower-meta__version"
-							>{{ archiveConfigs.length }} of 4</span
-						>
-						<span class="tower-meta__item">{{ comparisonHint }}</span>
-					</span>
-					<q-btn
-						:disable="!canAdd"
-						class="tower-btn-secondary tw:ml-auto"
-						flat
-						icon="sym_o_add"
-						label="Add to comparison"
-						@click="addArchiveConfig()"
-					/>
-				</div>
-			</template>
-		</base-toolbar>
+			@add="addArchiveConfig($event)"
+		/>
 		<section aria-label="Comparison" class="tower-data-card">
 			<search-toolbar
 				v-if="archiveConfigs.length > 0"
@@ -155,19 +134,19 @@
 			<empty-state
 				v-else
 				icon="sym_o_compare_arrows"
-				text="Choose a value for every level above and add its configuration, then pick the date and time to see it as it was."
-				title="Nothing to compare yet"
+				text="Select configurations to compare them as they were at a date and time you choose: up to four."
+				title="No configurations selected"
 			/>
 		</section>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import BaseToolbar from 'components/bases/baseToolbar.vue';
+import ComparisonNavigator, {
+	ComparisonPath,
+} from 'components/navigator/comparisonNavigator.vue';
 import EmptyState from 'components/basic/emptyState.vue';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { computed, Ref, ref } from 'vue';
-import { basesStore } from 'stores/bases';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
 import CompareTable from 'components/basic/compareTable.vue';
@@ -177,14 +156,11 @@ import { date, useQuasar } from 'quasar';
 //====================================================
 // Const
 //====================================================
-const baseSt = basesStore();
 const $q = useQuasar();
 
 //====================================================
 // Data
 //====================================================
-const currentBaseModels: Ref<Array<ConfigurationModel>> = ref([]);
-
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
 
 const filter = ref('');
@@ -197,60 +173,34 @@ const configId = ref('');
 //====================================================
 // Methods
 //====================================================
-/**
- * onBaseModelChange
- * @param value
- */
-const onBaseModelChange = (value: Array<ConfigurationModel>) => {
-	const tempValue: Array<ConfigurationModel> = [];
-	for (const model of value) {
-		if (typeof model === 'object') {
-			tempValue.push(model);
-		}
-	}
-	currentBaseModels.value = tempValue;
-};
-
-/**
- * addArchiveConfig
- */
-const addArchiveConfig = async (date?: Date, place?: number) => {
-	if (basesCount.value !== Object.keys(baseModelComputed.value).length) {
-		return;
-	}
-
-	const filter: any = {
-		where: {},
-	};
-
-	allBases.value.forEach((el) => {
-		filter.where[el.name] = { $eq: null };
-	});
-
-	let pathArray: Array<string> = [];
-
-	currentBaseModels.value.forEach((el) => {
-		if (el && el.name !== '__NONE__') {
-			filter.where[el.base] = el.name;
-			pathArray.push(el.name);
-		}
-	});
-
-	// The column is followed by its id: the index can change while it loads
+const addArchiveConfig = async (
+	selected: ComparisonPath | null,
+	date?: Date,
+	place?: number,
+) => {
+	// The column is followed by its id: the index can change while it loads.
+	// A column keeps which configuration it is, whatever is selected later
 	let id: string;
+	let where: Record<string, unknown>;
 	if (place === undefined) {
+		if (!selected) {
+			return;
+		}
 		id = Math.random().toString();
+		where = selected.where;
 		archiveConfigs.value.push({
 			id,
 			loading: true,
-			path: pathArray.join(' / '),
+			path: selected.text,
+			where,
 		});
 	} else {
 		const existing = archiveConfigs.value[place];
-		if (!existing) {
+		if (!existing?.where) {
 			return;
 		}
 		id = existing.id;
+		where = existing.where;
 		existing.loading = true;
 	}
 
@@ -267,7 +217,7 @@ const addArchiveConfig = async (date?: Date, place?: number) => {
 	try {
 		const response = await towerAxios.get(
 			`configurations/findByDate?filter=${JSON.stringify(
-				filter.where,
+				where,
 				null,
 				'',
 			)}&date=${date.toISOString()}`,
@@ -369,78 +319,13 @@ const updateDate = () => {
 	});
 
 	if (index >= 0) {
-		addArchiveConfig(new Date(dateToChoose.value), index);
+		addArchiveConfig(null, new Date(dateToChoose.value), index);
 	}
 };
 
 //====================================================
 // Computed
 //====================================================
-/**
- * baseModelComputed
- */
-const baseModelComputed = computed(() => {
-	if (!currentBaseModels.value) {
-		return {};
-	}
-
-	const baseModel: any = {};
-
-	currentBaseModels.value.forEach((el) => {
-		if (el?.base) {
-			baseModel[el.base] = el.name;
-		}
-	});
-
-	return baseModel;
-});
-
-// Whether the values chosen can be added, and what to do otherwise
-const canAdd = computed(() => {
-	return (
-		basesCount.value === Object.keys(baseModelComputed.value).length &&
-		archiveConfigs.value.length < 4
-	);
-});
-
-const comparisonHint = computed(() => {
-	if (archiveConfigs.value.length >= 4) {
-		return 'The comparison is full; remove a configuration to add another';
-	}
-
-	if (basesCount.value !== Object.keys(baseModelComputed.value).length) {
-		return 'Choose a value for every level to add its configuration';
-	}
-
-	return 'Ready to add';
-});
-
-/**
- * basesCount
- */
-const basesCount = computed(() => {
-	if (currentBaseModels.value[0]) {
-		const baseModel = currentBaseModels.value[0] as ConfigurationModel;
-		if (baseModel.options.templateEnabled) {
-			const all: Array<Base> = [];
-			for (let i = 0; i < baseSt.getBases.length; i++) {
-				if (baseModel.template && baseModel.template[i]) {
-					all.push(baseSt.getBases[i]);
-				}
-			}
-
-			return all.length;
-		}
-	}
-
-	return baseSt.getBases.length;
-});
-
-/**
- * allBases
- */
-const allBases = computed(() => baseSt.getBases);
-
 /**
  * currentVariables
  */

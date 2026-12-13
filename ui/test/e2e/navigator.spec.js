@@ -423,6 +423,81 @@ test('pins paths and lists them with the recent ones', async ({ page }) => {
 	await expect(pinned).toHaveCount(0);
 });
 
+test('keeps the path in Archive after a configuration is added', async ({
+	page,
+}) => {
+	const token = await getAdminToken();
+	await save(token, { Environment: 'NAVPROD', [TENANT]: 'globex' }, [
+		{ name: 'color', type: 'string', value: 'green' },
+	]).catch(() => undefined);
+
+	await loginAsAdmin(page);
+	await page.goto('/archive');
+	const comparison = page.getByRole('region', { name: 'Comparison' });
+	await expect(comparison).toContainText('No configurations selected');
+	const add = page.getByRole('button', { name: 'Add to comparison' });
+	await expect(
+		page.getByText('Select a complete configuration path'),
+	).toBeVisible();
+	await expect(add).toBeDisabled();
+
+	await page.getByRole('button', { name: 'Select Environment' }).click();
+	await page
+		.getByRole('listbox', { name: 'Values of Environment' })
+		.getByRole('option', { name: 'NAVPROD', exact: true })
+		.click();
+	// A level of constants is not a configuration to compare
+	await expect(
+		page.getByText('Choose a value for every base to add its configuration'),
+	).toBeVisible();
+	for (const [base, value] of [
+		[COUNTRY, 'spain'],
+		[TENANT, 'globex'],
+	]) {
+		await page.getByRole('button', { name: `Add ${base} to the path` }).click();
+		await page
+			.getByRole('listbox', { name: `Values of ${base}` })
+			.getByRole('option', { name: value, exact: true })
+			.click();
+	}
+	await expect(page.getByText('Ready to add')).toBeVisible();
+	await add.click();
+	await expect(comparison.getByText('red', { exact: true })).toBeVisible();
+	await expect(page.getByText('1 of 4')).toBeVisible();
+
+	// The path stays: one value changed, the others kept
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText('globex', { exact: true })).toBeVisible();
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await expect(page.getByText('No saved versions')).toBeVisible();
+	await expect(add).toBeDisabled();
+	await changeValue(page, 'Environment', 'NAVPROD');
+	await changeValue(page, COUNTRY, 'Empty value');
+	await expect(page.getByText('Ready to add')).toBeVisible();
+	await add.click();
+	// Each column names its own configuration
+	await expect(
+		comparison.getByText('NAVPROD / Empty value / globex'),
+	).toBeVisible();
+	await expect(comparison.getByText('NAVPROD / spain / globex')).toBeVisible();
+	await expect(comparison.getByText('red', { exact: true })).toBeVisible();
+	await expect(page.getByText('2 of 4')).toBeVisible();
+
+	// Find path selects a configuration here; it adds nothing
+	await page.keyboard.press('Control+k');
+	const finder = page.getByRole('dialog', { name: 'Find path' });
+	await expect(finder.getByText('Configurations only')).toBeVisible();
+	await expect(finder.getByRole('radiogroup')).toHaveCount(0);
+	await finder
+		.getByRole('combobox', { name: 'Values or base names' })
+		.fill('navprod spain globex');
+	await finder.getByRole('option').first().click();
+	await expect(finder).toHaveCount(0);
+	await expect(page).toHaveURL('/archive');
+	await expect(path.getByText('spain', { exact: true })).toBeVisible();
+	await expect(page.getByText('2 of 4')).toBeVisible();
+});
+
 test('asks about unsaved changes only when another path is opened', async ({
 	page,
 }) => {

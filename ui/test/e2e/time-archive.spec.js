@@ -30,15 +30,25 @@ test('changing the date of the first column loads that column', async ({
 
 	await loginAsAdmin(page);
 	await page.goto('/timeArchive');
-	await page.getByLabel('Environment', { exact: true }).click();
-	await page.getByRole('option', { name: 'TIMED', exact: true }).click();
-	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Select Environment' }).click();
+	await page
+		.getByRole('listbox', { name: 'Values of Environment' })
+		.getByRole('option', { name: 'TIMED', exact: true })
+		.click();
+	await expect(page.getByText('Ready to add')).toBeVisible();
 
 	const add = page.getByRole('button', { name: 'Add to comparison' });
 	await add.click();
 	await expect(page.getByText('hello')).toHaveCount(1);
 	await add.click();
 	await expect(page.getByText('hello')).toHaveCount(2);
+
+	// Another path selected: a column keeps its own configuration
+	await page.getByRole('button', { name: 'Change Environment value' }).click();
+	await page
+		.getByRole('listbox', { name: 'Values of Environment' })
+		.getByRole('option', { name: 'Empty value', exact: true })
+		.click();
 
 	// Choose a date again for the first column (the bug: it kept loading)
 	const comparison = page.getByRole('region', { name: 'Comparison' });
@@ -47,4 +57,8 @@ test('changing the date of the first column loads that column', async ({
 
 	await expect(page.getByText('hello')).toHaveCount(2);
 	await expect(comparison.locator('.q-inner-loading')).toHaveCount(0);
+	// Loaded for its own configuration, not for the one selected now
+	await expect(
+		page.getByText("Configuration didn't exist at that time"),
+	).toHaveCount(0);
 });
