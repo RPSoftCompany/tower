@@ -225,7 +225,7 @@
 						v-if="draft.authType === 'key'"
 						v-model="draft.key"
 						:error="errorOf('key')"
-						:saved="saved.key"
+						:configured="!!saved.keyConfigured"
 						hidden-text="Private key contents are hidden."
 						label="SSH key"
 						multiline
@@ -237,16 +237,35 @@
 						v-else
 						v-model="draft.password"
 						:error="errorOf('password')"
-						:saved="saved.password"
+						:configured="!!saved.passwordConfigured"
 						hidden-text="The password is hidden."
 						label="Password"
 						noun="password"
 						@blur="touch('password')"
 					/>
-					<div v-if="otherCredentialKept" class="tower-settings-note tw:mt-0">
-						The saved
-						{{ draft.authType === 'key' ? 'password' : 'SSH key' }} is kept, but
-						not used.
+					<div
+						v-if="otherCredentialKept"
+						class="tower-settings-note tw:mt-0 tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+					>
+						<span v-if="otherCredentialRemoved"
+							>The saved {{ otherCredentialName }} is removed when you
+							save.</span
+						>
+						<span v-else
+							>The saved {{ otherCredentialName }} is kept, but not used.</span
+						>
+						<q-btn
+							:label="
+								otherCredentialRemoved
+									? `Keep the ${otherCredentialName}`
+									: `Remove the ${otherCredentialName}`
+							"
+							class="tower-btn-secondary"
+							flat
+							no-caps
+							padding="xs sm"
+							@click="toggleOtherCredential"
+						/>
 					</div>
 
 					<!-- Who the server is, not how Tower signs in -->
@@ -388,6 +407,18 @@
 									</div>
 									<div class="tower-upload__scope">
 										{{ scopeText(upload.item) }}
+									</div>
+									<div
+										v-if="!upload.removed && notSetBases(upload).length > 0"
+										class="tower-upload__warning"
+									>
+										<q-icon
+											aria-hidden="true"
+											name="sym_o_warning"
+											size="1rem"
+										/>
+										Matches no configuration: no value for
+										{{ notSetBases(upload).join(', ') }}
 									</div>
 								</div>
 								<span
@@ -538,6 +569,12 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+	withSecrets,
+} from 'components/connections/credentials';
 import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed, nextTick, onMounted, reactive, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
@@ -570,8 +607,11 @@ interface ScpConnection {
 	system: string;
 	enabled: boolean;
 	authType: string;
-	key: string;
-	password: string;
+	// Changes of the credentials: the saved ones are never sent to the browser
+	key?: SecretChange;
+	password?: SecretChange;
+	keyConfigured?: boolean;
+	passwordConfigured?: boolean;
 	host: string;
 	port: number;
 	username: string;
@@ -709,8 +749,8 @@ const changeCount = computed(() => {
 			!same(now.username, then.username),
 			Number(now.port) !== Number(then.port),
 			now.authType !== then.authType,
-			!same(now.key, then.key),
-			!same(now.password, then.password),
+			secretChanged(now.key),
+			secretChanged(now.password),
 			!same(now.hostKey, then.hostKey),
 		].filter(Boolean).length +
 		uploads.value.filter((el) => stateOf(el) !== 'saved').length
@@ -742,10 +782,13 @@ const errors = computed(() => {
 	if (!now.port && now.port !== 0) {
 		result.set('port', "Port can't be empty");
 	}
-	if (now.authType === 'key' && !now.key) {
+	if (now.authType === 'key' && !hasSecret(now.keyConfigured, now.key)) {
 		result.set('key', "SSH key can't be empty");
 	}
-	if (now.authType === 'userpass' && !now.password) {
+	if (
+		now.authType === 'userpass' &&
+		!hasSecret(now.passwordConfigured, now.password)
+	) {
 		result.set('password', "Password can't be empty");
 	}
 	for (const upload of activeUploads.value) {
@@ -808,8 +851,20 @@ const otherCredentialKept = computed(() => {
 	if (!then || !draft.value) {
 		return false;
 	}
-	return draft.value.authType === 'key' ? !!then.password : !!then.key;
+	return draft.value.authType === 'key'
+		? !!then.passwordConfigured
+		: !!then.keyConfigured;
 });
+
+const otherCredentialName = computed(() =>
+	draft.value?.authType === 'key' ? 'password' : 'SSH key',
+);
+
+const otherCredentialRemoved = computed(() =>
+	draft.value?.authType === 'key'
+		? draft.value.password === null
+		: draft.value?.key === null,
+);
 
 const addressChanged = computed(
 	() =>
@@ -850,12 +905,15 @@ const testBlocked = computed(() => {
 		!now ||
 		!now.host ||
 		!now.username ||
-		!(now.authType === 'key' ? now.key : now.password)
+		!(now.authType === 'key'
+			? hasSecret(now.keyConfigured, now.key)
+			: hasSecret(now.passwordConfigured, now.password))
 	);
 });
 
+// Without a new credential, the backend tests with the saved one
 const testPayload = computed(() => ({
-	...draft.value,
+	...withSecrets(draft.value ?? {}, ['key', 'password']),
 	port: Number(draft.value?.port) || 22,
 	items: [],
 }));
@@ -888,8 +946,20 @@ const metaOf = (connection: ScpConnection | null, count: number) => {
 
 const scopeText = (item: ScpItem) =>
 	basesSt.getBases
-		.map((base) => `${base.name}: ${item[base.name] ?? '—'}`)
+		.map(
+			(base) =>
+				`${base.name}: ${item[base.name] === undefined ? 'Not set' : (item[base.name] ?? '—')}`,
+		)
 		.join(' · ');
+
+// Saved without a value for a base, for example one added later: the backend
+// matches such an upload with no configuration
+const notSetBases = (upload: Upload) =>
+	upload.saved
+		? basesSt.getBases
+				.filter((base) => upload.saved?.[base.name] === undefined)
+				.map((base) => base.name)
+		: [];
 
 const uploadName = (upload: Upload) => upload.item.path || 'new upload';
 
@@ -949,8 +1019,6 @@ const select = (id: string) => {
 					system: 'SCP',
 					enabled: true,
 					authType: 'key',
-					key: '',
-					password: '',
 					host: '',
 					port: 22,
 					username: '',
@@ -1019,6 +1087,15 @@ const toggle = (key: string) => {
 		next.add(key);
 	}
 	expanded.value = next;
+};
+
+const toggleOtherCredential = () => {
+	const now = draft.value;
+	if (!now) {
+		return;
+	}
+	const field = now.authType === 'key' ? 'password' : 'key';
+	now[field] = now[field] === null ? undefined : null;
 };
 
 const addUpload = async () => {
@@ -1103,8 +1180,8 @@ const save = async (): Promise<boolean> => {
 		return false;
 	}
 	saving.value = true;
-	const snapshot: ScpConnection = {
-		...now,
+	const snapshot = {
+		...withSecrets(now, ['key', 'password']),
 		port: Number(now.port),
 		items: activeUploads.value.map((el) => copyItem(el.item)),
 	};

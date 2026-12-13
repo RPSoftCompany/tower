@@ -217,7 +217,7 @@
 					<credential-field
 						v-model="draft.token"
 						:error="errorOf('token')"
-						:saved="saved.token"
+						:configured="!!saved.tokenConfigured"
 						aria-required="true"
 						hidden-text="The credential is hidden."
 						label="Access token"
@@ -228,7 +228,9 @@
 						<connection-test
 							:key="selectedId ?? ''"
 							:blocked-text="
-								!draft.url || !draft.namespace || !draft.token
+								!draft.url ||
+								!draft.namespace ||
+								!hasSecret(draft.tokenConfigured, draft.token)
 									? 'Complete the cluster destination and access token fields to test the connection.'
 									: undefined
 							"
@@ -455,6 +457,11 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+} from 'components/connections/credentials';
 import { computed, onMounted, Ref, ref } from 'vue';
 import { towerAxios } from 'boot/axios';
 import FieldHelp from 'components/basic/fieldHelp.vue';
@@ -485,7 +492,9 @@ interface KubernetesConnection {
 	enabled: boolean;
 	url: string;
 	namespace: string;
-	token: string;
+	// The change of the token: the saved one is never sent to the browser
+	token?: SecretChange;
+	tokenConfigured?: boolean;
 	// Bases (null: any value), __secretName__, __mode__ (Full or Variable),
 	// __variableName__ and __template__ (the id of an endpoint)
 	items: Array<RuleItem>;
@@ -673,14 +682,14 @@ const {
 		enabled: true,
 		url: '',
 		namespace: '',
-		token: '',
 		items: [],
 	}),
+	secrets: ['token'],
 	changes: (now, then) =>
 		[
 			!same(now.url, then.url),
 			!same(now.namespace, then.namespace),
-			!same(now.token, then.token),
+			secretChanged(now.token),
 		].filter(Boolean).length,
 	errors: (now) => {
 		const result = new Map<string, string>();
@@ -691,8 +700,16 @@ const {
 		}
 		if (!now.namespace) {
 			result.set('namespace', "Namespace can't be empty");
+		} else if (
+			now.namespace.length > 63 ||
+			!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(now.namespace)
+		) {
+			result.set(
+				'namespace',
+				'Use at most 63 lowercase letters, digits and "-", starting and ending with a letter or digit',
+			);
 		}
-		if (!now.token) {
+		if (!hasSecret(now.tokenConfigured, now.token)) {
 			result.set('token', "Access token can't be empty");
 		}
 		return result;
@@ -736,12 +753,14 @@ const itemOptions = computed(() => ({
 	strictAny: true,
 }));
 
-// Only what the test uses: never the definitions
+// Only what the test uses: never the definitions. Without a new token, the
+// backend tests with the saved one of this connection
 const testPayload = computed(() => ({
+	...(draft.value?._id ? { _id: draft.value._id } : {}),
 	system: 'KubernetesConnection',
 	url: draft.value?.url ?? '',
 	namespace: draft.value?.namespace ?? '',
-	token: draft.value?.token ?? '',
+	...(draft.value?.token ? { token: draft.value.token } : {}),
 }));
 
 /**

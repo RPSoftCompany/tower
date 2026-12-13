@@ -625,9 +625,18 @@ export class ConfigurationsService implements OnModuleInit {
         ),
       );
 
+      // Destinations are settings of connections, which only admins can read
+      const admin = userRoles.includes('admin');
       return {
         ...out.saved.toJSON(),
-        __delivery: plan?.operations.map((el) => ({ ...el.result })),
+        __delivery: plan?.operations.map((el) =>
+          admin
+            ? { ...el.result }
+            : {
+                integration: el.result.integration,
+                outcome: el.result.outcome,
+              },
+        ),
       } as Configuration;
     } finally {
       await session.endSession();

@@ -230,7 +230,7 @@
 					</div>
 					<field-help
 						:text="
-							saved.clientSecret
+							saved.clientSecretConfigured
 								? undefined
 								: 'Use the client secret value, not its identifier.'
 						"
@@ -241,7 +241,7 @@
 								aria-required="true"
 								v-model="draft.clientSecret"
 								:error="errorOf('clientSecret')"
-								:saved="saved.clientSecret"
+								:configured="!!saved.clientSecretConfigured"
 								hidden-text="The credential is hidden."
 								label="Client secret"
 								noun="secret"
@@ -313,6 +313,11 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+} from 'components/connections/credentials';
 import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed } from 'vue';
 import SavePanel from 'components/basic/savePanel.vue';
@@ -342,7 +347,9 @@ interface AzureConnection {
 	enabled: boolean;
 	tenantId: string;
 	clientId: string;
-	clientSecret: string;
+	// The change of the secret: the saved one is never sent to the browser
+	clientSecret?: SecretChange;
+	clientSecretConfigured?: boolean;
 	vaultName: string;
 	url: string;
 	items: Array<RuleItem>;
@@ -420,15 +427,15 @@ const {
 		enabled: true,
 		tenantId: '',
 		clientId: '',
-		clientSecret: '',
 		vaultName: '',
 		url: '',
 		items: [],
 	}),
+	secrets: ['clientSecret'],
 	changes: (now, then) =>
-		(['vaultName', 'url', 'tenantId', 'clientId', 'clientSecret'] as const)
+		(['vaultName', 'url', 'tenantId', 'clientId'] as const)
 			.map((field) => !same(now[field], then[field]))
-			.filter(Boolean).length,
+			.filter(Boolean).length + (secretChanged(now.clientSecret) ? 1 : 0),
 	errors: (now) => {
 		const result = new Map<string, string>();
 		if (!now.vaultName) {
@@ -443,7 +450,7 @@ const {
 		if (!now.clientId) {
 			result.set('clientId', "Application (client) ID can't be empty");
 		}
-		if (!now.clientSecret) {
+		if (!hasSecret(now.clientSecretConfigured, now.clientSecret)) {
 			result.set('clientSecret', "Client secret can't be empty");
 		}
 		return result;
@@ -473,7 +480,8 @@ const secretKept = computed(
 		!!draft.value &&
 		(!same(draft.value.tenantId, saved.value.tenantId) ||
 			!same(draft.value.clientId, saved.value.clientId)) &&
-		same(draft.value.clientSecret, saved.value.clientSecret),
+		!secretChanged(draft.value.clientSecret) &&
+		!!saved.value.clientSecretConfigured,
 );
 
 const testBlocked = computed(
@@ -481,15 +489,19 @@ const testBlocked = computed(
 		!draft.value?.url ||
 		!draft.value.tenantId ||
 		!draft.value.clientId ||
-		!draft.value.clientSecret,
+		!hasSecret(draft.value.clientSecretConfigured, draft.value.clientSecret),
 );
 
+// Without a new secret, the backend tests with the saved one of this connection
 const testPayload = computed(() => ({
+	...(draft.value?._id ? { _id: draft.value._id } : {}),
 	system: 'AzureConnection',
 	url: draft.value?.url,
 	vaultName: draft.value?.vaultName,
 	tenantId: draft.value?.tenantId,
 	clientId: draft.value?.clientId,
-	clientSecret: draft.value?.clientSecret,
+	...(draft.value?.clientSecret
+		? { clientSecret: draft.value.clientSecret }
+		: {}),
 }));
 </script>

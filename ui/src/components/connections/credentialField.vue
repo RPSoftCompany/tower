@@ -16,9 +16,34 @@
   - along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
   -->
 <template>
-	<!-- A saved credential is not shown: it can only be replaced -->
+	<!-- A saved credential is never in the browser: it can be replaced, or
+	     removed where the connection works without it -->
 	<div class="tower-credential">
-		<div v-if="saved && !replacing" class="tower-credential__configured">
+		<div
+			v-if="configured && modelValue === null"
+			class="tower-credential__configured"
+		>
+			<q-icon
+				class="tower-credential__icon"
+				name="sym_o_key_off"
+				size="1.125rem"
+			/>
+			<div class="tw:flex-1 tw:min-w-0">
+				<div class="tower-credential__title">{{ label }} removed</div>
+				<div class="tower-pending tw:mt-0">Removed when you save</div>
+			</div>
+			<q-btn
+				:label="`Keep the ${noun}`"
+				class="tower-btn-secondary"
+				flat
+				no-caps
+				@click="emit('update:modelValue', undefined)"
+			/>
+		</div>
+		<div
+			v-else-if="configured && !replacing"
+			class="tower-credential__configured"
+		>
 			<q-icon class="tower-credential__icon" name="sym_o_key" size="1.125rem" />
 			<div class="tw:flex-1 tw:min-w-0">
 				<div class="tower-credential__title">{{ label }} configured</div>
@@ -30,6 +55,14 @@
 				flat
 				no-caps
 				@click="startReplace"
+			/>
+			<q-btn
+				v-if="removable"
+				:label="`Remove ${noun}`"
+				class="tower-btn-secondary"
+				flat
+				no-caps
+				@click="emit('update:modelValue', null)"
 			/>
 		</div>
 		<template v-else>
@@ -43,7 +76,7 @@
 				:error="!!error"
 				:error-message="error"
 				:label="label"
-				:model-value="saved ? entry : modelValue"
+				:model-value="modelValue ?? ''"
 				:type="multiline ? 'textarea' : visible ? 'text' : 'password'"
 				autocomplete="new-password"
 				class="tower-mono-input"
@@ -51,7 +84,7 @@
 				outlined
 				spellcheck="false"
 				@blur="emit('blur')"
-				@update:model-value="update(String($event ?? ''))"
+				@update:model-value="emit('update:modelValue', String($event ?? ''))"
 			>
 				<template #append>
 					<q-btn
@@ -64,8 +97,8 @@
 					/>
 				</template>
 			</q-input>
-			<div v-if="saved" class="tower-credential__replace">
-				<span v-if="modelValue !== saved" class="tower-pending tw:mt-0"
+			<div v-if="configured" class="tower-credential__replace">
+				<span v-if="modelValue" class="tower-pending tw:mt-0"
 					>Replacement pending</span
 				>
 				<span v-else :id="noteId" class="tower-credential__text"
@@ -89,14 +122,18 @@ import { computed, nextTick, Ref, ref, useAttrs, useId, watch } from 'vue';
 import { QInput } from 'quasar';
 
 const props = defineProps<{
+	// The change: undefined keeps the saved one, a text replaces it, null
+	// removes it
 	modelValue: string | null | undefined;
-	// The value saved now, never shown
-	saved: string | null | undefined;
+	// A credential is saved; its value is never sent to the browser
+	configured: boolean;
 	label: string;
 	// Used in "Replace key"
 	noun: string;
 	hiddenText: string;
 	multiline?: boolean;
+	// The connection works without it
+	removable?: boolean;
 	error?: string | undefined;
 }>();
 
@@ -113,30 +150,18 @@ const describedBy = computed(
 	() =>
 		[
 			attrs['aria-describedby'],
-			props.saved && props.modelValue === props.saved ? noteId : undefined,
+			props.configured && !props.modelValue ? noteId : undefined,
 		]
 			.filter(Boolean)
 			.join(' ') || undefined,
 );
 
 const replacing = ref(false);
-const entry = ref('');
 const visible = ref(false);
 const input: Ref<QInput | null> = ref(null);
 
-const update = (value: string) => {
-	if (props.saved) {
-		entry.value = value;
-		// Nothing typed yet: the saved one stays
-		emit('update:modelValue', value || props.saved);
-	} else {
-		emit('update:modelValue', value);
-	}
-};
-
 const startReplace = async () => {
 	replacing.value = true;
-	entry.value = '';
 	visible.value = false;
 	await nextTick();
 	input.value?.focus();
@@ -144,25 +169,18 @@ const startReplace = async () => {
 
 const cancelReplace = () => {
 	replacing.value = false;
-	entry.value = '';
-	emit('update:modelValue', props.saved);
-};
-
-const reset = () => {
-	replacing.value = false;
-	entry.value = '';
 	visible.value = false;
+	// Nothing typed is kept in the page
+	emit('update:modelValue', undefined);
 };
 
-// Another connection, or the replacement was saved
-watch(() => props.saved, reset);
-
-// The replacement was discarded
+// Saved, discarded, or another connection: the saved credential stays
 watch(
-	() => props.modelValue,
-	(value) => {
-		if (value === props.saved && entry.value && entry.value !== value) {
-			reset();
+	() => [props.modelValue, props.configured],
+	([value]) => {
+		if (value === undefined) {
+			replacing.value = false;
+			visible.value = false;
 		}
 	},
 );

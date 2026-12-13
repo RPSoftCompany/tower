@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -20,9 +21,9 @@ import { filterTranslator } from '../../helpers/filterTranslator';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Connection, ConnectionDocument } from './connections.schema';
-import { LDAP, LDAPConnectionDocument } from './ldapConnection.schema';
+import { LDAP } from './ldapConnection.schema';
 import { SCP } from './ScpConnection.schema';
-import { Vault, VaultConnectionDocument } from './VaultConnection.schema';
+import { Vault } from './VaultConnection.schema';
 import sftp from 'ssh2-sftp-client';
 import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
@@ -52,7 +53,14 @@ import { AzureConnection } from './AzureConnection.schema';
 import { ClientSecretCredential } from '@azure/identity';
 import { SecretClient } from '@azure/keyvault-secrets';
 import { KubernetesConnection } from './KubernetesConnection.schema';
-import { isEmpty } from 'lodash';
+import {
+  applySecret,
+  mergeVaultTokens,
+  publicConnection,
+  SECRET_FIELDS,
+  secretsOfNew,
+  withoutSecrets,
+} from './credentials';
 import { Audit } from '../audits/audits.schema';
 import {
   configurationBasesOf,
@@ -69,6 +77,40 @@ import {
   matchesKubernetesDefinition,
   matchesScpUpload,
 } from './delivery';
+
+// Fields of each connection, other than credentials, that a request changes
+const UPDATABLE_FIELDS: Record<string, string[]> = {
+  LDAP: [
+    'enabled',
+    'bindDN',
+    'defaultGroups',
+    'url',
+    'displayAttribute',
+    'usernameAttribute',
+    'searchBase',
+  ],
+  Vault: ['enabled', 'url', 'useGlobalToken'],
+  SCP: ['enabled', 'authType', 'username', 'host', 'port', 'hostKey'],
+  AWSConnection: [
+    'enabled',
+    'region',
+    'authType',
+    'accessKeyId',
+    'roleArn',
+    'webIdentityTokenFile',
+    'roleSessionName',
+  ],
+  AzureConnection: ['enabled', 'tenantId', 'clientId', 'vaultName', 'url'],
+  KubernetesConnection: ['enabled', 'url', 'namespace'],
+};
+
+// Connections with definitions matched against configurations
+const ITEM_SYSTEMS = [
+  SCP.name,
+  AWSConnection.name,
+  AzureConnection.name,
+  KubernetesConnection.name,
+];
 
 @Injectable()
 export class ConnectionsService implements OnModuleInit {
@@ -153,14 +195,8 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Handles the upsert operation for various types of system connections. This method updates an existing
-   * connection if an ID is provided or creates a new connection if no ID is specified. It supports
-   * connections for LDAP, Vault, SCP, AWS, Azure, and Kubernetes systems.
-   *
-   * @param {CreateLDAPConnectionDto | CreateSCPConnectionDto | CreateVaultConnectionDto | CreateAWSConnectionDto | CreateAzureConnectionDto | CreateKubernetesConnectionDto} createConnectionDto
-   * Object containing the necessary details to either create or update a connection. The type of connection is determined by the provided system property.
-   * @return {Promise<LDAPConnectionDocument | VaultConnectionDocument | SCPConnectionDocument | AWSConnectionDocument | AzureConnectionDocument | KubernetesConnectionDocument>}
-   * Returns a Promise resolving to the saved or updated connection document for the respective system. Throws an exception if the system name or details are invalid.
+   * Creates a connection, or changes one: only the fields given are changed.
+   * Credentials are write-only, see credentials.ts.
    */
   async upsert(
     createConnectionDto:
@@ -171,164 +207,79 @@ export class ConnectionsService implements OnModuleInit {
       | CreateAzureConnectionDto
       | CreateKubernetesConnectionDto,
   ) {
-    if (!!createConnectionDto._id) {
-      if (createConnectionDto.system === 'LDAP') {
-        const ldapConnection = createConnectionDto as CreateLDAPConnectionDto;
+    const values: any = createConnectionDto ?? {};
+    const fields = UPDATABLE_FIELDS[values.system];
 
-        const existingConnection: LDAPConnectionDocument =
-          await this.connectionModel.findOne({
-            system: LDAP.name,
-          });
-
-        this.assignProvided(existingConnection, ldapConnection, [
-          'enabled',
-          'bindCredentials',
-          'bindDN',
-          'defaultGroups',
-          'url',
-          'displayAttribute',
-          'usernameAttribute',
-          'searchBase',
-        ]);
-
-        return await existingConnection.save();
-      } else if (createConnectionDto.system === Vault.name) {
-        const VaultConnection = createConnectionDto as CreateVaultConnectionDto;
-
-        const existingConnection: VaultConnectionDocument =
-          await this.connectionModel.findOne({
-            system: 'Vault',
-          });
-
-        this.assignProvided(existingConnection, VaultConnection, [
-          'enabled',
-          'url',
-          'globalToken',
-          'useGlobalToken',
-          'tokens',
-        ]);
-
-        return await existingConnection.save();
-      } else if (createConnectionDto.system === SCP.name) {
-        const SCPConnection = createConnectionDto as CreateSCPConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          SCPConnection._id,
-        );
-
-        if (existingConnection && existingConnection.system === SCP.name) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(SCPConnection[key])) {
-              existingConnection[key] = SCPConnection[key];
-            }
-          }
-
-          this.assignProvided(existingConnection, SCPConnection, [
-            'port',
-            'hostKey',
-          ]);
-
-          // It belonged to a different server
-          if (
-            (existingConnection.isModified('host') ||
-              existingConnection.isModified('port')) &&
-            !existingConnection.isModified('hostKey')
-          ) {
-            existingConnection.set('hostKey', '');
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else if (createConnectionDto.system === AWSConnection.name) {
-        const AWSConn = createConnectionDto as CreateAWSConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          AWSConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === AWSConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(AWSConn[key])) {
-              existingConnection[key] = AWSConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else if (createConnectionDto.system === AzureConnection.name) {
-        const AzureConn = createConnectionDto as CreateAzureConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          AzureConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === AzureConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(AzureConn[key])) {
-              existingConnection[key] = AzureConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else if (createConnectionDto.system === KubernetesConnection.name) {
-        const KubernetesConn =
-          createConnectionDto as CreateKubernetesConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          KubernetesConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === KubernetesConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(KubernetesConn[key])) {
-              existingConnection[key] = KubernetesConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else {
-        throw new BadRequestException('Invalid system name');
-      }
-    } else if (createConnectionDto.system === SCP.name) {
-      const SCPConnection = createConnectionDto as CreateSCPConnectionDto;
-      return await this.connectionModel.create(SCPConnection);
-    } else if (createConnectionDto.system === AWSConnection.name) {
-      const AWSConnection = createConnectionDto as CreateAWSConnectionDto;
-      return await this.connectionModel.create(AWSConnection);
-    } else if (createConnectionDto.system === AzureConnection.name) {
-      const AzureConnection = createConnectionDto as CreateAzureConnectionDto;
-      return await this.connectionModel.create(AzureConnection);
-    } else if (createConnectionDto.system === KubernetesConnection.name) {
-      const kubernetesConnection =
-        createConnectionDto as CreateKubernetesConnectionDto;
-      return await this.connectionModel.create(kubernetesConnection);
+    if (!fields) {
+      throw new BadRequestException(
+        values._id ? 'Invalid system name' : 'Invalid connection details',
+      );
     }
 
-    throw new BadRequestException('Invalid connection details');
+    if (values.system === KubernetesConnection.name) {
+      const namespaceError = kubernetesNamespaceError(values.namespace);
+      if (namespaceError && (!values._id || values.namespace !== undefined)) {
+        throw new BadRequestException(namespaceError);
+      }
+    }
+
+    if (!values._id) {
+      // LDAP and Vault exist always, they are only changed
+      if ([LDAP.name, Vault.name].includes(values.system)) {
+        throw new BadRequestException('Invalid connection details');
+      }
+
+      return publicConnection(
+        await this.connectionModel.create(secretsOfNew(values)),
+      );
+    }
+
+    // There is one LDAP and one Vault connection, the others are found by id
+    const existingConnection: any = [LDAP.name, Vault.name].includes(
+      values.system,
+    )
+      ? await this.connectionModel.findOne({ system: values.system })
+      : await this.connectionModel.findById(values._id);
+
+    if (!existingConnection || existingConnection.system !== values.system) {
+      throw new BadRequestException('Invalid system id');
+    }
+
+    this.assignProvided(existingConnection, values, fields);
+
+    // An empty list is not saved, a connection keeps at least one rule
+    if (
+      ITEM_SYSTEMS.includes(values.system) &&
+      Array.isArray(values.items) &&
+      values.items.length > 0
+    ) {
+      existingConnection.set('items', values.items);
+    }
+
+    for (const field of SECRET_FIELDS[values.system]) {
+      applySecret(existingConnection, values, field);
+    }
+
+    if (values.system === Vault.name && values.tokens !== undefined) {
+      existingConnection.set(
+        'tokens',
+        mergeVaultTokens(existingConnection.tokens, values.tokens),
+      );
+    }
+
+    if (
+      values.system === SCP.name &&
+      (existingConnection.isModified('host') ||
+        existingConnection.isModified('port')) &&
+      !existingConnection.isModified('hostKey')
+    ) {
+      // It belonged to a different server
+      existingConnection.set('hostKey', '');
+    }
+
+    return publicConnection(await existingConnection.save());
   }
 
-  /**
-   * Changes only the fields which were provided in the request.
-   */
   private assignProvided(connection: any, values: any, fields: string[]) {
     for (const field of fields) {
       if (values[field] !== undefined) {
@@ -343,10 +294,14 @@ export class ConnectionsService implements OnModuleInit {
    * @param {Statement} [filter] - Optional filter criteria used to query and refine the retrieved connections.
    * @return {Promise<Array<Connection | LDAP | SCP | Vault>>} A promise that resolves to an array containing the resulting connections.
    */
-  find(filter?: Statement): Promise<Array<Connection | LDAP | SCP | Vault>> {
+  /**
+   * Connections without their credentials.
+   */
+  async find(filter?: Statement): Promise<Array<any>> {
     const newFilter = filterTranslator(filter);
+    const projected = Object.keys(newFilter.fields ?? {}).length > 0;
 
-    return this.connectionModel.find(
+    const connections = await this.connectionModel.find(
       newFilter.where,
       newFilter.fields as ProjectionType<any>,
       {
@@ -355,6 +310,8 @@ export class ConnectionsService implements OnModuleInit {
         skip: newFilter.skip,
       },
     );
+
+    return connections.map((el) => publicConnection(el, projected));
   }
 
   /**
@@ -370,7 +327,7 @@ export class ConnectionsService implements OnModuleInit {
     });
 
     if (connection.length > 0) {
-      return connection[0];
+      return publicConnection(connection[0]);
     }
 
     return {};
@@ -408,7 +365,66 @@ export class ConnectionsService implements OnModuleInit {
    * Tests the connection for a given connection type and corresponding connection details.
    *
    * @param {string} type - The type of connection to test. It should be one of the following: 'LDAP', '*/
-  async testConnection(
+  /**
+   * Tests a connection, which may not be saved yet. With the _id of a saved
+   * connection of the same type, the credentials left out are the saved ones:
+   * the browser never has them. Nothing is saved, the credentials are not in
+   * the answer or in its errors.
+   */
+  async testConnection(type: string, body?: any) {
+    if (!SECRET_FIELDS[type]) {
+      throw new BadRequestException('Invalid connection type');
+    }
+    if (!body || typeof body !== 'object') {
+      throw new BadRequestException('Connection not provided');
+    }
+
+    const connection = { ...body };
+    if (body._id) {
+      const [stored]: any[] = Types.ObjectId.isValid(`${body._id}`)
+        ? await this.connectionModel.find({
+            _id: new Types.ObjectId(`${body._id}`),
+          })
+        : [];
+
+      if (!stored || stored.system !== type) {
+        throw new BadRequestException('Invalid system id');
+      }
+
+      for (const field of SECRET_FIELDS[type]) {
+        if (connection[field] === undefined) {
+          connection[field] = stored[field];
+        }
+      }
+
+      // The saved server, only if it is the one tested
+      if (
+        type === SCP.name &&
+        connection.hostKey === undefined &&
+        connection.host === stored.host &&
+        Number(connection.port ?? 22) === Number(stored.port ?? 22)
+      ) {
+        connection.hostKey = stored.hostKey;
+      }
+    }
+
+    const secrets = SECRET_FIELDS[type].map((field) => connection[field]);
+    try {
+      await this.testWith(type, connection);
+    } catch (e) {
+      if (e instanceof HttpException) {
+        throw new HttpException(
+          withoutSecrets(e.message, secrets),
+          e.getStatus(),
+        );
+      }
+      throw new ServiceUnavailableException(
+        withoutSecrets(e?.message, secrets),
+      );
+    }
+  }
+
+  private async testWith(
     type: string,
     body?:
       | LDAP

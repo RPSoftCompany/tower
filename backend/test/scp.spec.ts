@@ -145,11 +145,12 @@ describe('SCP', () => {
   });
 
   it('test of a connection checks the server', async () => {
-    const test = (port: number) =>
-      service.testConnection('SCP', {
-        ...connection(port, hostKey),
-        password: 'p',
-      });
+    // A draft, not saved: tested with the credentials it carries
+    const test = (port: number) => {
+      const draft: any = connection(port, hostKey);
+      delete draft._id;
+      return service.testConnection('SCP', { ...draft, password: 'p' });
+    };
     await test(first.port);
     await expect(test(second.port)).rejects.toThrow('is different');
   });
@@ -159,7 +160,11 @@ it('only provided fields of a connection are changed', async () => {
   const set = jest.fn();
   const service: any = Object.create(ConnectionsService.prototype);
   service.connectionModel = {
-    findOne: async () => ({ set, save: async () => 'saved' }),
+    findOne: async () => ({
+      system: 'LDAP',
+      set,
+      save: async () => ({ toObject: () => ({ system: 'LDAP' }) }),
+    }),
   };
   await service.upsert({ _id: 'id', system: 'LDAP', enabled: false });
   expect(set.mock.calls).toEqual([['enabled', false]]);

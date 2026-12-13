@@ -265,6 +265,20 @@ Tailwind 4 needs Chrome or Edge 111, Firefox 128 or Safari 16.4.
 - Every field's message is 12 px, wraps, and pushes the next field down
   instead of overlapping it.
 
+## Configuration delivery
+
+After a save, the configuration page shows what saving started
+(`delivery-notice`, above the variables) until it is dismissed or another
+configuration is opened; the toast still says the configuration was saved.
+"Version #n saved", a status line ("1 delivery started, 1 not sent."), then
+one line per delivery: integration, destination (admins only) and state:
+Started, Not sent with the reason known before sending (such as a Secret name
+that is not valid), or Skipped for a disabled connection. Deliveries run after
+the save, so their outcome is not known here: the notice says they are
+recorded in the audit log, with a link to Settings › Logs for admins. A notice
+with something not sent uses the warning colour and icon; the text says it
+too.
+
 ## Archive and Time archive
 
 Same layout as the configuration page: title and description, the selector
@@ -416,7 +430,14 @@ a note on what the order means.
 - Deleting a saved base model is confirmed and staged ("Deleted when you
   save", with Undo). Removing an unsaved one needs no confirmation.
 - Saving with deletions or reordered saved levels shows the previous and the
-  updated order first.
+  updated order first. When base models are added or deleted, the same review
+  lists "Effect on connections", worked out from the saved connections as the
+  backend matches them: Kubernetes Secret definitions and SCP uploads that
+  will match no configuration, Secrets Manager and Key Vault rules that apply
+  to any value of a new base, definitions whose limit on a deleted base no
+  longer applies, Secret names that use a deleted base, and Vault tokens no
+  longer used. If the connections cannot be read, it says the effect could not
+  be checked. The review then opens for additions too.
 
 Deviations from the Base models specification:
 
@@ -620,9 +641,17 @@ logic.
 - Activation (`connection-activation`) is a section with a switch on the
   right and a state line: "Enabled" or "Disabled" when it matches what is
   saved, "Enabled when you save" or "Disabled when you save" when it does not.
-- Credentials (`secret-input`) are masked, with a button that shows or hides
-  the value. Showing a value is not a change. The field keeps its own label as
-  its accessible name, so the button does not become part of it.
+- Credentials are write-only: the backend never sends a saved one to the
+  page, only whether one is configured. `credential-field` shows "<Label>
+  configured" with Replace (and Remove where the connection works without
+  it, such as the LDAP password or the Vault shared token). Replacing opens an
+  empty field, "Replacement pending" once something is typed, with Cancel
+  replacement; Remove shows "Removed when you save" with Keep. Only a value
+  typed in the page can be shown, with the button that shows or hides it;
+  showing is not a change. The field keeps its own label as its accessible
+  name, so the button does not become part of it. A credential not changed is
+  not sent when saving, and a test of a saved connection sends its id
+  instead, so the backend uses the saved credential.
 - Test connection (`connection-test`) is a row at the end of the section with
   the fields it uses. Its description says what the test checks and what it
   does not. The result appears below the row, announced to screen readers:
@@ -639,13 +668,11 @@ Deviations from the Connections specification:
 
 - Fields stay editable and testable while a connection is disabled; the old
   LDAP page locked them. A disabled connection is still configured.
-- The backend sends saved credentials to the page decrypted, as it did
-  before, so showing a value reads nothing new from the server. Keeping
-  credentials out of the browser is a backend change.
 - Default LDAP user groups stay a multi-select: LDAP users can be given
   several groups.
-- Kubernetes has no activation switch, because the backend has none for it
-  (see Kubernetes).
+- SCP, Secrets Manager, Key Vault and Kubernetes have no activation switch:
+  the pages save `enabled: true`, and the backend skips only connections
+  saved with `enabled: false` through the API.
 - Settings is only for administrators, so there is no read-only state.
 
 ### Vault
@@ -673,9 +700,10 @@ Deviations from the Connections specification:
 
 Deviations from the Vault specification:
 
-- The backend sends saved tokens to the page decrypted (see Connections), so
-  the table shows a fixed mask for a token that is there and "No token" for
-  an empty one; the shared token keeps its reveal button.
+- Saved tokens never reach the page (see Connections): the table shows a
+  fixed mask for a token that is configured, and the shared token is a
+  `credential-field` with Replace and Remove. A token assignment saved
+  without a change is sent without its token, so the backend keeps it.
 - No read-only state: Settings is only for administrators.
 - No base value is preselected and nothing is sorted beyond what the backend
   returns: values come in name order, as before.
@@ -693,7 +721,8 @@ Deviations from the Vault specification:
   configured" with Replace; replacing opens an empty field (a text area for
   keys, so line breaks are kept), marked "Replacement pending", with Cancel
   replacement. Switching method keeps the other credential, as the backend
-  does, and says so.
+  does, and says so, with Remove the password (or SSH key) to delete it when
+  saving.
 - Server identity is its own subsection: the fingerprint in monospace, not
   masked, editable as before, with what it means when it is set or empty,
   and Reset fingerprint, confirmed and saved with the other changes. When
@@ -727,8 +756,10 @@ Deviations from the SCP specification:
 - The backend keeps the old list when the list of uploads is empty, so the
   last upload cannot be removed: the page says so and blocks saving. Delete
   the connection instead.
-- The backend sends saved credentials to the page decrypted, so they are in
-  the browser even though the page does not show them.
+- An upload saved without a value for a base (one added later) is marked
+  "Matches no configuration: no value for <base>", and the scope shows "Not
+  set" for that base: the backend matches it with no configuration until a
+  value is chosen.
 - No upload count for a new connection, no overflow menu, no read-only
   state (Settings is only for administrators); deleting a server is
   immediate, after a confirmation, as before.
@@ -775,7 +806,6 @@ Deviations from the Secrets Manager specification:
   specification asks not to keep a second catalog.
 - The backend keeps the old list when the list of rules is empty, so the
   last rule cannot be removed: the page says so and blocks saving.
-- The backend sends the secret access key to the page decrypted.
 - No overlap detection, no read-only state, no overflow menu; deleting is
   immediate, after a confirmation, as before.
 
@@ -807,8 +837,8 @@ Deviations from the Secrets Manager specification:
 Deviations from the Key Vault specification:
 
 - No new URL or ID format checks: the old page only required the fields.
-- The same limits as Secrets Manager: the last rule cannot be removed, the
-  client secret reaches the page decrypted, no overlap detection, no
+- The same limits as Secrets Manager: the last rule cannot be removed, no
+  overlap detection, no
   read-only state, and deleting is immediate after a confirmation.
 
 ### Kubernetes
@@ -826,7 +856,7 @@ Secret definitions as its rules.
   side when there is room), Authentication (the access token in
   `credential-field`, then the test), and Secrets.
 - The test lists the Secrets of the namespace with the token and sends only
-  the URL, namespace and token. It says, before and after a test, that no
+  the URL, namespace and a new token, or the id of the saved connection. It says, before and after a test, that no
   Secret is written and that permission to create or update Secrets is not
   checked.
 - Each Secret definition is a row: the Secret name pattern in mono, or the
@@ -865,8 +895,12 @@ Deviations from the Kubernetes specification and its mockup:
   are shown; the mockup has none.
 - The save bar counts changes ("1 unsaved change") as on the other
   connection pages, instead of naming the kind of change.
-- No new validation: Cluster URL must contain `http://` or `https://`,
-  Namespace and Access token must not be empty, Secret names keep the old
-  rule, and a template definition needs its key and template.
-- The same limits as Secrets Manager: the token reaches the page decrypted,
-  no overlap detection, no read-only state.
+- Validation: Cluster URL must contain `http://` or `https://`, the access
+  token must be configured, Secret names keep the old rule, and a template
+  definition needs its key and template. The namespace must be a valid
+  Kubernetes namespace (at most 63 lowercase letters, digits and "-"), as the
+  backend now requires.
+- The test of a saved connection sends its id and no token; the backend uses
+  the saved one.
+- The same limits as Secrets Manager: no overlap detection, no read-only
+  state.

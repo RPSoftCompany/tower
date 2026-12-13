@@ -106,13 +106,17 @@
 							<code>cn=admin,dc=example,dc=com</code></template
 						>
 					</field-help>
-					<secret-input
+					<credential-field
 						v-model="draft.bindCredentials"
+						:configured="!!saved?.bindCredentialsConfigured"
+						hidden-text="The password is hidden."
 						label="User DN password"
+						noun="password"
+						removable
 					/>
 				</div>
 				<connection-test
-					:payload="draft"
+					:payload="testPayload"
 					:relevant="[draft.url, draft.bindDN, draft.bindCredentials]"
 					description="Signs in to the directory at the URL with the User DN and its password. Users and the mapping are not checked."
 					success-text="The directory accepted the User DN and password."
@@ -205,7 +209,12 @@ import EmptyState from 'components/basic/emptyState.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import ConnectionActivation from 'components/connections/connectionActivation.vue';
 import ConnectionTest from 'components/connections/connectionTest.vue';
-import SecretInput from 'components/connections/secretInput.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+import {
+	SecretChange,
+	secretChanged,
+	withSecrets,
+} from 'components/connections/credentials';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
@@ -214,7 +223,9 @@ import { navigationStore } from 'stores/navigation';
 interface LDAP {
 	enabled: boolean;
 	system: string;
-	bindCredentials: string | null;
+	// The change of the password: the saved one is never sent to the browser
+	bindCredentials?: SecretChange;
+	bindCredentialsConfigured?: boolean | undefined;
 	bindDN: string | null;
 	displayAttribute: string | null;
 	searchBase: string | null;
@@ -228,7 +239,6 @@ const TEXT_FIELDS = [
 	'url',
 	'searchBase',
 	'bindDN',
-	'bindCredentials',
 	'usernameAttribute',
 	'displayAttribute',
 ] as const;
@@ -264,6 +274,11 @@ const copy = (value: LDAP): LDAP => ({
 	defaultGroups: [...value.defaultGroups],
 });
 
+// Without a new password, the backend tests with the saved one
+const testPayload = computed(() =>
+	withSecrets(draft.value ?? {}, ['bindCredentials']),
+);
+
 // An empty field and a missing value are the same
 const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
@@ -277,6 +292,9 @@ const changeCount = computed(() => {
 		(field) => !same(now[field], then[field]),
 	).length;
 	if (now.enabled !== then.enabled) {
+		count++;
+	}
+	if (secretChanged(now.bindCredentials)) {
 		count++;
 	}
 	const groups = [...now.defaultGroups].sort().join('\n');
@@ -302,7 +320,7 @@ const load = async () => {
 		saved.value = {
 			enabled: !!data.enabled,
 			system: 'LDAP',
-			bindCredentials: data.bindCredentials ?? null,
+			bindCredentialsConfigured: !!data.bindCredentialsConfigured,
 			bindDN: data.bindDN ?? null,
 			displayAttribute: data.displayAttribute ?? null,
 			searchBase: data.searchBase ?? null,
@@ -335,8 +353,25 @@ const save = async () => {
 	const snapshot = copy(draft.value);
 	saving.value = true;
 	try {
-		await towerAxios.patch('/connections', snapshot);
-		saved.value = snapshot;
+		const response = await towerAxios.patch(
+			'/connections',
+			withSecrets(snapshot, ['bindCredentials']),
+		);
+		saved.value = {
+			...snapshot,
+			bindCredentials: undefined,
+			bindCredentialsConfigured: !!response.data?.bindCredentialsConfigured,
+		};
+		// The password saved is not kept in the page
+		if (draft.value?.bindCredentials === snapshot.bindCredentials) {
+			draft.value.bindCredentials = undefined;
+		}
+		draft.value = draft.value
+			? {
+					...draft.value,
+					bindCredentialsConfigured: saved.value.bindCredentialsConfigured,
+				}
+			: null;
 		$q.notify({
 			color: 'positive',
 			position: 'top',

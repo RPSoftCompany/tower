@@ -103,6 +103,22 @@
 						Constant variables are inherited along this order, so changing it
 						changes which constants apply to which configurations.
 					</div>
+					<section
+						v-if="impact.length > 0"
+						aria-labelledby="tower-hierarchy-impact-title"
+						class="tower-hierarchy-impact"
+					>
+						<div
+							id="tower-hierarchy-impact-title"
+							class="tower-hierarchy-impact__title"
+						>
+							<q-icon aria-hidden="true" name="sym_o_warning" size="1.125rem" />
+							Effect on connections
+						</div>
+						<ul>
+							<li v-for="line of impact" :key="line">{{ line }}</li>
+						</ul>
+					</section>
 				</q-card-section>
 				<q-card-actions align="right">
 					<q-btn v-close-popup flat label="Cancel" />
@@ -398,6 +414,7 @@ import { AxiosError } from 'axios';
 import { QInput, useQuasar } from 'quasar';
 import { navigationStore } from 'stores/navigation';
 import { moveItem, movedKeys } from 'pages/settings/types/hierarchy';
+import { baseImpact } from 'pages/settings/types/baseImpact';
 
 //====================================================
 // Const
@@ -437,6 +454,8 @@ const chosenIcon = ref('');
 const deleteDialog = ref(false);
 const deleteItem: Ref<DraftBase | null> = ref(null);
 const reviewDialog = ref(false);
+// What the changes do to saved connections
+const impact: Ref<Array<string>> = ref([]);
 
 const saving = ref(false);
 // Base models the user moved, to say which ones were moved
@@ -705,6 +724,23 @@ const updateIcon = () => {
 	}
 };
 
+const impactOfChanges = async () => {
+	const added = draft.value.filter((el) => !el._id).map((el) => el.name);
+	const removed = removedItems.value.map((el) => el.name);
+	if (added.length === 0 && removed.length === 0) {
+		return [];
+	}
+
+	try {
+		const response = await towerAxios.get('/connections');
+		return baseImpact(response.data, added, removed);
+	} catch {
+		return [
+			'What the changes do to connections could not be checked: their definitions may stop matching configurations, or match more of them.',
+		];
+	}
+};
+
 /**
  * Deletes, then saves every base model with its level, as before. Deleting or
  * reordering saved levels is reviewed first.
@@ -714,9 +750,16 @@ const saveBases = async (reviewed: boolean) => {
 		return;
 	}
 
-	if (!reviewed && (removedItems.value.length > 0 || moved.value.size > 0)) {
-		reviewDialog.value = true;
-		return;
+	if (!reviewed) {
+		impact.value = await impactOfChanges();
+		if (
+			removedItems.value.length > 0 ||
+			moved.value.size > 0 ||
+			impact.value.length > 0
+		) {
+			reviewDialog.value = true;
+			return;
+		}
 	}
 
 	saving.value = true;

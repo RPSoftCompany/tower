@@ -180,3 +180,39 @@ test('keeps the changes when saving fails', async ({ page }) => {
 	await expect(row(page, name)).toContainText('New base model');
 	await expect(page.getByText('1 unsaved change')).toBeVisible();
 });
+
+test('says what a new base model does to connections', async ({ page }) => {
+	const token = await getAdminToken();
+	const connection = await api(
+		'PATCH',
+		'/connections',
+		{
+			system: 'KubernetesConnection',
+			enabled: true,
+			url: 'https://k8s.qa.invalid',
+			namespace: 'qa-impact',
+			token: 'qa-token',
+			items: [{ Environment: null, __mode__: 'Full', __secretName__: 'qa' }],
+		},
+		token,
+	);
+	const name = `Qa ${letters()}`;
+
+	try {
+		await open(page);
+		await addBase(page, name);
+		await page.getByRole('button', { name: 'Save changes' }).click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Effect on connections')).toBeVisible();
+		await expect(
+			dialog.getByText(
+				`1 Kubernetes Secret definition will match no configuration until a value, or Any value, is chosen for ${name}.`,
+			),
+		).toBeVisible();
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		expect(await savedNames()).not.toContain(name);
+	} finally {
+		await api('DELETE', `/connections/${connection._id}`, null, token);
+	}
+});

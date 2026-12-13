@@ -19,6 +19,7 @@
 import { computed, nextTick, onMounted, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
+import { withSecrets } from 'components/connections/credentials';
 import { basesStore } from 'stores/bases';
 import { navigationStore } from 'stores/navigation';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
@@ -53,6 +54,8 @@ export interface RuleConnectionOptions<T extends RuleConnection> {
 	normalize?: (connection: T) => T;
 	// The number of changed fields, rules aside
 	changes: (now: T, then: T) => number;
+	// Credentials, write-only: one not changed is not sent
+	secrets?: Array<string>;
 	errors: (now: T) => Map<string, string>;
 	title: (connection: T | null) => string;
 	// Values the search matches; never secrets
@@ -330,7 +333,7 @@ export const useRuleConnections = <T extends RuleConnection>(
 		saving.value = true;
 		try {
 			const response = await towerAxios.patch('/connections', {
-				...now,
+				...withSecrets(now, options.secrets ?? []),
 				items: activeRules.value.map(toItem),
 			});
 			const id = `${response.data?._id ?? now._id ?? ''}`;

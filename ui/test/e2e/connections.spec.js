@@ -123,6 +123,15 @@ test('saves and discards LDAP changes', async ({ page }) => {
 	await expect(saveBar(page)).toBeHidden();
 });
 
+// The body of the next save of a connection: the API never returns credentials
+const savedBody = async (page, save) => {
+	const request = page.waitForRequest(
+		(el) => el.method() === 'PATCH' && /\/connections$/.test(el.url()),
+	);
+	await save();
+	return (await request).postDataJSON();
+};
+
 const vaultOf = async (token) =>
 	(await connectionsOf(token)).find((el) => el.system === 'Vault');
 
@@ -141,7 +150,7 @@ const openVault = async (page, tokens = []) => {
 		{
 			...vault,
 			useGlobalToken: false,
-			globalToken: '',
+			globalToken: null,
 			tokens: tokens.map((value, index) => ({
 				base,
 				name: values[index],
@@ -159,6 +168,9 @@ const openVault = async (page, tokens = []) => {
 test('adds a Vault token with the inline form', async ({ page }) => {
 	const { token, base, values } = await openVault(page, ['qa-saved']);
 	await expect(page.getByText('1 configured token')).toBeVisible();
+	// Saved: shown as configured, never with its value
+	await expect(page.getByLabel('Token configured')).toHaveCount(1);
+	await expect(page.getByText('No token', { exact: true })).toBeHidden();
 
 	await page.getByRole('button', { name: 'Add token' }).click();
 	await expect(
@@ -186,11 +198,18 @@ test('adds a Vault token with the inline form', async ({ page }) => {
 	await expect(page.getByText('New token', { exact: true })).toBeVisible();
 	await expect(page.getByText('qa-new')).toBeHidden();
 
-	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	const sent = await savedBody(page, () =>
+		saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+	);
 	await expect(saveBar(page)).toBeHidden();
+	// The saved token is left out, so the backend keeps it
+	expect(sent.tokens).toEqual([
+		{ base, name: values[0] },
+		{ base, name: values[1], token: 'qa-new' },
+	]);
 	expect((await vaultOf(token)).tokens).toEqual([
-		expect.objectContaining({ base, name: values[0], token: 'qa-saved' }),
-		expect.objectContaining({ base, name: values[1], token: 'qa-new' }),
+		{ base, name: values[0], tokenConfigured: true },
+		{ base, name: values[1], tokenConfigured: true },
 	]);
 });
 
@@ -231,10 +250,15 @@ test('replaces and removes Vault tokens until saved', async ({ page }) => {
 		})
 		.click();
 
-	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	const sent = await savedBody(page, () =>
+		saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+	);
 	await expect(saveBar(page)).toBeHidden();
+	expect(sent.tokens).toEqual([
+		{ base, name: values[0], token: 'qa-replaced' },
+	]);
 	expect((await vaultOf(token)).tokens).toEqual([
-		expect.objectContaining({ base, name: values[0], token: 'qa-replaced' }),
+		{ base, name: values[0], tokenConfigured: true },
 	]);
 });
 
@@ -245,20 +269,24 @@ test('keeps the tokens of the other mode', async ({ page }) => {
 	await expect(page.getByText('Changes when you save')).toBeVisible();
 	await expect(page.getByText('No token configured.')).toBeVisible();
 	await page.getByLabel('Vault token', { exact: true }).fill('qa-shared');
-	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+	const sent = await savedBody(page, () =>
+		saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+	);
 	await expect(saveBar(page)).toBeHidden();
+	expect(sent.globalToken).toBe('qa-shared');
 
 	const vault = await vaultOf(token);
 	expect(vault.useGlobalToken).toBe(true);
-	expect(vault.globalToken).toBe('qa-shared');
+	expect(vault.globalTokenConfigured).toBe(true);
+	expect('globalToken' in vault).toBe(false);
 	expect(vault.tokens).toHaveLength(1);
 
 	await page.getByRole('radio', { name: /^Per-base-value tokens/ }).click();
 	await expect(page.getByText('1 configured token')).toBeVisible();
 	await saveBar(page).getByRole('button', { name: 'Discard' }).click();
-	await expect(page.getByLabel('Vault token', { exact: true })).toHaveValue(
-		'qa-shared',
-	);
+	// Saved: it can be replaced, never shown
+	await expect(page.getByText('Vault token configured')).toBeVisible();
+	await expect(page.getByText('qa-shared')).toBeHidden();
 });
 
 test('says what a Vault test does not check', async ({ page }) => {
@@ -406,12 +434,16 @@ test.describe('Kubernetes', () => {
 			page.getByText(/Written to the Secret qa-config in namespace qa-create/),
 		).toBeVisible();
 
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			page.getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(page.getByText('Unsaved changes')).toBeHidden();
+		expect(sent.token).toBe('qa-token');
 
 		const [saved] = await k8sOf(await getAdminToken());
 		expect(saved.namespace).toBe('qa-create');
-		expect(saved.token).toBe('qa-token');
+		expect(saved.tokenConfigured).toBe(true);
+		expect('token' in saved).toBe(false);
 		expect(saved.items).toHaveLength(1);
 		const [item] = saved.items;
 		expect(item.__secretName__).toBe('qa-config');
@@ -429,12 +461,35 @@ test.describe('Kubernetes', () => {
 		await expect(page.getByText('Access token configured')).toBeVisible();
 		await expect(page.getByText('qa-token')).toBeHidden();
 		await page.getByLabel('Namespace').fill('qa-kept');
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			page.getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(page.getByText('Unsaved changes')).toBeHidden();
+		// Left out, so the backend keeps the saved one
+		expect('token' in sent).toBe(false);
 
 		const [saved] = await k8sOf(await getAdminToken());
 		expect(saved.namespace).toBe('qa-kept');
-		expect(saved.token).toBe('qa-token');
+		expect(saved.tokenConfigured).toBe(true);
+	});
+
+	test('tests a saved connection with its saved token', async ({ page }) => {
+		await seed('qa-stored');
+		await open(page, 'qa-stored');
+
+		let body;
+		await page.route(
+			'**/connections/testConnection?type=KubernetesConnection',
+			(route) => {
+				body = route.request().postDataJSON();
+				return route.fulfill({ status: 204 });
+			},
+		);
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(page.getByText('Connection test successful')).toBeVisible();
+		// The backend uses the saved token of this connection
+		expect(body._id).toBeTruthy();
+		expect('token' in body).toBe(false);
 	});
 
 	test('a template definition needs its key and template', async ({ page }) => {
@@ -594,6 +649,23 @@ test.describe('SCP', () => {
 		).toBeVisible();
 	};
 
+	test('marks an upload saved without a value for a base', async ({ page }) => {
+		// Saved before the base existed: the backend matches it with nothing
+		const old = item('/tmp/qa-old.json');
+		delete old[bases[0].name];
+		await seed('qa-old.example.com', { items: [old] });
+		await open(page);
+		await page.locator('.tower-entity-item', { hasText: 'qa-old' }).click();
+
+		const upload = page.locator('.tower-upload').first();
+		await expect(
+			upload.getByText(
+				`Matches no configuration: no value for ${bases[0].name}`,
+			),
+		).toBeVisible();
+		await expect(upload.getByText(`${bases[0].name}: Not set`)).toBeVisible();
+	});
+
 	test('adds a server with an upload', async ({ page }) => {
 		const token = await getAdminToken();
 		await open(page);
@@ -675,11 +747,16 @@ test.describe('SCP', () => {
 		await expect(
 			page.getByText('Fingerprint reset when you save'),
 		).toBeVisible();
-		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(saveBar(page)).toBeHidden();
+		// The replacement was cancelled: the saved key is left out and kept
+		expect('key' in sent).toBe(false);
 		const [saved] = await scpOf(token);
 		expect(saved.hostKey).toBeFalsy();
-		expect(saved.key).toBe('qa-key');
+		expect(saved.keyConfigured).toBe(true);
+		expect('key' in saved).toBe(false);
 	});
 
 	test('stages upload removal and asks before switching', async ({ page }) => {
@@ -832,12 +909,16 @@ test.describe('Secrets Manager', () => {
 			visible: bases.length > 1,
 		});
 
-		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(page.getByText('Connection saved successfully')).toBeVisible();
 		await expect(saveBar(page)).toBeHidden();
+		expect(sent.secretAccessKey).toBe('qa-new-secret');
 		const [saved] = await awsOf(token);
 		expect(saved.region).toBe('eu-central-1');
-		expect(saved.secretAccessKey).toBe('qa-new-secret');
+		expect(saved.secretAccessKeyConfigured).toBe(true);
+		expect('secretAccessKey' in saved).toBe(false);
 		expect(saved.items).toEqual([{ [bases[0].name]: valueOf(bases[0]) }]);
 		await expect(item(page, '…0001')).toHaveAttribute('aria-current', 'true');
 	});
@@ -890,11 +971,15 @@ test.describe('Secrets Manager', () => {
 		await expect(
 			page.getByText('the saved secret access key is kept'),
 		).toBeVisible();
-		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(saveBar(page)).toBeHidden();
+		// Cancelled: left out, so the backend keeps the saved one
+		expect('secretAccessKey' in sent).toBe(false);
 		const [saved] = await awsOf(token);
 		expect(saved.accessKeyId).toBe('QAREPLACEKEY2');
-		expect(saved.secretAccessKey).toBe('qa-secret');
+		expect(saved.secretAccessKeyConfigured).toBe(true);
 	});
 
 	test('stages rule removal and asks before switching', async ({ page }) => {
@@ -1012,12 +1097,14 @@ test.describe('Secrets Manager', () => {
 		);
 		await page.getByRole('button', { name: 'Test connection' }).click();
 		await expect(page.getByText('Connection test successful')).toBeVisible();
+		// The saved key is never in the browser: the backend uses it by _id
 		expect(body).toEqual(
 			expect.objectContaining({
+				_id: expect.any(String),
 				region: 'eu-west-1',
-				secretAccessKey: 'qa-secret',
 			}),
 		);
+		expect('secretAccessKey' in body).toBe(false);
 		await expect(saveBar(page)).toBeHidden();
 
 		await page.getByLabel('Access key ID').fill('QATESTKEY9998');
@@ -1113,19 +1200,23 @@ test.describe('Key Vault', () => {
 		await expect(page.getByText('New rule')).toBeVisible();
 		await expect(page.getByText('All configurations')).toBeVisible();
 
-		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(page.getByText('Connection saved successfully')).toBeVisible();
 		await expect(saveBar(page)).toBeHidden();
+		expect(sent.clientSecret).toBe('qa-new-secret');
 		const [saved] = await azureOf(token);
 		expect(saved).toEqual(
 			expect.objectContaining({
 				url: 'https://qa-kv-new.vault.azure.net',
 				tenantId: 'tenant-0001',
 				clientId: 'client-0002',
-				clientSecret: 'qa-new-secret',
+				clientSecretConfigured: true,
 				items: [{}],
 			}),
 		);
+		expect('clientSecret' in saved).toBe(false);
 		await expect(
 			item(page, 'Tenant …0001 · Client …0002 · 1 configuration rule'),
 		).toHaveAttribute('aria-current', 'true');
@@ -1152,14 +1243,17 @@ test.describe('Key Vault', () => {
 		await expect(
 			page.getByText('the saved client secret is kept'),
 		).toBeVisible();
-		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		const sent = await savedBody(page, () =>
+			saveBar(page).getByRole('button', { name: 'Save changes' }).click(),
+		);
 		await expect(saveBar(page)).toBeHidden();
+		expect('clientSecret' in sent).toBe(false);
 		const saved = (await azureOf(token)).find(
 			(el) => el.vaultName === 'qa-kv-custom',
 		);
 		expect(saved.url).toBe('https://qa-kv-custom.vault.azure.cn');
 		expect(saved.clientId).toBe('client-9999');
-		expect(saved.clientSecret).toBe('qa-client-secret');
+		expect(saved.clientSecretConfigured).toBe(true);
 	});
 
 	test('shares the rules and the test with Secrets Manager', async ({
@@ -1192,10 +1286,11 @@ test.describe('Key Vault', () => {
 		).toBeVisible();
 		expect(body).toEqual(
 			expect.objectContaining({
+				_id: expect.any(String),
 				url: 'https://qa-kv-rules.vault.azure.net',
-				clientSecret: 'qa-client-secret',
 			}),
 		);
+		expect('clientSecret' in body).toBe(false);
 		await page
 			.getByLabel('Key Vault URL')
 			.fill('https://other.vault.azure.net');

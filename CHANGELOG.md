@@ -5,11 +5,33 @@
 ### Before you update
 
 - **The UI needs a newer browser:** Chrome or Edge 111, Firefox 128, Safari 16.4.
+- **Credentials of connections are write-only.** `GET /connections`, `GET /connections/:id` and `PATCH /connections` no longer return LDAP, Vault, SCP, AWS, Azure and Kubernetes credentials, only `<field>Configured` (Vault tokens: `tokenConfigured`). Scripts that read credentials back from the API have to keep them elsewhere. In `PATCH /connections`, leave a credential out to keep it, send `null` to remove it; an empty string is refused. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md).
+- `PATCH /connections` changes only the fields of each connection type, and empty strings of other fields are saved, no longer ignored. An `_id` of a connection of another type, or an unknown type, is refused.
+- Kubernetes namespaces and Secret names that are not valid in Kubernetes are refused, and nothing is written for them; before, the request was sent as it was.
+
+### Added
+
+- `POST /connections/testConnection` with the `_id` of a saved connection tests with its saved credentials.
+- Saving a configuration answers with `__delivery`, the SCP and Kubernetes deliveries it started; the configuration page shows them until dismissed. Outcomes of deliveries are in the audit log (entity `delivery`).
+- Saving base models lists what the change does to connections, such as Kubernetes Secret definitions that will match no configuration.
+- SCP uploads without a value for a base are marked "Matches no configuration".
 
 ### Changed
 
 - New look of the UI, in both the light and the dark theme.
 - NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
+- SCP, Kubernetes, Secrets Manager and Key Vault connections with `enabled: false` are not used; ones without the flag are.
+- Kubernetes requests time out after 30 seconds.
+
+### Fixed
+
+- Saving a configuration delivers to Kubernetes with constant variables and with Vault, AWS and Azure secrets resolved, as saving constant variables does.
+- Deliveries no longer change the configuration they deliver: SCP and Kubernetes could alter each other's content, and secrets resolved twice were sent to AWS as secret names.
+- Saving the first constant variables of a scope delivers the configurations they apply to.
+- Kubernetes templates escape quotes in JSON as endpoints do, and `{Base}` is replaced in every place of a Secret name.
+- Kubernetes namespaces and Secret names are encoded in URLs.
+- Errors of Secrets Manager and Key Vault are reported, and a Key Vault variable without a matching connection no longer fails the request.
+- Changes of an unknown connection type are refused; before, they could change a Kubernetes connection.
 
 ## 3.8.0
 

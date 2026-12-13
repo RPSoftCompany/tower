@@ -74,7 +74,7 @@
 					>
 				</field-help>
 				<connection-test
-					:payload="draft"
+					:payload="{ _id: draft._id, system: 'Vault', url: draft.url }"
 					:relevant="[draft.url]"
 					description="Checks that the Vault server responds. Tokens are not checked."
 					success-note="Token validity and access to Vault secrets have not been verified."
@@ -116,21 +116,27 @@
 				<div v-if="mode === 'shared'" class="tower-token-shared">
 					<field-help
 						:text="
-							draft.globalToken
+							hasSecret(saved.globalTokenConfigured, draft.globalToken)
 								? 'This token is used for all Vault requests.'
 								: 'No token configured. This token is used for all Vault requests.'
 						"
 					>
 						<template #default="{ describedBy }">
-							<secret-input
+							<credential-field
 								v-model="draft.globalToken"
 								:aria-describedby="describedBy"
+								:configured="!!saved.globalTokenConfigured"
+								hidden-text="The token is hidden."
 								label="Vault token"
+								noun="token"
+								removable
 							/>
 						</template>
 					</field-help>
-					<span v-if="globalTokenChanged" class="tower-pending"
-						>{{ saved.globalToken ? 'Replacement pending' : 'New token' }}
+					<span
+						v-if="globalTokenChanged && !saved.globalTokenConfigured"
+						class="tower-pending"
+						>New token
 					</span>
 					<span v-if="hiddenChanges > 0" class="tower-settings-note tw:mt-2">
 						{{ hiddenChanges === 1 ? '1 change' : `${hiddenChanges} changes` }}
@@ -280,7 +286,7 @@
 									<td class="tower-token-table__value">{{ row.name }}</td>
 									<td>
 										<span
-											v-if="row.token"
+											v-if="row.token || row.tokenConfigured"
 											aria-label="Token configured"
 											class="tower-token-table__mask"
 											>••••••••</span
@@ -400,6 +406,13 @@ import SettingsSection from 'components/settings/settingsSection.vue';
 import ConnectionActivation from 'components/connections/connectionActivation.vue';
 import ConnectionTest from 'components/connections/connectionTest.vue';
 import SecretInput from 'components/connections/secretInput.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+	withSecrets,
+} from 'components/connections/credentials';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
@@ -408,7 +421,9 @@ import { navigationStore } from 'stores/navigation';
 interface VaultToken {
 	base: string;
 	name: string;
-	token: string;
+	// A new token, or the replacement of the saved one, never sent to the browser
+	token?: string | undefined;
+	tokenConfigured?: boolean | undefined;
 }
 
 interface Vault {
@@ -416,7 +431,9 @@ interface Vault {
 	system: string;
 	tokens: Array<VaultToken>;
 	useGlobalToken: boolean;
-	globalToken?: string;
+	// The change of the shared token: the saved one is never sent to the browser
+	globalToken?: SecretChange;
+	globalTokenConfigured?: boolean | undefined;
 	url: string;
 	_id: string;
 }
@@ -512,8 +529,8 @@ const modeChanged = computed(
 		draft.value.useGlobalToken !== saved.value.useGlobalToken,
 );
 
-const globalTokenChanged = computed(
-	() => !same(draft.value?.globalToken, saved.value?.globalToken),
+const globalTokenChanged = computed(() =>
+	secretChanged(draft.value?.globalToken),
 );
 
 // Saved tokens in their order, with what happens to them, then the new ones
@@ -531,7 +548,7 @@ const rows = computed((): Array<Row> => {
 		return {
 			...current,
 			key,
-			state: same(current.token, el.token) ? 'saved' : 'replaced',
+			state: current.token ? 'replaced' : 'saved',
 		};
 	});
 	const old = new Set(result.map((el) => el.key));
@@ -557,7 +574,7 @@ const duplicate = computed(() => {
 	if (!draft.value || !newBase.value || !newValue.value) {
 		return '';
 	}
-	const key = keyOf({ base: newBase.value, name: newValue.value, token: '' });
+	const key = keyOf({ base: newBase.value, name: newValue.value });
 	return draft.value.tokens.some((el) => keyOf(el) === key)
 		? 'This base value has a token already. Replace it in the table.'
 		: '';
@@ -579,7 +596,7 @@ const changeCount = computed(() => {
 			now.enabled !== then.enabled,
 			!same(now.url, then.url),
 			now.useGlobalToken !== then.useGlobalToken,
-			!same(now.globalToken, then.globalToken),
+			secretChanged(now.globalToken),
 		].filter(Boolean).length +
 		rows.value.filter((el) => el.state !== 'saved').length
 	);
@@ -591,6 +608,21 @@ const changeCount = computed(() => {
 const iconOf = (base: string) =>
 	basesSt.getBases.find((el) => el.name === base)?.icon || 'sym_o_domain';
 
+// The connection as the API returns it, without credentials
+const fromData = (data: Record<string, unknown>): Vault => ({
+	enabled: !!data.enabled,
+	system: 'Vault',
+	url: `${data.url ?? ''}`,
+	useGlobalToken: !!data.useGlobalToken,
+	globalTokenConfigured: !!data.globalTokenConfigured,
+	tokens: ((data.tokens ?? []) as Array<VaultToken>).map((el) => ({
+		base: el.base,
+		name: el.name,
+		tokenConfigured: !!el.tokenConfigured,
+	})),
+	_id: `${data._id ?? ''}`,
+});
+
 const load = async () => {
 	loading.value = true;
 	loadError.value = false;
@@ -599,16 +631,7 @@ const load = async () => {
 		const response = await towerAxios.get(
 			`/connections?filter=${JSON.stringify(filter)}`,
 		);
-		const data = response.data[0];
-		saved.value = {
-			enabled: !!data.enabled,
-			system: 'Vault',
-			url: data.url ?? '',
-			useGlobalToken: !!data.useGlobalToken,
-			globalToken: data.globalToken,
-			tokens: (data.tokens ?? []).map((el: VaultToken) => ({ ...el })),
-			_id: data._id,
-		};
+		saved.value = fromData(response.data[0]);
 		draft.value = copy(saved.value);
 	} catch (e) {
 		loadError.value = true;
@@ -748,8 +771,33 @@ const save = async () => {
 	const snapshot = copy(draft.value);
 	saving.value = true;
 	try {
-		await towerAxios.patch('/connections', snapshot);
-		saved.value = snapshot;
+		// Tokens left out are kept by the backend
+		const response = await towerAxios.patch('/connections', {
+			...withSecrets(snapshot, ['globalToken']),
+			tokens: snapshot.tokens.map((el) =>
+				el.token
+					? { base: el.base, name: el.name, token: el.token }
+					: { base: el.base, name: el.name },
+			),
+		});
+		saved.value = fromData(response.data);
+		// Edits made meanwhile stay; the tokens saved are not kept in the page
+		const now = draft.value;
+		if (now) {
+			if (now.globalToken === snapshot.globalToken) {
+				now.globalToken = undefined;
+			}
+			now.globalTokenConfigured = saved.value.globalTokenConfigured;
+			for (const token of now.tokens) {
+				const sent = snapshot.tokens.find((el) => keyOf(el) === keyOf(token));
+				if (sent && sent.token === token.token) {
+					token.token = undefined;
+				}
+				token.tokenConfigured = saved.value.tokens.some(
+					(el) => keyOf(el) === keyOf(token),
+				);
+			}
+		}
 		$q.notify({
 			color: 'positive',
 			position: 'top',

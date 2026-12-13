@@ -212,7 +212,7 @@
 							aria-required="true"
 							v-model="draft.secretAccessKey"
 							:error="errorOf('secretAccessKey')"
-							:saved="saved.secretAccessKey"
+							:configured="!!saved.secretAccessKeyConfigured"
 							hidden-text="The credential is hidden."
 							label="Secret access key"
 							noun="key"
@@ -373,6 +373,11 @@
 </template>
 
 <script lang="ts" setup>
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+} from 'components/connections/credentials';
 import FieldHelp from 'components/basic/fieldHelp.vue';
 import { computed } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
@@ -403,7 +408,9 @@ interface AWSConnection {
 	enabled: boolean;
 	region: string;
 	authType: string;
-	secretAccessKey: string;
+	// The change of the key: the saved one is never sent to the browser
+	secretAccessKey?: SecretChange;
+	secretAccessKeyConfigured?: boolean;
 	accessKeyId: string;
 	roleArn?: string;
 	webIdentityTokenFile?: string;
@@ -533,19 +540,19 @@ const {
 		region: '',
 		authType: 'accessKey',
 		accessKeyId: '',
-		secretAccessKey: '',
 		roleArn: '',
 		webIdentityTokenFile: '',
 		roleSessionName: '',
 		items: [],
 	}),
+	secrets: ['secretAccessKey'],
 	normalize: (el) => ({ ...el, authType: el.authType || 'accessKey' }),
 	changes: (now, then) =>
 		[
 			!same(now.region, then.region),
 			now.authType !== then.authType,
 			!same(now.accessKeyId, then.accessKeyId),
-			!same(now.secretAccessKey, then.secretAccessKey),
+			secretChanged(now.secretAccessKey),
 			!same(now.roleArn, then.roleArn),
 			!same(now.webIdentityTokenFile, then.webIdentityTokenFile),
 			!same(now.roleSessionName, then.roleSessionName),
@@ -559,7 +566,7 @@ const {
 			if (!now.accessKeyId) {
 				result.set('accessKeyId', "Access key ID can't be empty");
 			}
-			if (!now.secretAccessKey) {
+			if (!hasSecret(now.secretAccessKeyConfigured, now.secretAccessKey)) {
 				result.set('secretAccessKey', "Secret access key can't be empty");
 			}
 		}
@@ -590,7 +597,8 @@ const secretKept = computed(
 		!!saved.value &&
 		!!draft.value &&
 		!same(draft.value.accessKeyId, saved.value.accessKeyId) &&
-		same(draft.value.secretAccessKey, saved.value.secretAccessKey),
+		!secretChanged(draft.value.secretAccessKey) &&
+		!!saved.value.secretAccessKeyConfigured,
 );
 
 // The access key of another method is kept by the backend
@@ -598,7 +606,7 @@ const accessKeyKept = computed(
 	() =>
 		!!draft.value &&
 		draft.value.authType !== 'accessKey' &&
-		!!saved.value?.secretAccessKey,
+		!!saved.value?.secretAccessKeyConfigured,
 );
 
 const testBlocked = computed(() => {
@@ -607,17 +615,24 @@ const testBlocked = computed(() => {
 		return true;
 	}
 	if (now.authType === 'accessKey') {
-		return !now.accessKeyId || !now.secretAccessKey;
+		return (
+			!now.accessKeyId ||
+			!hasSecret(now.secretAccessKeyConfigured, now.secretAccessKey)
+		);
 	}
 	return now.authType === 'webIdentity' && !now.roleArn;
 });
 
+// Without a new key, the backend tests with the saved one of this connection
 const testPayload = computed(() => ({
+	...(draft.value?._id ? { _id: draft.value._id } : {}),
 	system: 'AWSConnection',
 	region: draft.value?.region,
 	authType: draft.value?.authType,
 	accessKeyId: draft.value?.accessKeyId,
-	secretAccessKey: draft.value?.secretAccessKey,
+	...(draft.value?.secretAccessKey
+		? { secretAccessKey: draft.value.secretAccessKey }
+		: {}),
 	roleArn: draft.value?.roleArn,
 	webIdentityTokenFile: draft.value?.webIdentityTokenFile,
 	roleSessionName: draft.value?.roleSessionName,

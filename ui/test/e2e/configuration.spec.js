@@ -43,3 +43,76 @@ test('is read-only for users who can only view it', async ({ page }) => {
 	await expect(page.getByText('greeting', { exact: true })).toBeVisible();
 	await expect(page.getByLabel('New variable name')).toHaveCount(0);
 });
+
+test('says which deliveries saving started', async ({ page }) => {
+	const token = await getAdminToken();
+	const model = await api(
+		'POST',
+		'/configurationModels',
+		{
+			base: 'Environment',
+			name: 'QADELIVERY',
+			rules: [],
+			restrictions: [],
+			options: { hasRestrictions: false, forceComment: false },
+		},
+		token,
+	);
+	// Not reachable: the delivery fails in the background, after the save
+	const connection = await api(
+		'PATCH',
+		'/connections',
+		{
+			system: 'KubernetesConnection',
+			enabled: true,
+			url: 'https://k8s.qa.invalid',
+			namespace: 'qa-delivery',
+			token: 'qa-delivery-token',
+			items: [
+				{
+					Environment: 'QADELIVERY',
+					__mode__: 'Full',
+					__secretName__: 'qa-app',
+				},
+				{ Environment: null, __mode__: 'Full', __secretName__: 'Not_Valid' },
+			],
+		},
+		token,
+	);
+
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/configuration/QADELIVERY');
+		await page.getByRole('button', { name: 'Add first variable' }).click();
+		await page.getByLabel('New variable name').fill('color');
+		await page.getByLabel('New variable value').fill('blue');
+		await page.getByRole('button', { name: 'Add', exact: true }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
+
+		const notice = page.getByTestId('delivery-notice');
+		await expect(notice.getByText('Version #1 saved')).toBeVisible();
+		await expect(notice.getByRole('status')).toHaveText(
+			'1 delivery started, 1 not sent.',
+		);
+		await expect(notice.getByText('qa-delivery/qa-app')).toBeVisible();
+		await expect(notice.getByText('Started', { exact: true })).toBeVisible();
+		await expect(
+			notice.getByText(/Not sent: "not_valid" is not a valid Secret name/),
+		).toBeVisible();
+		await expect(notice).not.toContainText('qa-delivery-token');
+		await expect(
+			notice.getByRole('link', { name: 'Settings › Logs' }),
+		).toBeVisible();
+
+		// Stays until dismissed, also after the toast
+		await notice
+			.getByRole('button', { name: 'Dismiss the delivery summary' })
+			.click();
+		await expect(notice).toBeHidden();
+	} finally {
+		await api('DELETE', `/connections/${connection._id}`, null, token);
+		await api('DELETE', `/configurationModels/${model._id}`, null, token).catch(
+			() => undefined,
+		);
+	}
+});

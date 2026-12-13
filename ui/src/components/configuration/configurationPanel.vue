@@ -167,6 +167,13 @@
 				<q-spinner-clock color="secondary" size="3em" />
 				<div class="tw:mt-3">Please wait, loading...</div>
 			</q-inner-loading>
+			<delivery-notice
+				v-if="delivery"
+				:admin="userSt.hasAdminRights"
+				:deliveries="delivery.items"
+				:version="delivery.version"
+				@dismiss="delivery = null"
+			/>
 			<empty-state
 				v-if="loadError && !loading"
 				error
@@ -421,6 +428,8 @@
 </template>
 
 <script lang="ts" setup>
+import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
+import { Delivery } from 'components/configuration/delivery';
 import { computed, nextTick, onBeforeMount, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { basesStore } from 'stores/bases';
@@ -457,6 +466,11 @@ import { cloneDeep, isNil } from 'lodash';
 const $q = useQuasar();
 const baseSt = basesStore();
 const userSt = userStore();
+// Deliveries started by the last save
+const delivery: Ref<{
+	version: number | undefined;
+	items: Array<Delivery>;
+} | null> = ref(null);
 const navigationSt = navigationStore();
 
 //====================================================
@@ -1339,6 +1353,12 @@ const saveConfiguration = async () => {
 				position: 'top',
 				message: 'Configuration saved successfully',
 			});
+			// Saved: what saving started stays visible until dismissed
+			const items = response.data?.__delivery;
+			delivery.value =
+				Array.isArray(items) && items.length > 0
+					? { version: response.data.version, items }
+					: null;
 			await getConfiguration();
 		}
 
@@ -1847,10 +1867,18 @@ const versionChanged = async (current: number) => {
 //====================================================
 // Watch
 //====================================================
-watch(() => props.configModel, getConfiguration, {
-	immediate: false,
-	deep: true,
-});
+watch(
+	() => props.configModel,
+	() => {
+		// It was about another configuration
+		delivery.value = null;
+		return getConfiguration();
+	},
+	{
+		immediate: false,
+		deep: true,
+	},
+);
 
 watch(
 	isDifferent,
