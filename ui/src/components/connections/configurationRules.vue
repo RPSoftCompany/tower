@@ -65,23 +65,21 @@
 					<div class="tw:flex-1 tw:min-w-0">
 						<!-- What the item is, such as the Secret it writes -->
 						<slot :rule="rule" name="title" />
-						<template v-if="unset(rule.item).length > 0">
-							<div class="tower-rule__broad">
-								<q-icon name="sym_o_warning" size="0.875rem" />
-								Matches no configuration: no value chosen for
-								{{ unset(rule.item).join(', ') }}.
-							</div>
-						</template>
-						<template v-else-if="restricted(rule.item).length > 0">
+						<template v-if="restricted(rule.item).length > 0">
 							<div class="tower-rule__summary">
 								<span
 									v-for="base of restricted(rule.item)"
 									:key="base"
 									class="tower-rule__condition"
 									>{{ base }}:
-									<span class="tower-rule__value">{{
-										rule.item[base]
-									}}</span></span
+									<span
+										v-if="conditionOf(rule.item, base).kind === 'value'"
+										class="tower-rule__value"
+										>{{ rule.item[base] }}</span><span
+										v-else
+										class="tower-rule__empty"
+										>Empty value only</span
+									></span
 								>
 							</div>
 							<div
@@ -144,7 +142,7 @@
 						<div class="tower-connection__description">
 							{{
 								scopeText ??
-								'Choose a value to restrict a base. A base left at Any value does not restrict the match.'
+								'For each base, choose a value, Any value (every value, also none) or Empty value only (configurations without a value).'
 							}}
 						</div>
 					</div>
@@ -153,16 +151,17 @@
 							v-for="base of bases"
 							:key="base.name"
 							:label="base.name"
-							:model-value="(rule.item[base.name] as string) ?? null"
-							:options="models.get(base.name) ?? []"
-							:display-as-empty="
-								strictAny && rule.item[base.name] === undefined
-									? 'Not set'
-									: 'Any value'
-							"
-							clearable
+							:model-value="selected(rule.item, base.name)"
+							:options="optionsOf(base.name)"
+							option-label="label"
 							outlined
-							@update:model-value="rule.item[base.name] = $event || null"
+							@update:model-value="
+								setCondition(
+									rule.item,
+									base.name,
+									($event as ConditionOption).condition,
+								)
+							"
 						>
 							<template #prepend>
 								<q-icon
@@ -188,10 +187,15 @@
 import { nextTick, Ref, ref } from 'vue';
 import TowerSelect from 'components/basic/towerSelect.vue';
 import {
+	ConditionOption,
+	conditionOf,
+	conditionOption,
+	conditionOptions,
 	Rule,
 	RuleItem,
 	RuleState,
 	ruleStateOf,
+	setCondition,
 } from 'components/connections/configurationRules';
 
 const props = defineProps<{
@@ -209,8 +213,6 @@ const props = defineProps<{
 	errorOf?: ((rule: Rule) => string) | undefined;
 	// Fields of a new item other than its bases
 	blank?: (() => RuleItem) | undefined;
-	// Any value is null, and a base missing from an item matches nothing
-	strictAny?: boolean | undefined;
 }>();
 
 const emit = defineEmits(['update:rules']);
@@ -234,16 +236,24 @@ let ruleKey = 0;
 //====================================================
 // Methods
 //====================================================
+// Bases that restrict the match: a value, or an empty value only
 const restricted = (item: RuleItem) =>
-	props.bases.map((base) => base.name).filter((name) => !!item[name]);
+	props.bases
+		.map((base) => base.name)
+		.filter((name) => conditionOf(item, name).kind !== 'any');
 
-// Bases with no value at all, not even any value, in strict mode
-const unset = (item: RuleItem) =>
-	props.strictAny
-		? props.bases
-				.map((base) => base.name)
-				.filter((name) => item[name] === undefined)
-		: [];
+const optionsOf = (base: string) =>
+	conditionOptions(props.models.get(base) ?? []);
+
+const selected = (item: RuleItem, base: string) =>
+	conditionOption(optionsOf(base), conditionOf(item, base));
+
+const conditionText = (item: RuleItem, name: string) => {
+	const condition = conditionOf(item, name);
+	return condition.kind === 'value'
+		? `${name} is ${condition.value}`
+		: `${name} has no value`;
+};
 
 const labelOf = (rule: Rule) =>
 	props.label?.(rule) ?? `rule for ${nameOf(rule.item)}`;
@@ -257,28 +267,28 @@ const nameOf = (item: RuleItem) => {
 	const names = restricted(item);
 	return names.length === 0
 		? 'all configurations'
-		: names.map((name) => `${name}: ${item[name]}`).join(', ');
+		: names
+				.map(
+					(name) =>
+						`${name}: ${conditionOf(item, name).kind === 'value' ? item[name] : 'Empty value only'}`,
+				)
+				.join(', ');
 };
 
 const matchText = (item: RuleItem) => {
-	const missing = unset(item);
-	if (missing.length > 0) {
-		return `no configuration, until a value or Any value is chosen for ${missing.join(', ')}.`;
-	}
 	const names = restricted(item);
 	if (names.length === 0) {
 		return 'every configuration, whatever its base values.';
 	}
 	const conditions = names
-		.map((name) => `${name} is ${item[name]}`)
+		.map((name) => conditionText(item, name))
 		.join(' and ');
 	return names.length === props.bases.length
 		? `configurations where ${conditions}.`
 		: `configurations where ${conditions}, with any value of the other bases.`;
 };
 
-const stateOf = (rule: Rule) =>
-	ruleStateOf(rule, props.bases, !!props.strictAny);
+const stateOf = (rule: Rule) => ruleStateOf(rule, props.bases);
 
 const toggle = (key: string) => {
 	const next = new Set(expanded.value);

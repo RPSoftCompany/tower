@@ -90,7 +90,10 @@ export const secretsOfNew = (values: any) => {
   for (const field of SECRET_FIELDS[values?.system] ?? []) {
     if (result[field] === null || result[field] === '') {
       delete result[field];
-    } else if (result[field] !== undefined && typeof result[field] !== 'string') {
+    } else if (
+      result[field] !== undefined &&
+      typeof result[field] !== 'string'
+    ) {
       throw invalid(field);
     }
   }

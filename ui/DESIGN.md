@@ -195,6 +195,14 @@ Visually minimal, structurally explicit, accessible by design.
   clear button to the name.
 - **Selections** keep their label when a value is chosen; "Any value" is a
   real value, shown as text, not a placeholder.
+- **Matching conditions** of connection definitions (Kubernetes, SCP, Secrets
+  Manager, Key Vault) are one select per base, labelled with the base, whose
+  options are "Any value", "Empty value only", then the values of the base
+  (`conditionOptions` in `configurationRules.ts`). The chosen state is the
+  text of the field; there is no clear button, so no state is hidden behind
+  an empty field. Summaries show a value in mono and "Empty value only" in
+  italics, as a condition rather than a value. Any value is saved as `null`,
+  Empty value only as a missing key; both are valid, never errors.
 - **Tooltips** repeat what a label or the text says; never the only
   instruction.
 - **Exceptions, justified**:
@@ -430,14 +438,13 @@ a note on what the order means.
 - Deleting a saved base model is confirmed and staged ("Deleted when you
   save", with Undo). Removing an unsaved one needs no confirmation.
 - Saving with deletions or reordered saved levels shows the previous and the
-  updated order first. When base models are added or deleted, the same review
-  lists "Effect on connections", worked out from the saved connections as the
-  backend matches them: Kubernetes Secret definitions and SCP uploads that
-  will match no configuration, Secrets Manager and Key Vault rules that apply
-  to any value of a new base, definitions whose limit on a deleted base no
-  longer applies, Secret names that use a deleted base, and Vault tokens no
-  longer used. If the connections cannot be read, it says the effect could not
-  be checked. The review then opens for additions too.
+  updated order first. When base models are deleted, the same review lists
+  "Effect on connections", worked out from the saved connections as the
+  backend matches them: definitions limited by a deleted base (a value or
+  Empty value only) that will match more configurations, Secret names that
+  use a deleted base, and Vault tokens no longer used. If the connections
+  cannot be read, it says the effect could not be checked. Adding a base model
+  changes no match, so additions alone are not reviewed.
 
 Deviations from the Base models specification:
 
@@ -756,10 +763,10 @@ Deviations from the SCP specification:
 - The backend keeps the old list when the list of uploads is empty, so the
   last upload cannot be removed: the page says so and blocks saving. Delete
   the connection instead.
-- An upload saved without a value for a base (one added later) is marked
-  "Matches no configuration: no value for <base>", and the scope shows "Not
-  set" for that base: the backend matches it with no configuration until a
-  value is chosen.
+- The scope of an upload uses the same matching conditions as the other
+  connections (Any value, Empty value only, a value); none is required, and a
+  new upload starts at Any value for every base, like a new rule. The row
+  shows each base and its condition.
 - No upload count for a new connection, no overflow menu, no read-only
   state (Settings is only for administrators); deleting a server is
   immediate, after a confirmation, as before.
@@ -784,10 +791,10 @@ Deviations from the SCP specification:
   too: its items have the same shape and matching. A collapsed rule lists
   its restricted bases and "All other bases: Any value"; a rule with no
   restriction says "All configurations", in the warning color, since it is
-  valid and broad. An empty base reads "Any value", and is saved as a
-  missing key, as before.
-- Matching, as the backend does it, is explained under the rules: an empty
-  base matches any value, the first connection with a matching rule is used,
+  valid and broad. Each base has a matching condition (see Forms).
+- Matching, as the backend does it, is explained under the rules: Any value
+  matches every value, also none, Empty value only matches configurations
+  without a value, the first connection with a matching rule is used,
   and the others are not tried, even if the secret is missing there. A
   connection without rules is not used.
 
@@ -873,11 +880,9 @@ Secret definitions as its rules.
   each other ("All variables" replaces the Secret's data, a template key is
   merged into it); saving the settings writes nothing; removing a definition
   or connection deletes no Secret.
-- Any value is saved as `null`, which the backend matches with any value. A
-  base missing from a definition (one added after the definition was saved)
-  matches nothing, as before: the row says "Matches no configuration", the
-  selector shows "Not set", and saving leaves it missing until a value or Any
-  value is chosen (`strictAny` on the rule components).
+- Each base has a matching condition (see Forms). A base missing from a
+  definition, such as one added after it was saved, is Empty value only, and
+  stays so when the definition is saved.
 - At least one Secret definition is required, as before. A new connection
   without one shows a neutral empty state with Add Secret; the requirement is
   listed once a field is touched or a save is tried, and "Go to error" leads

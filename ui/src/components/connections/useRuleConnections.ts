@@ -69,8 +69,6 @@ export interface RuleConnectionOptions<T extends RuleConnection> {
 	ruleErrors?: (rule: Rule) => Array<string>;
 	// Set when a connection needs at least one item: the problem shown
 	requiredItemsText?: string;
-	// Any value is null, and a base missing from an item matches nothing
-	strictAny?: boolean;
 }
 
 export const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
@@ -159,10 +157,8 @@ export const useRuleConnections = <T extends RuleConnection>(
 		}
 		return (
 			options.changes(now, then) +
-			rules.value.filter(
-				(el) =>
-					ruleStateOf(el, basesSt.getBases, !!options.strictAny) !== 'saved',
-			).length
+			rules.value.filter((el) => ruleStateOf(el, basesSt.getBases) !== 'saved')
+				.length
 		);
 	});
 
@@ -312,12 +308,13 @@ export const useRuleConnections = <T extends RuleConnection>(
 		}
 	};
 
-	// Only the restricted bases are sent; a missing base matches any value
+	// Every base: a value, null for any value, left out for an empty value only
 	const itemOf = (rule: Rule) => {
 		const item: RuleItem = {};
 		for (const base of basesSt.getBases) {
-			if (rule.item[base.name]) {
-				item[base.name] = rule.item[base.name];
+			const value = rule.item[base.name];
+			if (value === null || (value !== undefined && value !== '')) {
+				item[base.name] = value;
 			}
 		}
 		return item;

@@ -8,8 +8,9 @@ import {
   kubernetesNamespaceError,
   kubernetesSecretName,
   kubernetesSecretsUrl,
-  matchesKubernetesDefinition,
-  matchesScpUpload,
+  matchesDefinition,
+  MATCHING_VERSION,
+  migratedDefinition,
 } from '../src/modules/connections/delivery';
 import { V1Service } from '../src/modules/v1/v1.service';
 
@@ -556,36 +557,38 @@ describe('Matching definitions', () => {
     });
   });
 
+  // Configuration: Environment PROD, Project billing, no Region
   it.each([
+    ['the same values', { Environment: 'PROD', Project: 'billing' }, true],
     [
-      'the same values',
-      { Environment: 'PROD', Project: 'billing', Region: null },
-      true,
-      true,
-    ],
-    [
-      'any value (null)',
+      'any value (null), with or without a value',
       { Environment: null, Project: null, Region: null },
       true,
-      false,
     ],
     [
       'another value',
       { Environment: 'DEV', Project: 'billing', Region: null },
       false,
-      false,
     ],
-    // Saved before Region was added: matches nothing, never any value
+    // Saved before Region was added: keeps matching configurations without it
     [
-      'a base without a value',
+      'empty value only (missing)',
       { Environment: 'PROD', Project: 'billing' },
-      false,
+      true,
+    ],
+    [
+      'empty value only (empty string)',
+      { Environment: 'PROD', Project: 'billing', Region: '' },
+      true,
+    ],
+    [
+      'empty value only, for a base with a value',
+      { Environment: 'PROD', Region: null },
       false,
     ],
     [
       'a value of a base the configuration does not use',
       { Environment: 'PROD', Project: 'billing', Region: 'eu' },
-      false,
       false,
     ],
     // A removed base is not a base any more
@@ -593,11 +596,137 @@ describe('Matching definitions', () => {
       'a removed base',
       { Environment: 'PROD', Project: 'billing', Region: null, Old: 'x' },
       true,
-      true,
     ],
-  ])('%s', (_, item, kubernetes, scp) => {
-    expect(matchesKubernetesDefinition(item, bases)).toBe(kubernetes);
-    expect(matchesScpUpload(item, bases)).toBe(scp);
+  ])('%s', (_, item, matches) => {
+    expect(matchesDefinition(item, bases)).toBe(matches);
+  });
+});
+
+describe('Matching rules before 4.0.0', () => {
+  const names = ['Environment', 'Project', 'Region'];
+
+  it('SCP: null meant no value, it becomes missing', () => {
+    expect(
+      migratedDefinition(
+        'SCP',
+        {
+          Environment: 'PROD',
+          Project: null,
+          path: '/a',
+          template: { id: 't' },
+        },
+        names,
+      ),
+    ).toEqual({ Environment: 'PROD', path: '/a', template: { id: 't' } });
+  });
+
+  it.each(['AWSConnection', 'AzureConnection'])(
+    '%s: missing or empty meant any value, it becomes null',
+    (system) => {
+      expect(
+        migratedDefinition(system, { Environment: 'PROD', Project: '' }, names),
+      ).toEqual({ Environment: 'PROD', Project: null, Region: null });
+    },
+  );
+
+  it('Kubernetes: unchanged', () => {
+    const item = { Environment: null, __mode__: 'Full' };
+    expect(migratedDefinition('KubernetesConnection', item, names)).toEqual(
+      item,
+    );
+  });
+
+  it('keeps what it matched, with the current rules', () => {
+    const bases = configurationBasesOf(
+      names.map((name) => ({ name })),
+      { Environment: 'PROD' },
+    );
+    // AWS: any Project, any Region
+    const aws = migratedDefinition(
+      'AWSConnection',
+      { Environment: 'PROD' },
+      names,
+    );
+    expect(matchesDefinition(aws, bases)).toBe(true);
+    expect(
+      matchesDefinition(aws, { ...bases, Project: 'billing', Region: 'eu' }),
+    ).toBe(true);
+    // SCP: exactly no Project and no Region
+    const scp = migratedDefinition(
+      'SCP',
+      { Environment: 'PROD', Project: null, Region: null },
+      names,
+    );
+    expect(matchesDefinition(scp, bases)).toBe(true);
+    expect(matchesDefinition(scp, { ...bases, Project: 'billing' })).toBe(
+      false,
+    );
+  });
+});
+
+describe('Migration of matching rules at startup', () => {
+  // A collection that applies $set when the filter's matching is still old
+  const collectionOf = (docs: any[]) => ({
+    find: (filter: any) => ({
+      toArray: async () =>
+        docs.filter(
+          (el) =>
+            filter.system.$in.includes(el.system) &&
+            el.matching !== filter.matching.$ne,
+        ),
+    }),
+    updateOne: async (filter: any, update: any) => {
+      const doc = docs.find(
+        (el) => el._id === filter._id && el.matching !== filter.matching.$ne,
+      );
+      if (doc) {
+        Object.assign(doc, update.$set);
+      }
+    },
+  });
+
+  const serviceOf = (docs: any[]) => {
+    const service: any = Object.create(ConnectionsService.prototype);
+    service.logger = { log: jest.fn() };
+    service.baseConfigurationModel = {
+      find: async () => [{ name: 'Environment' }, { name: 'Project' }],
+    };
+    service.connectionModel = { collection: collectionOf(docs) };
+    return service;
+  };
+
+  it('rewrites old connections once, and only those', async () => {
+    const docs: any[] = [
+      {
+        _id: 1,
+        system: 'SCP',
+        items: [{ Environment: 'PROD', Project: null }],
+      },
+      { _id: 2, system: 'AWSConnection', items: [{ Environment: 'PROD' }] },
+      // Saved with the current rules: null is any value, left as it is
+      {
+        _id: 3,
+        system: 'SCP',
+        matching: MATCHING_VERSION,
+        items: [{ Environment: null }],
+      },
+      { _id: 4, system: 'LDAP' },
+    ];
+    const service = serviceOf(docs);
+
+    await service.migrateMatching();
+    await service.migrateMatching();
+
+    expect(docs[0]).toEqual({
+      _id: 1,
+      system: 'SCP',
+      matching: MATCHING_VERSION,
+      items: [{ Environment: 'PROD' }],
+    });
+    expect(docs[1].items).toEqual([{ Environment: 'PROD', Project: null }]);
+    expect(docs[2].items).toEqual([{ Environment: null }]);
+    expect(docs[3]).toEqual({ _id: 4, system: 'LDAP' });
+    expect(service.logger.log).toHaveBeenCalledTimes(1);
   });
 });
 

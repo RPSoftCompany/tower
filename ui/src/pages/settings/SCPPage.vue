@@ -408,18 +408,6 @@
 									<div class="tower-upload__scope">
 										{{ scopeText(upload.item) }}
 									</div>
-									<div
-										v-if="!upload.removed && notSetBases(upload).length > 0"
-										class="tower-upload__warning"
-									>
-										<q-icon
-											aria-hidden="true"
-											name="sym_o_warning"
-											size="1rem"
-										/>
-										Matches no configuration: no value for
-										{{ notSetBases(upload).join(', ') }}
-									</div>
 								</div>
 								<span
 									v-if="uploadShowsErrors(upload)"
@@ -462,24 +450,32 @@
 								<div>
 									<div class="tower-scp__subtitle">Configuration scope</div>
 									<div class="tower-connection__description">
-										The upload runs for a configuration with exactly these base
-										values.
+										For each base, choose a value, Any value (every value, also
+										none) or Empty value only (configurations without a value).
 									</div>
 								</div>
 								<div class="tower-upload__scope-fields">
 									<q-select
-										aria-required="true"
 										v-for="base of basesSt.getBases"
 										:key="base._id ?? base.name"
-										:error="!!errorOf(`${upload.key}:${base.name}`)"
-										:error-message="errorOf(`${upload.key}:${base.name}`)"
 										:label="base.name"
-										:model-value="upload.item[base.name] ?? null"
-										:options="models.get(base.name) ?? []"
+										:model-value="
+											conditionOption(
+												scopeOptions(base.name),
+												conditionOf(upload.item, base.name),
+											)
+										"
+										:options="scopeOptions(base.name)"
 										hide-bottom-space
+										option-label="label"
 										outlined
-										@blur="touch(`${upload.key}:${base.name}`)"
-										@update:model-value="setScope(upload, base.name, $event)"
+										@update:model-value="
+											setCondition(
+												upload.item,
+												base.name,
+												($event as ConditionOption).condition,
+											)
+										"
 									>
 										<template #prepend>
 											<q-icon
@@ -592,6 +588,13 @@ import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import ConnectionTest from 'components/connections/connectionTest.vue';
 import CredentialField from 'components/connections/credentialField.vue';
+import {
+	ConditionOption,
+	conditionOf,
+	conditionOption,
+	conditionOptions,
+	setCondition,
+} from 'components/connections/configurationRules';
 
 //====================================================
 // Interfaces
@@ -719,10 +722,20 @@ const activeUploads = computed(() => uploads.value.filter((el) => !el.removed));
 
 const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
 
+// Any value (null) and an empty value only (missing) are different
+const sameCondition = (a: ScpItem, b: ScpItem, base: string) => {
+	const x = conditionOf(a, base);
+	const y = conditionOf(b, base);
+	return (
+		x.kind === y.kind &&
+		(x.kind !== 'value' || x.value === (y as { value: string }).value)
+	);
+};
+
 const itemSame = (a: ScpItem, b: ScpItem) =>
 	same(a.path, b.path) &&
 	same(a.template?.id, b.template?.id) &&
-	basesSt.getBases.every((base) => same(a[base.name], b[base.name]));
+	basesSt.getBases.every((base) => sameCondition(a, b, base.name));
 
 const stateOf = (upload: Upload): UploadState => {
 	if (upload.removed) {
@@ -792,11 +805,6 @@ const errors = computed(() => {
 		result.set('password', "Password can't be empty");
 	}
 	for (const upload of activeUploads.value) {
-		for (const base of basesSt.getBases) {
-			if (!upload.item[base.name]) {
-				result.set(`${upload.key}:${base.name}`, `${base.name} can't be empty`);
-			}
-		}
 		if (!upload.item.template?.id) {
 			result.set(`${upload.key}:template`, "Template can't be empty");
 		}
@@ -946,20 +954,20 @@ const metaOf = (connection: ScpConnection | null, count: number) => {
 
 const scopeText = (item: ScpItem) =>
 	basesSt.getBases
-		.map(
-			(base) =>
-				`${base.name}: ${item[base.name] === undefined ? 'Not set' : (item[base.name] ?? '—')}`,
-		)
+		.map((base) => {
+			const condition = conditionOf(item, base.name);
+			const text =
+				condition.kind === 'value'
+					? condition.value
+					: condition.kind === 'any'
+						? 'Any value'
+						: 'Empty value only';
+			return `${base.name}: ${text}`;
+		})
 		.join(' · ');
 
-// Saved without a value for a base, for example one added later: the backend
-// matches such an upload with no configuration
-const notSetBases = (upload: Upload) =>
-	upload.saved
-		? basesSt.getBases
-				.filter((base) => upload.saved?.[base.name] === undefined)
-				.map((base) => base.name)
-		: [];
+const scopeOptions = (base: string) =>
+	conditionOptions(models.value.get(base) ?? []);
 
 const uploadName = (upload: Upload) => upload.item.path || 'new upload';
 
@@ -1129,10 +1137,6 @@ const removeUpload = (upload: Upload) => {
 	} else {
 		uploads.value = uploads.value.filter((el) => el !== upload);
 	}
-};
-
-const setScope = (upload: Upload, base: string, value: unknown) => {
-	upload.item[base] = value ?? null;
 };
 
 const setTemplate = (upload: Upload, id: string | null) => {

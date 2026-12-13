@@ -523,7 +523,7 @@ test.describe('Kubernetes', () => {
 		await expect(saveBar(page)).toBeHidden();
 	});
 
-	test('a base never chosen matches nothing, and stays so', async ({
+	test('a base without a value is Empty value only, and can change', async ({
 		page,
 	}) => {
 		const missing = bases[bases.length - 1].name;
@@ -531,19 +531,49 @@ test.describe('Kubernetes', () => {
 		delete item[missing];
 		await seed('qa-partial', [item, anyItem()]);
 		await open(page, 'qa-partial');
-		await expect(
-			page.getByText(
-				`Matches no configuration: no value chosen for ${missing}.`,
-			),
-		).toBeVisible();
+		const list = page.getByRole('list', { name: 'Secret definitions' });
+		await expect(list.getByText('Empty value only')).toHaveCount(1);
+		await expect(list.getByText('Matches no configuration')).toHaveCount(0);
 
-		// Saving another change keeps the missing base missing
+		// Saving another change keeps it: missing is Empty value only
 		await page.getByLabel('Namespace').fill('qa-partial-2');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(page.getByText('Unsaved changes')).toBeHidden();
-		const [saved] = await k8sOf(await getAdminToken());
+		let [saved] = await k8sOf(await getAdminToken());
 		expect(missing in saved.items[0]).toBe(false);
 		expect(saved.items[1][missing]).toBeNull();
+
+		// The three states: Any value is null, Empty value only is missing
+		await page
+			.getByRole('button', { name: 'Expand Secret definition qa-partial' })
+			.click();
+		const field = list.getByRole('combobox', { name: missing, exact: true });
+		await expect(list.getByText('Empty value only').first()).toBeVisible();
+		await field.click();
+		await page.getByRole('option', { name: 'Any value', exact: true }).click();
+		await expect(list.getByRole('status').first()).not.toContainText(
+			`${missing} has no value`,
+		);
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Unsaved changes')).toBeHidden();
+		[saved] = await k8sOf(await getAdminToken());
+		expect(saved.items[0][missing]).toBeNull();
+
+		// Saving reloads the list, with the definitions closed
+		await page
+			.getByRole('button', { name: 'Expand Secret definition qa-partial' })
+			.click();
+		await field.click();
+		await page
+			.getByRole('option', { name: 'Empty value only', exact: true })
+			.click();
+		await expect(list.getByRole('status').first()).toContainText(
+			`${missing} has no value`,
+		);
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Unsaved changes')).toBeHidden();
+		[saved] = await k8sOf(await getAdminToken());
+		expect(missing in saved.items[0]).toBe(false);
 	});
 
 	test('filters connections by namespace and cluster', async ({ page }) => {
@@ -649,21 +679,30 @@ test.describe('SCP', () => {
 		).toBeVisible();
 	};
 
-	test('marks an upload saved without a value for a base', async ({ page }) => {
-		// Saved before the base existed: the backend matches it with nothing
+	test('shows a base without a value as Empty value only', async ({ page }) => {
+		const token = await getAdminToken();
+		const name = bases[0].name;
 		const old = item('/tmp/qa-old.json');
-		delete old[bases[0].name];
+		delete old[name];
 		await seed('qa-old.example.com', { items: [old] });
 		await open(page);
 		await page.locator('.tower-entity-item', { hasText: 'qa-old' }).click();
 
 		const upload = page.locator('.tower-upload').first();
 		await expect(
-			upload.getByText(
-				`Matches no configuration: no value for ${bases[0].name}`,
-			),
+			upload.getByText(`${name}: Empty value only`, { exact: false }),
 		).toBeVisible();
-		await expect(upload.getByText(`${bases[0].name}: Not set`)).toBeVisible();
+		await expect(upload.getByText('Incomplete')).toBeHidden();
+
+		await upload.getByRole('combobox', { name, exact: true }).click();
+		await page.getByRole('option', { name: 'Any value', exact: true }).click();
+		await expect(
+			upload.getByText(`${name}: Any value`, { exact: false }),
+		).toBeVisible();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(saveBar(page)).toBeHidden();
+		const [saved] = await scpOf(token);
+		expect(saved.items[0][name]).toBeNull();
 	});
 
 	test('adds a server with an upload', async ({ page }) => {
@@ -1213,7 +1252,8 @@ test.describe('Key Vault', () => {
 				tenantId: 'tenant-0001',
 				clientId: 'client-0002',
 				clientSecretConfigured: true,
-				items: [{}],
+				// Any value is null for every base, not a missing base
+				items: [Object.fromEntries(bases.map((el) => [el.name, null]))],
 			}),
 		);
 		expect('clientSecret' in saved).toBe(false);

@@ -417,23 +417,21 @@
 					</template>
 
 					<template #match="{ rule }">
-						<template v-if="restrictedOrAny(rule)">
-							Written to the Secret
-							<span class="tower-mono">{{ secretTitle(rule) }}</span> in
-							namespace
-							<span class="tower-mono">{{ draft.namespace || '—' }}</span>{{
-								nameNote(rule)
-							}}.
-						</template>
+						Written to the Secret
+						<span class="tower-mono">{{ secretTitle(rule) }}</span> in namespace
+						<span class="tower-mono">{{ draft.namespace || '—' }}</span>{{
+							nameNote(rule)
+						}}.
 					</template>
 
 					<template #behaviour>
-						Any value means that the definition does not restrict that
-						configuration base. When a configuration, or one of its constant
-						variables, is saved, every matching definition of every Kubernetes
-						connection writes, in list order. Writes that resolve to the same
-						Secret overwrite each other. Saving these settings writes nothing,
-						and removing a definition does not delete Secrets already written.
+						Any value matches every value of a base, also none; Empty value only
+						matches configurations without a value for it. When a configuration,
+						or one of its constant variables, is saved, every matching
+						definition of every Kubernetes connection writes, in list order.
+						Writes that resolve to the same Secret overwrite each other. Saving
+						these settings writes nothing, and removing a definition does not
+						delete Secrets already written.
 					</template>
 				</connection-rules>
 
@@ -562,10 +560,6 @@ const dataText = (rule: Rule) => {
 	return `${named}Key ${rule.item.__variableName__ || '(not set)'} from template ${url ?? '(not set)'}`;
 };
 
-// A rule matching nothing (a base never chosen) writes nowhere
-const restrictedOrAny = (rule: Rule) =>
-	basesSt.getBases.every((base) => rule.item[base.name] !== undefined);
-
 /**
  * Valid Secret names: lower case letters, numbers, dashes and base names in
  * braces
@@ -611,14 +605,14 @@ const positionOf = (rule: Rule): number =>
 	activeRules.value.findIndex((el: Rule) => el.key === rule.key) + 1;
 
 /**
- * The item saved for a definition: every field kept, any value as null, a
- * base never chosen left out (it matches nothing, as before)
+ * The item saved for a definition: every field kept, any value as null, an
+ * empty value only left out
  */
 const itemOf = (rule: Rule): RuleItem => {
 	const item: RuleItem = { ...rule.item };
 	for (const base of basesSt.getBases) {
-		if (item[base.name] !== undefined) {
-			item[base.name] = item[base.name] || null;
+		if (item[base.name] === '') {
+			delete item[base.name];
 		}
 	}
 	item.__secretName__ = item.__secretName__ || null;
@@ -628,7 +622,9 @@ const itemOf = (rule: Rule): RuleItem => {
 	}
 	// The name earlier versions showed
 	item.__name__ = basesSt.getBases
-		.map((base) => (item[base.name] as string) || 'ANY')
+		.map((base) =>
+			item[base.name] === null ? 'ANY' : (item[base.name] as string) || 'NONE',
+		)
 		.join('/');
 	return item;
 };
@@ -725,7 +721,6 @@ const {
 			(message) => `Secret definition ${positionOf(rule)}: ${message}`,
 		),
 	requiredItemsText: 'At least one Secret definition is required.',
-	strictAny: true,
 });
 
 const activeRules = computed((): Array<Rule> =>
@@ -743,14 +738,13 @@ const itemOptions = computed(() => ({
 	listLabel: 'Secret definitions',
 	icon: 'sym_o_lock',
 	scopeText:
-		'Choose which configurations trigger a write to this Secret. A base left at Any value does not restrict the match.',
+		'Choose which configurations trigger a write to this Secret. Any value matches every value of a base, also none; Empty value only matches configurations without one.',
 	label: (rule: Rule) => `Secret definition ${secretTitle(rule)}`,
 	errorOf: (rule: Rule) =>
 		showErrors.value || touched.value.size > 0
 			? (ruleErrorsOf(rule)[0]?.replace(/^Secret definition \d+: /, '') ?? '')
 			: '',
 	blank: () => ({ __secretName__: null, __mode__: 'Full' }),
-	strictAny: true,
 }));
 
 // Only what the test uses: never the definitions. Without a new token, the

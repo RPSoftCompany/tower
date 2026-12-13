@@ -8,13 +8,14 @@
 - **Credentials of connections are write-only.** `GET /connections`, `GET /connections/:id` and `PATCH /connections` no longer return LDAP, Vault, SCP, AWS, Azure and Kubernetes credentials, only `<field>Configured` (Vault tokens: `tokenConfigured`). Scripts that read credentials back from the API have to keep them elsewhere. In `PATCH /connections`, leave a credential out to keep it, send `null` to remove it; an empty string is refused. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md).
 - `PATCH /connections` changes only the fields of each connection type, and empty strings of other fields are saved, no longer ignored. An `_id` of a connection of another type, or an unknown type, is refused.
 - Kubernetes namespaces and Secret names that are not valid in Kubernetes are refused, and nothing is written for them; before, the request was sent as it was.
+- **One matching rule for Kubernetes, SCP, Secrets Manager and Key Vault definitions:** a value matches only that value, `null` (Any value) matches every value, also none, and a base left out (Empty value only) matches only configurations without a value. At the first start, definitions are rewritten to keep what they matched: SCP `null` ("no value") becomes left out, and Secrets Manager and Key Vault rules without a value for a base get `null`. Two matches change: a Kubernetes definition without a value for a base now matches configurations without one (before it matched nothing), and a Secrets Manager or Key Vault rule with a value no longer matches configurations without a value for that base. API clients must send `null` for Any value. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md).
 
 ### Added
 
 - `POST /connections/testConnection` with the `_id` of a saved connection tests with its saved credentials.
 - Saving a configuration answers with `__delivery`, the SCP and Kubernetes deliveries it started; the configuration page shows them until dismissed. Outcomes of deliveries are in the audit log (entity `delivery`).
-- Saving base models lists what the change does to connections, such as Kubernetes Secret definitions that will match no configuration.
-- SCP uploads without a value for a base are marked "Matches no configuration".
+- Every base of a connection definition offers Any value, Empty value only, or a value; SCP uploads no longer require a value for every base. Adding a base model changes no match.
+- Deleting base models lists the connection definitions they limit before saving.
 
 ### Changed
 

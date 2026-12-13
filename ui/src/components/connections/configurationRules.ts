@@ -16,7 +16,8 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-// The base values a connection item matches; an empty base matches any value
+// The base values a connection item matches, for each base: a value (only
+// that value), null (any value, also none) or missing (only no value)
 export interface RuleItem {
 	[base: string]: unknown;
 }
@@ -31,15 +32,80 @@ export interface Rule {
 
 export type RuleState = 'saved' | 'new' | 'modified' | 'removed';
 
-// The value of a field for comparing: empty is null; with strict, a base
-// missing from the item stays different from one set to any value (null)
-const comparable = (value: unknown, strict: boolean) =>
-	strict && value === undefined ? undefined : (value ?? null) || null;
+// What a definition matches for one base
+export type BaseCondition =
+	{ kind: 'any' } | { kind: 'empty' } | { kind: 'value'; value: string };
+
+export const conditionOf = (item: RuleItem, base: string): BaseCondition => {
+	const value = item[base];
+	if (value === null) {
+		return { kind: 'any' };
+	}
+	if (value === undefined || value === '') {
+		return { kind: 'empty' };
+	}
+	return { kind: 'value', value: String(value) };
+};
+
+/**
+ * Sets what a definition matches for one base: null for any value, no
+ * property for an empty value only
+ */
+export const setCondition = (
+	item: RuleItem,
+	base: string,
+	condition: BaseCondition,
+) => {
+	if (condition.kind === 'any') {
+		item[base] = null;
+	} else if (condition.kind === 'empty') {
+		delete item[base];
+	} else {
+		item[base] = condition.value;
+	}
+};
+
+// Options of the select of a base: the two conditions, then its values.
+// The values of the conditions cannot be names of values.
+export interface ConditionOption {
+	label: string;
+	value: string;
+	condition: BaseCondition;
+}
+
+const ANY = '\u0000any';
+const EMPTY = '\u0000empty';
+
+export const conditionOptions = (values: Array<string>): ConditionOption[] => [
+	{ label: 'Any value', value: ANY, condition: { kind: 'any' } },
+	{ label: 'Empty value only', value: EMPTY, condition: { kind: 'empty' } },
+	...values.map((value) => ({
+		label: value,
+		value,
+		condition: { kind: 'value', value } as BaseCondition,
+	})),
+];
+
+export const conditionOption = (
+	options: ConditionOption[],
+	condition: BaseCondition,
+): ConditionOption =>
+	condition.kind === 'value'
+		? (options.find((el) => el.value === condition.value) ?? {
+				// A value that no longer exists stays shown as saved
+				label: condition.value,
+				value: condition.value,
+				condition,
+			})
+		: options[condition.kind === 'any' ? 0 : 1]!;
+
+// The value of a field for comparing: an empty value is undefined, any value
+// is null
+const comparable = (value: unknown) => (value === '' ? undefined : value);
 
 export const ruleStateOf = (
 	rule: Rule,
 	bases: Array<{ name: string }>,
-	strict = false,
 ): RuleState => {
 	if (rule.removed) {
 		return 'removed';
@@ -55,8 +121,7 @@ export const ruleStateOf = (
 		...Object.keys(saved),
 	]);
 	return [...keys].every(
-		(key) =>
-			comparable(rule.item[key], strict) === comparable(saved[key], strict),
+		(key) => comparable(rule.item[key]) === comparable(saved[key]),
 	)
 		? 'saved'
 		: 'modified';

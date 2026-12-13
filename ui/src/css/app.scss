@@ -4816,6 +4816,11 @@ textarea:-webkit-autofill {
 	font-family: var(--tower-font-mono);
 }
 
+// A condition, not a value: not in mono
+.tower-rule__empty {
+	font-style: italic;
+}
+
 .tower-rule__broad {
 	display: inline-flex;
 	align-items: center;

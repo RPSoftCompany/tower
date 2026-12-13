@@ -25,6 +25,7 @@ import { Liquid } from 'liquidjs';
 import { escapeRegExp } from '../../helpers/regexHelper';
 import { ConstantVariablesService } from '../constant-variables/constant-variables.service';
 import { ConnectionsService } from '../connections/connections.service';
+import { configurationBasesOf } from '../connections/delivery';
 import { AWSConnection } from '../connections/AWSConnection.schema';
 import { ConfigurationModelDocument } from '../configuration-models/configuration-models.schema';
 import { ConfigurationModelsModule } from '../configuration-models/configuration-models.module';
@@ -524,13 +525,8 @@ export class V1Service {
     allBases: BaseConfiguration[],
     configuration: Configuration,
   ) {
-    const configurationBases: any = {};
-
-    for (const base of allBases) {
-      if (configuration[base.name]) {
-        configurationBases[base.name] = configuration[base.name];
-      }
-    }
+    // Every base, null without a value: rules match as deliveries do
+    const configurationBases = configurationBasesOf(allBases, configuration);
 
     const connections: AWSConnection[] = [];
 
@@ -587,13 +583,8 @@ export class V1Service {
     allBases: BaseConfiguration[],
     configuration: Configuration,
   ) {
-    const configurationBases: any = {};
-
-    for (const base of allBases) {
-      if (configuration[base.name]) {
-        configurationBases[base.name] = configuration[base.name];
-      }
-    }
+    // Every base, null without a value: rules match as deliveries do
+    const configurationBases = configurationBasesOf(allBases, configuration);
 
     const connections: AzureConnection[] = [];
 

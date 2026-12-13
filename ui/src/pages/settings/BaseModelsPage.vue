@@ -725,18 +725,18 @@ const updateIcon = () => {
 };
 
 const impactOfChanges = async () => {
-	const added = draft.value.filter((el) => !el._id).map((el) => el.name);
+	// Adding a base model changes no connection, only deleting does
 	const removed = removedItems.value.map((el) => el.name);
-	if (added.length === 0 && removed.length === 0) {
+	if (removed.length === 0) {
 		return [];
 	}
 
 	try {
 		const response = await towerAxios.get('/connections');
-		return baseImpact(response.data, added, removed);
+		return baseImpact(response.data, removed);
 	} catch {
 		return [
-			'What the changes do to connections could not be checked: their definitions may stop matching configurations, or match more of them.',
+			'What the deletion does to connections could not be checked: their definitions may match more configurations.',
 		];
 	}
 };

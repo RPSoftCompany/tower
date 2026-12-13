@@ -181,7 +181,7 @@ test('keeps the changes when saving fails', async ({ page }) => {
 	await expect(page.getByText('1 unsaved change')).toBeVisible();
 });
 
-test('says what a new base model does to connections', async ({ page }) => {
+test('adds base models without a review of connections', async ({ page }) => {
 	const token = await getAdminToken();
 	const connection = await api(
 		'PATCH',
@@ -199,19 +199,47 @@ test('says what a new base model does to connections', async ({ page }) => {
 	const name = `Qa ${letters()}`;
 
 	try {
+		// Definitions without a value for it keep matching what they matched
 		await open(page);
 		await addBase(page, name);
 		await page.getByRole('button', { name: 'Save changes' }).click();
+		await expect(
+			page.getByText('Base models updated successfully'),
+		).toBeVisible();
+		expect(await savedNames()).toContain(name);
 
+		// Deleting it lists the definitions it limits
+		await api(
+			'PATCH',
+			'/connections',
+			{
+				_id: connection._id,
+				system: 'KubernetesConnection',
+				items: [
+					{ Environment: null, [name]: null, __mode__: 'Full' },
+					{ Environment: null, __mode__: 'Full', __secretName__: 'qa' },
+				],
+			},
+			token,
+		);
+		await page.reload();
+		await page
+			.getByRole('button', { name: `Delete ${name} base model` })
+			.click();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: 'Delete base model' })
+			.click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		const dialog = page.getByRole('dialog');
 		await expect(dialog.getByText('Effect on connections')).toBeVisible();
 		await expect(
 			dialog.getByText(
-				`1 Kubernetes Secret definition will match no configuration until a value, or Any value, is chosen for ${name}.`,
+				`1 connection definition is limited by ${name}, to a value or to Empty value only.`,
+				{ exact: false },
 			),
 		).toBeVisible();
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
-		expect(await savedNames()).not.toContain(name);
 	} finally {
 		await api('DELETE', `/connections/${connection._id}`, null, token);
 	}

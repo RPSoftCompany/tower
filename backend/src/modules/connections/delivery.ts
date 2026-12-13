@@ -51,25 +51,74 @@ export const configurationBasesOf = (
 };
 
 /**
- * Kubernetes: null is any value. A base the definition has no value for,
- * for example one added after it was saved, matches no configuration.
+ * Whether a definition (a Kubernetes Secret definition, an SCP upload, an AWS
+ * Secrets Manager or Azure Key Vault rule) applies to a configuration, for
+ * every base that exists:
+ *
+ * - a value: only that value;
+ * - null: any value, also none;
+ * - missing (or empty): only a configuration without a value for that base.
+ *
+ * A missing value never means any value, so adding a base keeps definitions
+ * matching the configurations they matched, which have no value for it.
  */
-export const matchesKubernetesDefinition = (
+export const matchesDefinition = (
   item: Record<string, unknown>,
   bases: Record<string, string | null>,
 ) =>
-  Object.keys(bases).every(
-    (base) => item[base] === null || item[base] === bases[base],
-  );
+  Object.keys(bases).every((base) => {
+    const value = item?.[base];
+    if (value === null) {
+      return true;
+    }
+
+    if (value === undefined || value === '') {
+      return bases[base] === null;
+    }
+
+    return value === bases[base];
+  });
 
 /**
- * SCP: exactly the same values, null for a base the configuration does not
- * use. A base the upload has no value for matches no configuration.
+ * Version of the matching rules that definitions of a connection are saved
+ * with. Connections without it were saved with the rules before 4.0.0.
  */
-export const matchesScpUpload = (
+export const MATCHING_VERSION = 2;
+
+/**
+ * Rewrites a definition saved with the rules before 4.0.0 so that it matches
+ * the same configurations with the current rules, where they can express it:
+ *
+ * - SCP: null meant "no value"; it becomes missing.
+ * - AWS, Azure: a missing or empty value meant any value; it becomes null. A
+ *   value also matched configurations without a value for that base; that
+ *   cannot be expressed and is not kept.
+ * - Kubernetes: unchanged; a missing value matched nothing and now matches
+ *   configurations without a value.
+ */
+export const migratedDefinition = (
+  system: string,
   item: Record<string, unknown>,
-  bases: Record<string, string | null>,
-) => Object.keys(bases).every((base) => item[base] === bases[base]);
+  baseNames: string[],
+) => {
+  const result = { ...item };
+  for (const base of baseNames) {
+    if (system === 'SCP' && result[base] === null) {
+      delete result[base];
+    }
+
+    if (
+      ['AWSConnection', 'AzureConnection'].includes(system) &&
+      (result[base] === undefined ||
+        result[base] === null ||
+        result[base] === '')
+    ) {
+      result[base] = null;
+    }
+  }
+
+  return result;
+};
 
 // https://kubernetes.io/docs/concepts/overview/working-with-objects/names/
 const DNS_LABEL = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;

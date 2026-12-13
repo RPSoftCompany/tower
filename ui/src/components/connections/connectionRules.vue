@@ -52,7 +52,8 @@
 			<div>
 				<div class="tw:font-medium">Matching behaviour</div>
 				<slot name="behaviour">
-					An unselected base matches any value. When rules of several
+					Any value matches every value of a base, also none; Empty value only
+					matches configurations without a value for it. When rules of several
 					connections match a configuration, Tower reads its
 					{{ variables }} variables through the first matching connection in
 					this list, and does not try the others. Review the scope before saving
