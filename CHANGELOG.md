@@ -30,6 +30,8 @@
 ### Changed
 
 - New look of the UI, in both the light and the dark theme.
+- The configuration page chooses values with a configuration path: only the values chosen are shown, each with its base name. Changing one value keeps the values after it; a value its restrictions no longer allow is marked with the reason, and the path is not opened until it is changed. A value opens the constant variables of its level. Links stay as they were.
+- Unsaved changes ask with one dialog everywhere: Keep editing, Discard changes, or Save changes where the page can save them.
 - NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
 - SCP, Kubernetes, Secrets Manager and Key Vault connections with `enabled: false` are not used; ones without the flag are.
 - Kubernetes requests time out after 30 seconds.

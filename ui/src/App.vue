@@ -18,21 +18,15 @@
 
 <template>
 	<router-view v-slot="{ Component }">
-		<q-dialog v-model="showDialog">
-			<q-card style="width: 30rem">
-				<q-card-section>
-					<div class="text-h6">Unsaved changes</div>
-				</q-card-section>
-				<q-card-section>
-					There are unsaved changes, are you sure you want to leave this page?
-				</q-card-section>
-
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" @click="preventNavigation" />
-					<q-btn v-close-popup flat label="Leave" @click="followPath" />
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
+		<unsaved-switch-dialog
+			v-model="showDialog"
+			:can-save="canSave"
+			:current="currentText"
+			:next="nextText"
+			:show-save="!!navigationSt.editor"
+			@discard="discard"
+			@save="save"
+		/>
 		<transition
 			enter-active-class="animated fadeIn"
 			leave-active-class="animated fadeOut"
@@ -43,7 +37,8 @@
 </template>
 
 <script lang="ts" setup>
-import { navigationStore } from 'stores/navigation';
+import { navigationStore, PendingNavigation } from 'stores/navigation';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import { computed, onBeforeMount } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
@@ -64,29 +59,38 @@ onBeforeMount(() => {
  * It uses the `getShowDialog` getter from the navigation store.
  */
 const showDialog = computed({
-	get: () => {
-		return navigationSt.getShowDialog;
-	},
-	set: () => {
-		//ignore setter as it's controlled by the store
+	get: () => navigationSt.getShowDialog,
+	set: (value: boolean) => {
+		// Closed: with Keep editing nothing changes
+		if (!value) {
+			navigationSt.closeNavigationDialog();
+		}
 	},
 });
 
-/**
- * Handles proceeding with navigation when the user confirms leaving a page with unsaved changes.
- * Allows navigation, closes the dialog, and navigates to the intended destination.
- */
-const followPath = () => {
+const currentText = computed(() => navigationSt.editor?.label() || 'this page');
+const nextText = computed(() => navigationSt.pending?.next ?? 'another page');
+const canSave = computed(() => !!navigationSt.editor?.canSave());
+
+const proceed = async (pending: PendingNavigation | null) => {
+	navigationSt.pending = null;
 	navigationSt.allowNavigation();
 	navigationSt.closeNavigationDialog();
-	router.push(navigationSt.getDestination);
+	if (pending?.run) {
+		pending.run();
+	} else if (pending?.route) {
+		await router.push(pending.route);
+	}
 };
 
-/**
- * Handles preventing navigation when the user cancels leaving a page with unsaved changes.
- * Closes the "Unsaved changes" dialog.
- */
-const preventNavigation = () => {
-	navigationSt.closeNavigationDialog();
+const discard = () => proceed(navigationSt.pending);
+
+// When saving fails, the changes and what is shown stay, with the error the
+// editor shows
+const save = async () => {
+	const pending = navigationSt.pending;
+	if ((await navigationSt.editor?.save()) === true) {
+		await proceed(pending);
+	}
 };
 </script>

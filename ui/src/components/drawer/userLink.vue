@@ -64,6 +64,7 @@
 import { userStore } from 'stores/user';
 import { useRouter } from 'vue-router';
 import { basesStore } from 'stores/bases';
+import { configurationModelsStore } from 'stores/configurationModels';
 import { useQuasar } from 'quasar';
 import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
@@ -71,6 +72,7 @@ import { towerAxios } from 'boot/axios';
 const userSt = userStore();
 const router = useRouter();
 const baseSt = basesStore();
+const modelsSt = configurationModelsStore();
 const $q = useQuasar();
 
 //====================================================
@@ -97,6 +99,8 @@ const logout = async () => {
 
 	userSt.logout();
 	baseSt.reset();
+	// Another user can see other models
+	modelsSt.reset();
 	router.push({ name: 'Login' });
 };
 

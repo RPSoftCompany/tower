@@ -1297,7 +1297,7 @@ const showCommentsDialog = () => {
  *
  * Note: Handles async operations with proper use of `try-catch` blocks and async/await syntax.
  */
-const saveConfiguration = async (basedOn?: unknown) => {
+const saveConfiguration = async (basedOn?: unknown): Promise<boolean> => {
 	// The version the draft is based on: the latest loaded, unless the user
 	// chose to save over a newer one. The backend refuses a stale one with 409.
 	const basedOnVersion =
@@ -1332,7 +1332,7 @@ const saveConfiguration = async (basedOn?: unknown) => {
 					basedOnVersion,
 					Number(err.response.data?.currentVersion),
 				);
-				return;
+				return false;
 			}
 
 			let error = (err as any).message;
@@ -1368,7 +1368,9 @@ const saveConfiguration = async (basedOn?: unknown) => {
 		}
 
 		saving.value = false;
+		return response?.status === 201;
 	}
+	return false;
 };
 
 /**
@@ -2143,7 +2145,20 @@ const locateVariable = async (name: string) => {
 	}, 2500);
 };
 
+// Saving from the unsaved-changes dialog: not with errors, nor when a comment
+// must be written first
+const canSaveNow = computed(
+	() =>
+		isDifferent.value &&
+		!loading.value &&
+		!saving.value &&
+		invalidRows.value.length === 0 &&
+		!commentNeeded.value,
+);
+
 defineExpose({
+	save: () => saveConfiguration(),
+	canSaveNow,
 	startAdding,
 	variableCount,
 	loadError,

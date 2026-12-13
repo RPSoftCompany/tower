@@ -609,7 +609,7 @@ const addNewConstantVariable = (variable: ConstantVariableValueToDisplay) => {
  * Saves current configuration to the server
  * @throws Will display error notification if save fails
  */
-const saveConstantVariables = async (basedOn?: unknown) => {
+const saveConstantVariables = async (basedOn?: unknown): Promise<boolean> => {
 	// The version the draft is based on: the latest loaded, unless the user
 	// chose to save over a newer one. The backend refuses a stale one with 409.
 	const basedOnVersion =
@@ -617,6 +617,7 @@ const saveConstantVariables = async (basedOn?: unknown) => {
 			? basedOn
 			: (constVariablesArchive.value[latestIndex.value]?.version ?? 0);
 	loading.value = true;
+	let saved = false;
 
 	if (constVariables.value) {
 		const full: any = {
@@ -644,6 +645,7 @@ const saveConstantVariables = async (basedOn?: unknown) => {
 		try {
 			const response = await towerAxios.post('constantVariables', full);
 			if (response.status === 201) {
+				saved = true;
 				conflict.value = null;
 				await getConstantVariables();
 
@@ -676,6 +678,7 @@ const saveConstantVariables = async (basedOn?: unknown) => {
 	}
 
 	loading.value = false;
+	return saved;
 };
 
 /**
@@ -1060,7 +1063,12 @@ const locateVariable = async (name: string) => {
 	}, 2500);
 };
 
+// Saving from the unsaved-changes dialog
+const canSaveNow = computed(() => isDifferent.value && !loading.value);
+
 defineExpose({
+	save: () => saveConstantVariables(),
+	canSaveNow,
 	startAdding,
 	variableCount,
 	loadError,

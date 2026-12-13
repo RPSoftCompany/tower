@@ -21,8 +21,12 @@
 		<div>
 			<h1>{{ title }}</h1>
 			<p class="tower-page-description">{{ description }}</p>
-			<base-toolbar context @update:baseModels="onBaseModelChange">
-				<template v-if="currentBaseModel" #footer>
+			<configuration-navigator
+				:open-label-of="openLabelOf"
+				:selection="selection"
+				@change="onPathChange"
+			>
+				<template v-if="shown" #footer>
 					<!-- Flashes when what is shown changes -->
 					<span :key="contextKey" class="tower-flash tower-meta">
 						<template v-if="versionSummary">
@@ -42,19 +46,14 @@
 						<span v-else class="tower-meta__item">Not saved yet</span>
 					</span>
 				</template>
-			</base-toolbar>
+			</configuration-navigator>
 		</div>
 		<transition
 			enter-active-class="animated fadeIn"
 			leave-active-class="animated fadeOut"
 		>
-			<section
-				v-if="!isCurrentBaseModelEmpty"
-				:aria-label="title"
-				class="tower-data-card"
-			>
+			<section v-if="shown" :aria-label="title" class="tower-data-card">
 				<search-toolbar
-					v-if="currentBaseModel"
 					v-model:filter="filter"
 					:showDiffEnabled="false"
 					:exportEnabled="exportEnabled"
@@ -111,9 +110,7 @@
 						/>
 						<q-btn
 							v-if="
-								promotionCandidates.length > 0 &&
-								basesCount === Object.keys(baseModelComputed).length &&
-								currentBaseModel
+								promotionCandidates.length > 0 && shownKind === 'configuration'
 							"
 							class="tower-btn-secondary"
 							flat
@@ -123,11 +120,11 @@
 						/>
 					</template>
 				</search-toolbar>
+				<!-- A new panel for each path: nothing loaded or edited for one
+				     path is shown under another -->
 				<constant-variable-panel
-					v-if="
-						basesCount !== Object.keys(baseModelComputed).length &&
-						currentBaseModel
-					"
+					v-if="shownKind === 'constants'"
+					:key="shownKey"
 					ref="constVariablePanel"
 					@clear-filter="filter = ''"
 					:config-model="currentBaseModels"
@@ -135,7 +132,8 @@
 					:showDiff="showDiff"
 				/>
 				<configuration-panel
-					v-else-if="currentBaseModel"
+					v-else
+					:key="shownKey"
 					ref="configurationPanel"
 					:config-model="currentBaseModels"
 					:filter="filter"
@@ -144,30 +142,64 @@
 					@clear-filter="filter = ''"
 				></configuration-panel>
 			</section>
-			<div v-else class="tower-empty-hint">
-				Choose {{ firstBaseName }} above to see its constant variables, or a
-				value of every base to see a configuration
+			<div v-else-if="modelsSt.loaded" class="tower-empty-hint">
+				<p class="tw:m-0">{{ hint }}</p>
+				<q-btn
+					v-if="draftDiffers && routeSegments.length > 0"
+					class="tower-btn-secondary tw:mt-3"
+					flat
+					:label="`Back to ${pathText(routeSegments)}`"
+					no-caps
+					@click="selection = routeSelection"
+				/>
 			</div>
 		</transition>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import BaseToolbar from 'components/bases/baseToolbar.vue';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { computed, Ref, ref } from 'vue';
+import {
+	computed,
+	markRaw,
+	onBeforeUnmount,
+	onMounted,
+	Ref,
+	ref,
+	watch,
+} from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ConstantVariablePanel from 'components/constantVariables/constantVariablePanel.vue';
 import ConfigurationPanel from 'components/configuration/configurationPanel.vue';
+import ConfigurationNavigator from 'components/navigator/configurationNavigator.vue';
 import fileDownload from 'js-file-download';
 import { Import } from 'components/models';
 import { Configuration } from 'components/configuration/configuration';
 import { basesStore } from 'stores/bases';
+import { configurationModelsStore } from 'stores/configurationModels';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
+import { towerAxios } from 'boot/axios';
+import {
+	applicableBases,
+	emptyModel,
+	emptySelection,
+	isValid,
+	kindOf,
+	PathContext,
+	PathSegment,
+	PathSelection,
+	pathKey,
+	pathText,
+	segmentsOf,
+	selectionOfUrl,
+	urlOf,
+	valueText,
+} from 'components/navigator/configurationPath';
 
 //====================================================
 // Data
 //====================================================
-const currentBaseModels: Ref<Array<ConfigurationModel>> = ref([]);
 const filter: Ref<string | null> = ref('');
 const constVariablePanel: Ref<typeof ConstantVariablePanel | null> = ref(null);
 const configurationPanel: Ref<typeof ConfigurationPanel | null> = ref(null);
@@ -176,32 +208,138 @@ const showDiff = ref(true);
 const promotionCandidates: Ref<Array<Configuration>> = ref([]);
 
 const baseSt = basesStore();
+const modelsSt = configurationModelsStore();
+const navigationSt = navigationStore();
+const route = useRoute();
+const router = useRouter();
+
+//====================================================
+// Path
+//====================================================
+const context = computed<PathContext>(() => ({
+	bases: baseSt.getBases,
+	models: modelsSt.byBase,
+}));
+
+// What is shown comes from the URL; the path bar shows the selection, which
+// differs from it only while it cannot be opened
+const routeSelection = computed(() =>
+	selectionOfUrl(
+		`${route.params.configurationPath ?? ''}`.split('/'),
+		context.value,
+	),
+);
+const routeSegments = computed(() =>
+	segmentsOf(routeSelection.value, context.value),
+);
+
+const selection: Ref<PathSelection> = ref(emptySelection());
+const segments = computed(() => segmentsOf(selection.value, context.value));
+
+const draftDiffers = computed(
+	() => pathKey(segments.value) !== pathKey(routeSegments.value),
+);
+
+const shownKind = computed(() =>
+	modelsSt.loaded && !draftDiffers.value && isValid(routeSegments.value)
+		? kindOf(routeSegments.value, context.value)
+		: 'none',
+);
+const shown = computed(() => shownKind.value !== 'none');
+const shownKey = computed(() => pathKey(routeSegments.value));
+
+// The values of the path, as the panels take them
+const currentBaseModels = computed<Array<ConfigurationModel>>(() =>
+	routeSegments.value.map((el) => el.model ?? emptyModel(el.base.name)),
+);
+
+/**
+ * A level above opens its constant variables
+ */
+const openLabelOf = (prefix: Array<PathSegment>) => {
+	const last = prefix[prefix.length - 1];
+	return last && kindOf(prefix, context.value) === 'constants'
+		? `Open constants at ${last.base.name}: ${valueText(last.name)}`
+		: null;
+};
+
+/**
+ * A change of the path: after the unsaved changes are saved or discarded,
+ * the path is opened when it can be; otherwise it stays in the path bar,
+ * with what to change, and nothing is shown.
+ */
+const onPathChange = (next: PathSelection) => {
+	const nextSegments = segmentsOf(next, context.value);
+	if (pathKey(nextSegments) === pathKey(segments.value)) {
+		selection.value = next;
+		return;
+	}
+
+	navigationSt.guard(pathText(nextSegments) || 'an empty path', () => {
+		selection.value = next;
+		if (
+			isValid(nextSegments) &&
+			kindOf(nextSegments, context.value) !== 'none' &&
+			pathKey(nextSegments) !== pathKey(routeSegments.value)
+		) {
+			void router.push(`/configuration${urlOf(nextSegments)}`);
+		}
+	});
+};
+
+// The URL changed (or the values were loaded): the path bar follows it,
+// keeping the values it holds for bases that do not apply now
+watch(
+	() => pathKey(routeSegments.value),
+	() => {
+		if (pathKey(segments.value) !== pathKey(routeSegments.value)) {
+			selection.value = routeSelection.value;
+		}
+	},
+	{ immediate: true },
+);
+
+/**
+ * Why nothing is shown, and what to do
+ */
+const hint = computed(() => {
+	const path = segments.value;
+	if (path.length === 0) {
+		return `Choose ${baseSt.getBases[0]?.name ?? 'a value'} above to see its constant variables, or a value of every base to see a configuration.`;
+	}
+	if (!isValid(path)) {
+		return 'This path cannot be opened. Change the values marked above.';
+	}
+	const values = Object.fromEntries(path.map((el) => [el.base.name, el.name]));
+	const next = applicableBases(context.value, values)[path.length];
+	return next
+		? `Constant variables are set at a value, not at Empty value. Choose ${next.name}, or change a value above.`
+		: 'Choose a value other than Empty value above.';
+});
+
+// Saving from the unsaved-changes dialog saves what is shown
+const editor: UnsavedEditor = markRaw({
+	label: () => pathText(routeSegments.value) || 'this page',
+	canSave: () => !!currentPanel.value?.canSaveNow,
+	save: async () => (await currentPanel.value?.save()) === true,
+});
+
+onMounted(() => {
+	navigationSt.registerEditor(editor);
+	void modelsSt.load(towerAxios);
+});
+
+onBeforeUnmount(() => navigationSt.unregisterEditor(editor));
+
 //====================================================
 // Methods
 //====================================================
-/**
- * A function that is triggered when the base model changes.
- * It updates the current base models with the provided value.
- *
- * @param {Array<ConfigurationModel>} value - The new array of base models to update.
- */
-const onBaseModelChange = (value: Array<ConfigurationModel>) => {
-	currentBaseModels.value = [...value];
-};
-
 /**
  * The user can add variables to the configuration shown
  */
 const canAddVariables = computed(() => {
 	const panel = constVariablePanel.value ?? configurationPanel.value;
 	return !!panel?.userCanModify && !panel?.loadError;
-});
-
-/**
- * Name of the first base, which must be chosen first
- */
-const firstBaseName = computed(() => {
-	return baseSt.getBases[0]?.name ?? 'a value';
 });
 
 /**
@@ -214,22 +352,20 @@ const currentPanel = computed(() => {
 /**
  * The values chosen, as text
  */
-const contextKey = computed(() => {
-	return currentBaseModels.value.map((el) => el?.name ?? '').join('/');
-});
+const contextKey = computed(() => shownKey.value);
 
 /**
  * What the page shows, in a sentence
  */
 const description = computed(() => {
-	const model = currentBaseModel.value as ConfigurationModel | null;
-	if (!model) {
+	const last = routeSegments.value[routeSegments.value.length - 1];
+	if (!shown.value || !last) {
 		return 'Choose values above to see the effective configuration or the constants of a level.';
 	}
 
-	return title.value === 'Configuration'
+	return shownKind.value === 'configuration'
 		? 'Effective configuration for the selected hierarchy, including inherited constants.'
-		: `Manage constants defined at ${model.base}: ${model.name} and inherited by descendant configurations.`;
+		: `Manage constants defined at ${last.base.name}: ${valueText(last.name)} and inherited by descendant configurations.`;
 });
 
 /**
@@ -369,96 +505,14 @@ const setPromotionCandidates = (value: Array<Configuration>) => {
 //====================================================
 // Computed
 //====================================================
-/**
- * baseModelComputed
- */
-const baseModelComputed = computed(() => {
-	if (!currentBaseModels.value) {
-		return {};
-	}
+const title = computed(() =>
+	shownKind.value === 'constants' ? 'Constant variables' : 'Configuration',
+);
 
-	const baseModel: any = {};
-
-	currentBaseModels.value.forEach((el) => {
-		if (el?.base) {
-			baseModel[el.base] = el.name;
-		}
-	});
-
-	return baseModel;
-});
-
-/**
- * basesCount
- */
-const basesCount = computed(() => {
-	if (currentBaseModels.value[0]) {
-		const baseModel = currentBaseModels.value[0] as ConfigurationModel;
-		if (baseModel.options.templateEnabled) {
-			const all: Array<Base> = [];
-			for (let i = 0; i < baseSt.getBases.length; i++) {
-				if (baseModel.template && baseModel.template[i]) {
-					all.push(baseSt.getBases[i]);
-				}
-			}
-
-			return all.length;
-		}
-	}
-
-	return baseSt.getBases.length;
-});
-
-/**
- * title
- */
-const title = computed(() => {
-	return !isCurrentBaseModelEmpty.value &&
-		basesCount.value !== Object.keys(baseModelComputed.value).length
-		? 'Constant variables'
-		: 'Configuration';
-});
-
-/**
- * isCurrentBaseModelEmpty
- */
-const isCurrentBaseModelEmpty = computed(() => {
-	if (!currentBaseModels.value || currentBaseModels.value.length === 0) {
-		return true;
-	} else {
-		let exists = false;
-		currentBaseModels.value.forEach((el) => {
-			if (el && el.name !== '__NONE__') {
-				exists = true;
-			}
-		});
-		return !exists;
-	}
-});
-
-/**
- * currentBaseModel
- */
-const currentBaseModel = computed(() => {
-	if (isCurrentBaseModelEmpty.value) {
-		return null;
-	} else {
-		let last: ConfigurationModel | null = null;
-		for (const model of currentBaseModels.value) {
-			if (model) {
-				last = model;
-			} else {
-				break;
-			}
-		}
-
-		if (last && last.name === '__NONE__') {
-			return null;
-		}
-
-		return last;
-	}
-});
+// Values of the path by base, for file names
+const baseModelComputed = computed(() =>
+	Object.fromEntries(routeSegments.value.map((el) => [el.base.name, el.name])),
+);
 
 /**
  * importEnabled

@@ -77,8 +77,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		}
 
 		if (navigationSt && !navigationSt.getCanNavigate) {
-			navigationSt.setDestination(to.path);
-			navigationSt.showNavigationDialog();
+			navigationSt.guardRoute(to.fullPath);
 			return false;
 		}
 

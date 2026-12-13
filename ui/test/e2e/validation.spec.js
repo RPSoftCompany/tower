@@ -140,6 +140,6 @@ test('asks before leaving with invalid, unsaved changes', async ({ page }) => {
 	await page.getByText('Settings', { exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Unsaved changes');
-	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await dialog.getByRole('button', { name: 'Keep editing' }).click();
 	await expect(page.getByLabel('Value of port')).toHaveValue('http');
 });

@@ -84,9 +84,9 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   between them. Containers group functions; they are not decoration, and
   single controls or table rows get none.
 - **Pages showing data for a combination of bases** have three zones: a
-  context container (`base-toolbar` with `context`: pickers on two lines,
-  the base name small above the value, all 15rem wide whatever is chosen, `›` before each one after the first, wrapping together
-  with its picker; long names end with an ellipsis; below them a footer on
+  context container (the configuration path, see Configuration path; Archive
+  and Time archive still use `base-toolbar` with `context` until they move to
+  it), with below it a footer on
   `--tower-surface-subtle`, separated by a border, always holding the latest
   version: number at 13 px medium, date and author at 12 px secondary, with
   thin separators), a data
@@ -118,9 +118,10 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   variables" while filtering.
 - **Long tables** scroll inside their container; the context, toolbar, count
   and column headings stay in place.
-- **The configuration being edited** is the deepest chosen picker
-  (`.tower-picker--current`), and the footer flashes briefly when the
-  combination changes (not with reduced motion).
+- **The configuration being edited** is the last segment of the path
+  (`.tower-path-segment--current`: accent border, value in 600 weight,
+  `aria-current`), and the footer flashes briefly when the combination
+  changes (not with reduced motion).
 - **Empty, no results and error states** use `components/basic/emptyState.vue`:
   what happened, and a button for what to do next. A configuration that failed
   to load shows "Try again" and nothing that could save over it.
@@ -324,6 +325,49 @@ notice stays until one is chosen or another configuration is opened; there is
 no dismiss, since the draft would then fail again. If the newer version cannot
 be read, the notice says so and keeps both actions. The previous check, which
 reloaded the page and lost the draft, is gone.
+
+## Configuration path
+
+`components/navigator/`: the path model (`configurationPath.ts`), the path
+bar (`configurationNavigator.vue`) and a base's value list
+(`baseValueMenu.vue`). The configuration page uses them; Archive and Time
+archive will too.
+
+- **The path is the values chosen, in base order**, only those: no empty
+  pickers for the bases after it. Each segment shows the base's icon, its name
+  (11 px, secondary) and the value (13 px monospace; Empty value in the sans
+  font, secondary). Long values wrap instead of being cut, so they are read
+  whole. A dashed "+ Base" button adds the next base ("Select Base" when
+  nothing is chosen); it is not shown once every base that applies has a
+  value.
+- **Two actions per segment**: the value opens the path up to it ("Open
+  constants at Country: spain"); its own chevron button ("Change Country
+  value") opens the list of values. The last value is what is shown: it is
+  not a button.
+- **Changing one value keeps the others**, their Empty values and the depth,
+  and opens the result in one step. A value whose restrictions no longer allow
+  it stays, with a red border, an error icon and, under the path, the
+  restriction ("Tenant: acme is only available with Environment: prod."); the
+  path is not opened and nothing is shown for it, with "Back to <the open
+  path>". A base that a template leaves out is hidden; its value comes back
+  if the base applies again. Opening a level above, or a path chosen as a
+  whole, drops such values.
+- **Value list**: a listbox in a menu, Empty value first, then the values the
+  restrictions allow. The chosen one has a check and the selected tint. The
+  focus starts on it; arrows, Home and End move, Enter or Space choose,
+  Escape closes and returns to the button. From 11 values a labelled "Filter
+  <base> values" field comes first.
+- **Separators** are drawn before each segment; the list is moved left by one
+  separator inside a container that clips it, so a row never starts or ends
+  with one, whatever wraps.
+- **Unsaved changes**: a path change asks only when it opens another path,
+  never when a list opens. The page and route changes share one dialog
+  (`App.vue`, `unsavedSwitchDialog.vue`): Keep editing, Discard changes, and
+  Save changes where the page can save (not with validation errors or when a
+  comment is required). After a failed save nothing changes.
+- The URL stays as before: values of the bases that apply, `_` for Empty
+  value. A new panel is made for each path, so nothing loaded or edited for
+  one path is shown under another.
 
 ## Archive and Time archive
 

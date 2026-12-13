@@ -1,0 +1,320 @@
+import { expect, test } from '@playwright/test';
+import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+
+// Three bases: Environment (of every test), then two made here and removed
+// after these tests, with their models. The tests run in order.
+const COUNTRY = 'Qa Country';
+const TENANT = 'Qa Tenant';
+let made = [];
+
+const model = async (token, base, name, extra = {}) => {
+	const saved = await api(
+		'POST',
+		'/configurationModels',
+		{
+			base,
+			name,
+			rules: [],
+			restrictions: [],
+			options: { hasRestrictions: false, forceComment: false },
+			...extra,
+		},
+		token,
+	);
+	made.push(saved._id);
+	return saved;
+};
+
+const save = (token, path, variables, basedOnVersion = 0) =>
+	api('POST', '/configurations', { ...path, basedOnVersion, variables }, token);
+
+test.beforeAll(async () => {
+	const token = await getAdminToken();
+	made = [];
+	await api(
+		'POST',
+		'/baseConfigurations',
+		{ name: COUNTRY, sequenceNumber: 1, icon: 'sym_o_flag' },
+		token,
+	);
+	await api(
+		'POST',
+		'/baseConfigurations',
+		{ name: TENANT, sequenceNumber: 2, icon: 'sym_o_apartment' },
+		token,
+	);
+	await model(token, 'Environment', 'NAVPROD');
+	await model(token, 'Environment', 'NAVSTAGE');
+	// Its configurations have no country
+	await model(token, 'Environment', 'NAVTPL', {
+		options: { hasRestrictions: false, templateEnabled: true },
+		template: [true, false, true],
+	});
+	await model(token, COUNTRY, 'spain');
+	await model(token, TENANT, 'globex');
+	// Only for production
+	await model(token, TENANT, 'acme', {
+		options: { hasRestrictions: true },
+		restrictions: [{ Environment: 'NAVPROD', __id: 'r1' }],
+	});
+	await save(
+		token,
+		{ Environment: 'NAVPROD', [COUNTRY]: 'spain', [TENANT]: 'globex' },
+		[{ name: 'color', type: 'string', value: 'red' }],
+		// Saved already when a worker ran these before a retry
+	).catch(() => undefined);
+});
+
+test.afterAll(async () => {
+	const token = await getAdminToken();
+	for (const id of made) {
+		await api('DELETE', `/configurationModels/${id}`, null, token);
+	}
+	const bases = await api('GET', '/baseConfigurations', null, token);
+	for (const base of bases.filter((el) => el.name.startsWith('Qa '))) {
+		await api('DELETE', `/baseConfigurations/${base._id}`, null, token);
+	}
+});
+
+const changeValue = async (page, base, value) => {
+	await page.getByRole('button', { name: `Change ${base} value` }).click();
+	await page
+		.getByRole('listbox', { name: `Values of ${base}` })
+		.getByRole('option', { name: value, exact: true })
+		.click();
+};
+
+test('changes one value and keeps the rest of the path', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(
+		page.getByRole('heading', { name: 'Configuration', exact: true }),
+	).toBeVisible();
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	// Only the bases chosen, each with its name
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText(COUNTRY, { exact: true })).toBeVisible();
+	await expect(
+		path.getByRole('button', { name: /^(Add|Select) / }),
+	).toHaveCount(0);
+
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+	await expect(page.getByText('Not saved yet')).toBeVisible();
+	await expect(page.getByText('color', { exact: true })).toHaveCount(0);
+
+	// Empty value is a value: it keeps its place
+	await changeValue(page, COUNTRY, 'Empty value');
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/_/globex');
+	await expect(path.getByText('Empty value', { exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Configuration', exact: true }),
+	).toBeVisible();
+
+	// Back and forward follow the path
+	await page.goBack();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+	await expect(path.getByText('spain', { exact: true })).toBeVisible();
+});
+
+test('opens the constants of a level, and extends the path again', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	// The value opens its level; its own button changes it
+	await page
+		.getByRole('button', { name: `Open constants at ${COUNTRY}: spain` })
+		.click();
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain');
+	await expect(
+		page.getByRole('heading', { name: 'Constant variables', exact: true }),
+	).toBeVisible();
+	await expect(
+		page.getByText(`Manage constants defined at ${COUNTRY}: spain`),
+	).toBeVisible();
+
+	// The next base is added by its name, without choosing for the user
+	const add = page.getByRole('button', { name: `Add ${TENANT} to the path` });
+	await expect(add).toContainText(TENANT);
+	await add.click();
+	await expect(page.getByRole('option', { name: 'Empty value' })).toBeVisible();
+	await page.getByRole('option', { name: 'globex', exact: true }).click();
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+});
+
+test('marks a value its restrictions no longer allow, and opens nothing', async ({
+	page,
+}) => {
+	const token = await getAdminToken();
+	await save(
+		token,
+		{ Environment: 'NAVPROD', [COUNTRY]: 'spain', [TENANT]: 'acme' },
+		[{ name: 'size', type: 'string', value: 'large' }],
+	);
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/acme');
+	await expect(page.getByText('size', { exact: true })).toBeVisible();
+
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	// Shown under the path, and said to screen readers
+	await expect(
+		page
+			.locator('.tower-navigator__problems')
+			.getByText(
+				`${TENANT}: acme is only available with Environment: NAVPROD.`,
+			),
+	).toBeVisible();
+	// Nothing of the configuration before is shown for the new path
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/acme');
+	await expect(page.getByText('size', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('This path cannot be opened')).toBeVisible();
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText('NAVSTAGE', { exact: true })).toBeVisible();
+	await expect(path.getByText('spain', { exact: true })).toBeVisible();
+
+	// Correcting the value opens the path
+	await page.getByRole('button', { name: `Change ${TENANT} value` }).click();
+	await expect(page.getByRole('option', { name: 'acme' })).toHaveAttribute(
+		'aria-selected',
+		'true',
+	);
+	await page.getByRole('option', { name: 'globex', exact: true }).click();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+
+	// Back to the path that was open
+	await changeValue(page, 'Environment', 'NAVPROD');
+	await changeValue(page, TENANT, 'acme');
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await page.getByRole('button', { name: /^Back to NAVPROD/ }).click();
+	await expect(page.getByText('size', { exact: true })).toBeVisible();
+});
+
+test('leaves out a base its template does not use, and brings it back', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	await changeValue(page, 'Environment', 'NAVTPL');
+	await expect(page).toHaveURL('/configuration/NAVTPL/globex');
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText(COUNTRY)).toHaveCount(0);
+	await expect(
+		page.getByRole('heading', { name: 'Configuration', exact: true }),
+	).toBeVisible();
+
+	await changeValue(page, 'Environment', 'NAVPROD');
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+});
+
+test('is used with the keyboard', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	const change = page.getByRole('button', { name: `Change ${TENANT} value` });
+	await change.focus();
+	await page.keyboard.press('Enter');
+	// The value chosen has the focus
+	const values = page.getByRole('listbox', { name: `Values of ${TENANT}` });
+	await expect(values.getByRole('option', { name: 'globex' })).toBeFocused();
+	await page.keyboard.press('Home');
+	await expect(
+		values.getByRole('option', { name: 'Empty value' }),
+	).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(values.getByRole('option', { name: 'acme' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/acme');
+});
+
+test('filters a long list of values', async ({ page }) => {
+	const token = await getAdminToken();
+	for (let i = 0; i < 10; i++) {
+		await model(token, 'Environment', `NAVMANY${i}`);
+	}
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await page.getByRole('button', { name: 'Change Environment value' }).click();
+	const filter = page.getByLabel('Filter Environment values');
+	await expect(filter).toBeFocused();
+	await filter.fill('navstage');
+	const values = page.getByRole('listbox', { name: 'Values of Environment' });
+	await expect(values.getByRole('option')).toHaveCount(1);
+	await page.keyboard.press('ArrowDown');
+	await expect(values.getByRole('option', { name: 'NAVSTAGE' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+});
+
+// Last: it saves a new version
+test('asks about unsaved changes only when another path is opened', async ({
+	page,
+}) => {
+	const token = await getAdminToken();
+	await loginAsAdmin(page);
+	await page.goto('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('color', { exact: true })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Add variable' }).click();
+	await page.getByLabel('New variable name').fill('size');
+	await page.getByLabel('New variable value').fill('small');
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+
+	// Opening a value list asks nothing
+	await page.getByRole('button', { name: 'Change Environment value' }).click();
+	await page.keyboard.press('Escape');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toHaveCount(0);
+
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await expect(dialog).toContainText(
+		'The changes to NAVPROD / spain / globex have not been saved',
+	);
+	await expect(dialog).toContainText('NAVSTAGE / spain / globex');
+	await dialog.getByRole('button', { name: 'Keep editing' }).click();
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByLabel('Value of size')).toHaveValue('small');
+	const path = page.getByRole('region', { name: 'Configuration path' });
+	await expect(path.getByText('NAVPROD', { exact: true })).toBeVisible();
+
+	// Saved first, then opened
+	await changeValue(page, 'Environment', 'NAVSTAGE');
+	await dialog.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page).toHaveURL('/configuration/NAVSTAGE/spain/globex');
+	const saved = await api(
+		'GET',
+		`/configurations?filter=${encodeURIComponent(
+			JSON.stringify({
+				where: {
+					Environment: 'NAVPROD',
+					[COUNTRY]: 'spain',
+					[TENANT]: 'globex',
+				},
+				order: 'version DESC',
+				limit: 1,
+			}),
+		)}`,
+		null,
+		token,
+	);
+	expect(saved[0].version).toBe(2);
+	expect(saved[0].variables.map((el) => el.name)).toContain('size');
+
+	// Discarded, then opened
+	await page.getByRole('button', { name: 'Add first variable' }).click();
+	await page.getByLabel('New variable name').fill('gone');
+	await page.getByLabel('New variable value').fill('x');
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await changeValue(page, 'Environment', 'NAVPROD');
+	await dialog.getByRole('button', { name: 'Discard changes' }).click();
+	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
+	await expect(page.getByText('gone', { exact: true })).toHaveCount(0);
+});

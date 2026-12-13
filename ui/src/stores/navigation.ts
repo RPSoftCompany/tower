@@ -9,6 +9,10 @@ export const navigationStore = defineStore('tower_navigation', {
 		initialized: false,
 		// Is it possible to connect to the backend
 		available: true,
+		// What happens once the unsaved changes are saved or discarded
+		pending: null as PendingNavigation | null,
+		// The editor with the unsaved changes, when it can save them
+		editor: null as UnsavedEditor | null,
 	}),
 	getters: {
 		getCanNavigate: (state) => state.canNavigate,
@@ -31,6 +35,32 @@ export const navigationStore = defineStore('tower_navigation', {
 		closeNavigationDialog() {
 			this.showDialog = false;
 		},
+		/**
+		 * Runs a change of what is shown, after asking about unsaved changes
+		 * when there are any. Only a confirmed change asks.
+		 */
+		guard(next: string, run: () => unknown) {
+			if (this.canNavigate) {
+				run();
+				return;
+			}
+			this.pending = { next, run };
+			this.showDialog = true;
+		},
+		// A route change stopped by unsaved changes
+		guardRoute(path: string) {
+			this.destination = path;
+			this.pending = { next: 'another page', route: path };
+			this.showDialog = true;
+		},
+		registerEditor(editor: UnsavedEditor) {
+			this.editor = editor;
+		},
+		unregisterEditor(editor: UnsavedEditor) {
+			if (this.editor === editor) {
+				this.editor = null;
+			}
+		},
 		async getInitialization(axios: TowerAxios) {
 			try {
 				const response = await axios.get('configurations/initialized', {
@@ -47,3 +77,18 @@ export const navigationStore = defineStore('tower_navigation', {
 		},
 	},
 });
+
+export interface PendingNavigation {
+	// Named in the dialog
+	next: string;
+	run?: () => unknown;
+	route?: string;
+}
+
+export interface UnsavedEditor {
+	// What has the unsaved changes, named in the dialog
+	label: () => string;
+	canSave: () => boolean;
+	// true when saved; nothing else happens otherwise
+	save: () => Promise<boolean>;
+}

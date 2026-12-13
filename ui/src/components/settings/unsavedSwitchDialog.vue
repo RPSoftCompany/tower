@@ -40,6 +40,7 @@
 					@click="emit('discard')"
 				/>
 				<q-btn
+					v-if="showSave"
 					v-close-popup
 					:disable="!canSave"
 					class="tw:bg-action"
@@ -59,8 +60,10 @@ withDefaults(
 		current: string;
 		next: string;
 		canSave?: boolean;
+		// The editor can save from here
+		showSave?: boolean;
 	}>(),
-	{ canSave: true },
+	{ canSave: true, showSave: true },
 );
 
 const emit = defineEmits(['update:modelValue', 'save', 'discard']);
