@@ -1,0 +1,437 @@
+# Tower 4.0 cryptographic architecture — Phase A specification
+
+Status: **proposal for review**. Nothing here is implemented. Decisions still
+open are marked **[Open D-n]** and listed in section 14.
+
+Scope: key management, encrypted data, authentication keys, the password
+search key, startup, offline administration, and the threat model. The phases
+that implement it are B–G of the approved plan.
+
+## 1. Principles
+
+1. **One external secret.** `TOWER_MASTER_KEY` (32 random bytes) is the only
+   key given to Tower. It wraps the keyring and is used for nothing else.
+2. **Independent purpose keys.** Data encryption, JWT signing and password
+   search each have their own random key, stored wrapped in the database.
+3. **Fail closed.** Missing, invalid or mismatching key material stops Tower.
+   No default key, no generated replacement, no degraded mode that issues
+   tokens or reads secrets.
+4. **Strict formats.** One encrypted-value format (`tv3`). Anything else is
+   rejected, never guessed at. Decryption succeeds or throws a typed error.
+5. **Bound ciphertext.** Every encrypted value is authenticated together with
+   what it is and where it belongs (AAD).
+6. **Plaintext in, never ciphertext in.** Clients send plaintext or explicit
+   keep/remove operations. Ciphertext is only reused by trusted server code.
+7. **Standard primitives only**, from Node's `crypto`: AES-256-GCM,
+   HKDF-SHA-256, HMAC-SHA-256, Argon2id, `randomBytes`. No custom algorithms.
+
+## 2. Key hierarchy
+
+```
+TOWER_MASTER_KEY (MK, 32 bytes, environment, never stored)
+ ├─ HKDF(MK, salt="tower/4", info="tower/master-key/wrap/v1")   → KEK   (AES-256-GCM, wraps keyring keys)
+ └─ HKDF(MK, salt="tower/4", info="tower/master-key/check/v1")  → KCK   (HMAC-SHA-256, verifies MK)
+
+keyring (database, each key wrapped by KEK)
+ ├─ data-encryption   32 random bytes  AES-256-GCM    encrypts every stored secret
+ ├─ jwt-signing       32 random bytes  HMAC-SHA-256   signs access tokens (HS256)
+ └─ password-search   32 random bytes  HMAC-SHA-256   fingerprints of current passwords
+```
+
+- The master key never encrypts data, signs tokens or computes fingerprints.
+- **Master-key identity** `mkId` = `"mk_" + base64url(HMAC(KCK, "tower master key id")[0..12])`.
+  **Master-key check** `mkCheck` = `HMAC(KCK, "tower master key check v1")`
+  (32 bytes). Both are stored; neither reveals the key.
+- Purpose keys are independent: rotating one never changes another (Phase E).
+
+### 2.1 `TOWER_MASTER_KEY` validation
+
+- Strict standard Base64: `^[A-Za-z0-9+/]{43}=$`, decoded length exactly 32,
+  and re-encoding the bytes gives the same text (no non-canonical encodings).
+- Read once at startup into a `Buffer`, then removed from the in-process
+  configuration object that exposes environment values (not from
+  `process.env` itself, which other libraries may read; **[Open D-1]** whether
+  to `delete process.env.TOWER_MASTER_KEY` after reading).
+- Never logged, never included in errors, never returned by an API.
+- Generation documented as `openssl rand -base64 32`.
+- `SECRET` is no longer read. If it is set, Tower logs a warning that it is
+  ignored (not its value).
+
+## 3. Keyring
+
+### 3.1 Collections
+
+`keyringState` — exactly one document:
+
+```js
+{
+  _id: 'keyring',
+  format: 1,
+  mkId: 'mk_…',                 // identity of the master key that wraps the keyring
+  mkCheck: BinData,             // section 2
+  createdAt: Date,
+  maintenance: null | {         // set by the offline CLI (section 9)
+    operation: 'rotate-master-key' | 'rotate-data-key' | 'rotate-jwt-key'
+             | 'rotate-search-key' | 'rebuild-password-index',
+    operationId: 'op_…', startedAt: Date, checkpoint: Object
+  }
+}
+```
+
+`keyring` — one document per purpose key:
+
+```js
+{
+  _id: 'k_<22 chars base64url of 16 random bytes>',   // stable key identity
+  purpose: 'data-encryption' | 'jwt-signing' | 'password-search',
+  algorithm: 'AES-256-GCM' | 'HS256' | 'HMAC-SHA-256',
+  format: 1,
+  status: 'pending' | 'active' | 'retired' | 'destroyed',
+  wrapped: 'tv3.<mkId>.<base64url(nonce‖ciphertext‖tag)>',
+  createdAt: Date, activatedAt: Date?, retiredAt: Date?,
+  rotatedFrom: 'k_…'?,        // the key it replaces
+  usage: { encryptions: Long } // data-encryption only (section 4.4)
+}
+```
+
+Indexes: unique `{ purpose: 1 }` partial on `status: 'active'` (at most one
+active key per purpose, enforced by the database).
+
+### 3.2 Wrapping
+
+`wrapped` is the 32-byte key encrypted with AES-256-GCM under the KEK, AAD
+(section 5) = `["tower/aad/v1", "keyring-key", keyId, purpose, algorithm, format, mkId]`.
+A key document whose identity, purpose, algorithm or format was edited fails
+to unwrap. `status` and dates are lifecycle data and are not authenticated:
+an attacker with database write access could change them (section 12).
+
+## 4. Encrypted-value format `tv3`
+
+```
+tv3.<keyId>.<payload>
+keyId   = k_[A-Za-z0-9_-]{22}          (or mk_… for keyring wrapping)
+payload = base64url, no padding, of nonce(12) ‖ ciphertext ‖ tag(16)
+```
+
+- Parsing is strict: exactly three dot-separated parts, known version, valid
+  key id, canonical base64url, payload at least 28 bytes. Anything else is
+  `MalformedCiphertext`.
+- `v2:…`, CBC values and any other text are not accepted (section 8).
+- Decryption errors are typed: `MalformedCiphertext`, `UnknownKey`,
+  `AuthenticationFailed`. None returns a value. Errors carry the record
+  context (collection, id, field, variable name) but never the ciphertext.
+
+### 4.1 Plaintext encoding
+
+- Values are stored as UTF-8 bytes of the string exactly as received: no
+  trimming, case change or Unicode normalization.
+- Strings with unpaired UTF-16 surrogates cannot be encoded faithfully and are
+  refused with 400 on save (and on password search). **[Open D-2]**
+- Non-string password values are refused (today they are stringified).
+- **Length hiding [Open D-3]:** GCM ciphertext length equals plaintext length,
+  so a database reader learns each password's length. Proposal: plaintext =
+  `u32 length ‖ bytes ‖ zero padding` to the next multiple of 32 bytes.
+- Empty passwords are encrypted like any value (no special `''` storage).
+
+### 4.2 Nonces and limits
+
+- 12-byte nonce from `crypto.randomBytes` for every encryption; 16-byte tag.
+- With random nonces the collision bound limits one key to 2³² encryptions
+  (NIST SP 800-38D). **Proposal [Open D-4]:** each instance counts its
+  encryptions per key and adds them to `keyring.usage.encryptions` at most
+  every 30 s and at shutdown; at 2³⁰ Tower logs a warning to rotate the data
+  key; at 2³¹ it refuses to encrypt with that key (writes fail with a clear
+  error) until the key is rotated.
+
+## 5. Additional authenticated data (AAD)
+
+### 5.1 Canonical encoding
+
+AAD is the UTF-8 encoding of `JSON.stringify` of an **array** whose first
+element is `"tower/aad/v1"`, followed by strings, integers and nested arrays
+only (no objects, no floats). With arrays and JSON string escaping the
+encoding is unambiguous: no delimiter can be forged by a value. Maps are
+written as arrays of `[key, value]` pairs sorted by key in code-point order.
+
+### 5.2 Contexts
+
+| Data | AAD after `"tower/aad/v1"` |
+|---|---|
+| Configuration password variable | `"configuration-variable"`, `context`, `variableName` |
+| Constant password variable | `"constant-variable"`, `context`, `variableName` |
+| Connection credential | `"connection-credential"`, `connectionId`, `system`, `field`, `target` |
+| Vault token entry | `"vault-token"`, `connectionId`, `entryBase`, `entryName`, `target` |
+| Sensitive Hook header | `"hook-header"`, `hookId`, `hookObjectId`, `headerNameLowercase`, `urlOrigin` |
+| Keyring key | section 3.2 |
+
+- `context` = the record's own stored combination: `__metadata` as sorted
+  `[base, value]` pairs. Empty value is stored and authenticated as
+  `__NONE__`; a base without a value is absent, so depth is part of the
+  context. Configuration and constant contexts differ by the purpose label
+  even when their pairs are equal.
+- The combination is taken from the stored document, not from the current
+  base definitions, so renaming a base or model (which today does not change
+  stored documents) never makes values unreadable.
+- **Binding to a target [Open D-5]:** connection credentials include the
+  connection's target (`host:port` for SCP, URL origin for Vault, LDAP,
+  Kubernetes, the account/tenant for AWS and Azure). Changing the target makes
+  the old credential unreadable, so it must be entered again. This closes a
+  remaining disclosure path: an administrator redirecting a connection to
+  their own server with the stored credential. Hook headers already require
+  re-entry when the URL origin changes; the AAD makes it cryptographic.
+
+### 5.3 Consequences
+
+- Copying an unchanged password to the next version, restoring an older
+  version of the same configuration, and rebuilding `maxConfiguration` /
+  `maxConstantVariable` from history copy ciphertext as it is: same context,
+  same AAD.
+- Renaming a variable, promoting to another configuration, or importing into
+  another context decrypts and re-encrypts on the server, after authorization
+  (Phase D).
+- **Limitation (accepted):** AAD does not distinguish versions. A database
+  writer can replace a password with an older value of the same variable in
+  the same context.
+
+## 6. Startup and initialization
+
+Order, before any controller accepts requests:
+
+1. **Master key.** Validate (2.1). Missing or invalid: log a fixed error and
+   exit with a non-zero code. **[Open D-6]** exit vs. a locked mode that
+   answers 503: exiting is proposed, so nothing can be issued with bad keys.
+2. **Database state.**
+   - `keyringState` present → step 4.
+   - Absent and the database is **empty** (none of `configuration`,
+     `constantVariable`, `connection`, `hook`, `member`, `v1` holds a
+     document) → step 3.
+   - Absent and not empty → **incompatible database** (section 8): exit.
+3. **First initialization** (one transaction):
+   insert `keyringState` (`_id: 'keyring'`) and one active key per purpose,
+   generated with `randomBytes(32)`. Concurrent instances: the unique `_id`
+   lets exactly one transaction commit; the others get a duplicate-key error,
+   discard their keys (never written), and continue at step 4 with the
+   committed keyring. The first admin account is created only after this.
+4. **Verification.** `format` supported; `mkCheck` equals the check computed
+   from the master key (otherwise "TOWER_MASTER_KEY does not match this
+   database"); every non-destroyed key unwraps; exactly one active key per
+   purpose; `maintenance` is null (otherwise "an offline key operation is
+   incomplete: run `tower-keys status`"). Any failure: exit. Tower never
+   creates keys for a database that has a keyring or other data.
+5. **Instance heartbeat.** Register in `instance` (section 9.2).
+6. Start modules (deliveries, hooks, max-collection rebuild, HTTP).
+
+Keys live only in memory as `KeyObject`s held by a `KeyringService`; no module
+reads environment variables for key material. `POST /configurations/initialize`,
+`GET /configurations/initializationAllowed` and the UI initialization page are
+removed; `GET /configurations/initialized` remains only as a health signal.
+
+## 7. Uses of the keys
+
+### 7.1 Data encryption
+
+`CryptoService.encrypt(purposeContext, plaintext)` / `decrypt(context, value)`.
+Encryption always uses the active data key; decryption accepts any
+non-destroyed data key by `keyId` (retired keys stay readable until a rotation
+re-encrypts everything, section 9).
+
+### 7.2 JWT signing
+
+- HS256 with the active `jwt-signing` key; header `kid` = key id.
+- Verification: `algorithms: ['HS256']`, key chosen only by `kid` among
+  non-destroyed JWT keys; unknown `kid` → invalid. Claims checked: `iss`,
+  `exp` (except technical tokens), and the token id against `AccessToken`,
+  with a corrected expiry query (Phase C).
+- **Rotation and technical tokens [Open D-7]:** technical tokens never expire
+  and are held by integrations. Proposal: routine JWT rotation keeps the old
+  key `retired` (still verifies) until `tower-keys revoke-jwt-key`, which
+  marks it destroyed and so invalidates every token it signed.
+
+### 7.3 Password search
+
+`fingerprint = HMAC-SHA-256(searchKey, utf8(password))`, stored with the search
+key id in `passwordIndex` (Phase F). Rotating the master key does not change
+it. Index entries with another key id make password search fail with
+"unavailable" until `tower-keys rebuild-password-index`.
+
+### 7.4 Tower user passwords
+
+Argon2id from Node's built-in `crypto.argon2` (present in Node 26, which
+Tower requires; no native dependency). Not related to the keyring. Details in
+Phase C.
+
+## 8. Incompatible databases (Tower 3.x)
+
+- 4.0 has no runtime support for `v2:` or CBC values and does not convert,
+  rewrite or delete 3.x data.
+- A database without `keyringState` that holds data is refused at startup
+  with: "This database was created by Tower 3.x. Tower 4.0 cannot use it
+  directly. See the upgrade guide." Tower exits; nothing is written.
+- A 4.0 database in which a value is not valid `tv3` (for example copied in
+  by hand) fails only where that value is used (section 10).
+- **Consequence:** until a conversion utility is approved (separate
+  proposal), 3.x users can only start 4.0 on a new database and re-enter
+  their data. **[Open D-8]**
+
+## 9. Offline administration CLI (`tower-keys`)
+
+A separate entry point of the backend image (`node dist/cli/keys.js`).
+
+### 9.1 Secret input
+
+- The current master key is read from `TOWER_MASTER_KEY` (as the server does).
+- A new master key is read from a file (`--new-master-key-file`, permissions
+  checked: not readable by group or others) or from a hidden prompt on a TTY.
+  Never from arguments. Values are never printed.
+
+### 9.2 Excluding running instances
+
+- Each instance upserts `instance { _id, startedAt, heartbeatAt }` every 15 s
+  and deletes it on shutdown.
+- The CLI refuses to start if any heartbeat is younger than 60 s
+  (`--assume-stopped` after manual confirmation of stale entries).
+- It then sets `keyringState.maintenance` atomically (only if null). A server
+  starting while it is set exits (section 6, step 4), so no instance can
+  write during the operation.
+
+### 9.3 Operations
+
+| Command | What it does | Data rewritten |
+|---|---|---|
+| `status` | Key ids, purposes, statuses, usage; maintenance state; instance heartbeats | — |
+| `verify` | Unwraps every key; decrypts a sample (or `--all`) of each encrypted collection; checks index key ids | — |
+| `rotate-master-key` | Unwraps each key with the old KEK, re-wraps with the new one, verifies, then switches `mkId`/`mkCheck` in one transaction | keyring only |
+| `rotate-data-key` | Creates a `pending` data key; re-encrypts every value (history included) in batches; verifies; activates the new key and retires the old | all encrypted values |
+| `rotate-jwt-key` | New active JWT key; old one retired (still verifies) | keyring only |
+| `revoke-jwt-key <id>` | Marks a retired JWT key destroyed: its tokens stop working | keyring only |
+| `rotate-search-key` | New search key; rebuilds `passwordIndex` from current values; activates | `passwordIndex` |
+| `rebuild-password-index` | Recomputes `passwordIndex` from current values only (never history) | `passwordIndex` |
+| `destroy-key <id>` | For retired data keys no value uses any more (checked first) | keyring only |
+
+Properties of every rewriting command:
+
+- **Idempotent:** a value already under the target key id is skipped.
+- **Resumable:** progress (`_id` of the last batch per collection) is saved in
+  `maintenance.checkpoint` after each batch; running the same command again
+  continues.
+- **Atomic activation:** the new key becomes active, and maintenance is
+  cleared, in one transaction after a full verification pass.
+- **Abort:** `tower-keys abort` is possible only before activation; values
+  already re-encrypted stay readable because the old key is still present.
+- **Reports** counts only: documents read, values re-encrypted, skipped,
+  failed (with record ids, never values).
+
+### 9.4 Routine rotation versus compromise
+
+- Routine master-key rotation re-wraps the same purpose keys: no data changes,
+  no token invalidation, no index rebuild.
+- After a suspected compromise of the master key or the database plus master
+  key, re-wrapping is **not** enough: rotate the data key (re-encrypt),
+  rotate and revoke the JWT key (sign everyone out, reissue technical tokens),
+  rotate the search key, and rotate the real credentials stored in Tower
+  (configuration passwords, connection credentials, Hook headers), since the
+  attacker may have the plaintext.
+
+## 10. Failure behaviour
+
+| Situation | Result |
+|---|---|
+| Value unreadable in a configuration read | Variable returned with `valueState: 'unreadable'`; the page shows it, reveal answers 409 "cannot be decrypted" |
+| Saving a configuration with an unreadable kept password | Refused (409) unless the request replaces or removes that variable explicitly |
+| `/v1` request whose configuration has an unreadable secret | 500 with a fixed message; nothing partial is served |
+| Delivery with an unreadable secret | Outcome `refused`, error "a secret could not be decrypted" |
+| Hook with an unreadable sensitive header | Not called; logged with Hook and header name |
+| Connection credential unreadable | Connection unusable; the settings page shows "re-enter the credential" |
+| Password index entry with another search key | Password search "unavailable" |
+
+Logs and audit records identify the record (collection, id, field or
+variable name) and the error type, never ciphertext or plaintext.
+
+## 11. Backups and recovery
+
+- The keyring lives in the database, so every database backup contains it.
+  Restoring needs the master key that wrapped the keyring **at the time of
+  the backup**: keep retired master keys as long as backups made under them
+  are kept.
+- Losing the master key, or restoring a database without its keyring, makes
+  all encrypted data unrecoverable. There is no escrow in Tower.
+- Recovery of valid 4.0 data: restore the database, start with the matching
+  master key; if `passwordIndex` is missing or stale, run
+  `rebuild-password-index`. This is not a legacy migration.
+
+## 12. Threat model
+
+### 12.1 Assets
+
+Configuration and constant passwords (current and historical), connection
+credentials, sensitive Hook headers, the purpose keys, the master key, user
+password hashes, access tokens, password fingerprints, audit records.
+
+### 12.2 Attackers and outcomes
+
+| Attacker | Can | Cannot (with this design) | Residual risk |
+|---|---|---|---|
+| Unauthenticated network | Call public endpoints | Obtain tokens without credentials; forge JWTs; initialize keys over HTTP | Login guessing (rate limited, Argon2id) |
+| User with `configuration.view` | Reveal passwords of contexts they may view (by design) | Receive passwords without asking; see hidden models' values; obtain ciphertext | Revealed values in their browser while shown |
+| User with `configuration.modify` | Save, keep, replace passwords | Submit ciphertext; copy secrets from contexts they cannot view | — |
+| Administrator | Reveal any configuration password (admin bypasses model roles, as today) | Read connection credentials or Hook headers; redirect them to another server (AAD target binding) | Can change an integration's behaviour |
+| Reader of a database backup, no master key | Read metadata, names, paths, audit records, Argon2id hashes, which passwords share a fingerprint | Decrypt anything; verify password guesses against fingerprints | Equality leakage; password lengths unless padded (D-3); offline guessing of user passwords (costly) |
+| Database writer, no master key | Change any document | Forge or move ciphertext between contexts or fields; forge tokens | Replace a password with an older version of itself; break availability; **change authorization data** (users, groups, roles) and so obtain admin access, then reveal secrets through the API. Database write access must be treated as full compromise. |
+| Master key + database | Decrypt everything | — | Total; section 9.4 procedure |
+| Log or monitoring reader | Read logs | Find keys, ciphertext or values (structured, sanitized errors, Phase D) | Metadata in logs |
+| Integration endpoint (Hook, delivery target, `/v1` client) | Receive plaintext it is configured to receive (by design) | Receive values outside its policy | Trust placed in configured endpoints |
+| Host or process compromise | Read keys from memory | — | Out of scope |
+
+### 12.3 Explicitly out of scope
+
+Hardware security modules and external KMS (prepared for: the KEK can later be
+unwrapped by a KMS without changing the keyring format), online rotation,
+memory protection, side channels on the host.
+
+## 13. Operational consequences
+
+- New required variable `TOWER_MASTER_KEY`; `SECRET` and
+  `ALLOW_HTTP_INITIALIZATION` are gone; the initialization page is removed.
+- Tower 3.x databases are refused (D-8).
+- All instances must share the same master key; an instance with another key
+  exits at startup.
+- Offline operations need all instances stopped; the data-key rotation time
+  grows with the number of stored versions.
+- Backups must be kept together with the master key that applies to them.
+- Argon2id needs 64 MiB per concurrent verification; with a concurrency limit
+  of 4 that is 256 MiB at peak (container memory limits).
+- JWT key rotation can sign users out; revoking a JWT key invalidates
+  technical tokens of integrations.
+
+## 14. Open decisions
+
+| # | Decision | Proposal |
+|---|---|---|
+| D-1 | Remove `TOWER_MASTER_KEY` from `process.env` after reading | Yes (reduces exposure to code that dumps the environment) |
+| D-2 | Strings with unpaired surrogates | Refuse with 400 on save and on password search |
+| D-3 | Hide password length | Pad plaintext to multiples of 32 bytes inside `tv3` |
+| D-4 | Per-key encryption limits | Batched usage counter; warn at 2³⁰, refuse at 2³¹ |
+| D-5 | Bind connection credentials and Hook headers to their target | Yes; re-entry required when the target changes |
+| D-6 | Fail-closed behaviour | Exit the process (no locked 503 mode) |
+| D-7 | JWT rotation and technical tokens | Retired JWT keys verify until explicitly revoked |
+| D-8 | Path for 3.x users | Release 4.0 without conversion (new database), or approve the conversion-utility proposal before release |
+| D-9 | Definition of an "empty" database for first initialization | None of `configuration`, `constantVariable`, `connection`, `hook`, `member`, `v1` holds a document |
+| D-10 | CLI distribution | Same image, `node dist/cli/keys.js`, documented in the deployment guide |
+| D-11 | 3.x security patch | See section 15 |
+
+## 15. Tower 3.x security patch (proposal)
+
+Applicable to 3.x without the new architecture:
+
+| Issue | 3.x fix |
+|---|---|
+| Decryption failure becomes `''` | Throw; serve and deliver nothing for that value; refuse saves that would overwrite it |
+| Ciphertext accepted by `encryptIfPlain` (oracle) | Always encrypt submitted values; keep only via explicit "unchanged" |
+| Ciphertext in save responses | Return the decrypted or masked representation |
+| `SECRET` becomes `"null"` | Keep invalid state in a service flag; refuse login while uninitialized |
+| Token expiry query | Correct the `$expr` |
+| `OIDC_SECRET` example | Remove from `.env_template` |
+| Secrets without `no-store` | Add the header to configuration, constant and `/v1` responses |
+| Initialization key in the URL | Accept it in the body |
+
+Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
