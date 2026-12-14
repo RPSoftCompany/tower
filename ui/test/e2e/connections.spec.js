@@ -52,7 +52,9 @@ const unreadable = (page, change) =>
 const openLdap = async (page) => {
 	await loginAsAdmin(page);
 	await page.goto('/settings/connections/ldap');
-	await expect(page.getByRole('heading', { name: 'LDAP' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'LDAP', exact: true }),
+	).toBeVisible();
 };
 
 test('shows a pending activation until it is saved', async ({ page }) => {
