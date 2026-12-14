@@ -224,8 +224,13 @@
 									>
 								</div>
 							</template>
-							<template v-else-if="showDiff">
-								<template
+							<!-- One text, the parts inline: a part with a line break must
+							     not become a block of its own -->
+							<div
+								v-else-if="showDiff"
+								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+							>
+								<span
 									v-for="(diff, diffIndex) of diffStrings(
 										valueAsString(
 											getVariableFromConfiguration(
@@ -243,22 +248,17 @@
 										),
 									)"
 									:key="diffIndex"
+									:class="{
+										'tower-diff-removed': diff.removed,
+										'tower-diff-added': diff.added,
+									}"
+									>{{ diff.value }}</span
 								>
-									<div class="tw:self-center tw:whitespace-pre-wrap">
-										<span v-if="diff.removed" class="tower-diff-removed">
-											{{ diff.value }}
-										</span>
-										<span v-else-if="diff.added" class="tower-diff-added">
-											{{ diff.value }}
-										</span>
-										<span v-else>
-											{{ diff.value }}
-										</span>
-									</div>
-								</template>
-							</template>
+							</div>
 							<template v-else>
-								<div class="tw:text-start">
+								<div
+									class="tw:text-start tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+								>
 									{{
 										getVariableFromConfiguration(
 											variableName,
@@ -272,7 +272,9 @@
 						<template
 							v-else-if="!(dragStarted && draggedId === `${config.id}`)"
 						>
-							<div class="tw:self-center">
+							<div
+								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+							>
 								{{
 									getVariableFromConfiguration(
 										variableName,
