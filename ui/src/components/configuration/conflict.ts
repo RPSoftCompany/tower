@@ -16,12 +16,16 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
+import { passwordCompareKey } from './passwords';
+
 // A variable as both pages keep it
 export interface VersionedVariable {
 	name: string;
 	type: string;
 	value?: unknown;
 	valueKey?: string | undefined;
+	valueState?: string | undefined;
+	valueTag?: string | undefined;
 	forced?: boolean;
 	addIfAbsent?: boolean;
 }
@@ -57,10 +61,13 @@ const shown = (variable: VersionedVariable) => {
 	return `${value}${key}`;
 };
 
+// Passwords are compared by their tags (D-12)
 const keyOf = (variable: VersionedVariable) =>
 	JSON.stringify([
 		variable.type,
-		variable.value ?? null,
+		variable.type === 'password'
+			? passwordCompareKey(variable)
+			: (variable.value ?? null),
 		variable.valueKey ?? null,
 		!!variable.forced,
 		!!variable.addIfAbsent,

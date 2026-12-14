@@ -161,7 +161,12 @@ describe('Passwords of configurations and constants (e2e)', () => {
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.data.variables).toEqual([
       { name: 'A', type: 'string', value: 'plain' },
-      { name: 'DB', type: 'password', valueConfigured: true },
+      {
+        name: 'DB',
+        type: 'password',
+        valueConfigured: true,
+        valueTag: expect.stringMatching(/^ct1\./),
+      },
     ]);
     v1 = response.data._id;
 
@@ -262,6 +267,28 @@ describe('Passwords of configurations and constants (e2e)', () => {
     expect(stored[0].variables.at(-1).value).not.toBe(
       stored[1].variables.at(-1).value,
     );
+
+    // Versions compare without values (D-12): the tag says which are equal
+    const history = await call(
+      'get',
+      `/configurations?filter=${JSON.stringify({ where: DEV, order: 'version ASC' })}`,
+    );
+    const tags = history.data.map(
+      (version) => version.variables.find((el) => el.name === 'DB')?.valueTag,
+    );
+    expect(tags).toHaveLength(4);
+    const [first, kept, newer, back] = tags;
+    expect(first).toMatch(/^ct1\./);
+    expect(kept).toBe(first);
+    expect(newer).not.toBe(first);
+    expect(back).toBe(first);
+    const [promotedRead] = (
+      await call(
+        'get',
+        `/configurations?filter=${JSON.stringify({ where: PROD })}`,
+      )
+    ).data;
+    expect(promotedRead.variables.at(-1).valueTag).toBe(first);
   });
 
   it('refuses a password with both or neither, or from a hidden configuration', async () => {
@@ -466,6 +493,7 @@ describe('Passwords of configurations and constants (e2e)', () => {
       forced: false,
       addIfAbsent: false,
       valueConfigured: true,
+      valueTag: expect.stringMatching(/^ct1\./),
     });
 
     const kept = await call('post', '/constantVariables', {
@@ -556,6 +584,7 @@ describe('Passwords of configurations and constants (e2e)', () => {
       name: 'DB',
       type: 'password',
       valueConfigured: true,
+      valueTag: expect.stringMatching(/^ct1\./),
     });
 
     // Only the latest version is indexed

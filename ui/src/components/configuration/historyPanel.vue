@@ -336,12 +336,18 @@ import {
 	ConfigurationVariableType,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
+import {
+	passwordCompareKey,
+	UNREADABLE,
+} from 'components/configuration/passwords';
 
 interface HistoryVariable {
 	name: string;
 	type: string;
 	value?: unknown;
 	valueKey?: string | undefined;
+	valueState?: string | undefined;
+	valueTag?: string | undefined;
 }
 
 interface HistoryVersion {
@@ -505,12 +511,15 @@ const describe = (version: HistoryVersion | undefined) => {
 };
 
 /**
- * Type, value and flags of a variable, used to find differences
+ * Type, value and flags of a variable, used to find differences. Passwords
+ * are compared by their tags (D-12)
  */
 const compareKey = (variable: HistoryVariable) => {
 	return JSON.stringify([
 		variable.type,
-		valueAsString(variable.value),
+		variable.type === ConfigurationVariableType.PASSWORD
+			? passwordCompareKey(variable)
+			: valueAsString(variable.value),
 		variable.valueKey ?? '',
 		...props.flags.map(
 			(flag) => !!(variable as unknown as Record<string, unknown>)[flag.key],
@@ -525,7 +534,12 @@ const display = (variable: HistoryVariable, withType = false) => {
 	let value: string;
 
 	if (variable.type === ConfigurationVariableType.PASSWORD) {
-		value = '••••••••';
+		value =
+			variable.valueState === UNREADABLE
+				? 'Password (cannot be decrypted)'
+				: variable.value !== undefined && variable.value !== null
+					? '•••••••• (not saved yet)'
+					: '••••••••';
 	} else if (variable.type === ConfigurationVariableType.AWS) {
 		value = `${valueAsString(variable.value)} : ${variable.valueKey ?? ''}`;
 	} else {

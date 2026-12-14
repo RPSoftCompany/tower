@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { comparisonTag } from './comparisonTag';
 import { UNREADABLE } from './secrets';
 
 /**
@@ -38,8 +39,9 @@ const isPasswordVariable = (value: any) =>
   isPassword(value) && typeof value.name === 'string';
 
 /**
- * A password variable as responses show it: whether a value is set, and
- * whether it cannot be decrypted, never the value.
+ * A password variable as responses show it: whether a value is set, whether
+ * it cannot be decrypted, and the tag that compares it with other versions,
+ * never the value.
  */
 const shownPassword = (variable: any) => {
   const shown: any = Object.fromEntries(
@@ -51,6 +53,11 @@ const shownPassword = (variable: any) => {
   shown.valueConfigured = true;
   if (variable.valueState === UNREADABLE) {
     shown.valueState = UNREADABLE;
+  } else {
+    const tag = comparisonTag(variable.value);
+    if (tag) {
+      shown.valueTag = tag;
+    }
   }
   return shown;
 };
@@ -135,6 +142,7 @@ export const resolvePasswordSources = async <T>(
     delete rest.source;
     delete rest.valueConfigured;
     delete rest.valueState;
+    delete rest.valueTag;
     if (!isPassword(variable)) {
       result.push(rest);
       continue;

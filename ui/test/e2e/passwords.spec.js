@@ -126,7 +126,8 @@ test('restores the password of an earlier version', async ({ page }) => {
 		await page.getByRole('button', { name: 'History' }).click();
 		const history = page.getByRole('complementary', { name: 'History' });
 		await history.getByRole('option', { name: /Version #1/ }).click();
-		// Values of passwords are not compared
+		// A changed password is shown as modified, never with its value (D-12)
+		await expect(history.getByText('2 modified')).toBeVisible();
 		await expect(history).not.toContainText('qa-pw');
 		await history.getByRole('button', { name: 'Restore this version' }).click();
 		await page
@@ -138,6 +139,49 @@ test('restores the password of an earlier version', async ({ page }) => {
 		expect(await served()).toBe('greeting=hello0;secret=qa-pw-first;');
 	} finally {
 		await remove();
+	}
+});
+
+test('tells in Archive which passwords differ, never showing them', async ({
+	page,
+}) => {
+	const configurations = [
+		['QAPWARCHA', 'qa-pw-shared'],
+		['QAPWARCHB', 'qa-pw-shared'],
+		['QAPWARCHC', 'qa-pw-other'],
+	];
+	const removes = [];
+	try {
+		for (const [name, value] of configurations) {
+			removes.push((await setUp(name, [value])).remove);
+		}
+		await loginAsAdmin(page);
+		await page.goto('/archive');
+		const comparison = page.getByRole('region', { name: 'Comparison' });
+		const add = page.getByRole('button', { name: 'Add to comparison' });
+		await page.getByRole('button', { name: 'Select Environment' }).click();
+		for (const [index, [name]] of configurations.entries()) {
+			if (index > 0) {
+				await page
+					.getByRole('button', { name: 'Change Environment value' })
+					.click();
+			}
+			await page
+				.getByRole('listbox', { name: 'Values of Environment' })
+				.getByRole('option', { name, exact: true })
+				.click();
+			await add.click();
+			await expect(page.getByText(`${index + 1} of 4`)).toBeVisible();
+		}
+
+		// Compared with the first column by their tags (D-12)
+		await expect(comparison.getByText('Same value')).toHaveCount(1);
+		await expect(comparison.getByText('Different value')).toHaveCount(1);
+		await expect(comparison).not.toContainText('qa-pw');
+	} finally {
+		for (const remove of removes) {
+			await remove();
+		}
 	}
 });
 
