@@ -381,7 +381,7 @@ Properties of every rewriting command:
 | Situation | Result |
 |---|---|
 | Value unreadable in a configuration read | Variable returned with `valueState: 'unreadable'`; the page shows it, reveal answers 409 "cannot be decrypted" |
-| Saving a configuration with an unreadable kept password | Refused (409) unless the request replaces or removes that variable explicitly |
+| Saving a configuration with an unreadable kept password | Refused (400, "cannot be decrypted: enter a new value") unless the request replaces or removes that variable explicitly: the request has to change, not be retried |
 | `/v1` request whose configuration has an unreadable secret | 500 with a fixed message; nothing partial is served |
 | Delivery with an unreadable secret | Outcome `refused`, error "a secret could not be decrypted" |
 | Hook with an unreadable sensitive header | Not called; logged with Hook and header name |
