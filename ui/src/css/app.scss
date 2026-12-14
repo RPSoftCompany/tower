@@ -6366,3 +6366,329 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 		color: var(--tower-text-secondary);
 	}
 }
+
+/**
+	Find variable: the criteria, then the contexts that match, as a tree with
+	the variables of the chosen context, or as a table
+ */
+.tower-find {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	min-height: 100%;
+}
+
+.tower-find__card,
+.tower-find__results {
+	padding: 1rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-find__criteria {
+	display: grid;
+	grid-template-columns: 12rem 11rem minmax(14rem, 1fr) auto;
+	gap: 0.75rem;
+	align-items: start;
+
+	@media (max-width: 1100px) {
+		grid-template-columns: 1fr 1fr;
+
+		.tower-find__query {
+			grid-column: 1 / -1;
+		}
+	}
+
+	@media (max-width: 600px) {
+		grid-template-columns: 1fr;
+	}
+}
+
+// Level with the fields, under their labels
+.q-btn.tower-find__submit {
+	align-self: start;
+	min-height: 2rem;
+	margin-top: 1.375rem;
+	padding: 0 1rem;
+}
+
+.tower-find__scope {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 1rem 0 0;
+	padding: 1rem 0 0;
+	border: 0;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-find__legend {
+	float: left;
+	width: 100%;
+	padding: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-find__scope-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	font-size: var(--tower-text-control);
+}
+
+.tower-find__scope-path {
+	margin-top: 0.25rem;
+}
+
+.tower-find__scope-hint {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-find__scope-error {
+	display: flex;
+	gap: 0.375rem;
+	align-items: center;
+	color: var(--tower-error);
+	font-size: var(--tower-text-label);
+}
+
+.tower-find__results {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+	gap: 0.75rem;
+	min-height: 22rem;
+}
+
+.tower-find__results-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.tower-find__results-title {
+	margin: 0;
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.tower-find__summary {
+	min-height: 1.125rem;
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-find__state {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+	padding: 3rem 1rem;
+	color: var(--tower-text-secondary);
+}
+
+.tower-find__split {
+	flex-grow: 1;
+	min-height: 20rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+}
+
+.tower-find__pane {
+	height: 100%;
+	padding: 0.75rem;
+	overflow: auto;
+}
+
+.tower-find__pane-title {
+	margin: 0 0 0.5rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+	line-height: 1.25rem;
+	text-transform: none;
+}
+
+// Quasar colors the chosen label with the brand color, too light on the
+// light theme's selection
+.tower-find__tree .q-tree__node--selected .q-tree__node-header-content {
+	color: var(--tower-text);
+}
+
+.tower-find__node {
+	display: flex;
+	flex-grow: 1;
+	gap: 0.375rem;
+	align-items: center;
+	min-width: 0;
+}
+
+.tower-find__node-icon {
+	flex: none;
+	color: var(--tower-text-secondary);
+}
+
+.tower-find__node-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+// An empty value is a value of the path, said as such
+.tower-find__empty {
+	color: var(--tower-text-secondary);
+	font-style: italic;
+}
+
+.tower-find__count {
+	flex: none;
+	margin-left: auto;
+	padding: 0 0.375rem;
+	border-radius: var(--tower-radius-label);
+	background-color: var(--tower-surface-subtle);
+	color: var(--tower-text);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+	line-height: 1.125rem;
+}
+
+.tower-find__below {
+	flex: none;
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-label);
+	white-space: nowrap;
+
+	.tower-find__count + & {
+		margin-left: 0;
+	}
+
+	&:first-of-type {
+		margin-left: auto;
+	}
+}
+
+.tower-find__details {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.tower-find__note {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-find__context {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.tower-find__context-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+
+.tower-find__kind {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-overline);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.tower-find__path {
+	margin: 0;
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	overflow-wrap: anywhere;
+}
+
+.tower-find__meta {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-find__table {
+	th.tower-find__name {
+		height: 2.5rem;
+		padding: 0.25rem 0.75rem;
+		border-bottom: 0;
+		vertical-align: middle;
+		background-color: transparent;
+		color: var(--tower-text);
+		font-size: var(--tower-text-control);
+		font-weight: 500;
+	}
+
+	td,
+	th.tower-find__name {
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-find__value {
+	max-width: 28rem;
+}
+
+.tower-find__open {
+	width: 1%;
+	white-space: nowrap;
+}
+
+.tower-find__sort {
+	display: inline-flex;
+	gap: 0.25rem;
+	align-items: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--tower-accent);
+		outline-offset: 2px;
+	}
+}
+
+.tower-find__sort-icon {
+	opacity: 0;
+
+	.tower-find__sort:hover &,
+	&--on {
+		opacity: 1;
+	}
+}
+
+.tower-find__flat {
+	overflow: auto;
+}
+
+.tower-find__pages {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: flex-end;
+	padding-top: 0.75rem;
+}
+
+.tower-password-mask {
+	display: inline-flex;
+	gap: 0.375rem;
+	align-items: center;
+	color: var(--tower-text-secondary);
+}

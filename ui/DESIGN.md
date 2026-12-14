@@ -220,6 +220,53 @@ Visually minimal, structurally explicit, accessible by design.
   placeholder, a field without a name or a description pointing to nothing,
   and checks the required marker, help text and search labels.
 
+## Find variable
+
+`pages/FindVariablePage.vue`, with `components/findVariable/findResults.ts`
+(contexts, tree, table rows, summary) and `passwordMask.vue`.
+
+- **Criteria** in one container: Search in (Variable names, Variable values,
+  Variable types, Password values), Matching mode (Contains, Exact match,
+  Regular expression), the field, whose label follows the target ("Variable
+  name", "Variable value", "Variable type" as a select of the types,
+  "Password to find"), and the primary Search. Help text under the field
+  says how it matches. Types and passwords are matched exactly: the mode
+  shows Exact match, disabled. A search runs only on Search or Enter.
+- **Password to find** is a masked field (`autocomplete="new-password"`,
+  with a show button) whose value is sent in a request body, never kept: it
+  is cleared when the search is sent, when the target changes and when the
+  page is left, and is in no URL, history entry, store or storage. A failed
+  password search is not retried; it asks to enter the password again.
+- **Scope**: All accessible contexts (default) or Specific configuration
+  hierarchy, which shows a configuration path (`configurationNavigator`)
+  that opens nothing and records no recent path. It applies to the next
+  search: configurations at the path and below it, and constant variables
+  of its levels.
+- **States** in the results container: the first state ("Find a variable
+  across configurations"), searching, no matching variables, criteria
+  refused (at the field, such as an invalid regular expression), failure
+  ("Try again"), and passwords unavailable until the index is rebuilt. A
+  failure is never shown as no results.
+- **Summary** under the "Results" heading, live: "12 matching variables in
+  5 configurations and 1 level of constant variables". Hierarchy or Table
+  (`segmentedControl`) shows the same results without searching again.
+- **Hierarchy**: Matching contexts (a `q-splitter`, 340 px, 260 to 520 px)
+  as a `.tower-tree` whose nodes are identified by their whole path, never
+  by a value alone; each shows its base icon, its value (Empty value in
+  italics), the count defined at it and the count below it. The first level
+  with matches is chosen and its branch opened. Matching variables lists,
+  for each context defined at the chosen level, its kind, full path and
+  count, Open configuration or Open constants, and a table Name, Type,
+  Value; a level with matches only below it says so.
+- **Table**: Variable, Context, Type, Value and Open, sorted by any column
+  (`aria-sort`), 50 rows a page. Passwords are not sorted by value: they
+  come last.
+- **Passwords** in results: a lock and `••••••••`, the same for every
+  length, read as "Password, value hidden"; nothing to reveal or copy.
+- **Opening a result** goes to `/configuration/<path>?variable=<name>`: the
+  configuration page scrolls to the variable once it is shown, highlights
+  it, removes the parameter, and says so when the variable is not there.
+
 ## Deviations from the specification
 
 - Light muted text is `#696d67` instead of `#71756f`, and light warning

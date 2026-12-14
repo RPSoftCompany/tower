@@ -302,6 +302,8 @@ const conflict: Ref<Conflict | null> = ref(null);
 let latestFilter: any = {};
 /** Loading state indicator */
 const loading = ref(false);
+// The first load ended, with the variables or with an error
+const loaded = ref(false);
 
 // The form adding a variable is open
 const adding = ref(false);
@@ -565,6 +567,7 @@ const getConstantVariables = async () => {
 	}
 
 	loading.value = false;
+	loaded.value = true;
 };
 
 /**
@@ -1067,21 +1070,31 @@ const locateVariable = async (name: string) => {
 	}
 	await nextTick();
 
-	document
-		.querySelector(`[data-variable="${CSS.escape(name)}"]`)
-		?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	// The rows are drawn once the table is in view, a few frames after the
+	// variables load
+	let row: Element | null = null;
+	for (let frame = 0; frame < 60 && !row; frame++) {
+		row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
+		if (!row) {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		}
+	}
+	row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
 	highlighted.value = name;
 	clearTimeout(highlightTimer);
 	highlightTimer = setTimeout(() => {
 		highlighted.value = '';
 	}, 2500);
+	return !!row;
 };
 
 // Saving from the unsaved-changes dialog
 const canSaveNow = computed(() => isDifferent.value && !loading.value);
 
 defineExpose({
+	loaded,
+	locateVariable,
 	save: () => saveConstantVariables(),
 	canSaveNow,
 	startAdding,

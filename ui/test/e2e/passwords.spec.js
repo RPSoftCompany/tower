@@ -465,33 +465,72 @@ test('imports nothing from a file with a problem, and reads files of 3.x', async
 test('finds a password by its exact value, never showing it', async ({
 	page,
 }) => {
-	// Characters that have a meaning in a URL
+	// Characters that have a meaning in a URL, and spaces that are kept
 	const value = 'qa+pw&find#1 ?';
 	const { remove } = await setUp('QAPWFIND', [value]);
+	const sent = [];
+	page.on('request', (request) => {
+		if (request.url().includes('/configurations/find')) {
+			sent.push({ url: request.url(), method: request.method() });
+		}
+	});
 	try {
 		await loginAsAdmin(page);
 		await page.goto('/findVariable');
 		await page.getByLabel('Search in').click();
-		await page.getByRole('option', { name: 'Values' }).click();
-		const field = page.getByLabel('Search', { exact: true });
+		await page.getByRole('option', { name: 'Password values' }).click();
+		await expect(page.getByLabel('Matching mode')).toBeDisabled();
+		await expect(
+			page.getByText(
+				'Exact matching only. Searches current password variables that you are authorized to view.',
+			),
+		).toBeVisible();
+		const field = page.getByLabel('Password to find');
+		await expect(field).toHaveAttribute('type', 'password');
+		await expect(field).toHaveAttribute('autocomplete', 'new-password');
 		await field.fill(value);
 		await field.press('Enter');
 
-		await page.getByText('QAPWFIND', { exact: true }).click();
-		const row = page.locator('.tower-row', { hasText: 'secret' });
-		await expect(row).toContainText('••••••••');
-		await expect(page.getByText(value)).toHaveCount(0);
+		await expect(page.locator('.tower-find__summary')).toHaveText(
+			'1 matching variable in 1 configuration',
+		);
+		// Cleared once sent, and never in the address or a request's URL
+		await expect(field).toHaveValue('');
+		expect(page.url()).not.toContain('qa');
+		expect(sent).toEqual([expect.objectContaining({ method: 'POST' })]);
+		expect(sent[0].url).not.toContain('qa');
 
-		// A regular expression cannot find a password
-		await page.getByRole('button', { name: 'Regular expression' }).click();
-		await expect(
-			page.getByText('Values of passwords are found only by an exact search.'),
-		).toBeVisible();
-		await field.fill('qa\\+pw');
-		await field.press('Enter');
-		await expect(
-			page.getByText("It looks like there aren't any variable"),
-		).toBeVisible();
+		const panel = page.getByRole('region', { name: 'Matching variables' });
+		await expect(panel).toContainText('QAPWFIND');
+		await expect(panel.getByRole('row', { name: /secret/ })).toContainText(
+			'Password, value hidden',
+		);
+		await expect(page.getByText(value)).toHaveCount(0);
+		expect(await page.content()).not.toContain('qa+pw');
+
+		// Only the whole value: a part finds nothing
+		await field.fill('qa+pw');
+		await page.getByRole('button', { name: 'Search', exact: true }).click();
+		await expect(page.getByText('No matching variables').first()).toBeVisible();
+
+		// Nothing typed is kept when the target changes
+		await field.fill(value);
+		await page.getByLabel('Search in').click();
+		await page.getByRole('option', { name: 'Password values' }).click();
+		await page.getByLabel('Search in').click();
+		await page.getByRole('option', { name: 'Variable names' }).click();
+		await page.getByLabel('Search in').click();
+		await page.getByRole('option', { name: 'Password values' }).click();
+		await expect(page.getByLabel('Password to find')).toHaveValue('');
+
+		// A value search does not find passwords
+		await page.getByLabel('Search in').click();
+		await page.getByRole('option', { name: 'Variable values' }).click();
+		await page.getByLabel('Matching mode').click();
+		await page.getByRole('option', { name: 'Exact match' }).click();
+		await page.getByLabel('Variable value').fill(value);
+		await page.getByLabel('Variable value').press('Enter');
+		await expect(page.getByText('No matching variables').first()).toBeVisible();
 	} finally {
 		await remove();
 	}

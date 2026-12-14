@@ -495,6 +495,33 @@ const currentPanel = computed(() => {
 });
 
 /**
+ * A variable named by the link (?variable=, as Find variable opens it):
+ * located and highlighted once the variables are shown, then taken out of
+ * the address. Nothing is changed or revealed.
+ */
+watch(
+	() => [route.query.variable, currentPanel.value?.loaded] as const,
+	async ([name, loaded]) => {
+		if (typeof name !== 'string' || name === '' || !loaded) {
+			return;
+		}
+		const query = { ...route.query };
+		delete query.variable;
+		// By path: a route with its parameter would encode the slashes in it
+		await router.replace({ path: route.path, query, hash: route.hash });
+		if (!(await currentPanel.value?.locateVariable(name))) {
+			$q.notify({
+				color: 'warning',
+				position: 'top',
+				icon: 'sym_o_info',
+				message: `${name} is not defined here now: it may have been renamed, removed, or hidden by a filter.`,
+			});
+		}
+	},
+	{ immediate: true },
+);
+
+/**
  * The values chosen, as text
  */
 const contextKey = computed(() => shownKey.value);
