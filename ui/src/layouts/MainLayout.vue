@@ -24,13 +24,7 @@
 			<div
 				class="tw:flex tw:items-center tw:justify-center tw:lg:justify-start tw:gap-3 tw:px-3 tw:lg:px-5 tw:pt-5 tw:pb-6"
 			>
-				<img
-					alt=""
-					class="tw:size-8 tw:flex-none"
-					height="384"
-					src="../assets/tower.png"
-					width="384"
-				/>
+				<tower-logo class="tw:size-8 tw:flex-none" />
 				<div class="tw:hidden tw:lg:block tw:leading-tight">
 					<div class="tw:text-sm tw:font-semibold">Tower</div>
 					<div class="tw:text-xs tw:text-secondary">Configuration server</div>
@@ -91,6 +85,7 @@
 
 <script lang="ts" setup>
 import DrawerLink from 'components/drawer/drawerLink.vue';
+import TowerLogo from 'components/basic/towerLogo.vue';
 import { LinkProps } from 'components/drawer/types';
 import ExpansionLink from 'components/drawer/expansionLink.vue';
 import { basesStore } from 'stores/bases';
