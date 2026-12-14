@@ -223,8 +223,12 @@ Visually minimal, structurally explicit, accessible by design.
 
 ## Sign in
 
-`pages/LoginPage.vue` in `components/basic/authPanel.vue`, which the password
-and initialization pages share.
+`pages/LoginPage.vue` in `components/basic/authPanel.vue`. Every page without
+the application around it uses the same frame: Change password, the return
+from single sign-on ("Signing in…"), Connecting to Tower / Cannot connect /
+Tower is not configured, Page not found, and You cannot see this page / You
+have no access yet (moved into `LoginLayout`, so they have the identity and
+Appearance too). Their one action is a full-width button in the container.
 
 - **Layout**: one column, at most 408 px wide, centered by margins (so a short
   window scrolls instead of clipping): the logo (42 px) with "Tower" and
@@ -235,7 +239,8 @@ and initialization pages share.
   `autocomplete="username"` and `current-password`, `name` set, so password
   managers fill them; nothing is trimmed. Empty fields are said at the field
   when signing in ("Enter your username"), and focused.
-- **Show password**: an icon button in the field (`sym_o_visibility` /
+- **Show password** (`components/basic/passwordField.vue`, also on Change
+  password): an icon button in the field (`sym_o_visibility` /
   `sym_o_visibility_off`) named "Show password" or "Hide password". It is not
   a submit button and keeps the focus in the field when clicked.
 - **Sign in**: the full-width primary button, 40 px. While waiting it reads
@@ -259,9 +264,30 @@ and initialization pages share.
   too, with their query. Return paths are kept in memory only and must be
   paths of Tower (`internalPath` in `stores/navigation.ts`). Signing out
   clears it and says nothing.
+- **Change password**: New password and Confirm new password
+  (`autocomplete="new-password"`), checked when submitted ("Enter a new
+  password", "The passwords do not match", at the field and focused), then
+  "Changing password…". A refused password shows Tower's own text at the
+  field; no connection or a server failure is a message in the container.
+  Done, it opens the sign-in page with "Your password was changed".
+- **Messages** of all these pages use `components/basic/authMessage.vue`
+  (error, information, success).
+- **Waiting** (single sign-on, connecting) is a spinner with a sentence, as
+  `role="status"`.
 - **Appearance**: Light, Dark and System (`segmentedControl`), the setting of
   the whole application (`components/basic/appearance.ts`, local storage
   `theme`); System follows the operating system as it changes.
+
+## Base values
+
+`pages/BasesPage.vue` (`/bases/<base>`): the list and details pattern (see
+Components), with a page description under the title. The details show an
+empty state to choose a value, one when the base has no values (with New
+value), and an error with Try again when the values cannot be loaded, never
+shown as a base without values. Switching values with unsaved changes uses
+`unsavedSwitchDialog.vue`, which can also save; deleting a value, a rule or
+a combination asks with a question as the title and a destructive button
+named after the action ("Delete value").
 
 ## Find variable
 

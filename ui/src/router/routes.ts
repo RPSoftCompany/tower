@@ -168,17 +168,24 @@ const routes: RouteRecordRaw[] = [
 		],
 	},
 
+	// Pages without the application around them, in the frame of the sign-in
+	// page
 	{
-		path: '/insufficientPermissions',
-		name: 'InsufficientPermissions',
-		component: () => import('pages/InsufficientPermissionsPage.vue'),
-	},
-
-	// Always leave this as last one,
-	// but you can also remove it
-	{
-		path: '/:catchAll(.*)*',
-		component: () => import('pages/ErrorNotFound.vue'),
+		path: '/',
+		component: () => import('layouts/LoginLayout.vue'),
+		children: [
+			{
+				path: 'insufficientPermissions',
+				name: 'InsufficientPermissions',
+				component: () => import('pages/InsufficientPermissionsPage.vue'),
+			},
+			// Matched last, whatever its place
+			{
+				path: ':catchAll(.*)*',
+				name: 'NotFound',
+				component: () => import('pages/ErrorNotFound.vue'),
+			},
+		],
 	},
 ];
 

@@ -17,37 +17,37 @@
   -->
 
 <template>
-	<div
-		class="tw:fixed tw:inset-0 tw:flex tw:items-center tw:justify-center tw:p-6"
+	<auth-panel
+		v-if="noAccess"
+		description="You are signed in, but an administrator of Tower has to give you access. Contact them, then sign in again."
+		title="You have no access yet"
 	>
-		<div class="tw:max-w-110">
-			<template v-if="noAccess">
-				<h1 class="tw:text-xl! tw:mb-2">You have no access yet</h1>
-				<p class="tw:text-sm tw:text-secondary">
-					You have logged in, but an administrator of Tower has to give you
-					access. Contact them and sign in again afterwards.
-				</p>
-			</template>
-			<template v-else>
-				<div class="tw:text-sm tw:text-muted tw:mb-1">Error 403</div>
-				<h1 class="tw:text-xl! tw:mb-2">You cannot see this page</h1>
-				<p class="tw:text-sm tw:text-secondary">
-					You have insufficient permissions to view this page.
-				</p>
-			</template>
-
-			<q-btn
-				:label="noAccess ? 'Back to sign in' : 'Go to Tower'"
-				class="tw:bg-action tw:mt-6"
-				flat
-				to="/login"
-			/>
-		</div>
-	</div>
+		<q-btn
+			class="tower-btn-secondary tower-btn-large tw:w-full"
+			flat
+			label="Back to sign in"
+			no-caps
+			to="/login"
+		/>
+	</auth-panel>
+	<auth-panel
+		v-else
+		description="Your account does not have the permissions this page needs. An administrator of Tower can give them to you."
+		title="You cannot see this page"
+	>
+		<q-btn
+			class="tw:bg-action tower-btn-large tw:w-full"
+			flat
+			label="Go to Tower"
+			no-caps
+			to="/"
+		/>
+	</auth-panel>
 </template>
 
 <script lang="ts" setup>
 import { useRoute } from 'vue-router';
+import AuthPanel from 'components/basic/authPanel.vue';
 
 const noAccess = useRoute().query.reason === 'noAccess';
 </script>

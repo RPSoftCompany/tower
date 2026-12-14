@@ -6804,7 +6804,7 @@ h1.tower-auth__title {
 	}
 }
 
-.q-btn.tower-auth__reveal {
+.q-btn.tower-password-toggle {
 	color: var(--tower-text-secondary);
 }
 
@@ -6844,6 +6844,22 @@ h1.tower-auth__title {
 			color: var(--tower-info);
 		}
 	}
+
+	&--success {
+		background-color: var(--tower-surface-subtle);
+
+		.q-icon {
+			color: var(--tower-success);
+		}
+	}
+}
+
+.tower-auth__waiting {
+	display: flex;
+	gap: 0.625rem;
+	align-items: center;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
 }
 
 .tower-auth__message-title {

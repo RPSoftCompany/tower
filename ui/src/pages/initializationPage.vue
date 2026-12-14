@@ -17,12 +17,22 @@
   -->
 
 <template>
-	<auth-panel v-if="!checked" title="Connecting to Tower..." />
+	<auth-panel v-if="!checked" title="Connecting to Tower…">
+		<div class="tower-auth__waiting" role="status">
+			<q-spinner aria-hidden="true" size="1.25rem" />
+			<span>Waiting for the server…</span>
+		</div>
+	</auth-panel>
 	<auth-panel
 		v-else-if="!navigationSt.available"
 		description="The server is starting or is not available. This page will open Tower as soon as it is ready."
 		title="Cannot connect to Tower"
-	/>
+	>
+		<div class="tower-auth__waiting" role="status">
+			<q-spinner aria-hidden="true" size="1.25rem" />
+			<span>Trying again every few seconds…</span>
+		</div>
+	</auth-panel>
 	<auth-panel
 		v-else
 		description="The server has no valid master key. Set TOWER_MASTER_KEY, the key this database was created with, and restart Tower."
@@ -32,6 +42,7 @@
 			class="tower-btn-secondary tower-btn-large tw:w-full"
 			flat
 			label="Try again"
+			no-caps
 			@click="check"
 		/>
 	</auth-panel>
@@ -42,7 +53,7 @@ import AuthPanel from 'components/basic/authPanel.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { towerAxios } from 'boot/axios';
-import { navigationStore } from 'stores/navigation';
+import { internalPath, navigationStore } from 'stores/navigation';
 
 //====================================================
 // Const
@@ -85,7 +96,8 @@ const check = async () => {
 
 	if (navigationSt.initialized) {
 		const redirect = router.currentRoute.value.query.redirect;
-		await router.replace(typeof redirect === 'string' ? redirect : '/');
+		// Only a page of Tower
+		await router.replace(internalPath(redirect) ?? '/');
 	} else if (!navigationSt.available) {
 		timer = setTimeout(check, 3000);
 	}

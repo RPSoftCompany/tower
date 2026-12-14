@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_PASSWORD, login, loginAsAdmin } from './helpers.js';
+import {
+	ADMIN_PASSWORD,
+	api,
+	getAdminToken,
+	login,
+	loginAsAdmin,
+} from './helpers.js';
 
 const signInButton = (page) =>
 	page.getByRole('button', { name: 'Sign in', exact: true });
@@ -221,4 +227,73 @@ test('explains a missing encryption key', async ({ page }) => {
 	await page.goto('/login');
 	await expect(page.getByText('Tower is not configured')).toBeVisible();
 	await expect(page.getByLabel('Encryption key')).toHaveCount(0);
+});
+
+test('a new user chooses a password, then signs in with it', async ({
+	page,
+}) => {
+	const username = `qa-new-${Date.now()}`;
+	await api(
+		'POST',
+		'/members',
+		{
+			username,
+			password: 'first-pass-1',
+			newUser: true,
+			technicalUser: false,
+			display: username,
+			type: 'local',
+			groups: ['viewers'],
+		},
+		await getAdminToken(),
+	);
+	await login(page, username, 'first-pass-1');
+	await expect(page).toHaveURL('/changePassword');
+	await expect(
+		page.getByRole('heading', { name: 'Change password' }),
+	).toBeVisible();
+
+	const first = page.getByLabel('New password', { exact: true });
+	const again = page.getByLabel('Confirm new password', { exact: true });
+	await expect(first).toHaveAttribute('autocomplete', 'new-password');
+	const submit = page.getByRole('button', {
+		name: 'Change password',
+		exact: true,
+	});
+
+	// Said at the fields, nothing sent
+	await submit.click();
+	await expect(page.getByText('Enter a new password')).toBeVisible();
+	await first.fill('second-pass-2');
+	await again.fill('second-pass-x');
+	await submit.click();
+	await expect(page.getByText('The passwords do not match')).toBeVisible();
+	await expect(again).toBeFocused();
+
+	await page.getByRole('button', { name: 'Show password' }).first().click();
+	await expect(first).toHaveAttribute('type', 'text');
+	await again.fill('second-pass-2');
+	await again.press('Enter');
+
+	await expect(page).toHaveURL('/login');
+	await expect(page.getByRole('status').first()).toContainText(
+		'Your password was changed',
+	);
+	await login(page, username, 'second-pass-2');
+	await expect(page).toHaveURL('/configuration');
+});
+
+test('an unknown address says so, in the frame of the sign-in page', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/no-such-page');
+	await expect(
+		page.getByRole('heading', { name: 'Page not found' }),
+	).toBeVisible();
+	await expect(
+		page.getByRole('radiogroup', { name: 'Appearance' }),
+	).toBeVisible();
+	await page.getByRole('link', { name: 'Go to Tower' }).click();
+	await expect(page).toHaveURL('/configuration');
 });

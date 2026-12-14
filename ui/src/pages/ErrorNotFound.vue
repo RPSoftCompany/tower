@@ -17,18 +17,20 @@
   -->
 
 <template>
-	<div
-		class="tw:fixed tw:inset-0 tw:flex tw:items-center tw:justify-center tw:p-6"
+	<auth-panel
+		description="There is nothing at this address. It may have been mistyped, or the page may have moved."
+		title="Page not found"
 	>
-		<div class="tw:max-w-110">
-			<div class="tw:text-sm tw:text-muted tw:mb-1">Error 404</div>
-			<h1 class="tw:text-xl! tw:mb-2">Page not found</h1>
-			<p class="tw:text-sm tw:text-secondary">
-				There is nothing at this address.
-			</p>
-			<q-btn class="tw:bg-action tw:mt-6" flat label="Go to Tower" to="/" />
-		</div>
-	</div>
+		<q-btn
+			class="tw:bg-action tower-btn-large tw:w-full"
+			flat
+			label="Go to Tower"
+			no-caps
+			to="/"
+		/>
+	</auth-panel>
 </template>
 
-<script lang="ts" setup></script>
+<script lang="ts" setup>
+import AuthPanel from 'components/basic/authPanel.vue';
+</script>

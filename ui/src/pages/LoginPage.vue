@@ -19,22 +19,7 @@
 <template>
 	<auth-panel description="Sign in to your Tower account." title="Sign in">
 		<!-- What happened: kept until the next attempt, read when it appears -->
-		<div
-			v-if="message"
-			:class="`tower-auth__message--${message.tone}`"
-			:role="message.tone === 'error' ? 'alert' : 'status'"
-			class="tower-auth__message"
-		>
-			<q-icon
-				:name="message.tone === 'error' ? 'sym_o_error' : 'sym_o_info'"
-				aria-hidden="true"
-				size="1rem"
-			/>
-			<div>
-				<div class="tower-auth__message-title">{{ message.title }}</div>
-				<div>{{ message.text }}</div>
-			</div>
-		</div>
+		<auth-message v-if="message" v-bind="message" />
 
 		<form
 			class="tower-auth__form"
@@ -57,35 +42,16 @@
 				outlined
 				spellcheck="false"
 			/>
-			<q-input
+			<password-field
 				ref="passwordField"
 				v-model="password"
 				:error="!!passwordError"
 				:error-message="passwordError"
-				:type="passwordShown ? 'text' : 'password'"
 				aria-required="true"
-				autocapitalize="off"
 				autocomplete="current-password"
-				autocorrect="off"
 				label="Password"
 				name="password"
-				outlined
-				spellcheck="false"
-			>
-				<template #append>
-					<!-- Keeps the focus and the caret in the field when clicked -->
-					<q-btn
-						:aria-label="passwordShown ? 'Hide password' : 'Show password'"
-						:icon="passwordShown ? 'sym_o_visibility_off' : 'sym_o_visibility'"
-						class="tower-auth__reveal"
-						flat
-						round
-						size="sm"
-						@click="passwordShown = !passwordShown"
-						@mousedown.prevent
-					/>
-				</template>
-			</q-input>
+			/>
 			<q-btn
 				:aria-disabled="signingIn"
 				class="tw:bg-action tower-btn-large tower-auth__submit"
@@ -129,6 +95,12 @@ import { towerAxios } from 'boot/axios';
 import { userStore } from 'stores/user';
 import { internalPath, navigationStore } from 'stores/navigation';
 import AuthPanel from 'components/basic/authPanel.vue';
+import AuthMessage from 'components/basic/authMessage.vue';
+import PasswordField from 'components/basic/passwordField.vue';
+import {
+	AuthMessage as Message,
+	connectionFailureOf,
+} from 'components/basic/authMessage';
 
 /**
  * Sign in (DESIGN.md, Pre-login pages). The password stays in the field
@@ -152,12 +124,6 @@ const providerDetails: Record<
 	},
 };
 
-interface Message {
-	tone: 'error' | 'info';
-	title: string;
-	text: string;
-}
-
 const MESSAGES: Record<string, Message> = {
 	invalid: {
 		tone: 'error',
@@ -169,15 +135,10 @@ const MESSAGES: Record<string, Message> = {
 		title: 'Too many sign-in attempts',
 		text: 'Please try again later.',
 	},
-	network: {
-		tone: 'error',
-		title: 'Tower cannot be reached',
-		text: 'Check your connection and try again.',
-	},
-	unavailable: {
-		tone: 'error',
-		title: 'Tower is unavailable',
-		text: 'The server is currently unable to process sign-in requests. Please try again later.',
+	passwordChanged: {
+		tone: 'success',
+		title: 'Your password was changed',
+		text: 'Sign in with your new password.',
 	},
 	expired: {
 		tone: 'info',
@@ -208,14 +169,13 @@ const navigationSt = navigationStore();
 
 const username = ref('');
 const password = ref('');
-const passwordShown = ref(false);
 const usernameError = ref('');
 const passwordError = ref('');
 const signingIn = ref(false);
 const message = ref<Message | null>(null);
 const providers = ref<Array<string>>([]);
 const usernameField = ref<QInput | null>(null);
-const passwordField = ref<QInput | null>(null);
+const passwordField = ref<InstanceType<typeof PasswordField> | null>(null);
 
 watch(username, () => (usernameError.value = ''));
 watch(password, () => (passwordError.value = ''));
@@ -231,6 +191,8 @@ const readReason = async () => {
 		message.value = MESSAGES[ssoError] ?? MESSAGES.failed ?? null;
 	} else if (reason === 'expired') {
 		message.value = MESSAGES.expired ?? null;
+	} else if (reason === 'passwordChanged') {
+		message.value = MESSAGES.passwordChanged ?? null;
 	}
 	if (reason !== undefined || ssoError !== undefined) {
 		await router.replace({ name: 'Login' });
@@ -255,15 +217,12 @@ onMounted(async () => {
 });
 
 const failureOf = (error: unknown): Message => {
-	const status = (error as AxiosError).response?.status;
-	if (status === undefined) {
-		return MESSAGES.network as Message;
+	const connection = connectionFailureOf(error);
+	if (connection) {
+		return connection;
 	}
-	if (status === 429) {
+	if ((error as AxiosError).response?.status === 429) {
 		return MESSAGES.limited as Message;
-	}
-	if (status >= 500) {
-		return MESSAGES.unavailable as Message;
 	}
 	// 401, and 400 for what cannot be a password: never more than that
 	return MESSAGES.invalid as Message;
@@ -319,7 +278,7 @@ const signIn = async () => {
 		message.value = failure;
 		if (failure === MESSAGES.invalid || failure === MESSAGES.limited) {
 			password.value = '';
-			passwordShown.value = false;
+			passwordField.value?.hide();
 			await nextTick();
 			passwordField.value?.focus();
 		}

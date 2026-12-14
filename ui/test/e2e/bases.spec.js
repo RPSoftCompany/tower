@@ -64,3 +64,30 @@ test('asks before discarding unsaved changes', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'PROD' })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Rules (0)' })).toBeVisible();
 });
+
+test('says what the page shows, and when values cannot be loaded', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/bases/Environment');
+	await expect(
+		page.getByText(
+			'The values of Environment, each with the rules its configurations must follow and the combinations it allows.',
+		),
+	).toBeVisible();
+	await expect(page.getByText('Choose a value')).toBeVisible();
+
+	// A failure is not shown as a base without values
+	await page.route('**/configurationModels?*', (route) => route.abort());
+	await page.reload();
+	await expect(
+		page.getByText('The values of Environment could not be loaded'),
+	).toBeVisible();
+	await expect(page.getByText('has no values yet')).toHaveCount(0);
+	await page.unroute('**/configurationModels?*');
+	await page.getByRole('button', { name: 'Try again' }).click();
+	const values = page.getByRole('complementary', {
+		name: 'Values of Environment',
+	});
+	await expect(values.getByText('PROD', { exact: true })).toBeVisible();
+});

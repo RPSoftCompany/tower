@@ -21,21 +21,22 @@
 		<q-dialog v-model="deleteDialog">
 			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					<div class="text-h6">Delete {{ model?.name }}</div>
+					<div class="text-h6">Delete {{ model?.name }}?</div>
 				</q-card-section>
 
 				<q-card-section>
-					Are you sure you want to delete <b>{{ model?.name }}</b> from
-					{{ route.params.base }}?
+					<strong>{{ model?.name }}</strong> is removed from the values of
+					{{ route.params.base }}.
 				</q-card-section>
 
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Delete"
+						label="Delete value"
+						no-caps
 						@click="deleteModel"
 					/>
 				</q-card-actions>
@@ -44,20 +45,22 @@
 		<q-dialog v-model="deleteRuleDialog">
 			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					<div class="text-h6">Remove rule</div>
+					<div class="text-h6">Remove this rule?</div>
 				</q-card-section>
 
 				<q-card-section>
-					Are you sure you want to remove this rule?
+					Configurations are no longer checked against it once the change is
+					saved.
 				</q-card-section>
 
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Remove"
+						label="Remove rule"
+						no-caps
 						@click="deleteRule"
 					/>
 				</q-card-actions>
@@ -66,54 +69,34 @@
 		<q-dialog v-model="deleteRestrictionDialog">
 			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					<div class="text-h6">Remove combination</div>
+					<div class="text-h6">Remove this combination?</div>
 				</q-card-section>
 
 				<q-card-section>
-					Are you sure you want to remove this allowed combination?
+					It is no longer allowed once the change is saved.
 				</q-card-section>
 
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Remove"
+						label="Remove combination"
+						no-caps
 						@click="deleteRestriction"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<q-dialog v-model="discardDialog">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Unsaved changes</div>
-				</q-card-section>
-
-				<q-card-section>
-					<b>{{ model?.name }}</b> has changes that are not saved. Do you want
-					to discard them?
-				</q-card-section>
-
-				<q-card-actions align="right">
-					<q-btn
-						v-close-popup
-						color="secondary"
-						flat
-						label="Keep editing"
-						@click="pendingAction = null"
-					/>
-					<q-btn
-						v-close-popup
-						color="negative"
-						flat
-						label="Discard changes"
-						@click="discardChanges"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
+		<unsaved-switch-dialog
+			v-model="discardDialog"
+			:can-save="!hasErrors"
+			:current="model?.name ?? 'this value'"
+			:next="pendingNext"
+			@discard="discardChanges"
+			@save="saveAndContinue"
+		/>
 		<q-dialog v-model="createDialog" @hide="newName = ''">
 			<q-card class="tw:w-100 tw:max-w-full">
 				<q-card-section>
@@ -134,19 +117,25 @@
 				</q-card-section>
 
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						:disable="!newName.trim() || !!newNameError"
 						:loading="creating"
+						class="tw:bg-action"
 						flat
-						label="Create"
+						label="Create value"
+						no-caps
 						@click="createModel"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
 
-		<h1 class="tw:mb-5">{{ route.params.base }}</h1>
+		<h1>{{ route.params.base }}</h1>
+		<p class="tower-page-description">
+			The values of {{ route.params.base }}, each with the rules its
+			configurations must follow and the combinations it allows.
+		</p>
 
 		<div
 			class="tw:flex tw:flex-col tw:md:flex-row tw:flex-1 tw:min-h-0 tw:gap-6"
@@ -162,7 +151,7 @@
 					flat
 					icon="sym_o_add"
 					label="New value"
-					@click="askToLeave(openCreateDialog)"
+					@click="askToLeave(openCreateDialog, 'a new value')"
 				/>
 				<search-field v-model="valueSearch" label="Search values" />
 				<q-list
@@ -176,7 +165,7 @@
 							'tower-value-list__item--active': model?._id === value._id,
 						}"
 						clickable
-						@click="askToLeave(() => selectModel(value._id))"
+						@click="askToLeave(() => selectModel(value._id), value.name)"
 					>
 						<q-item-section avatar class="tw:min-w-0 tw:pr-2">
 							<q-icon :name="currentIcon" size="1.125rem" />
@@ -201,34 +190,43 @@
 				class="tw:flex tw:flex-col tw:flex-1 tw:min-w-0 tw:min-h-0"
 				:aria-label="model ? model.name : undefined"
 			>
-				<div
-					v-if="!model && !loading"
-					class="tw:flex tw:flex-1 tw:flex-col tw:items-center tw:justify-center tw:text-center tw:gap-1 tw:py-12"
+				<empty-state
+					v-if="loadError"
+					error
+					icon="sym_o_error"
+					text="Check your connection and try again."
+					:title="`The values of ${route.params.base} could not be loaded`"
 				>
-					<template v-if="baseModels.length === 0">
-						<div class="tw:text-sm tw:font-medium">
-							{{ route.params.base }} has no values yet
-						</div>
-						<div class="tw:text-xs tw:text-muted tw:max-w-sm">
-							Configurations are made for a combination of values, such as an
-							environment called dev or prod.
-						</div>
-						<q-btn
-							v-if="canCreate"
-							class="tw:bg-action tw:mt-3"
-							flat
-							icon="sym_o_add"
-							label="New value"
-							@click="openCreateDialog"
-						/>
-					</template>
-					<template v-else>
-						<div class="tw:text-sm tw:font-medium">Choose a value</div>
-						<div class="tw:text-xs tw:text-muted">
-							Its rules and settings will be shown here
-						</div>
-					</template>
-				</div>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						label="Try again"
+						no-caps
+						@click="getBaseModels"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="!model && !loading && baseModels.length === 0"
+					:icon="currentIcon ?? 'sym_o_list'"
+					text="Configurations are made for a combination of values, such as an environment called dev or prod."
+					:title="`${route.params.base} has no values yet`"
+				>
+					<q-btn
+						v-if="canCreate"
+						class="tw:bg-action"
+						flat
+						icon="sym_o_add"
+						label="New value"
+						no-caps
+						@click="openCreateDialog"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="!model && !loading"
+					:icon="currentIcon ?? 'sym_o_list'"
+					text="Its rules and allowed combinations are shown here."
+					title="Choose a value"
+				/>
 
 				<template v-if="model">
 					<div class="tw:flex tw:items-start tw:gap-3">
@@ -471,6 +469,8 @@
 
 <script lang="ts" setup>
 import SearchField from 'components/basic/searchField.vue';
+import EmptyState from 'components/basic/emptyState.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 // This component manages the creation, modification, and deletion of Configuration Models.
 // It allows users to select a base type (e.g. 'device', 'interface'), then choose an existing
@@ -550,6 +550,8 @@ const previousBaseModels: Ref<Array<Array<string>>> = ref([]);
  * Loading state indicator, true when data is being fetched or saved.
  */
 const loading = ref(false);
+// The values could not be loaded
+const loadError = ref(false);
 
 /**
  * Text filtering the rules or allowed combinations
@@ -566,6 +568,8 @@ const creating = ref(false);
 
 const discardDialog = ref(false);
 const pendingAction: Ref<(() => void) | null> = ref(null);
+// What opens once the changes are saved or discarded
+const pendingNext = ref('');
 
 /**
  * The currently active tab (e.g. 'rules', 'restrictions', 'other', 'template').
@@ -927,6 +931,7 @@ const newNameError = computed(() => {
  */
 const getBaseModels = async () => {
 	loading.value = true;
+	loadError.value = false;
 
 	const filter = {
 		order: 'name ASC',
@@ -943,13 +948,9 @@ const getBaseModels = async () => {
 			baseModels.value = response.data;
 		}
 	} catch (error) {
-		console.error('Failed to get base models:', error);
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			message: `Failed to load models for base ${route.params.base}`,
-		});
-		baseModels.value = []; // Clear or set to empty on error
+		// Said in the page: not shown as a base without values
+		loadError.value = true;
+		baseModels.value = [];
 	}
 
 	await getPreviousBaseModels();
@@ -1001,9 +1002,10 @@ const getPreviousBaseModels = async () => {
 /**
  * Runs `action` at once, or after the user agrees to discard unsaved changes
  */
-const askToLeave = (action: () => void) => {
+const askToLeave = (action: () => void, next: string) => {
 	if (isDifferent.value) {
 		pendingAction.value = action;
+		pendingNext.value = next;
 		discardDialog.value = true;
 	} else {
 		action();
@@ -1183,7 +1185,8 @@ const deleteRestriction = () => {
  * Handles both creating new models and updating existing ones.
  * Shows notifications for success or failure.
  */
-const saveModel = async () => {
+const saveModel = async (): Promise<boolean> => {
+	let saved = false;
 	if (model.value) {
 		loading.value = true;
 
@@ -1239,6 +1242,7 @@ const saveModel = async () => {
 				// and to reflect any server-side changes (like timestamps, if any).
 				model.value = response.data;
 				navigationSt.allowNavigation(); // Allow navigation as changes are saved.
+				saved = true;
 			}
 		} catch (e) {
 			console.error('Error saving model:', e);
@@ -1251,6 +1255,18 @@ const saveModel = async () => {
 		}
 
 		loading.value = false;
+	}
+	return saved;
+};
+
+/**
+ * Saves from the unsaved-changes dialog, then opens what was asked for
+ */
+const saveAndContinue = async () => {
+	const action = pendingAction.value;
+	pendingAction.value = null;
+	if ((await saveModel()) && action) {
+		action();
 	}
 };
 

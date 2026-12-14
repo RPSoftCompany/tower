@@ -21,89 +21,138 @@
 		description="Choose a new password for your account."
 		title="Change password"
 	>
-		<q-form
-			autofocus
-			class="tw:flex tw:flex-col"
-			greedy
-			@submit="changePasswordMethod"
+		<auth-message v-if="message" v-bind="message" />
+
+		<form
+			class="tower-auth__form"
+			method="post"
+			novalidate
+			@submit.prevent="changePassword"
 		>
-			<q-input
-				aria-required="true"
+			<password-field
+				ref="newField"
 				v-model="newPassword"
-				:rules="[
-					(val) =>
-						(val && val.length > 0) || 'Please provide your new password',
-				]"
-				autocomplete="new-password"
-				label="New password"
-				lazy-rules
-				type="password"
-			/>
-			<q-input
+				:error="!!newError"
+				:error-message="newError"
 				aria-required="true"
-				v-model="newPasswordAgain"
-				:debounce="300"
-				:rules="[
-					(val) =>
-						(val && val.length > 0) || 'Please type in your new password again',
-					(val) => val === newPassword || 'Passwords don\'t match',
-				]"
 				autocomplete="new-password"
-				label="Confirm password"
-				lazy-rules
-				type="password"
+				autofocus
+				label="New password"
+				name="new-password"
+			/>
+			<password-field
+				ref="againField"
+				v-model="newPasswordAgain"
+				:error="!!againError"
+				:error-message="againError"
+				aria-required="true"
+				autocomplete="new-password"
+				label="Confirm new password"
+				name="confirm-password"
 			/>
 			<q-btn
-				:disable="
-					!newPassword ||
-					(!newPasswordAgain && newPasswordAgain !== newPassword)
-				"
-				:loading="loading"
-				class="tw:bg-action tw:mt-2 tower-btn-large"
+				:aria-disabled="saving"
+				class="tw:bg-action tower-btn-large tower-auth__submit"
 				flat
-				label="Change password"
+				no-caps
 				type="submit"
-			/>
-		</q-form>
+			>
+				<q-spinner v-if="saving" aria-hidden="true" class="tw:mr-2" />
+				{{ saving ? 'Changing password…' : 'Change password' }}
+			</q-btn>
+			<span aria-live="polite" class="tw:sr-only">{{
+				saving ? 'Changing password…' : ''
+			}}</span>
+		</form>
 	</auth-panel>
 </template>
 
 <script lang="ts" setup>
-import AuthPanel from 'components/basic/authPanel.vue';
-import { ref } from 'vue';
-import { towerAxios } from 'boot/axios';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useQuasar } from 'quasar';
+import { AxiosError } from 'axios';
+import { towerAxios } from 'boot/axios';
+import AuthPanel from 'components/basic/authPanel.vue';
+import AuthMessage from 'components/basic/authMessage.vue';
+import PasswordField from 'components/basic/passwordField.vue';
+import {
+	AuthMessage as Message,
+	connectionFailureOf,
+} from 'components/basic/authMessage';
+
+/**
+ * A new password, chosen by a new user after signing in, or when an
+ * administrator asks for it. The passwords stay in the fields only.
+ */
 
 const router = useRouter();
-const $q = useQuasar();
 
 const newPassword = ref('');
 const newPasswordAgain = ref('');
+const newError = ref('');
+const againError = ref('');
+const saving = ref(false);
+const message = ref<Message | null>(null);
+const newField = ref<InstanceType<typeof PasswordField> | null>(null);
+const againField = ref<InstanceType<typeof PasswordField> | null>(null);
 
-const loading = ref(false);
+watch(newPassword, () => (newError.value = ''));
+watch(newPasswordAgain, () => (againError.value = ''));
 
-const changePasswordMethod = async () => {
-	const response = await towerAxios.post('/members/changeUserPassword', {
-		newPassword: newPassword.value,
-	});
+// The server's own texts of a refused password, shown as they are
+const messageOf = (error: unknown) => {
+	const text = (error as AxiosError<{ message?: unknown }>).response?.data
+		?.message;
+	return typeof text === 'string' && text.startsWith('The password')
+		? text
+		: 'This password cannot be used.';
+};
 
-	if (response.status === 204) {
-		$q.notify({
-			color: 'positive',
-			position: 'top',
-			message: 'Password changed successfully',
+const changePassword = async () => {
+	if (saving.value) {
+		return;
+	}
+	newError.value = newPassword.value === '' ? 'Enter a new password' : '';
+	againError.value =
+		newPasswordAgain.value === ''
+			? 'Enter the new password again'
+			: newPasswordAgain.value !== newPassword.value
+				? 'The passwords do not match'
+				: '';
+	if (newError.value) {
+		newField.value?.focus();
+		return;
+	}
+	if (againError.value) {
+		againField.value?.focus();
+		return;
+	}
+
+	saving.value = true;
+	message.value = null;
+	try {
+		// Sent as typed, never trimmed
+		await towerAxios.post('/members/changeUserPassword', {
+			newPassword: newPassword.value,
 		});
-		await router.push({ name: 'Login' });
-	} else {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			icon: 'sym_o_error',
-			message: 'Error changing password',
-		});
+		newPassword.value = '';
+		newPasswordAgain.value = '';
+		await router.push({ name: 'Login', query: { reason: 'passwordChanged' } });
+	} catch (error) {
+		// A 401 has already opened the sign-in page
+		if ((error as AxiosError).response?.status === 401) {
+			return;
+		}
+		const connection = connectionFailureOf(error);
+		if (connection) {
+			message.value = connection;
+			return;
+		}
+		newError.value = messageOf(error);
+		newPasswordAgain.value = '';
+		newField.value?.focus();
+	} finally {
+		saving.value = false;
 	}
 };
 </script>
-
-<style scoped></style>
