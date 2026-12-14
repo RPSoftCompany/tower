@@ -300,6 +300,9 @@ export class MembersController {
     @Res({ passthrough: true }) res: Response,
     @Query('include') include?: string,
   ) {
+    // The answer holds the token (or sets it): never kept by a cache
+    res.setHeader('Cache-Control', 'no-store');
+
     const output: any = await this.membersService.login(
       loginDto,
       true,

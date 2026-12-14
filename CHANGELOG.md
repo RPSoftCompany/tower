@@ -25,6 +25,8 @@
 - **The audit API returns no credentials and matches only metadata.** `GET /audits` and `/audits/count` accept in `where` and `order` only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; filters on `body`, `query` or `errorDescription` are refused with 400. Bodies, query parameters, paths and errors are returned without credentials; what cannot be checked is returned as `[REDACTED]`. `GET /audits` returns at most 1000 records, the newest first unless ordered otherwise. Removed values are now `[REDACTED]`, not `***`.
 - **Errors are saved in the audit log as a summary:** the class of the error, its code, and its message only when it is one of Tower's own fixed texts. The outcome and HTTP status code are kept.
 
+- **Blocked accounts are refused like a wrong password.** Signing in to a blocked or temporarily blocked account answers 401 "Invalid username or password", after the same work as a password check, instead of "User blocked" or "User temporary blocked", which told anyone that the username exists and is blocked. The server log says why (`Login refused: member <id> is blocked`). `POST /members/login` is sent with `Cache-Control: no-store`.
+
 ### Added
 
 - Audit API: `GET /audits/events` (filtered, ordered and paged events, with the total), `GET /audits/events/:id` (an event with its query parameters, body and error, without credentials, saying what was removed or withheld) and `GET /audits/facets` (the entities, methods, status codes and users recorded).

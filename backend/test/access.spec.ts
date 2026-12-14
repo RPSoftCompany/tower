@@ -124,13 +124,16 @@ describe('session of the UI', () => {
       {} as any,
     );
     const cookie = jest.fn();
+    const setHeader = jest.fn();
     const output = await controller.login(
       { username: 'a', password: 'b' },
       'ip',
       { headers, secure: false } as any,
-      { cookie } as any,
+      { cookie, setHeader } as any,
     );
     expect(cookie).toHaveBeenCalledTimes(ui ? 1 : 0);
+    // Never cached, with the token or without it
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(output.id).toBe(ui ? undefined : 'tok');
   });
 

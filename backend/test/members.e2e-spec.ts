@@ -54,6 +54,15 @@ describe('Members (e2e)', () => {
     }
   });
 
+  it('/members/login (POST) is never cached', async () => {
+    const response = await axios.post(`${axiosHost}/members/login`, {
+      username: 'localTest',
+      password: 'localTest',
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
   it('/members (PATCH no auth)', async () => {
     try {
       const response = await axios.patch(`${axiosHost}/members`);

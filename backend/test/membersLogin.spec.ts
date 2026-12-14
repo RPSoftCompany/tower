@@ -108,6 +108,30 @@ describe('MembersService.login', () => {
     ).rejects.toMatchObject(invalidCredentials);
   });
 
+  // A blocked account is answered like a wrong password, after the same
+  // work: neither tells that the username exists or is blocked
+  it.each([
+    ['blocked', { blocked: true }],
+    ['temporarily blocked', { temporaryBlocked: true }],
+  ])(
+    'answers a %s member like a wrong password, also with the right one',
+    async (_, state) => {
+      for (const password of ['secret', 'wrong']) {
+        const member = {
+          ...(await memberWith('local', 'secret')),
+          ...state,
+          lastInvalidLoginAttemptDate: new Date(),
+        };
+        const dummy = jest.spyOn(passwords, 'dummyVerification');
+        await expect(
+          serviceFor(member).login({ username: 'user', password }, true),
+        ).rejects.toMatchObject(invalidCredentials);
+        expect(dummy).toHaveBeenCalledWith(password);
+        dummy.mockRestore();
+      }
+    },
+  );
+
   it('accepts the right password for a local member', async () => {
     const member = await memberWith('local', 'secret');
 

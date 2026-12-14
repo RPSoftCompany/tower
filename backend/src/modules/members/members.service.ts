@@ -612,14 +612,17 @@ export class MembersService implements OnModuleInit {
       }
 
       return output;
-    } else if (member?.blocked || member?.temporaryBlocked) {
-      throw new HttpException(
-        member.blocked ? 'User blocked' : 'User temporary blocked',
-        HttpStatus.UNAUTHORIZED,
-      );
     } else {
-      // Unknown user: the same work as a check, so that the time does not
-      // tell whether the username exists
+      // Unknown or blocked user: the same answer, after the same work as a
+      // check, so that neither the answer nor the time tells whether the
+      // username exists or is blocked. Only the server log says why.
+      if (member?.blocked || member?.temporaryBlocked) {
+        this.logger.warn(
+          `Login refused: member ${member.id} is ${
+            member.blocked ? 'blocked' : 'temporarily blocked'
+          }`,
+        );
+      }
       if (!validLdapAuth) {
         await dummyVerification(loginDto.password);
       }
