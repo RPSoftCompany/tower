@@ -1,8 +1,8 @@
 # Tower 4.0 cryptographic architecture — Phase A specification
 
 Status: **approved**, with decisions D-1 to D-11 as in section 14.
-Phase B (cryptographic foundation) is implemented; section 16 says what it
-covers and what later phases add. **[Open D-n]** marks where a decision was
+Phases B to F are implemented, and Phase G verified them against this
+specification; section 16 says what each covers. **[Open D-n]** marks where a decision was
 taken.
 
 Scope: key management, encrypted data, authentication keys, the password
@@ -621,6 +621,24 @@ See `docs/import-export-4.0.md`.
   not the number of readable passwords of the latest versions.
 - `destroy-key` also erases a retired search key no entry uses.
 
-### Left for later phases
+### Phase G: verification (done)
 
-- Phase G: verification of the whole design against its implementation.
+- Each rule of sections 1 to 13 and each decision traced to code and to a
+  test, or to an argument where no test can show it (a reader of a backup
+  cannot test guesses against fingerprints; compromise of the host is out
+  of scope).
+- `backend/test/secretSweep.e2e-spec.ts`: a unique value for every kind of
+  secret is saved through the API and used on every path that handles it.
+  No response holds one except reveal, export with passwords and `/v1`; no
+  response holds ciphertext; the server log holds none, nor the master key;
+  no stored document holds one in plain text; and every stored ciphertext is
+  at a path of `crypto/storedSecrets.ts`, so `tower-keys` sees all of them.
+- `backend/test/unreadableSecrets.e2e-spec.ts`: the failure states of
+  section 10 for `/v1`, deliveries, Hooks and connection credentials.
+- Gaps found, each fixed on its own: a redelivery read the copy of a version
+  among the latest versions and always failed (not cryptography); a
+  delivery stopped by an unreadable secret was recorded as failed, not
+  refused; reads did not say a connection credential cannot be decrypted;
+  `ConfigModule` of NestJS kept a master key read from `.env`; tokens did
+  not carry or require `iss`; and section 10 said 409 for a save keeping an
+  unreadable password, where Tower answers 400 (the specification changed).
