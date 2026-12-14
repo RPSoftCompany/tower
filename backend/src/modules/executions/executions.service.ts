@@ -744,11 +744,19 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException('destinationKey must be a string');
     }
 
-    const { configuration, allBases } = await this.latestConfiguration(
-      userRoles,
-      bases,
-      true,
-    );
+    const latest = await this.latestConfiguration(userRoles, bases, true);
+    const { allBases } = latest;
+    // The version itself: its copy among the latest versions has another
+    // _id, and deliveries read the version by its _id
+    const configuration =
+      latest.configuration &&
+      decryptVariables(
+        'configuration',
+        await this.db.collection('configuration').findOne({
+          ...latest.bases,
+          version: latest.configuration.version,
+        }),
+      );
     if (!configuration) {
       throw new NotFoundException('No configuration has these base values');
     }

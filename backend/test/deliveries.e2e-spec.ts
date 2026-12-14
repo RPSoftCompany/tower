@@ -264,6 +264,15 @@ describe('Deliveries of configurations (e2e)', () => {
       'redelivery',
       'redelivery',
     ]);
+    // Delivered again, as the first time: the cluster cannot be reached
+    expect(
+      records.map((el) => [el.trigger, el.outcome, el.error, el.version]),
+    ).toEqual([
+      ['configuration', 'failed', 'Could not connect (ECONNREFUSED)', 1],
+      ['redelivery', 'failed', 'Could not connect (ECONNREFUSED)', 1],
+      ['redelivery', 'failed', 'Could not connect (ECONNREFUSED)', 1],
+    ]);
+    expect(new Set(records.map((el) => el.configurationId)).size).toBe(1);
     expect(
       await db.collection('configuration').countDocuments({ Project: 'shop' }),
     ).toBe(1);
