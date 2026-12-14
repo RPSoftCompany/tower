@@ -263,6 +263,19 @@ key id in `passwordIndex` (Phase F). Rotating the master key does not change
 it. Index entries with another key id make password search fail with
 "unavailable" until `tower-keys rebuild-password-index`.
 
+- One entry per password of a latest version (`maxConfiguration`,
+  `maxConstantVariable`): `{ source, record, name, keyId, fingerprint }`,
+  `record` being the `_id` of the latest-version document. History is never
+  indexed, so an older value is not found.
+- A save replaces the entries of its latest version in the same transaction.
+  Fingerprints are computed by decrypting the value as stored, which covers
+  kept and copied passwords; a value that cannot be decrypted has no entry.
+- Only an exact search uses the index: a regular expression cannot match a
+  fingerprint, and does not look at passwords.
+- At startup, before requests are accepted, Tower builds the index when the
+  latest versions were rebuilt or when it is empty while there are
+  passwords. It is derived data, rebuilt from the database; not a migration.
+
 ### 7.4 Tower user passwords
 
 Argon2id from Node's built-in `crypto.argon2` (present in Node 26, which
@@ -387,8 +400,9 @@ variable name) and the error type, never ciphertext or plaintext.
 - Losing the master key, or restoring a database without its keyring, makes
   all encrypted data unrecoverable. There is no escrow in Tower.
 - Recovery of valid 4.0 data: restore the database, start with the matching
-  master key; if `passwordIndex` is missing or stale, run
-  `rebuild-password-index`. This is not a legacy migration.
+  master key. Tower builds a missing `passwordIndex` at startup; if its
+  entries have another search key, run `rebuild-password-index`. This is not
+  a legacy migration.
 
 ## 12. Threat model
 
@@ -544,7 +558,7 @@ See `docs/import-export-4.0.md`.
 
 - `ConfigurationsService.findVariable`: a search in values leaves out
   passwords; a search in names finds them, redacted like every read. Phase F
-  adds searching their values through the password index.
+  adds an exact search of their values through the password index.
 - `helpers/errorForLog.ts`: every error the server logs is its class, code
   and message, the message through the audit log's text rules
   (`sanitizeText`), plus the stack frames when unexpected. Error objects are
@@ -582,6 +596,19 @@ See `docs/import-export-4.0.md`.
   checkpoint); the key is activated only with `--accept-unreadable`, and
   the old key then cannot be destroyed while they exist.
 
+### Phase F, part 1: password index and search (implemented)
+
+- `crypto/passwordIndex.ts`: fingerprints, entries of a latest version, the
+  batched build, and the availability check (section 7.3).
+- `crypto/password-index.service.ts`: the build at startup, logged with the
+  number of passwords and its duration.
+- `ConfigurationsService.findVariable`: an exact search in values matches
+  passwords by fingerprint, in the latest versions the user may see (the
+  same model filtering as every other match), and reports `passwordValues`.
+  Search text with unpaired surrogates is refused with 400 (D-2).
+
 ### Left for later phases
 
-- Phase F: the password index; the search key exists but is not used yet.
+- Phase F, part 2: `tower-keys rebuild-password-index` and
+  `rotate-search-key`; index entries by key in `status` and `verify`;
+  `destroy-key` for a retired search key.

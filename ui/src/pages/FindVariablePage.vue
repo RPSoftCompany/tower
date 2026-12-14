@@ -79,9 +79,21 @@
 				/>
 			</div>
 		</div>
-		<!-- Values of passwords are encrypted, and not searched -->
-		<p v-if="targetType === 'value'" class="tw:text-secondary tw:mt-2 tw:mb-0">
-			Values of passwords are not searched.
+		<!-- Values of passwords are encrypted: found by their fingerprint, so only
+		by an exact search -->
+		<p
+			v-if="targetType === 'value' && isRegex"
+			class="tw:text-secondary tw:mt-2 tw:mb-0"
+		>
+			Values of passwords are found only by an exact search.
+		</p>
+		<p
+			v-if="passwordSearchUnavailable"
+			role="status"
+			class="tw:text-warning tw:mt-2 tw:mb-0"
+		>
+			Values of passwords were not searched: the password index has to be
+			rebuilt by an administrator (tower-keys rebuild-password-index).
 		</p>
 		<q-splitter
 			v-if="treeNodes.length > 0 && !loading"
@@ -262,6 +274,11 @@ const loading = ref(false);
 const emptyOutput = ref(false);
 
 /**
+ * Whether the last search could not look at values of passwords.
+ */
+const passwordSearchUnavailable = ref(false);
+
+/**
  * Reactive array holding the nodes for the QTree component, representing the search results.
  */
 const treeNodes: Ref<Array<QTreeNode>> = ref([]);
@@ -292,9 +309,10 @@ const search = async () => {
 	loading.value = true; // Set loading state to true.
 	treeNodes.value = []; // Clear previous search results.
 	emptyOutput.value = false; // Reset empty output flag.
+	passwordSearchUnavailable.value = false;
 
 	// Construct query parameters for the API request.
-	const params = `searchText=${searchValue.value}&valueOrName=${
+	const params = `searchText=${encodeURIComponent(searchValue.value)}&valueOrName=${
 		targetType.value === NameValue.VALUE // API expects boolean for valueOrName
 	}&isRegex=${isRegex.value}`;
 
@@ -303,6 +321,8 @@ const search = async () => {
 			`/configurations/findVariable?${params}`,
 		);
 		if (response.status === 200) {
+			passwordSearchUnavailable.value =
+				response.data.passwordValues === 'unavailable';
 			// Check if both regular variables and constant variables are empty.
 			if (
 				response.data.variables.length === 0 &&

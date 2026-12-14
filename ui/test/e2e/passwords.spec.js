@@ -417,3 +417,38 @@ test('imports nothing from a file with a problem, and reads files of 3.x', async
 		await remove();
 	}
 });
+
+test('finds a password by its exact value, never showing it', async ({
+	page,
+}) => {
+	// Characters that have a meaning in a URL
+	const value = 'qa+pw&find#1 ?';
+	const { remove } = await setUp('QAPWFIND', [value]);
+	try {
+		await loginAsAdmin(page);
+		await page.goto('/findVariable');
+		await page.getByLabel('Search in').click();
+		await page.getByRole('option', { name: 'Values' }).click();
+		const field = page.getByLabel('Search', { exact: true });
+		await field.fill(value);
+		await field.press('Enter');
+
+		await page.getByText('QAPWFIND', { exact: true }).click();
+		const row = page.locator('.tower-row', { hasText: 'secret' });
+		await expect(row).toContainText('••••••••');
+		await expect(page.getByText(value)).toHaveCount(0);
+
+		// A regular expression cannot find a password
+		await page.getByRole('button', { name: 'Regular expression' }).click();
+		await expect(
+			page.getByText('Values of passwords are found only by an exact search.'),
+		).toBeVisible();
+		await field.fill('qa\\+pw');
+		await field.press('Enter');
+		await expect(
+			page.getByText("It looks like there aren't any variable"),
+		).toBeVisible();
+	} finally {
+		await remove();
+	}
+});

@@ -54,6 +54,17 @@ import {
   termsFilter,
 } from './configurationPaths';
 import { messageForLog } from '../../helpers/errorForLog';
+import {
+  fingerprint,
+  IndexEntry,
+  IndexSource,
+  markPasswordIndexStale,
+  PASSWORD_INDEX,
+  passwordSearchAvailable,
+  updatePasswordIndex,
+} from '../../crypto/passwordIndex';
+import { InvalidSecretError } from '../../crypto/envelope';
+import { passwordSearchKey } from '../../crypto/keys';
 
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
@@ -159,6 +170,8 @@ export class ConfigurationsService implements OnModuleInit {
     }
 
     if (!exists) {
+      // Rebuilt: the password index names records that no longer exist
+      markPasswordIndexStale();
       const allBases: BaseConfiguration[] =
         await this.baseConfigurationModel.find();
 
@@ -568,7 +581,8 @@ export class ConfigurationsService implements OnModuleInit {
         newConfigurationObject.effectiveDate = retValue.effectiveDate;
 
         // The variables as saved, with the passwords encrypted
-        await this.maxConfiguration.updateOne(
+        // Stored as it is, with the passwords encrypted (no decrypting hook)
+        const latest = await this.maxConfiguration.findOneAndUpdate(
           queryObject,
           {
             $set: {
@@ -576,7 +590,18 @@ export class ConfigurationsService implements OnModuleInit {
               variables: retValue.toObject().variables,
             },
           },
-          { upsert: true, session: transactionSession },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            lean: true,
+            session: transactionSession,
+          },
+        );
+        await updatePasswordIndex(
+          this.maxConfiguration.db.db,
+          'maxConfiguration',
+          latest,
+          transactionSession,
         );
 
         return { saved: retValue, bases: queryObject };
@@ -1138,11 +1163,61 @@ export class ConfigurationsService implements OnModuleInit {
             },
           }
         : { $eq: [`$$variable.${valOrName}`, `${searchText}`] };
-    // Values of passwords are encrypted: a value search does not look at them
-    // (searching them needs the password index, docs/cryptography-4.0.md)
-    const cond =
+    // Values of passwords are encrypted: an exact value search finds them by
+    // their fingerprint in the password index (docs/cryptography-4.0.md,
+    // section 7.3); a regular expression cannot
+    let passwordValues: 'searched' | 'notSearched' | 'unavailable' =
+      'notSearched';
+    const found: Record<IndexSource, string[]> = {
+      maxConfiguration: [],
+      maxConstantVariable: [],
+    };
+    if (valueOrName === true && isRegex !== true) {
+      const db = this.maxConfiguration.db.db;
+      const key = passwordSearchKey();
+      let print: string;
+      try {
+        print = fingerprint(key, `${searchText ?? ''}`);
+      } catch (e) {
+        if (e instanceof InvalidSecretError) {
+          throw new BadRequestException(e.message);
+        }
+        throw e;
+      }
+      if (await passwordSearchAvailable(db, key)) {
+        passwordValues = 'searched';
+        const entries = await db
+          .collection<IndexEntry>(PASSWORD_INDEX)
+          .find({ fingerprint: print, keyId: key.id })
+          .toArray();
+        for (const entry of entries) {
+          // An id has 24 characters: no separator needed
+          found[entry.source]?.push(`${entry.record}${entry.name}`);
+        }
+      } else {
+        passwordValues = 'unavailable';
+      }
+    }
+    const condOf = (source: IndexSource) =>
       valueOrName === true
-        ? { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
+        ? {
+            $or: [
+              { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] },
+              {
+                $and: [
+                  { $eq: ['$$variable.type', 'password'] },
+                  {
+                    $in: [
+                      {
+                        $concat: [{ $toString: '$_id' }, '$$variable.name'],
+                      },
+                      found[source],
+                    ],
+                  },
+                ],
+              },
+            ],
+          }
         : matches;
 
     const groupId = {};
@@ -1171,7 +1246,7 @@ export class ConfigurationsService implements OnModuleInit {
       };
     }
 
-    const filter: any[] = [
+    const pipelineOf = (source: IndexSource): any[] => [
       {
         $addFields: {
           variables: {
@@ -1226,7 +1301,7 @@ export class ConfigurationsService implements OnModuleInit {
             $filter: {
               input: '$variables',
               as: 'variable',
-              cond: cond,
+              cond: condOf(source),
             },
           },
         },
@@ -1243,20 +1318,27 @@ export class ConfigurationsService implements OnModuleInit {
       },
     ];
 
-    if (matchRole.$nor.length > 0) {
-      // Has to be first, next stages remove fields with names of the models
-      filter.unshift({ $match: matchRole });
-    }
+    const filterOf = (source: IndexSource) => {
+      const filter = pipelineOf(source);
+      if (matchRole.$nor.length > 0) {
+        // Has to be first, next stages remove fields with names of the models
+        filter.unshift({ $match: matchRole });
+      }
+      return filter;
+    };
 
     const configurationOut = await this.maxConfiguration
-      .aggregate(filter)
+      .aggregate(filterOf('maxConfiguration'))
       .exec();
 
-    const constantOut = await this.maxConstantVariable.aggregate(filter);
+    const constantOut = await this.maxConstantVariable.aggregate(
+      filterOf('maxConstantVariable'),
+    );
 
     return {
       variables: configurationOut,
       constantVariables: constantOut,
+      passwordValues,
     };
   }
 }

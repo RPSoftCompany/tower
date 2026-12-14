@@ -44,6 +44,10 @@ import { MaxConstantVariableModule } from '../max-constant-variable/max-constant
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
 import { MaxConfigurationModule } from '../max-configuration/max-configuration.module';
 import { messageForLog } from '../../helpers/errorForLog';
+import {
+  markPasswordIndexStale,
+  updatePasswordIndex,
+} from '../../crypto/passwordIndex';
 
 @Injectable()
 export class ConstantVariablesService implements OnModuleInit {
@@ -115,6 +119,8 @@ export class ConstantVariablesService implements OnModuleInit {
     if (exists) {
       return;
     }
+    // Rebuilt: the password index names records that no longer exist
+    markPasswordIndexStale();
 
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
@@ -385,10 +391,22 @@ export class ConstantVariablesService implements OnModuleInit {
         });
 
         // The variables as saved, with the passwords encrypted
-        await this.maxConstantVariable.updateOne(
+        // Stored as it is, with the passwords encrypted (no decrypting hook)
+        const latest = await this.maxConstantVariable.findOneAndUpdate(
           changeFilter,
           { $set: { ...toSave, variables: saved.toObject().variables } },
-          { upsert: true, session: transactionSession },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            lean: true,
+            session: transactionSession,
+          },
+        );
+        await updatePasswordIndex(
+          this.maxConstantVariable.db.db,
+          'maxConstantVariable',
+          latest,
+          transactionSession,
         );
 
         return saved;

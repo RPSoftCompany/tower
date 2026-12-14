@@ -10,6 +10,13 @@ import { RolesModule } from '../src/modules/roles/roles.module';
 import { RolesService } from '../src/modules/roles/roles.service';
 import { useServerKeys } from './testKeys';
 import { encryptVariables } from '../src/crypto/secrets';
+import { passwordSearchKey } from '../src/crypto/keys';
+import {
+  buildPasswordIndex,
+  PASSWORD_INDEX,
+  passwordIndexNeeded,
+  updatePasswordIndex,
+} from '../src/crypto/passwordIndex';
 
 // Reads never return values of passwords: a save keeps, copies or replaces
 // them, and they are revealed one at a time (docs/cryptography-4.0.md)
@@ -63,6 +70,10 @@ describe('Passwords of configurations and constants (e2e)', () => {
       'constantVariable',
       'maxConstantVariable',
     ]) {
+      const ids = await db
+        .collection(name)
+        .distinct('_id', { Project: /^rev/ });
+      await db.collection(PASSWORD_INDEX).deleteMany({ record: { $in: ids } });
       await db.collection(name).deleteMany({ Project: /^rev/ });
     }
     await db.collection('configurationModel').deleteMany({ name: /^rev/ });
@@ -101,6 +112,7 @@ describe('Passwords of configurations and constants (e2e)', () => {
         model('Environment', 'revdev'),
         model('Environment', 'revprod'),
         model('Environment', 'revexport'),
+        model('Environment', 'revsearch'),
       ]);
 
     // The user may not see the hidden project
@@ -167,19 +179,16 @@ describe('Passwords of configurations and constants (e2e)', () => {
       expect(text).not.toMatch(/rev-pw-1|tv3\./);
     }
 
-    // A value search does not look at passwords: neither at what they
+    // A regular expression does not look at passwords: neither at what they
     // encrypt nor at their ciphertext
-    for (const [searchText, isRegex] of [
-      ['rev-pw-1', false],
-      ['rev-pw', true],
-      ['tv3', true],
-    ]) {
+    for (const searchText of ['rev-pw', 'tv3']) {
       const found = await call(
         'get',
-        `/configurations/findVariable?searchText=${searchText}&valueOrName=true&isRegex=${isRegex}`,
+        `/configurations/findVariable?searchText=${searchText}&valueOrName=true&isRegex=true`,
       );
       expect(found.status).toBe(200);
       expect(found.data.variables).toEqual([]);
+      expect(found.data.passwordValues).toBe('notSearched');
     }
   });
 
@@ -497,5 +506,129 @@ describe('Passwords of configurations and constants (e2e)', () => {
       `/configurations/findByDate?filter=${JSON.stringify(DEV)}`,
     );
     expect(JSON.stringify(effective.data)).not.toContain('rev-const-1');
+  });
+
+  it('finds passwords by their exact value, in latest versions it may see', async () => {
+    const SEARCH = { Project: 'revshop', Environment: 'revsearch' };
+    const search = async (searchText: string, isRegex = false) => {
+      const found = await call(
+        'get',
+        `/configurations/findVariable?searchText=${encodeURIComponent(searchText)}&valueOrName=true&isRegex=${isRegex}`,
+      );
+      expect(found.status).toBe(200);
+      expect(JSON.stringify(found.data)).not.toContain('tv3.');
+      for (const el of [
+        ...found.data.variables,
+        ...found.data.constantVariables,
+      ]) {
+        for (const variable of el.variables) {
+          if (variable.type === 'password') {
+            expect(variable).not.toHaveProperty('value');
+            expect(variable).not.toHaveProperty('stringVariable');
+          }
+        }
+      }
+      const names = (list: any[]) =>
+        list.flatMap((el) =>
+          el.variables.map(
+            (v: any) => `${el.__metadata?.Environment ?? '-'}/${v.name}`,
+          ),
+        );
+      return {
+        passwordValues: found.data.passwordValues,
+        variables: names(found.data.variables).sort(),
+        constants: names(found.data.constantVariables).sort(),
+        raw: found.data,
+      };
+    };
+
+    await save(SEARCH, [
+      { name: 'DB', type: 'password', value: 'rev-find-1' },
+      { name: 'S', type: 'string', value: 'rev-find-1' },
+    ]);
+    const first = await search('rev-find-1');
+    expect(first.passwordValues).toBe('searched');
+    expect(first.variables).toEqual(['revsearch/DB', 'revsearch/S']);
+    const [db1] = first.raw.variables[0].variables.filter(
+      (el: any) => el.name === 'DB',
+    );
+    expect(db1).toEqual({
+      name: 'DB',
+      type: 'password',
+      valueConfigured: true,
+    });
+
+    // Only the latest version is indexed
+    await save(
+      SEARCH,
+      [
+        { name: 'DB', type: 'password', value: 'rev-find-2' },
+        { name: 'S', type: 'string', value: 'rev-find-1' },
+      ],
+      1,
+    );
+    expect((await search('rev-find-1')).variables).toEqual(['revsearch/S']);
+    expect((await search('rev-find-2')).variables).toEqual(['revsearch/DB']);
+    expect((await search('rev-find')).variables).toEqual([]);
+    expect((await search('rev-find', true)).variables).toEqual(['revsearch/S']);
+
+    // Not in a configuration the user may not see
+    const hidden = { ...HIDDEN, __metadata: { ...HIDDEN } };
+    const variables = [{ name: 'P', type: 'password', value: 'rev-find-2' }];
+    encryptVariables('configuration', hidden.__metadata, variables);
+    const latest = { ...hidden, version: 1, variables };
+    const { insertedId } = await db
+      .collection('maxConfiguration')
+      .insertOne(latest);
+    await updatePasswordIndex(db.db, 'maxConfiguration', {
+      ...latest,
+      _id: insertedId,
+    });
+    expect(
+      await db
+        .collection(PASSWORD_INDEX)
+        .countDocuments({ record: insertedId }),
+    ).toBe(1);
+    expect((await search('rev-find-2')).variables).toEqual(['revsearch/DB']);
+
+    // Constant variables
+    const constant = await call('post', '/constantVariables', {
+      ...SEARCH,
+      basedOnVersion: 0,
+      variables: [
+        {
+          name: 'C',
+          type: 'password',
+          value: 'rev-find-c',
+          forced: false,
+          addIfAbsent: true,
+        },
+      ],
+    });
+    expect(constant.status).toBe(201);
+    expect((await search('rev-find-c')).constants).toEqual(['revsearch/C']);
+
+    // An entry of another search key: password search is unavailable
+    const other = await db.collection(PASSWORD_INDEX).insertOne({
+      source: 'maxConfiguration',
+      record: new Types.ObjectId(),
+      name: 'X',
+      keyId: 'k_AAAAAAAAAAAAAAAAAAAAAA',
+      fingerprint: 'x',
+    });
+    const unavailable = await search('rev-find-1');
+    expect(unavailable.passwordValues).toBe('unavailable');
+    expect(unavailable.variables).toEqual(['revsearch/S']);
+    await db.collection(PASSWORD_INDEX).deleteOne({ _id: other.insertedId });
+
+    // Built again from the latest versions, as at startup
+    await db.collection(PASSWORD_INDEX).deleteMany({});
+    expect((await search('rev-find-2')).variables).toEqual([]);
+    expect(await passwordIndexNeeded(db.db)).toBe(true);
+    const built = await buildPasswordIndex(db.db, passwordSearchKey());
+    expect(built.indexed).toBeGreaterThanOrEqual(4);
+    expect(await passwordIndexNeeded(db.db)).toBe(false);
+    expect((await search('rev-find-2')).variables).toEqual(['revsearch/DB']);
+    expect((await search('rev-find-c')).constants).toEqual(['revsearch/C']);
   });
 });

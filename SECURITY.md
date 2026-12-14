@@ -23,7 +23,7 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 - **Exported files hold no passwords unless asked.** Export to a file writes each password as omitted. Export with passwords is made by the server from the saved version, after a confirmation, for a user who can reveal those passwords, and is recorded in the audit log with how many passwords it included. An import keeps the saved password of each name, or requires a new value; it never makes Tower accept ciphertext.
 - **The server log does not show error objects.** Errors are logged as class, code and message, with credentials removed from the message (the rules of the audit log), and a stack only when unexpected.
 - **Keys are rotated offline** with `tower-keys` (`docs/tower-keys.md`), while Tower is stopped: a new master key re-wraps the keyring; a new JWT key retires the old one, which a revocation erases, ending every token it signed; a new data key re-encrypts every stored secret, history included, after which the old one can be erased. A running instance that finds the keyring changed stops.
-- Not yet done (phase F of the design): searching values of passwords.
+- Passwords of the latest versions are found by an exact value through keyed fingerprints (HMAC-SHA-256), never by decrypting them during a search; whoever reads the database sees which of them are equal, not their values. History is not indexed.
 
 ## Audit log
 
