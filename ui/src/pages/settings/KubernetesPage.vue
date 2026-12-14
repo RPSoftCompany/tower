@@ -218,6 +218,7 @@
 						v-model="draft.token"
 						:error="errorOf('token')"
 						:configured="!!saved.tokenConfigured"
+						:unreadable="saved.tokenState === 'unreadable'"
 						aria-required="true"
 						hidden-text="The credential is hidden."
 						label="Access token"
@@ -493,6 +494,8 @@ interface KubernetesConnection {
 	// The change of the token: the saved one is never sent to the browser
 	token?: SecretChange;
 	tokenConfigured?: boolean;
+	// Saved, but it cannot be decrypted
+	tokenState?: string;
 	// Bases (null: any value), __secretName__, __mode__ (Full or Variable),
 	// __variableName__ and __template__ (the id of an endpoint)
 	items: Array<RuleItem>;

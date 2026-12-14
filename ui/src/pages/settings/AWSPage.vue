@@ -213,6 +213,7 @@
 							v-model="draft.secretAccessKey"
 							:error="errorOf('secretAccessKey')"
 							:configured="!!saved.secretAccessKeyConfigured"
+							:unreadable="saved.secretAccessKeyState === 'unreadable'"
 							hidden-text="The credential is hidden."
 							label="Secret access key"
 							noun="key"
@@ -412,6 +413,8 @@ interface AWSConnection {
 	// The change of the key: the saved one is never sent to the browser
 	secretAccessKey?: SecretChange;
 	secretAccessKeyConfigured?: boolean;
+	// Saved, but it cannot be decrypted
+	secretAccessKeyState?: string;
 	accessKeyId: string;
 	roleArn?: string;
 	webIdentityTokenFile?: string;

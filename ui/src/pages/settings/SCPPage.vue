@@ -226,6 +226,7 @@
 						v-model="draft.key"
 						:error="errorOf('key')"
 						:configured="!!saved.keyConfigured"
+						:unreadable="saved.keyState === 'unreadable'"
 						hidden-text="Private key contents are hidden."
 						label="SSH key"
 						multiline
@@ -238,6 +239,7 @@
 						v-model="draft.password"
 						:error="errorOf('password')"
 						:configured="!!saved.passwordConfigured"
+						:unreadable="saved.passwordState === 'unreadable'"
 						hidden-text="The password is hidden."
 						label="Password"
 						noun="password"
@@ -615,6 +617,9 @@ interface ScpConnection {
 	password?: SecretChange;
 	keyConfigured?: boolean;
 	passwordConfigured?: boolean;
+	// Saved, but they cannot be decrypted
+	keyState?: string;
+	passwordState?: string;
 	host: string;
 	port: number;
 	username: string;

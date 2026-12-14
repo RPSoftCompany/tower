@@ -1,6 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { encryptCredential, encryptVaultToken } from '../../crypto/secrets';
+import { decryptSecret, keysLoaded } from '../../crypto/keys';
+import {
+  credentialAad,
+  encryptCredential,
+  encryptVaultToken,
+  tokenAad,
+  UNREADABLE,
+} from '../../crypto/secrets';
 import { prefixesOf } from './secretScopes';
 
 /**
@@ -24,6 +31,21 @@ export const SECRET_FIELDS: Record<string, string[]> = {
 };
 
 export const configuredField = (field: string) => `${field}Configured`;
+export const stateField = (field: string) => `${field}State`;
+
+// Whether a saved value can be decrypted; nothing is logged, since reads
+// only say it (docs/cryptography-4.0.md, section 10)
+const readable = (aad: Buffer, value: unknown) => {
+  if (!keysLoaded()) {
+    return true;
+  }
+  try {
+    decryptSecret(aad, value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * A connection as the API returns it: without credentials.
@@ -41,9 +63,18 @@ export const publicConnection = (connection: any, projected = false) => {
       ? connection.toObject()
       : { ...connection };
 
+  // The fields that bind a credential are all there: its state can be told
+  const complete = !projected;
   for (const field of SECRET_FIELDS[plain.system] ?? []) {
     if (field in plain || !projected) {
       plain[configuredField(field)] = !!plain[field];
+    }
+    if (
+      complete &&
+      plain[field] &&
+      !readable(credentialAad(plain, field), plain[field])
+    ) {
+      plain[stateField(field)] = UNREADABLE;
     }
     delete plain[field];
   }
@@ -52,6 +83,11 @@ export const publicConnection = (connection: any, projected = false) => {
     plain.tokens = plain.tokens.map(({ token, ...el }) => ({
       ...el,
       tokenConfigured: !!token,
+      ...(complete &&
+      token &&
+      !readable(tokenAad(plain, { ...el, token }), token)
+        ? { tokenState: UNREADABLE }
+        : {}),
     }));
   }
 

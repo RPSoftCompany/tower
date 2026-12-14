@@ -109,6 +109,7 @@
 					<credential-field
 						v-model="draft.bindCredentials"
 						:configured="!!saved?.bindCredentialsConfigured"
+						:unreadable="saved?.bindCredentialsState === 'unreadable'"
 						hidden-text="The password is hidden."
 						label="User DN password"
 						noun="password"
@@ -226,6 +227,8 @@ interface LDAP {
 	// The change of the password: the saved one is never sent to the browser
 	bindCredentials?: SecretChange;
 	bindCredentialsConfigured?: boolean | undefined;
+	// Saved, but it cannot be decrypted
+	bindCredentialsState?: string | undefined;
 	bindDN: string | null;
 	displayAttribute: string | null;
 	searchBase: string | null;
@@ -321,6 +324,7 @@ const load = async () => {
 			enabled: !!data.enabled,
 			system: 'LDAP',
 			bindCredentialsConfigured: !!data.bindCredentialsConfigured,
+			bindCredentialsState: data.bindCredentialsState,
 			bindDN: data.bindDN ?? null,
 			displayAttribute: data.displayAttribute ?? null,
 			searchBase: data.searchBase ?? null,
@@ -361,6 +365,7 @@ const save = async () => {
 			...snapshot,
 			bindCredentials: undefined,
 			bindCredentialsConfigured: !!response.data?.bindCredentialsConfigured,
+			bindCredentialsState: response.data?.bindCredentialsState,
 		};
 		// The password saved is not kept in the page
 		if (draft.value?.bindCredentials === snapshot.bindCredentials) {

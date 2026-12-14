@@ -385,7 +385,7 @@ Properties of every rewriting command:
 | `/v1` request whose configuration has an unreadable secret | 500 with a fixed message; nothing partial is served |
 | Delivery with an unreadable secret | Outcome `refused`, error "a secret could not be decrypted" |
 | Hook with an unreadable sensitive header | Not called; logged with Hook and header name |
-| Connection credential unreadable | Connection unusable; the settings page shows "re-enter the credential" |
+| Connection credential unreadable | Read with `<field>State: 'unreadable'` (`tokenState` for a Vault token); the connection is unusable and the settings page asks to enter it again |
 | Password index entry with another search key | Password search "unavailable" |
 
 Logs and audit records identify the record (collection, id, field or

@@ -271,6 +271,45 @@ describe('Secrets that cannot be decrypted (e2e)', () => {
     }
   });
 
-  // Gap G-4: reads say only whether a credential is configured
-  it.todo('says a connection credential has to be entered again');
+  it('says a connection credential has to be entered again', async () => {
+    const before = await request('get', `/connections/${clusterId}`);
+    expect(before.data.tokenConfigured).toBe(true);
+    expect(before.data).not.toHaveProperty('tokenState');
+
+    const cluster = await db
+      .collection('connection')
+      .findOne({ _id: new mongo.ObjectId(clusterId) });
+    await db
+      .collection('connection')
+      .updateOne(
+        { _id: cluster._id },
+        { $set: { token: corrupt(cluster.token) } },
+      );
+    const one = await request('get', `/connections/${clusterId}`);
+    expect(one.status).toBe(200);
+    expect(one.data).toMatchObject({
+      tokenConfigured: true,
+      tokenState: 'unreadable',
+    });
+    const all = await request('get', '/connections');
+    expect(all.data.find((el) => el._id === clusterId)).toMatchObject({
+      tokenState: 'unreadable',
+    });
+    expect(JSON.stringify(all.data)).not.toContain('tv3.');
+
+    // A delivery to it is refused
+    const saved = await request('post', '/configurations', {
+      ...AT,
+      basedOnVersion: 2,
+      variables: [{ name: 'S', type: 'string', value: 'plain-value' }],
+    });
+    expect(saved.status).toBe(201);
+    await settled();
+    const [latest] = await latestRecords('KubernetesConnection');
+    expect(latest).toMatchObject({
+      trigger: 'configuration',
+      outcome: 'refused',
+      error: 'a secret could not be decrypted',
+    });
+  });
 });

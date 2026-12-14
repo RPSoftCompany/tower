@@ -242,6 +242,7 @@
 								v-model="draft.clientSecret"
 								:error="errorOf('clientSecret')"
 								:configured="!!saved.clientSecretConfigured"
+								:unreadable="saved.clientSecretState === 'unreadable'"
 								hidden-text="The credential is hidden."
 								label="Client secret"
 								noun="secret"
@@ -351,6 +352,8 @@ interface AzureConnection {
 	// The change of the secret: the saved one is never sent to the browser
 	clientSecret?: SecretChange;
 	clientSecretConfigured?: boolean;
+	// Saved, but it cannot be decrypted
+	clientSecretState?: string;
 	vaultName: string;
 	url: string;
 	items: Array<RuleItem>;

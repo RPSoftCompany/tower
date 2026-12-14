@@ -126,6 +126,7 @@
 								v-model="draft.globalToken"
 								:aria-describedby="describedBy"
 								:configured="!!saved.globalTokenConfigured"
+								:unreadable="saved.globalTokenState === 'unreadable'"
 								hidden-text="The token is hidden."
 								label="Vault token"
 								noun="token"
@@ -311,6 +312,12 @@
 										>
 										<span v-else class="tower-token-table__none">No token</span>
 										<span
+											v-if="row.unreadable"
+											class="tower-token-table__state tw:text-warning"
+											role="status"
+											>Cannot be decrypted: replace the token</span
+										>
+										<span
 											v-if="row.state !== 'saved'"
 											class="tower-pending tower-token-table__state"
 											>{{ STATE_TEXT[row.state] }}</span
@@ -493,6 +500,8 @@ interface VaultToken {
 	// A new token, or the replacement of the saved one, never sent to the browser
 	token?: string | undefined;
 	tokenConfigured?: boolean | undefined;
+	// Saved, but it cannot be decrypted
+	tokenState?: string | undefined;
 	// Prefixes of the secret paths the token may read; none: any
 	prefixes?: Array<string> | undefined;
 }
@@ -505,6 +514,8 @@ interface Vault {
 	// The change of the shared token: the saved one is never sent to the browser
 	globalToken?: SecretChange;
 	globalTokenConfigured?: boolean | undefined;
+	// Saved, but it cannot be decrypted
+	globalTokenState?: string | undefined;
 	globalTokenPrefixes: Array<string>;
 	url: string;
 	_id: string;
@@ -515,6 +526,8 @@ type RowState = 'saved' | 'new' | 'replaced' | 'changed' | 'removed';
 interface Row extends VaultToken {
 	key: string;
 	state: RowState;
+	// The saved token cannot be decrypted and is not being replaced
+	unreadable?: boolean;
 }
 
 //====================================================
@@ -653,6 +666,7 @@ const rows = computed((): Array<Row> => {
 		return {
 			...current,
 			key,
+			unreadable: el.tokenState === 'unreadable' && !current.token,
 			state: current.token
 				? 'replaced'
 				: samePrefixes(current.prefixes, el.prefixes)
@@ -725,11 +739,13 @@ const fromData = (data: Record<string, unknown>): Vault => ({
 	url: `${data.url ?? ''}`,
 	useGlobalToken: !!data.useGlobalToken,
 	globalTokenConfigured: !!data.globalTokenConfigured,
+	globalTokenState: data.globalTokenState as string | undefined,
 	globalTokenPrefixes: [...((data.globalTokenPrefixes ?? []) as Array<string>)],
 	tokens: ((data.tokens ?? []) as Array<VaultToken>).map((el) => ({
 		base: el.base,
 		name: el.name,
 		tokenConfigured: !!el.tokenConfigured,
+		tokenState: el.tokenState,
 		prefixes: [...(el.prefixes ?? [])],
 	})),
 	_id: `${data._id ?? ''}`,

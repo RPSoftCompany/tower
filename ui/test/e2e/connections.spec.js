@@ -33,6 +33,22 @@ test.afterEach(async () => {
 
 const saveBar = (page) => page.locator('.tower-save-bar');
 
+// Reads of connections as the backend gives them when saved credentials
+// cannot be decrypted, such as after a database was restored with another
+// master key
+const unreadable = (page, change) =>
+	page.route(
+		(url) => url.pathname.replace(/\/+$/, '') === '/connections',
+		async (route) => {
+			if (route.request().method() !== 'GET') {
+				return route.fallback();
+			}
+			const response = await route.fetch();
+			const json = await response.json();
+			return route.fulfill({ response, json: json.map(change) });
+		},
+	);
+
 const openLdap = async (page) => {
 	await loginAsAdmin(page);
 	await page.goto('/settings/connections/ldap');
@@ -164,6 +180,35 @@ const openVault = async (page, tokens = []) => {
 	await expect(page.getByText('Token assignments')).toBeVisible();
 	return { token, base, values };
 };
+
+test('says a Vault token has to be entered again', async ({ page }) => {
+	await unreadable(page, (el) =>
+		el.system === 'Vault'
+			? {
+					...el,
+					tokens: el.tokens.map((t) => ({ ...t, tokenState: 'unreadable' })),
+				}
+			: el,
+	);
+	const { base, values } = await openVault(page, ['qa-lost']);
+	await expect(
+		page.getByText('Cannot be decrypted: replace the token'),
+	).toBeVisible();
+
+	await page
+		.getByRole('button', {
+			name: `Replace the Vault token for ${base}: ${values[0]}`,
+		})
+		.click();
+	await page
+		.getByLabel(`New Vault token for ${base}: ${values[0]}`, { exact: true })
+		.fill('qa-new');
+	await page.getByRole('button', { name: 'Replace token' }).click();
+	await expect(page.getByText('Replacement pending')).toBeVisible();
+	await expect(
+		page.getByText('Cannot be decrypted: replace the token'),
+	).toBeHidden();
+});
 
 test('adds a Vault token with the inline form', async ({ page }) => {
 	const { token, base, values } = await openVault(page, ['qa-saved']);
@@ -530,6 +575,26 @@ test.describe('Kubernetes', () => {
 		const [saved] = await k8sOf(await getAdminToken());
 		expect(saved.namespace).toBe('qa-kept');
 		expect(saved.tokenConfigured).toBe(true);
+	});
+
+	test('says a token has to be entered again', async ({ page }) => {
+		await seed('qa-lost');
+		await unreadable(page, (el) =>
+			el.namespace === 'qa-lost' ? { ...el, tokenState: 'unreadable' } : el,
+		);
+		await open(page, 'qa-lost');
+		await expect(
+			page.getByText('Access token cannot be decrypted'),
+		).toBeVisible();
+		await expect(
+			page.getByText('Enter the token again: the saved one cannot be used.'),
+		).toBeVisible();
+		await expect(page.getByText('Access token configured')).toBeHidden();
+
+		await page.getByRole('button', { name: 'Replace token' }).click();
+		await expect(
+			page.getByLabel('Access token', { exact: true }),
+		).toBeFocused();
 	});
 
 	test('tests a saved connection with its saved token', async ({ page }) => {

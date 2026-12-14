@@ -44,8 +44,22 @@
 			v-else-if="configured && !replacing"
 			class="tower-credential__configured"
 		>
-			<q-icon class="tower-credential__icon" name="sym_o_key" size="1.125rem" />
-			<div class="tw:flex-1 tw:min-w-0">
+			<q-icon
+				:class="{ 'tw:text-warning': unreadable }"
+				:name="unreadable ? 'sym_o_warning' : 'sym_o_key'"
+				class="tower-credential__icon"
+				size="1.125rem"
+			/>
+			<!-- Saved, but it cannot be decrypted: the connection cannot use it -->
+			<div v-if="unreadable" class="tw:flex-1 tw:min-w-0" role="status">
+				<div class="tower-credential__title">
+					{{ label }} cannot be decrypted
+				</div>
+				<div class="tower-credential__text">
+					Enter the {{ noun }} again: the saved one cannot be used.
+				</div>
+			</div>
+			<div v-else class="tw:flex-1 tw:min-w-0">
 				<div class="tower-credential__title">{{ label }} configured</div>
 				<div class="tower-credential__text">{{ hiddenText }}</div>
 			</div>
@@ -134,6 +148,8 @@ const props = defineProps<{
 	multiline?: boolean;
 	// The connection works without it
 	removable?: boolean;
+	// Saved, but it cannot be decrypted: it has to be entered again
+	unreadable?: boolean;
 	error?: string | undefined;
 }>();
 
