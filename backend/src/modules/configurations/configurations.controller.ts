@@ -34,6 +34,8 @@ import {
 } from '../../crypto/password-values.interceptor';
 import { revealedPassword } from '../../crypto/passwordVariables';
 import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
+import { FindPasswordDto } from './dto/find-password.dto';
+import { variableQueryOf } from './variableSearch';
 import { ExportVariablesDto } from '../../crypto/export-variables.dto';
 import { Configuration } from './configuration.schema';
 import { Roles } from '../../auth/roles.decorator';
@@ -66,34 +68,50 @@ export class ConfigurationsController {
   }
 
   @Get('findVariable')
+  @ApiOperation({
+    description:
+      'Variables of the latest versions of configurations and constant variables. `target`: name, value or type; `match`: contains (ignores case), exact or regex (ignores case); `text`: what to find (for type, a variable type); `scope`: JSON of the first bases of a path, null for an empty value. A search in values never looks at passwords: use POST /configurations/findPassword. The 3.x parameters `searchText`, `valueOrName` and `isRegex` still work.',
+  })
   @UseGuards(TowerAuthGuard)
   @Roles(['configuration.view'])
   @ApiBearerAuth()
   @ApiBasicAuth()
-  @ApiQuery({ name: 'searchText', required: true })
-  @ApiQuery({ name: 'valueOrName', required: true })
-  @ApiQuery({ name: 'isRegex', required: true })
-  async findVariable(
-    @Query('searchText') searchText: string,
-    @Query('valueOrName') valueOrName: boolean,
-    @Query('isRegex') isRegex: boolean,
-  ) {
-    return CRUDExceptionWrapper(async () => {
-      if (typeof valueOrName !== 'boolean') {
-        valueOrName = valueOrName === 'true';
-      }
-
-      if (typeof isRegex !== 'boolean') {
-        isRegex = isRegex === 'true';
-      }
-
-      return this.configurationsService.findVariable(
+  @ApiQuery({ name: 'target', required: false })
+  @ApiQuery({ name: 'match', required: false })
+  @ApiQuery({ name: 'text', required: false })
+  @ApiQuery({ name: 'scope', required: false })
+  async findVariable(@Query() params: Record<string, unknown>) {
+    return CRUDExceptionWrapper(async () =>
+      this.configurationsService.findVariable(
         (this.request as any).__userData.__roles,
-        searchText,
-        valueOrName,
-        isRegex,
-      );
-    });
+        variableQueryOf(params ?? {}),
+      ),
+    );
+  }
+
+  @Post('findPassword')
+  @ApiOperation({
+    description:
+      'Where a password is the value of a variable of a latest version, among configurations and constant variables the user can see: `{ "password": "...", "scope": {...} }`. Exact and case-sensitive; history is not searched. Results do not hold values. 503 when the password index has to be rebuilt.',
+  })
+  @UseGuards(TowerAuthGuard)
+  @Roles(['configuration.view'])
+  @ApiBearerAuth()
+  @ApiBasicAuth()
+  @HttpCode(200)
+  async findPassword(@Body() body: FindPasswordDto) {
+    // The audit records what was searched, never the password
+    (this.request as any).__auditBody = {
+      search: 'password',
+      scope: body?.scope ?? null,
+    };
+    return CRUDExceptionWrapper(async () =>
+      this.configurationsService.findPassword(
+        (this.request as any).__userData.__roles,
+        body?.password,
+        body?.scope,
+      ),
+    );
   }
 
   @Post()

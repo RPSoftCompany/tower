@@ -380,7 +380,7 @@ describe('Secrets stay where they belong (e2e)', () => {
       `/configurations/${v2._id}`,
       `/configurations/findByDate?filter=${at}`,
       `/configurations/findVariable?searchText=DB&valueOrName=false&isRegex=false`,
-      `/configurations/findVariable?searchText=${CANARIES.password2}&valueOrName=true&isRegex=false`,
+      `/configurations/findVariable?target=value&match=exact&text=${CANARIES.password2}`,
       `/constantVariables?filter=${filter}`,
       `/constantVariables/${constant._id}`,
       `/constantVariables/findByDate?filter=${at}`,
@@ -393,6 +393,11 @@ describe('Secrets stay where they belong (e2e)', () => {
     ]) {
       await ok('get', path);
     }
+    // Found by its value: only where it is, never the value
+    const found = await ok('post', '/configurations/findPassword', {
+      password: CANARIES.password2,
+    });
+    expect(found.variables.length).toBeGreaterThan(0);
 
     // On request only: reveal, export with passwords, /v1
     expect(

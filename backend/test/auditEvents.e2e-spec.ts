@@ -509,7 +509,7 @@ describe('Audit events (e2e)', () => {
       });
       expect(JSON.parse(kept.errorDescription)).toEqual({
         type: 'BadRequestException',
-        message: 'Invalid regular expression',
+        message: 'The search text is too long',
       });
 
       const detail = await get(`/audits/events/${omitted._id}`);
@@ -521,7 +521,7 @@ describe('Audit events (e2e)', () => {
       });
       expect(
         (await get(`/audits/events/${kept._id}`)).data.error.text,
-      ).toContain('Invalid regular expression');
+      ).toContain('The search text is too long');
     });
   });
 

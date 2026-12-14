@@ -193,7 +193,6 @@ describe('Passwords of configurations and constants (e2e)', () => {
       );
       expect(found.status).toBe(200);
       expect(found.data.variables).toEqual([]);
-      expect(found.data.passwordValues).toBe('notSearched');
     }
   });
 
@@ -538,21 +537,37 @@ describe('Passwords of configurations and constants (e2e)', () => {
 
   it('finds passwords by their exact value, in latest versions it may see', async () => {
     const SEARCH = { Project: 'revshop', Environment: 'revsearch' };
-    const search = async (searchText: string, isRegex = false) => {
-      const found = await call(
-        'get',
-        `/configurations/findVariable?searchText=${encodeURIComponent(searchText)}&valueOrName=true&isRegex=${isRegex}`,
-      );
+    // Passwords: in the body, never in the URL. Values: never passwords
+    const search = async (text: string, match = 'password', scope?: object) => {
+      const found =
+        match === 'password'
+          ? await call('post', '/configurations/findPassword', {
+              password: text,
+              scope,
+            })
+          : await call(
+              'get',
+              `/configurations/findVariable?${new URLSearchParams({
+                target: 'value',
+                match,
+                text,
+              })}`,
+            );
       expect(found.status).toBe(200);
+      expect(found.headers['cache-control']).toBe('no-store');
       expect(JSON.stringify(found.data)).not.toContain('tv3.');
       for (const el of [
         ...found.data.variables,
         ...found.data.constantVariables,
       ]) {
         for (const variable of el.variables) {
+          expect(variable).not.toHaveProperty('stringVariable');
           if (variable.type === 'password') {
+            // Not even a comparison tag: results must not show which
+            // passwords are equal
+            expect(variable).toMatchObject({ valueConfigured: true });
             expect(variable).not.toHaveProperty('value');
-            expect(variable).not.toHaveProperty('stringVariable');
+            expect(variable).not.toHaveProperty('valueTag');
           }
         }
       }
@@ -563,7 +578,6 @@ describe('Passwords of configurations and constants (e2e)', () => {
           ),
         );
       return {
-        passwordValues: found.data.passwordValues,
         variables: names(found.data.variables).sort(),
         constants: names(found.data.constantVariables).sort(),
         raw: found.data,
@@ -574,18 +588,15 @@ describe('Passwords of configurations and constants (e2e)', () => {
       { name: 'DB', type: 'password', value: 'rev-find-1' },
       { name: 'S', type: 'string', value: 'rev-find-1' },
     ]);
-    const first = await search('rev-find-1');
-    expect(first.passwordValues).toBe('searched');
-    expect(first.variables).toEqual(['revsearch/DB', 'revsearch/S']);
-    const [db1] = first.raw.variables[0].variables.filter(
-      (el: any) => el.name === 'DB',
-    );
-    expect(db1).toEqual({
-      name: 'DB',
-      type: 'password',
-      valueConfigured: true,
-      valueTag: expect.stringMatching(/^ct1\./),
-    });
+    expect((await search('rev-find-1')).variables).toEqual(['revsearch/DB']);
+    // A search in values never finds a password, also an exact one
+    expect((await search('rev-find-1', 'exact')).variables).toEqual([
+      'revsearch/S',
+    ]);
+    // Exact and case-sensitive, every character literal
+    expect((await search('REV-FIND-1')).variables).toEqual([]);
+    expect((await search('rev-find-.')).variables).toEqual([]);
+    expect((await search(' rev-find-1')).variables).toEqual([]);
 
     // Only the latest version is indexed
     await save(
@@ -596,10 +607,31 @@ describe('Passwords of configurations and constants (e2e)', () => {
       ],
       1,
     );
-    expect((await search('rev-find-1')).variables).toEqual(['revsearch/S']);
+    expect((await search('rev-find-1')).variables).toEqual([]);
+    expect((await search('rev-find-1', 'exact')).variables).toEqual([
+      'revsearch/S',
+    ]);
     expect((await search('rev-find-2')).variables).toEqual(['revsearch/DB']);
     expect((await search('rev-find')).variables).toEqual([]);
-    expect((await search('rev-find', true)).variables).toEqual(['revsearch/S']);
+    expect((await search('rev-find', 'contains')).variables).toEqual([
+      'revsearch/S',
+    ]);
+    expect((await search('rev-find', 'regex')).variables).toEqual([
+      'revsearch/S',
+    ]);
+    // In a scope: at the path or below it
+    expect(
+      (await search('rev-find-2', 'password', { Project: 'revshop' }))
+        .variables,
+    ).toEqual(['revsearch/DB']);
+    expect(
+      (
+        await search('rev-find-2', 'password', {
+          Project: 'revshop',
+          Environment: 'revdev',
+        })
+      ).variables,
+    ).toEqual([]);
 
     // Not in a configuration the user may not see
     const hidden = { ...HIDDEN, __metadata: { ...HIDDEN } };
@@ -637,6 +669,49 @@ describe('Passwords of configurations and constants (e2e)', () => {
     expect(constant.status).toBe(201);
     expect((await search('rev-find-c')).constants).toEqual(['revsearch/C']);
 
+    // A constant of a level above the scope is not in it, although its
+    // value is inherited there
+    const [top] = (
+      await call(
+        'get',
+        `/constantVariables?filter=${JSON.stringify({
+          where: { Project: 'revshop', Environment: null },
+          order: 'version DESC',
+          limit: 1,
+        })}`,
+      )
+    ).data;
+    const above = await call('post', '/constantVariables', {
+      Project: 'revshop',
+      basedOnVersion: top?.version ?? 0,
+      variables: [
+        {
+          name: 'TOP',
+          type: 'password',
+          value: 'rev-find-c',
+          forced: false,
+          addIfAbsent: true,
+        },
+      ],
+    });
+    expect(above.status).toBe(201);
+    expect((await search('rev-find-c')).constants).toEqual([
+      '-/TOP',
+      'revsearch/C',
+    ]);
+    expect(
+      (
+        await search('rev-find-c', 'password', {
+          Project: 'revshop',
+          Environment: 'revsearch',
+        })
+      ).constants,
+    ).toEqual(['revsearch/C']);
+    expect(
+      (await search('rev-find-c', 'password', { Project: 'revshop' }))
+        .constants,
+    ).toEqual(['-/TOP', 'revsearch/C']);
+
     // An entry of another search key: password search is unavailable
     const other = await db.collection(PASSWORD_INDEX).insertOne({
       source: 'maxConfiguration',
@@ -645,9 +720,11 @@ describe('Passwords of configurations and constants (e2e)', () => {
       keyId: 'k_AAAAAAAAAAAAAAAAAAAAAA',
       fingerprint: 'x',
     });
-    const unavailable = await search('rev-find-1');
-    expect(unavailable.passwordValues).toBe('unavailable');
-    expect(unavailable.variables).toEqual(['revsearch/S']);
+    const unavailable = await call('post', '/configurations/findPassword', {
+      password: 'rev-find-2',
+    });
+    expect(unavailable.status).toBe(503);
+    expect(JSON.stringify(unavailable.data)).not.toContain('rev-find');
     await db.collection(PASSWORD_INDEX).deleteOne({ _id: other.insertedId });
 
     // Built again from the latest versions, as at startup
@@ -658,6 +735,101 @@ describe('Passwords of configurations and constants (e2e)', () => {
     expect(built.indexed).toBeGreaterThanOrEqual(4);
     expect(await passwordIndexNeeded(db.db)).toBe(false);
     expect((await search('rev-find-2')).variables).toEqual(['revsearch/DB']);
-    expect((await search('rev-find-c')).constants).toEqual(['revsearch/C']);
+    expect((await search('rev-find-c')).constants).toEqual([
+      '-/TOP',
+      'revsearch/C',
+    ]);
+
+    // Names, values and types: the other targets
+    await save(
+      SEARCH,
+      [
+        { name: 'DB', type: 'password', value: 'rev-find-2' },
+        { name: 'Rev.List', type: 'list', value: ['a', 'b', 'c'] },
+        { name: 'N', type: 'number', value: 42 },
+      ],
+      2,
+    );
+    const find = async (params: Record<string, string>) => {
+      const found = await call(
+        'get',
+        `/configurations/findVariable?${new URLSearchParams(params)}`,
+      );
+      return {
+        status: found.status,
+        names: (found.data.variables ?? [])
+          .filter((el: any) => el.__metadata?.Environment === 'revsearch')
+          .flatMap((el: any) => el.variables.map((v: any) => v.name))
+          .sort(),
+      };
+    };
+    expect(await find({ target: 'type', text: 'list' })).toEqual({
+      status: 200,
+      names: ['Rev.List'],
+    });
+    // Items separated by commas, without one before the first
+    expect(
+      await find({ target: 'value', match: 'exact', text: 'a,b,c' }),
+    ).toMatchObject({ names: ['Rev.List'] });
+    expect(
+      await find({ target: 'value', match: 'exact', text: '42' }),
+    ).toMatchObject({ names: ['N'] });
+    // Contains ignores case and takes every character literally
+    expect(
+      await find({ target: 'name', match: 'contains', text: 'rev.list' }),
+    ).toMatchObject({ names: ['Rev.List'] });
+    expect(
+      await find({ target: 'name', match: 'contains', text: 'rev.' }),
+    ).toMatchObject({ names: ['Rev.List'] });
+    expect(
+      await find({ target: 'name', match: 'contains', text: 'r.v' }),
+    ).toMatchObject({ names: [] });
+    // Exact is case-sensitive
+    expect(
+      await find({ target: 'name', match: 'exact', text: 'rev.list' }),
+    ).toMatchObject({ names: [] });
+    // A password found by its name, without its value
+    expect(
+      await find({ target: 'name', match: 'exact', text: 'DB' }),
+    ).toMatchObject({ names: ['DB'] });
+    for (const params of [
+      { target: 'type', text: 'secret' },
+      { target: 'name', match: 'regex', text: '(' },
+      { target: 'name', match: 'fuzzy', text: 'x' },
+      { target: 'name', text: '' },
+      {
+        target: 'name',
+        text: 'x',
+        scope: JSON.stringify({ Planet: 'revsearch' }),
+      },
+    ]) {
+      expect((await find(params)).status).toBe(400);
+    }
+
+    // Refused without repeating what was sent
+    for (const password of ['', 42, '\ud800rev-find-x']) {
+      const refused = await call('post', '/configurations/findPassword', {
+        password,
+      });
+      expect(refused.status).toBe(400);
+      expect(JSON.stringify(refused.data)).not.toContain('rev-find');
+    }
+    expect(
+      (
+        await call('post', '/configurations/findPassword', {
+          password: 'x',
+          scope: { Environment: 42 },
+        })
+      ).status,
+    ).toBe(400);
+
+    // The audit records that a password was searched, never which
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const audits = await db
+      .collection('audit')
+      .find({ url: '/configurations/findPassword' })
+      .toArray();
+    expect(audits.length).toBeGreaterThan(5);
+    expect(JSON.stringify(audits)).not.toMatch(/rev-find|ct1\./);
   });
 });

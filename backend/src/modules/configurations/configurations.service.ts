@@ -9,6 +9,7 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
@@ -32,7 +33,11 @@ import { BaseConfiguration } from '../base-configurations/base-configurations.sc
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
-import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
+import {
+  escapeRegExp,
+  testUserRegExp,
+  userRegExp,
+} from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { ExecutionsService } from '../executions/executions.service';
@@ -65,6 +70,14 @@ import {
 } from '../../crypto/passwordIndex';
 import { InvalidSecretError } from '../../crypto/envelope';
 import { passwordSearchKey } from '../../crypto/keys';
+import {
+  MAX_SEARCH_LENGTH,
+  SEARCH_MATCHES,
+  SEARCH_TARGETS,
+  VARIABLE_TYPES,
+  VariableQuery,
+  withoutSearchFields,
+} from './variableSearch';
 
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
@@ -1143,110 +1156,185 @@ export class ConfigurationsService implements OnModuleInit {
    * @param {boolean} isRegex - A boolean indicating whether the searchText should be interpreted as a regular expression.
    * @return {Promise<{variables: any[], constantVariables: any[]}>} An object containing two arrays: `variables` with configuration variables and `constantVariables` with constant variables matching the search criteria.
    */
-  async findVariable(
-    userRoles: string[],
-    searchText: string,
-    valueOrName: boolean,
-    isRegex: boolean,
-  ) {
-    const allBases: BaseConfiguration[] =
-      await this.baseConfigurationModel.find();
+  /**
+   * Variables of the latest versions of configurations and constant variables
+   * whose name, value or type match (docs/find-variable.md). Values of
+   * passwords are never searched here, and results never carry them.
+   */
+  async findVariable(userRoles: string[], query: VariableQuery) {
+    const { target, match, text } = query;
+    if (!SEARCH_TARGETS.includes(target)) {
+      throw new BadRequestException('Unknown search target');
+    }
+    if (!SEARCH_MATCHES.includes(match)) {
+      throw new BadRequestException('Unknown matching mode');
+    }
+    if (typeof text !== 'string' || text === '') {
+      throw new BadRequestException('Enter what to search for');
+    }
+    if (text.length > MAX_SEARCH_LENGTH) {
+      throw new BadRequestException('The search text is too long');
+    }
 
-    const valOrName = valueOrName === true ? 'stringVariable' : 'name';
+    if (target === 'type') {
+      if (!VARIABLE_TYPES.includes(text)) {
+        throw new BadRequestException('Unknown variable type');
+      }
+      return this.searchLatest(userRoles, query.scope, () => ({
+        $eq: ['$$variable.type', text],
+      }));
+    }
+
+    const field = target === 'value' ? 'stringVariable' : 'name';
     const matches =
-      isRegex === true
-        ? {
+      match === 'exact'
+        ? { $eq: [`$$variable.${field}`, text] }
+        : {
             $regexMatch: {
-              input: `$$variable.${valOrName}`,
-              regex: userRegExp(searchText),
+              input: `$$variable.${field}`,
+              regex: userRegExp(match === 'regex' ? text : escapeRegExp(text)),
               options: 'i',
             },
-          }
-        : { $eq: [`$$variable.${valOrName}`, `${searchText}`] };
-    // Values of passwords are encrypted: an exact value search finds them by
-    // their fingerprint in the password index (docs/cryptography-4.0.md,
-    // section 7.3); a regular expression cannot
-    let passwordValues: 'searched' | 'notSearched' | 'unavailable' =
-      'notSearched';
+          };
+
+    return this.searchLatest(userRoles, query.scope, () =>
+      target === 'value'
+        ? // Passwords are encrypted: never compared with what was typed
+          { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
+        : matches,
+    );
+  }
+
+  /**
+   * Password variables of the latest versions whose value is exactly this
+   * one, found by their fingerprints in the password index without
+   * decrypting anything (docs/cryptography-4.0.md, section 7.3).
+   */
+  async findPassword(userRoles: string[], password: unknown, scope: unknown) {
+    if (typeof password !== 'string' || password === '') {
+      throw new BadRequestException('Enter the password to find');
+    }
+    const key = passwordSearchKey();
+    let print: string;
+    try {
+      print = fingerprint(key, password);
+    } catch (e) {
+      if (e instanceof InvalidSecretError) {
+        throw new BadRequestException(
+          'The password contains characters that cannot be stored',
+        );
+      }
+      throw e;
+    }
+
+    const db = this.maxConfiguration.db.db;
+    if (!(await passwordSearchAvailable(db, key))) {
+      throw new ServiceUnavailableException(
+        'Passwords cannot be searched until an administrator rebuilds the password index',
+      );
+    }
+
     const found: Record<IndexSource, string[]> = {
       maxConfiguration: [],
       maxConstantVariable: [],
     };
-    if (valueOrName === true && isRegex !== true) {
-      const db = this.maxConfiguration.db.db;
-      const key = passwordSearchKey();
-      let print: string;
+    const entries = await db
+      .collection<IndexEntry>(PASSWORD_INDEX)
+      .find({ fingerprint: print, keyId: key.id })
+      .toArray();
+    for (const entry of entries) {
+      // An id has 24 characters: no separator needed
+      found[entry.source]?.push(`${entry.record}${entry.name}`);
+    }
+
+    return this.searchLatest(userRoles, scope, (source) => ({
+      $and: [
+        { $eq: ['$$variable.type', 'password'] },
+        {
+          $in: [
+            { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
+            found[source],
+          ],
+        },
+      ],
+    }));
+  }
+
+  /**
+   * The values of a search scope: bases of the path, each with a value or
+   * null for an empty one. Bases that do not apply to the path (templates)
+   * are left out by the page.
+   */
+  private scopeOf(scope: unknown, allBases: BaseConfiguration[]) {
+    if (scope === undefined || scope === null || scope === '') {
+      return {};
+    }
+    let parsed = scope;
+    if (typeof scope === 'string') {
       try {
-        print = fingerprint(key, `${searchText ?? ''}`);
-      } catch (e) {
-        if (e instanceof InvalidSecretError) {
-          throw new BadRequestException(e.message);
-        }
-        throw e;
-      }
-      if (await passwordSearchAvailable(db, key)) {
-        passwordValues = 'searched';
-        const entries = await db
-          .collection<IndexEntry>(PASSWORD_INDEX)
-          .find({ fingerprint: print, keyId: key.id })
-          .toArray();
-        for (const entry of entries) {
-          // An id has 24 characters: no separator needed
-          found[entry.source]?.push(`${entry.record}${entry.name}`);
-        }
-      } else {
-        passwordValues = 'unavailable';
+        parsed = JSON.parse(scope);
+      } catch {
+        throw new BadRequestException('Invalid search scope');
       }
     }
-    const condOf = (source: IndexSource) =>
-      valueOrName === true
-        ? {
-            $or: [
-              { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] },
-              {
-                $and: [
-                  { $eq: ['$$variable.type', 'password'] },
-                  {
-                    $in: [
-                      {
-                        $concat: [{ $toString: '$_id' }, '$$variable.name'],
-                      },
-                      found[source],
-                    ],
-                  },
-                ],
-              },
-            ],
-          }
-        : matches;
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      throw new BadRequestException('Invalid search scope');
+    }
+    const names = new Set(allBases.map((el) => el.name));
+    const result: Record<string, string | null> = {};
+    for (const [base, value] of Object.entries(parsed)) {
+      if (
+        !names.has(base) ||
+        (value !== null && (typeof value !== 'string' || value === ''))
+      ) {
+        throw new BadRequestException('Invalid search scope');
+      }
+      result[base] = value;
+    }
+    return result;
+  }
 
-    const groupId = {};
+  /**
+   * Latest versions of configurations and of constant variables, in the
+   * scope and visible to the user, each with its variables that match.
+   */
+  private async searchLatest(
+    userRoles: string[],
+    scope: unknown,
+    condOf: (source: IndexSource) => object,
+  ) {
+    const allBases: BaseConfiguration[] =
+      await this.baseConfigurationModel.find();
+    // Definitions at the path or below it: a constant of a level above has
+    // no value where the path has one
+    const inScope = this.scopeOf(scope, allBases);
+
     const addFields = {};
-
     for (const base of allBases) {
-      groupId[base.name] = `$${base.name}`;
-      addFields[base.name] = `$_id.${base.name}`;
+      addFields[base.name] = `$__metadata.${base.name}`;
     }
 
-    let matchRole = {
-      $nor: [],
-    };
-
+    let hidden: any[] = [];
     if (!userRoles.includes('admin')) {
       const allRoles: Array<Role> = await this.rolesModel.find({
         name: MODEL_VIEW_ROLE,
       });
-
-      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
-        ({ base, name }) => ({ [base]: name }),
-      );
-
-      matchRole = {
-        $nor: rolesNin,
-      };
+      hidden = getHiddenModels(allRoles, userRoles).map(({ base, name }) => ({
+        [base]: name,
+      }));
     }
 
     const pipelineOf = (source: IndexSource): any[] => [
+      {
+        $match: {
+          ...inScope,
+          ...(hidden.length > 0 ? { $nor: hidden } : {}),
+        },
+      },
       {
         $addFields: {
           variables: {
@@ -1254,41 +1342,58 @@ export class ConfigurationsService implements OnModuleInit {
               input: '$variables',
               as: 'variable',
               in: {
-                $cond: {
-                  if: {
-                    $ne: ['$$variable.type', 'list'],
-                  },
-                  then: {
-                    $mergeObjects: [
-                      '$$variable',
-                      {
-                        stringVariable: {
+                $mergeObjects: [
+                  '$$variable',
+                  {
+                    stringVariable: {
+                      $cond: {
+                        if: { $isArray: '$$variable.value' },
+                        // Items separated by commas, as the page shows them
+                        then: {
+                          $reduce: {
+                            input: '$$variable.value',
+                            initialValue: null,
+                            in: {
+                              $cond: {
+                                if: { $eq: ['$$value', null] },
+                                then: {
+                                  $convert: {
+                                    input: '$$this',
+                                    to: 'string',
+                                    onError: '',
+                                    onNull: '',
+                                  },
+                                },
+                                else: {
+                                  $concat: [
+                                    '$$value',
+                                    ',',
+                                    {
+                                      $convert: {
+                                        input: '$$this',
+                                        to: 'string',
+                                        onError: '',
+                                        onNull: '',
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                        else: {
                           $convert: {
                             input: '$$variable.value',
                             to: 'string',
                             onError: '',
+                            onNull: '',
                           },
                         },
                       },
-                    ],
+                    },
                   },
-                  else: {
-                    $mergeObjects: [
-                      '$$variable',
-                      {
-                        stringVariable: {
-                          $reduce: {
-                            input: '$$variable.value',
-                            initialValue: '',
-                            in: {
-                              $concat: ['$$value', ',', '$$this'],
-                            },
-                          },
-                        },
-                      },
-                    ],
-                  },
-                },
+                ],
               },
             },
           },
@@ -1306,39 +1411,20 @@ export class ConfigurationsService implements OnModuleInit {
           },
         },
       },
-      {
-        $match: {
-          $expr: {
-            $gt: [{ $size: '$variables' }, 0],
-          },
-        },
-      },
-      {
-        $addFields: addFields,
-      },
+      { $match: { $expr: { $gt: [{ $size: '$variables' }, 0] } } },
+      { $addFields: addFields },
     ];
 
-    const filterOf = (source: IndexSource) => {
-      const filter = pipelineOf(source);
-      if (matchRole.$nor.length > 0) {
-        // Has to be first, next stages remove fields with names of the models
-        filter.unshift({ $match: matchRole });
-      }
-      return filter;
-    };
-
-    const configurationOut = await this.maxConfiguration
-      .aggregate(filterOf('maxConfiguration'))
-      .exec();
-
-    const constantOut = await this.maxConstantVariable.aggregate(
-      filterOf('maxConstantVariable'),
-    );
+    const [configurations, constants] = await Promise.all([
+      this.maxConfiguration.aggregate(pipelineOf('maxConfiguration')).exec(),
+      this.maxConstantVariable
+        .aggregate(pipelineOf('maxConstantVariable'))
+        .exec(),
+    ]);
 
     return {
-      variables: configurationOut,
-      constantVariables: constantOut,
-      passwordValues,
+      variables: configurations.map(withoutSearchFields),
+      constantVariables: constants.map(withoutSearchFields),
     };
   }
 }

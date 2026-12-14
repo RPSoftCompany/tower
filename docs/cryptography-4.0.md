@@ -273,6 +273,12 @@ it. Index entries with another key id make password search fail with
   kept and copied passwords; a value that cannot be decrypted has no entry.
 - Only an exact search uses the index: a regular expression cannot match a
   fingerprint, and does not look at passwords.
+- The search has its own request, `POST /configurations/findPassword`, so
+  the password is never in a URL (browser history, proxy and server logs);
+  the audit log records it as `{ search: 'password', scope }`. A search in
+  values (`GET /configurations/findVariable?target=value`) leaves passwords
+  out. The page clears the field when the search is sent and keeps the
+  password nowhere else.
 - At startup, before requests are accepted, Tower builds the index when the
   latest versions were rebuilt or when it is empty while there are
   passwords. It is derived data, rebuilt from the database; not a migration.
@@ -641,6 +647,16 @@ See `docs/import-export-4.0.md`.
   some have another key and, with `--all`, when the number of entries is
   not the number of readable passwords of the latest versions.
 - `destroy-key` also erases a retired search key no entry uses.
+
+### Find variable redesign (implemented)
+
+- `configurations/variableSearch.ts` and `ConfigurationsService.findVariable`:
+  targets name, value and type; Contains, Exact match and regular
+  expression; an optional scope, applied to configurations and constant
+  levels alike. `findPassword`: the password search of section 7.3 on its
+  own `POST`, with the same scope and model filtering.
+- `test/passwordReveal.e2e-spec.ts` covers both; `test/secretSweep` searches
+  with the canary password through both requests.
 
 ### Phase G: verification (done)
 

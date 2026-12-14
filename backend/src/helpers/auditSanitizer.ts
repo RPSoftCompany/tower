@@ -17,9 +17,10 @@ export const LEGACY_MASK = '***';
  */
 export const SANITIZER_VERSION = 2;
 
-// searchText is a variable's value, headers of hooks often contain tokens
+// searchText and text (Find variable) may be a variable's value, headers of
+// hooks often contain tokens
 export const SENSITIVE_NAME =
-  /passw(or)?d|passphrase|secret|token|credential|authorization|cookie|session|(api|access|private)_?-?key|^key$|^headers$|^searchText$/i;
+  /passw(or)?d|passphrase|secret|token|credential|authorization|cookie|session|(api|access|private)_?-?key|^key$|^headers$|^searchText$|^text$/i;
 
 /** Types of variables whose values are not protected */
 const PLAIN_TYPES = [
@@ -390,6 +391,15 @@ export const PERMITTED_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   'Invalid filter',
   'Invalid hook object id',
   'Invalid regular expression',
+  'Invalid search scope',
+  'Unknown search target',
+  'Unknown matching mode',
+  'Unknown variable type',
+  'Enter what to search for',
+  'The search text is too long',
+  'Enter the password to find',
+  'The password contains characters that cannot be stored',
+  'Passwords cannot be searched until an administrator rebuilds the password index',
   'Invalid role name',
   'Invalid system id',
   'Invalid user',

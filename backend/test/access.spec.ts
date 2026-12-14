@@ -53,7 +53,11 @@ describe('restrictions of models', () => {
     service.maxConfiguration = { aggregate };
     service.maxConstantVariable = { aggregate };
 
-    await service.findVariable(['configuration.view'], 'x', false, false);
+    await service.findVariable(['configuration.view'], {
+      target: 'name',
+      match: 'exact',
+      text: 'x',
+    });
 
     expect(aggregate).toHaveBeenCalledTimes(2);
     for (const [pipeline] of aggregate.mock.calls) {
