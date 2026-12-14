@@ -32,6 +32,7 @@ import {
   decryptCredential,
   decryptVaultToken,
   connectionTarget,
+  UNREADABLE_SECRET,
   UnreadableSecretError,
 } from '../../crypto/secrets';
 import {
@@ -1059,9 +1060,12 @@ export class ConnectionsService implements OnModuleInit {
           configuration,
         );
       } catch (e) {
-        const error = `The configuration could not be resolved: ${deliveryErrorOf(e)}`;
+        const unreadable = e instanceof UnreadableSecretError;
+        const error = unreadable
+          ? UNREADABLE_SECRET
+          : `The configuration could not be resolved: ${deliveryErrorOf(e)}`;
         for (const operation of pending) {
-          this.finish(operation, error);
+          this.finish(operation, error, false, unreadable);
         }
       }
 
@@ -1081,10 +1085,15 @@ export class ConnectionsService implements OnModuleInit {
               }
               this.finish(operation);
             } catch (e) {
+              // A credential of the connection that cannot be decrypted
+              const unreadable = e instanceof UnreadableSecretError;
               this.finish(
                 operation,
-                deliveryErrorOf(e, operation.secrets ?? []),
+                unreadable
+                  ? UNREADABLE_SECRET
+                  : deliveryErrorOf(e, operation.secrets ?? []),
                 isAmbiguousError(e),
+                unreadable,
               );
             }
           }
@@ -1101,11 +1110,15 @@ export class ConnectionsService implements OnModuleInit {
     operation: DeliveryOperation,
     error?: string,
     ambiguous = false,
+    // Nothing was sent: a secret could not be decrypted
+    refused = false,
   ) {
     operation.result.outcome = error
-      ? ambiguous
-        ? 'unknown'
-        : 'failed'
+      ? refused
+        ? 'refused'
+        : ambiguous
+          ? 'unknown'
+          : 'failed'
       : 'succeeded';
     operation.result.time = new Date().toISOString();
     if (error) {

@@ -33,6 +33,12 @@ export class UnreadableSecretError extends Error {
   }
 }
 
+/**
+ * What a delivery or Hook stopped by such a secret records; the log says
+ * which secret (docs/cryptography-4.0.md, section 10).
+ */
+export const UNREADABLE_SECRET = 'a secret could not be decrypted';
+
 const badSecret = (e: unknown, what: string) =>
   e instanceof InvalidSecretError
     ? new BadRequestException(`${what}: ${e.message}`)

@@ -1,4 +1,8 @@
-import { decryptVariables } from '../../crypto/secrets';
+import {
+  decryptVariables,
+  UNREADABLE_SECRET,
+  UnreadableSecretError,
+} from '../../crypto/secrets';
 import {
   BadRequestException,
   forwardRef,
@@ -423,6 +427,9 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       );
       return { outcome: result.outcome, error: result.error };
     } catch (e) {
+      if (e instanceof UnreadableSecretError) {
+        return { outcome: 'refused', error: UNREADABLE_SECRET };
+      }
       return { outcome: 'failed', error: deliveryErrorOf(e) };
     }
   }
@@ -446,6 +453,14 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       await this.hooksService.runHook(hookObject, effective);
       return { outcome: 'succeeded' };
     } catch (e) {
+      // Not called: a secret of the configuration or of the Hook could not
+      // be decrypted
+      if (
+        e instanceof UnreadableSecretError ||
+        (e instanceof HookError && e.unreadable)
+      ) {
+        return { outcome: 'refused', error: UNREADABLE_SECRET };
+      }
       return {
         outcome: e instanceof HookError && e.ambiguous ? 'unknown' : 'failed',
         error: e instanceof HookError ? e.message : deliveryErrorOf(e),

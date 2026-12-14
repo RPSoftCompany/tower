@@ -212,10 +212,23 @@ describe('Secrets that cannot be decrypted (e2e)', () => {
     expect(response.data.message).toBe('Internal Server Error');
   });
 
-  // Gaps found by the verification (.planning, Phase G): a redelivery reads
-  // the latest version by the id of its copy in maxConfiguration (G-6), and
-  // a delivery stopped by a secret is recorded as failed (G-5)
-  it.todo('refuses to deliver a configuration with one');
+  it('refuses to deliver a configuration with one', async () => {
+    const response = await request('post', '/executions/redeliver', {
+      bases: AT,
+    });
+    expect(response.status).toBe(201);
+    await settled();
+    for (const integration of ['KubernetesConnection', 'Hook']) {
+      const [latest] = await latestRecords(integration);
+      expect(latest).toMatchObject({
+        trigger: 'redelivery',
+        outcome: 'refused',
+        error: 'a secret could not be decrypted',
+      });
+    }
+    // The Hook was not called
+    expect(received).toHaveLength(1);
+  });
 
   it('does not call a Hook whose sensitive header is one', async () => {
     const hook = await db
@@ -245,7 +258,11 @@ describe('Secrets that cannot be decrypted (e2e)', () => {
     await settled();
     expect(received).toHaveLength(1);
     const [record] = await latestRecords('Hook');
-    expect(record.outcome).not.toBe('succeeded');
+    expect(record).toMatchObject({
+      trigger: 'configuration',
+      outcome: 'refused',
+      error: 'a secret could not be decrypted',
+    });
 
     if (process.env.TOWER_LOG_FILE) {
       const log = await readFile(process.env.TOWER_LOG_FILE, 'utf8');

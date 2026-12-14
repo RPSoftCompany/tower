@@ -1,4 +1,4 @@
-import { HookContext } from '../../crypto/secrets';
+import { HookContext, UnreadableSecretError } from '../../crypto/secrets';
 import {
   BadRequestException,
   Injectable,
@@ -343,7 +343,7 @@ export class HooksService implements OnModuleInit {
     try {
       headers = requestHeaders(hookObject.headers, context);
     } catch (e) {
-      throw new HookError(e.message, false);
+      throw new HookError(e.message, false, e instanceof UnreadableSecretError);
     }
     try {
       await hookRequest({
@@ -403,6 +403,8 @@ export class HookError extends Error {
   constructor(
     message: string,
     readonly ambiguous: boolean,
+    // A sensitive header could not be decrypted: the Hook was not called
+    readonly unreadable = false,
   ) {
     super(message);
   }
