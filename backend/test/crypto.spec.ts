@@ -521,12 +521,31 @@ describe('access tokens', () => {
       typ: 'JWT',
       kid: jwtSigningKey().id,
     });
-    expect(service.verifyJWTToken(token)).toMatchObject({ nonce: 'id' });
+    expect(service.verifyJWTToken(token)).toMatchObject({
+      nonce: 'id',
+      iss: 'Tower',
+    });
+  });
+
+  it('are refused without Tower as their issuer', async () => {
+    const { id, key } = jwtSigningKey();
+    const signed = (payload: object) =>
+      sign(payload, key, { algorithm: 'HS256', keyid: id });
+    expect(service.verifyJWTToken(signed({ nonce: 'x' }))).toBe(false);
+    expect(service.verifyJWTToken(signed({ nonce: 'x', iss: 'Other' }))).toBe(
+      false,
+    );
+    expect(
+      service.verifyJWTToken(signed({ nonce: 'x', iss: 'Tower' })),
+    ).toBeTruthy();
   });
 
   it('are refused when signed with another key or algorithm', async () => {
     const { id, key } = jwtSigningKey();
-    const valid = sign({ nonce: 'x' }, key, { algorithm: 'HS256', keyid: id });
+    const valid = sign({ nonce: 'x', iss: 'Tower' }, key, {
+      algorithm: 'HS256',
+      keyid: id,
+    });
     expect(service.verifyJWTToken(valid)).toBeTruthy();
 
     // The SECRET of Tower 3.x, or no key at all

@@ -9,12 +9,18 @@ import { filterTranslator } from '../../helpers/filterTranslator';
 import { Cron } from '@nestjs/schedule';
 import { errorForLog } from '../../helpers/errorForLog';
 
+// Every token Tower signs names it as its issuer
+const ISSUER = 'Tower';
+
 /**
  * A token signed with the active JWT key of the keyring, which it names.
  */
 const signWithKeyring = (payload: object) => {
   const { id, key } = jwtSigningKey();
-  return sign(payload, key, { algorithm: 'HS256', keyid: id });
+  return sign({ ...payload, iss: ISSUER }, key, {
+    algorithm: 'HS256',
+    keyid: id,
+  });
 };
 
 @Injectable()
@@ -91,7 +97,6 @@ export class AccessTokenService {
       return this.signTechnicalAccessToken(newToken.id);
     } else {
       return signWithKeyring({
-        iss: 'Tower',
         nonce: newToken.id,
         exp: Math.floor(Date.now() / 1000) + ttl,
       });
@@ -163,7 +168,7 @@ export class AccessTokenService {
       if (!key || header?.alg !== 'HS256') {
         return false;
       }
-      return verify(token, key, { algorithms: ['HS256'] });
+      return verify(token, key, { algorithms: ['HS256'], issuer: ISSUER });
     } catch (e) {
       return false;
     }
