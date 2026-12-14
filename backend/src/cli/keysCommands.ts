@@ -32,6 +32,12 @@ import {
   MasterKeyError,
   takeMasterKey,
 } from '../crypto/masterKey';
+import {
+  buildPasswordIndex,
+  INDEX_SOURCES,
+  IndexSource,
+  PASSWORD_INDEX,
+} from '../crypto/passwordIndex';
 import { keyIdOf, SECRET_COLLECTIONS } from '../crypto/storedSecrets';
 
 /**
@@ -79,7 +85,12 @@ Commands:
                             --accept-unreadable activates it although some
                             values cannot be decrypted
   revoke-jwt-key <key id>   Tokens signed with that retired key stop working
-  destroy-key <key id>      Erases a retired data key no value uses any more
+  rebuild-password-index    Computes again the fingerprints of the passwords
+                            of the latest versions, for Find variable
+  rotate-search-key         New key for those fingerprints; the index is built
+                            again with it
+  destroy-key <key id>      Erases a retired data key no value uses any more,
+                            or a retired search key
   abort                     Ends an incomplete operation
 
 Options:
@@ -362,6 +373,12 @@ const status = async ({ db, io }: Context): Promise<Result> => {
     .toArray();
   const instances = await allInstances(db);
   const fresh = new Set((await freshInstances(db)).map((el) => el._id));
+  const index = await passwordIndexOf(
+    db,
+    keys.find(
+      (el) => el.purpose === 'password-search' && el.status === 'active',
+    )?._id,
+  );
 
   let masterKeyMatches: boolean | undefined;
   if (io.env[MASTER_KEY_VARIABLE]) {
@@ -401,6 +418,7 @@ const status = async ({ db, io }: Context): Promise<Result> => {
           ? Number(el.usage.encryptions)
           : undefined,
     })),
+    passwordIndex: index,
     instances: instances.map((el) => ({
       id: el._id,
       host: el.host,
@@ -433,6 +451,8 @@ const status = async ({ db, io }: Context): Promise<Result> => {
           el.encryptions !== undefined ? `, ${el.encryptions} encryptions` : ''
         }`,
     ),
+    '',
+    indexLine(index),
     '',
     `Instances:${json.instances.length === 0 ? ' none' : ''}`,
     ...json.instances.map(
@@ -512,6 +532,28 @@ const verify = async ({ db, io, options }: Context): Promise<Result> => {
       collections.push(counts);
     }
 
+    // The password index: every entry with the active search key and, when
+    // everything was read, one entry per readable password of a latest version
+    const index = await passwordIndexOf(
+      db,
+      keys.find(
+        (el) => el.purpose === 'password-search' && el.status === 'active',
+      )?.id,
+    );
+    const latest = options.all
+      ? collections
+          .filter((el) =>
+            INDEX_SOURCES.some(({ source }) => source === el.collection),
+          )
+          .reduce((sum, el) => sum + el.values - el.unreadable, 0)
+      : undefined;
+    const indexProblem =
+      index.otherKey > 0
+        ? `${index.otherKey} entries of the password index have another search key: run tower-keys rebuild-password-index`
+        : latest !== undefined && latest !== index.entries
+          ? `The password index has ${index.entries} entries for ${latest} readable passwords of latest versions: run tower-keys rebuild-password-index`
+          : undefined;
+
     const json = {
       masterKeyId: state.mkId,
       keys: keys.length,
@@ -519,6 +561,11 @@ const verify = async ({ db, io, options }: Context): Promise<Result> => {
       collections,
       valuesByKey: byKey,
       unreadable: failures,
+      passwordIndex: {
+        ...index,
+        latestPasswords: latest,
+        problem: indexProblem,
+      },
     };
     const lines = [
       `Master key matches; ${keys.length} keys unwrapped.`,
@@ -543,8 +590,13 @@ const verify = async ({ db, io, options }: Context): Promise<Result> => {
               : []),
           ]
         : ['Every value read can be decrypted.']),
+      indexProblem ?? indexLine(index),
     ];
-    return { lines, json, exitCode: failures.length > 0 ? 1 : 0 };
+    return {
+      lines,
+      json,
+      exitCode: failures.length > 0 || indexProblem ? 1 : 0,
+    };
   } finally {
     clearKeys();
   }
@@ -771,6 +823,37 @@ const valuesUsing = async (db: mongo.Db, keyId: string) => {
 };
 
 const destroyKey = async (context: Context): Promise<Result> => {
+  const found = context.args[0]
+    ? await context.db
+        .collection<any>(KEYS)
+        .findOne({ _id: context.args[0] }, { projection: { purpose: 1 } })
+    : null;
+  if (found?.purpose === 'password-search') {
+    const id = await destroy(
+      context,
+      'password-search',
+      'destroy-key',
+      async (keyId) => {
+        const entries = await context.db
+          .collection(PASSWORD_INDEX)
+          .countDocuments({ keyId });
+        if (entries > 0) {
+          throw new CliError(
+            `${entries} entries of the password index still use key ${keyId}: run tower-keys rebuild-password-index`,
+          );
+        }
+      },
+    );
+    return {
+      lines: [`Search key ${id} is destroyed.`],
+      json: { destroyed: id },
+    };
+  }
+  if (found?.purpose === 'jwt-signing') {
+    throw new CliError(
+      `Key ${context.args[0]} is a JWT key: tower-keys revoke-jwt-key ${context.args[0]}`,
+    );
+  }
   const id = await destroy(
     context,
     'data-encryption',
@@ -1071,6 +1154,215 @@ const rotateDataKey = async (context: Context): Promise<Result> => {
   }
 };
 
+//====================================================
+// Password index
+//====================================================
+
+const INDEX_OPERATIONS = ['rebuild-password-index', 'rotate-search-key'];
+
+interface IndexCheckpoint {
+  newKeyId?: string;
+  // The index was emptied: done once, before the first batch
+  cleared?: boolean;
+  done?: Partial<Record<IndexSource, mongo.ObjectId>>;
+  indexed?: number;
+  unreadable?: number;
+}
+
+/**
+ * Entries of the password index, by search key.
+ */
+const passwordIndexOf = async (db: mongo.Db, activeId: string | undefined) => {
+  const byKey: Record<string, number> = {};
+  for await (const el of db
+    .collection(PASSWORD_INDEX)
+    .aggregate<{ _id: string; count: number }>([
+      { $group: { _id: '$keyId', count: { $sum: 1 } } },
+    ])) {
+    byKey[el._id] = el.count;
+  }
+  const entries = Object.values(byKey).reduce((a, b) => a + b, 0);
+  return {
+    activeKey: activeId,
+    entries,
+    entriesByKey: byKey,
+    otherKey: entries - (byKey[activeId] ?? 0),
+  };
+};
+
+const indexLine = (index: Awaited<ReturnType<typeof passwordIndexOf>>) =>
+  `Password index: ${index.entries} entries${
+    index.otherKey > 0
+      ? `, ${index.otherKey} with another search key (password search unavailable: run tower-keys rebuild-password-index)`
+      : index.entries > 0
+        ? ', all with the active search key'
+        : ''
+  }`;
+
+/**
+ * Builds the index again with a search key, in batches: run again, it
+ * continues from the last batch.
+ */
+const rebuildIndex = async (
+  context: Context,
+  operation: { id: string },
+  checkpoint: IndexCheckpoint,
+  keys: LoadedKey[],
+  searchKey: { id: string; key: any },
+) => {
+  const { db } = context;
+  // Decrypts with any data key
+  installKeys(keys);
+  try {
+    if (!checkpoint.cleared) {
+      await db.collection(PASSWORD_INDEX).deleteMany({});
+      checkpoint.cleared = true;
+      checkpoint.done = {};
+      checkpoint.indexed = 0;
+      checkpoint.unreadable = 0;
+      await saveCheckpoint(db, operation.id, checkpoint as any);
+    }
+    // A continued run adds its counts to those of the earlier runs
+    const before = {
+      indexed: checkpoint.indexed ?? 0,
+      unreadable: checkpoint.unreadable ?? 0,
+    };
+    await buildPasswordIndex(db, searchKey, {
+      after: checkpoint.done,
+      progress: async (source, lastId, counts) => {
+        checkpoint.done = { ...checkpoint.done, [source]: lastId };
+        checkpoint.indexed = before.indexed + counts.indexed;
+        checkpoint.unreadable = before.unreadable + counts.unreadable;
+        await saveCheckpoint(db, operation.id, checkpoint as any);
+      },
+    });
+  } finally {
+    clearKeys();
+  }
+};
+
+const indexReport = (checkpoint: IndexCheckpoint) => [
+  `  ${checkpoint.indexed} passwords of latest versions indexed${
+    checkpoint.unreadable > 0
+      ? `; ${checkpoint.unreadable} cannot be decrypted and are not found by a search (tower-keys verify --all lists them)`
+      : ''
+  }.`,
+];
+
+const rebuildPasswordIndex = async (context: Context): Promise<Result> => {
+  const { db, io } = context;
+  const { material, keys } = await openWithMasterKey(db, io);
+  material.kek.fill(0);
+  const operation = await beginMaintenance(context, 'rebuild-password-index');
+  const checkpoint: IndexCheckpoint = { ...operation.checkpoint };
+  const searchKey = keys.find(
+    (el) => el.purpose === 'password-search' && el.status === 'active',
+  ) as LoadedKey;
+
+  await rebuildIndex(context, operation, checkpoint, keys, searchKey);
+  await endMaintenance(db, operation.id);
+  return {
+    lines: [
+      `Password index built with search key ${searchKey.id}.`,
+      ...indexReport(checkpoint),
+      'Start Tower again.',
+    ],
+    json: {
+      searchKey: searchKey.id,
+      indexed: checkpoint.indexed,
+      unreadable: checkpoint.unreadable,
+    },
+  };
+};
+
+const rotateSearchKey = async (context: Context): Promise<Result> => {
+  const { db, client, io } = context;
+  const { material, keys } = await openWithMasterKey(db, io);
+  try {
+    const operation = await beginMaintenance(context, 'rotate-search-key');
+    const checkpoint: IndexCheckpoint = { ...operation.checkpoint };
+    const current = keys.find(
+      (el) => el.purpose === 'password-search' && el.status === 'active',
+    ) as LoadedKey;
+
+    // The new key: created once, found again when continuing
+    let newKey = keys.find(
+      (el) =>
+        el.purpose === 'password-search' &&
+        el.status === 'pending' &&
+        el.id === checkpoint.newKeyId,
+    );
+    if (!newKey) {
+      const doc = keyDoc('password-search');
+      const bytes = randomBytes(32);
+      const wrapped = wrapKey(material, doc, bytes);
+      checkpoint.newKeyId = doc._id;
+      await inTransaction(client, async (session) => {
+        await db.collection<any>(KEYS).insertOne(
+          {
+            ...doc,
+            status: 'pending',
+            wrapped,
+            createdAt: new Date(),
+            rotatedFrom: current.id,
+          },
+          { session },
+        );
+        await saveCheckpoint(db, operation.id, checkpoint as any, session);
+      });
+      newKey = {
+        id: doc._id,
+        purpose: 'password-search',
+        status: 'pending',
+        key: secretKey(bytes),
+        encryptions: 0,
+      };
+      bytes.fill(0);
+    }
+
+    await rebuildIndex(context, operation, checkpoint, keys, newKey);
+
+    const now = new Date();
+    await inTransaction(client, async (session) => {
+      await db
+        .collection<any>(KEYS)
+        .updateOne(
+          { _id: current.id, status: 'active' },
+          { $set: { status: 'retired', retiredAt: now } },
+          { session },
+        );
+      const activated = await db
+        .collection<any>(KEYS)
+        .updateOne(
+          { _id: newKey.id, status: 'pending' },
+          { $set: { status: 'active', activatedAt: now } },
+          { session },
+        );
+      if (activated.modifiedCount !== 1) {
+        throw new CliError('The new key could not be activated');
+      }
+      await endMaintenance(db, operation.id, session);
+    });
+
+    return {
+      lines: [
+        `Search key ${newKey.id} is active; ${current.id} is retired.`,
+        ...indexReport(checkpoint),
+        `No entry uses ${current.id} any more: tower-keys destroy-key ${current.id}`,
+        'Start Tower again.',
+      ],
+      json: {
+        active: newKey.id,
+        retired: current.id,
+        indexed: checkpoint.indexed,
+        unreadable: checkpoint.unreadable,
+      },
+    };
+  } finally {
+    material.kek.fill(0);
+  }
+};
+
 const abort = async ({ db, client }: Context): Promise<Result> => {
   const state = await stateOf(db);
   if (!state.maintenance) {
@@ -1090,11 +1382,21 @@ const abort = async ({ db, client }: Context): Promise<Result> => {
           { session },
         )
     ).modifiedCount;
+    // A partial index would miss passwords without saying so: emptied, it
+    // is built again when Tower starts
+    if (INDEX_OPERATIONS.includes(operation)) {
+      await db.collection(PASSWORD_INDEX).deleteMany({}, { session });
+    }
     await endMaintenance(db, id, session);
   });
   return {
     lines: [
       `${operation} aborted.${retired > 0 ? ` ${retired} new key(s) kept as retired.` : ''}`,
+      ...(INDEX_OPERATIONS.includes(operation)
+        ? [
+            'The password index is emptied: Tower builds it again when it starts.',
+          ]
+        : []),
     ],
     json: { aborted: operation, retiredKeys: retired },
   };
@@ -1108,6 +1410,8 @@ const COMMANDS: Record<string, (context: Context) => Promise<Result>> = {
   'rotate-data-key': rotateDataKey,
   'revoke-jwt-key': revokeJwtKey,
   'destroy-key': destroyKey,
+  'rebuild-password-index': rebuildPasswordIndex,
+  'rotate-search-key': rotateSearchKey,
   abort,
 };
 

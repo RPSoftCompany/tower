@@ -23,6 +23,12 @@ import {
   encryptVaultToken,
 } from '../src/crypto/secrets';
 import { loadKeyring } from '../src/crypto/startup';
+import { passwordSearchKey } from '../src/crypto/keys';
+import {
+  fingerprint,
+  PASSWORD_INDEX,
+  updatePasswordIndex,
+} from '../src/crypto/passwordIndex';
 
 /**
  * tower-keys (docs/cryptography-4.0.md, section 9). Needs only MongoDB: each
@@ -84,6 +90,8 @@ describe('tower-keys', () => {
     };
     await db.collection('configuration').insertOne(configuration);
     await db.collection('maxConfiguration').insertOne({ ...configuration });
+    // As Tower keeps it
+    await updatePasswordIndex(db, 'maxConfiguration', configuration);
 
     const ldap: any = {
       _id: new mongoose.Types.ObjectId(),
@@ -631,5 +639,123 @@ describe('tower-keys', () => {
     // Fixed, then rotated again from the start
     await db.collection('configuration').deleteOne({ _id: configuration._id });
     expect((await run(['rotate-data-key'])).code).toBe(0);
+  });
+
+  it('builds the password index again, and rotates its search key', async () => {
+    const { connection, db, run, masterKey } = await setUp();
+    const index = db.collection<any>(PASSWORD_INDEX);
+    const searchKeys = () =>
+      db
+        .collection<any>(KEYS)
+        .find({ purpose: 'password-search' })
+        .sort({ createdAt: 1 })
+        .toArray();
+    const [first] = await searchKeys();
+
+    const built = await run(['rebuild-password-index', '--json']);
+    expect(built.code).toBe(0);
+    expect(JSON.parse(built.out)).toEqual({
+      searchKey: first._id,
+      indexed: 1,
+      unreadable: 0,
+    });
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const print = fingerprint(passwordSearchKey(), 'kc-password-1');
+    clearKeys();
+    expect(
+      await index.find({}, { projection: { _id: 0, record: 0 } }).toArray(),
+    ).toEqual([
+      {
+        source: 'maxConfiguration',
+        name: 'P',
+        keyId: first._id,
+        fingerprint: print,
+      },
+    ]);
+    expect(
+      JSON.parse((await run(['status', '--json'])).out).passwordIndex,
+    ).toEqual({
+      activeKey: first._id,
+      entries: 1,
+      entriesByKey: { [first._id]: 1 },
+      otherKey: 0,
+    });
+    expect((await run(['verify', '--all'])).out).toContain(
+      'Password index: 1 entries, all with the active search key',
+    );
+
+    // Problems verify finds
+    const other = await index.insertOne({ keyId: 'k_other', fingerprint: 'x' });
+    const stale = await run(['verify']);
+    expect(stale.code).toBe(1);
+    expect(stale.out).toContain(
+      '1 entries of the password index have another search key: run tower-keys rebuild-password-index',
+    );
+    await index.deleteOne({ _id: other.insertedId });
+    await index.deleteMany({});
+    const missing = await run(['verify', '--all']);
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain(
+      'The password index has 0 entries for 1 readable passwords of latest versions',
+    );
+    expect((await run(['verify'])).code).toBe(0);
+    await run(['rebuild-password-index']);
+
+    // A new search key: the index is built with it
+    const rotated = JSON.parse(
+      (await run(['rotate-search-key', '--json'])).out,
+    );
+    expect(rotated).toMatchObject({ retired: first._id, indexed: 1 });
+    expect((await searchKeys()).map((el) => [el._id, el.status])).toEqual([
+      [first._id, 'retired'],
+      [rotated.active, 'active'],
+    ]);
+    expect(await index.distinct('keyId')).toEqual([rotated.active]);
+    expect((await index.findOne({})).fingerprint).not.toBe(print);
+    expect((await run(['verify', '--all'])).code).toBe(0);
+
+    // The old key can be erased; an active one or a JWT key cannot
+    expect((await run(['destroy-key', rotated.active])).err).toContain(
+      'only a retired key can be destroyed',
+    );
+    const jwt = await db
+      .collection<any>(KEYS)
+      .findOne({ purpose: 'jwt-signing' });
+    expect((await run(['destroy-key', jwt._id])).err).toContain(
+      'tower-keys revoke-jwt-key',
+    );
+    const destroyed = await run(['destroy-key', first._id]);
+    expect(destroyed.out).toBe(`Search key ${first._id} is destroyed.`);
+    expect(
+      await db.collection<any>(KEYS).findOne({ _id: first._id }),
+    ).not.toHaveProperty('wrapped');
+  });
+
+  it('continues an interrupted index build, or empties the index when aborted', async () => {
+    const { db, run } = await setUp();
+    const index = db.collection<any>(PASSWORD_INDEX);
+    const interrupted = {
+      maintenanceStarted: () => Promise.reject(new Error('stop')),
+    };
+
+    // Interrupted rotation: run again, it finishes
+    expect((await run(['rotate-search-key'], interrupted)).code).toBe(1);
+    expect((await run(['status'])).out).toContain('rotate-search-key since');
+    const continued = await run(['rotate-search-key']);
+    expect(continued.code).toBe(0);
+    expect(continued.err).toContain('Continuing rotate-search-key');
+    expect(await index.countDocuments()).toBe(1);
+
+    // Interrupted rebuild, aborted: no partial index is left
+    expect((await run(['rebuild-password-index'], interrupted)).code).toBe(1);
+    expect(await index.countDocuments()).toBe(1);
+    const aborted = await run(['abort']);
+    expect(aborted.out).toContain(
+      'The password index is emptied: Tower builds it again when it starts.',
+    );
+    expect(await index.countDocuments()).toBe(0);
+    expect(
+      (await db.collection<any>(STATE).findOne({ _id: STATE_ID })).maintenance,
+    ).toBeNull();
   });
 });

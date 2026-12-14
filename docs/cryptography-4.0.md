@@ -350,7 +350,7 @@ A separate entry point of the backend image (`node dist/cli/keys.js`).
 | `revoke-jwt-key <id>` | Marks a retired JWT key destroyed: its tokens stop working | keyring only |
 | `rotate-search-key` | New search key; rebuilds `passwordIndex` from current values; activates | `passwordIndex` |
 | `rebuild-password-index` | Recomputes `passwordIndex` from current values only (never history) | `passwordIndex` |
-| `destroy-key <id>` | For retired data keys no value uses any more (checked first) | keyring only |
+| `destroy-key <id>` | For retired data keys no value uses any more, and retired search keys no index entry uses (checked first) | keyring only |
 
 Properties of every rewriting command:
 
@@ -607,8 +607,20 @@ See `docs/import-export-4.0.md`.
   same model filtering as every other match), and reports `passwordValues`.
   Search text with unpaired surrogates is refused with 400 (D-2).
 
+### Phase F, part 2: tower-keys for the password index (implemented)
+
+- `rebuild-password-index` empties the index once, then builds it in
+  batches with the active search key, the `_id` reached per latest-version
+  collection kept in `maintenance.checkpoint`; run again, it continues.
+- `rotate-search-key` does the same with a new `pending` key, then retires
+  the old key and activates the new one in one transaction.
+- `abort` of either empties the index: a partial index would miss passwords
+  while reporting search as available. Tower builds it at startup.
+- `status` and `verify` give the entries by search key. `verify` fails when
+  some have another key and, with `--all`, when the number of entries is
+  not the number of readable passwords of the latest versions.
+- `destroy-key` also erases a retired search key no entry uses.
+
 ### Left for later phases
 
-- Phase F, part 2: `tower-keys rebuild-password-index` and
-  `rotate-search-key`; index entries by key in `status` and `verify`;
-  `destroy-key` for a retired search key.
+- Phase G: verification of the whole design against its implementation.

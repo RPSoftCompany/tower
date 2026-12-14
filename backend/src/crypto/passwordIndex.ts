@@ -124,7 +124,12 @@ export const buildPasswordIndex = async (
   key: SearchKey,
   options: {
     after?: Partial<Record<IndexSource, mongo.ObjectId>>;
-    progress?: (source: IndexSource, lastId: mongo.ObjectId) => Promise<void>;
+    // Told after each batch, with the counts of this run so far
+    progress?: (
+      source: IndexSource,
+      lastId: mongo.ObjectId,
+      counts: { indexed: number; unreadable: number },
+    ) => Promise<void>;
   } = {},
 ) => {
   const index = db.collection<IndexEntry>(PASSWORD_INDEX);
@@ -159,7 +164,7 @@ export const buildPasswordIndex = async (
       }
       indexed += entries.length;
       lastId = docs[docs.length - 1]._id;
-      await options.progress?.(source, lastId);
+      await options.progress?.(source, lastId, { indexed, unreadable });
     }
   }
   return { indexed, unreadable };

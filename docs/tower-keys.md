@@ -45,8 +45,10 @@ Commands that change the keyring (`rotate-*`, `revoke-jwt-key`,
 | `rotate-jwt-key` | New key for access tokens. The old one is retired: tokens it signed keep working. |
 | `revoke-jwt-key <id>` | Erases a retired JWT key: every token it signed stops working, including technical tokens, which must be issued again. |
 | `rotate-data-key` | New data key: re-encrypts every stored secret, the history of configurations and constant variables included, in batches, then activates the new key and retires the old one. Run it again to continue after an interruption; values already re-encrypted are skipped. If some values cannot be decrypted, the new key is not activated and they are listed: `abort`, start Tower, replace or remove them, and rotate again; or add `--accept-unreadable`, which activates the new key and keeps the old one retired for them. |
-| `destroy-key <id>` | Erases a retired data key, after checking that no stored value uses it. |
-| `abort` | Ends an incomplete operation. A key it was introducing is kept, retired, so nothing becomes unreadable. |
+| `rebuild-password-index` | Computes again the fingerprints with which Find variable finds passwords of the latest versions. Needed when `status` or `verify` reports entries of another search key, or a number of entries that does not match. Tower builds a missing index by itself when it starts. |
+| `rotate-search-key` | New key for those fingerprints: the index is built again with it, then the new key is activated and the old one retired. |
+| `destroy-key <id>` | Erases a retired data key, after checking that no stored value uses it; or a retired search key, after checking that no index entry uses it. |
+| `abort` | Ends an incomplete operation. A key it was introducing is kept, retired, so nothing becomes unreadable. Aborting `rebuild-password-index` or `rotate-search-key` empties the password index, which Tower builds again when it starts. |
 
 An interrupted command leaves its operation incomplete (`status` shows it);
 Tower does not start until it is run again to finish, or aborted.
@@ -74,6 +76,8 @@ been read, re-wrapping is not enough (section 9.4):
    still holds it until then; older backups always do).
 3. `rotate-jwt-key`, then `revoke-jwt-key` the old key: everyone signs in
    again, and technical tokens are issued again.
-4. Change the real credentials stored in Tower (configuration passwords,
+4. `rotate-search-key`, then `destroy-key` the old search key: with it,
+   guesses of passwords could be checked against the fingerprints.
+5. Change the real credentials stored in Tower (configuration passwords,
    connection credentials, Hook headers): whoever read them may still have
    them.
