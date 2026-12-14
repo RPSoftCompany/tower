@@ -1,0 +1,103 @@
+# Builds the documentation website (docs/) and checks its links and examples.
+# It is published to GitHub Pages only when this workflow is run by hand on
+# the master branch.
+
+name: Documentation
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - docs/**
+      - README.md
+      - ui/public/**
+      - package.json
+      - .github/workflows/docs.yml
+  push:
+    branches:
+      - master
+    paths:
+      - docs/**
+      - README.md
+      - ui/public/**
+      - package.json
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    defaults:
+      run:
+        working-directory: docs
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: backend/.nvmrc
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+      - name: Check if the documented version is released
+        id: version
+        working-directory: .
+        run: |
+          VERSION=$(jq -r .version package.json)
+          STATUS=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/rpsofttower/tower/tags/$VERSION")
+          if [ "$STATUS" = "200" ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          elif [ "$STATUS" = "404" ]; then
+            echo "::notice::Version $VERSION is not published yet: the site describes a development version"
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot check if version $VERSION is published, Docker Hub responded with $STATUS"
+            exit 1
+          fi
+      - name: Build the site
+        env:
+          TOWER_DOCS_RELEASED: ${{ steps.version.outputs.released }}
+        run: npm run build
+      - name: Check internal links and anchors
+        run: npm run check-links
+      - name: Check links to other sites
+        # A failure that may pass is retried, then only reported
+        run: npm run check-links:external
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        with:
+          path: docs/.vitepress/dist
+
+  examples:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run and check the examples
+        working-directory: docs
+        run: bash scripts/verify-examples.sh
+
+  deploy:
+    # Only by hand, only from master, only after the checks
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: [build, examples]
+    runs-on: ubuntu-22.04
+
+    permissions:
+      pages: write
+      id-token: write
+
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

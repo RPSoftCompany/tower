@@ -1,0 +1,44 @@
+---
+layout: home
+
+hero:
+  name: Tower
+  text: Configuration server
+  tagline: An open-source configuration server whose configuration hierarchy is defined by each organization, with versioning, validation, access control, secrets and delivery in one service.
+  image:
+    light: /brand/tower-icon.svg
+    dark: /brand/tower-icon-light.svg
+    alt: Tower logo
+  actions:
+    - theme: brand
+      text: Get started
+      link: /getting-started/quick-start
+    - theme: alt
+      text: Core concepts
+      link: /introduction/what-is-tower#core-concepts
+    - theme: alt
+      text: GitHub
+      link: https://github.com/RPSoftCompany/tower
+
+features:
+  - title: Introduction
+    details: What Tower is, the problems it addresses and the concepts it is built on.
+    link: /introduction/what-is-tower
+    linkText: Read the introduction
+  - title: Getting started
+    details: Run Tower with Docker and sign in for the first time.
+    link: /getting-started/quick-start
+    linkText: Start Tower
+  - title: Installation and operations
+    details: Deploy Tower on Kubernetes, and manage its keys with tower-keys.
+    link: /kubernetes
+    linkText: Run Tower on Kubernetes
+  - title: Security
+    details: How Tower encrypts stored secrets, hashes passwords and manages its keys.
+    link: /cryptography-4.0
+    linkText: Read the cryptographic architecture
+---
+
+::: warning Tower 4.0 needs a new database
+Tower 4.0 does not upgrade Tower 3.x installations. It does not run on a Tower 3.x database, does not migrate its data, and neither changes nor deletes it. See [Before you update](https://github.com/RPSoftCompany/tower/blob/master/CHANGELOG.md#before-you-update) in the changelog.
+:::

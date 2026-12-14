@@ -1,0 +1,78 @@
+# Writing documentation
+
+The documentation is a [VitePress](https://vitepress.dev) site in `docs/` of the repository, published to GitHub Pages. It describes the latest version of Tower 4, and changes in the same pull request as the behaviour it describes.
+
+## Commands
+
+Install the dependencies once, in `docs/`:
+
+```sh
+cd docs
+npx yarn@1.22.22 install --frozen-lockfile
+```
+
+| Task | Command (in `docs/`) |
+|---|---|
+| Write, with the site reloading at each change | `npm run dev` |
+| Build the site | `npm run build` |
+| Preview the built site | `npm run preview` |
+| Check internal links and anchors of the built site | `npm run check-links` |
+| Also check links to other sites | `npm run check-links:external` |
+| Run and check the examples | `npm run verify-examples` |
+
+From the main directory, `npm run docs:build` builds the site and checks its links, and `npm run docs:screenshots` takes the screenshots.
+
+The site is served at `/tower/`. To build it for another address, such as a domain of its own, set `TOWER_DOCS_BASE`, for example `TOWER_DOCS_BASE=/ npm run build`.
+
+## Pages
+
+- One Markdown file is one page; its first heading is its title. Add a page to the sidebar in `docs/.vitepress/config.mts`.
+- Existing documents in `docs/`, such as `cryptography-4.0.md`, are pages of the site at their own path: they are not copied. Links between pages are relative links to `.md` files.
+- Link to files of the repository outside `docs/`, such as `SECURITY.md`, with their address on GitHub.
+- Write for the reader of each section: users of the interface, administrators, developers of applications that read configurations, or operators of Tower. Leave internals of Tower to the developer documents (`backend/INTEGRATIONS.md`, `ui/DESIGN.md`).
+- Use the terms of the interface, and say once what the API calls them when it differs.
+- Describe only what Tower does today, checked in the code.
+
+## Screenshots
+
+Screenshots are taken from the application, never drawn. `ui/test/docs/fixture.js` creates the data they show, for Acme Logistics, the fictional organization of the documentation. `ui/test/docs/screenshots.spec.js` lists them; each is written to `docs/images/` twice, `<name>-light.png` and `<name>-dark.png`, at 1440 × 860 pixels, with every date set to the same moment.
+
+Take them again after changing a page they show, and include them in the pull request:
+
+```sh
+MONGO_URL="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm run docs:screenshots
+```
+
+Like the browser tests, it needs Google Chrome and a MongoDB replica set, and uses a new database that it removes at the end.
+
+Show both versions in a page, each in its theme:
+
+```html
+<img class="screenshot only-light" src="../images/configuration-light.png" alt="…">
+<img class="screenshot only-dark" src="../images/configuration-dark.png" alt="…">
+```
+
+The text of the alternative says what the screenshot shows; the page says in text everything the reader needs.
+
+## Examples
+
+Commands and files that pages show are kept in `docs/examples/`, and included in pages, so that they are written once:
+
+```md
+<<< @/examples/quick-start.sh{sh}
+```
+
+`npm run verify-examples` runs them against disposable resources: containers and a network with a unique name, removed at the end, also on failure. It never uses an existing Tower or database. It also checks that the quick start in `README.md` is the same as `docs/examples/quick-start.sh`.
+
+Say in the page how an example was checked:
+
+- **Verified example**, when `verify-examples` runs it and checks its outcome.
+- **Reviewed, not run**, when it needs a service that the verification does not have, such as a Vault server; say what was checked by hand.
+
+| Example | Checked by |
+|---|---|
+| `examples/quick-start.sh` | `verify-examples`: Tower becomes ready, serves the sign-in page and accepts the password it printed |
+
+## Publishing
+
+Pull requests that change the documentation build the site and check its links and examples (`.github/workflows/docs.yml`). The site is published from `master` by running the workflow by hand. It says which version of Tower it describes, and marks it as a development version when that version is not published on Docker Hub yet.

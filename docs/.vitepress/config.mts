@@ -1,0 +1,119 @@
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitepress';
+
+const repository = 'https://github.com/RPSoftCompany/tower';
+const root = (path: string) =>
+  fileURLToPath(new URL(`../../${path}`, import.meta.url));
+
+// The version of Tower these pages describe: the one of this repository
+const version: string = JSON.parse(
+  readFileSync(root('package.json'), 'utf8'),
+).version;
+// Set by the publishing workflow when this version is published on Docker Hub
+const released = process.env.TOWER_DOCS_RELEASED === 'true';
+
+// Where the site is served: /tower/ on GitHub Pages, / on a domain of its own
+const base = process.env.TOWER_DOCS_BASE ?? '/tower/';
+
+// The logo of Tower comes from the UI, its only source
+mkdirSync(root('docs/public/brand'), { recursive: true });
+for (const file of ['tower-icon.svg', 'tower-icon-light.svg', 'favicon.svg']) {
+  copyFileSync(root(`ui/public/${file}`), root(`docs/public/brand/${file}`));
+}
+
+export default defineConfig({
+  title: 'Tower',
+  description:
+    'Documentation of Tower, an open-source configuration server with a configuration hierarchy defined by each organization.',
+  lang: 'en',
+  base,
+  // The repository's documents at docs/ that are not pages of the site
+  srcExclude: ['**/README.md', 'examples/**', 'scripts/**'],
+  lastUpdated: false,
+  // Links to http://localhost:... are for the reader's own machine
+  ignoreDeadLinks: 'localhostLinks',
+  head: [
+    [
+      'link',
+      { rel: 'icon', type: 'image/svg+xml', href: `${base}brand/favicon.svg` },
+    ],
+  ],
+  markdown: {
+    theme: { light: 'github-light', dark: 'github-dark' },
+  },
+  themeConfig: {
+    logo: {
+      light: '/brand/tower-icon.svg',
+      dark: '/brand/tower-icon-light.svg',
+      alt: '',
+    },
+    siteTitle: 'Tower',
+    search: { provider: 'local' },
+    nav: [
+      { text: 'Getting started', link: '/getting-started/quick-start' },
+      { text: 'Introduction', link: '/introduction/what-is-tower' },
+      {
+        text: released ? `Tower ${version}` : `Tower ${version} (development)`,
+        items: [
+          {
+            text: 'Changelog',
+            link: `${repository}/blob/master/CHANGELOG.md`,
+          },
+          {
+            text: 'Docker image',
+            link: 'https://hub.docker.com/r/rpsofttower/tower',
+          },
+        ],
+      },
+    ],
+    sidebar: [
+      {
+        text: 'Introduction',
+        items: [
+          { text: 'What Tower is', link: '/introduction/what-is-tower' },
+        ],
+      },
+      {
+        text: 'Getting started',
+        items: [{ text: 'Quick start', link: '/getting-started/quick-start' }],
+      },
+      {
+        text: 'Installation and operations',
+        items: [
+          { text: 'Running Tower on Kubernetes', link: '/kubernetes' },
+          { text: 'Managing keys with tower-keys', link: '/tower-keys' },
+        ],
+      },
+      {
+        text: 'Security',
+        items: [
+          { text: 'Cryptography of Tower 4.0', link: '/cryptography-4.0' },
+        ],
+      },
+      {
+        text: 'Reference',
+        items: [
+          { text: 'Files of variables', link: '/import-export-4.0' },
+        ],
+      },
+      {
+        text: 'Contributing',
+        items: [
+          { text: 'Writing documentation', link: '/contributing/documentation' },
+        ],
+      },
+    ],
+    socialLinks: [{ icon: 'github', link: repository, ariaLabel: 'Tower on GitHub' }],
+    editLink: {
+      pattern: `${repository}/edit/master/docs/:path`,
+      text: 'Edit this page on GitHub',
+    },
+    outline: { level: [2, 3] },
+    footer: {
+      message: released
+        ? `Describes Tower ${version}. Released under the GNU General Public License v3.0.`
+        : `Describes the development version of Tower ${version}, which may differ from the released one. Released under the GNU General Public License v3.0.`,
+    },
+  },
+});

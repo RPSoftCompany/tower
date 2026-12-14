@@ -1,4 +1,4 @@
- {
+{
   "name": "tower",
   "version": "4.0.0",
   "description": "",
@@ -8,7 +8,11 @@
     "lint": "(cd backend && npm run lint) && (cd ui && npm run lint)",
     "test:ui": "npm run build:backend && npm run build:ui && rm -rf backend/client && cp -r ui/dist/spa backend/client && (cd ui && npm test)",
     "build:ui": "(cd ui && NODE_ENV=production npm run build)",
-    "build:backend": "(cd backend && NODE_ENV=production npm run build)"
+    "build:backend": "(cd backend && NODE_ENV=production npm run build)",
+    "docs:dev": "cd docs && npm run dev",
+    "docs:build": "cd docs && npm run build && npm run check-links",
+    "docs:screenshots": "npm run build:backend && npm run build:ui && rm -rf backend/client && cp -r ui/dist/spa backend/client && (cd ui && npx playwright test -c playwright.docs.config.js)",
+    "docs:verify-examples": "cd docs && npm run verify-examples"
   },
   "repository": {
     "type": "git",

@@ -129,11 +129,13 @@ Tower is published as the Docker image [`rpsofttower/tower`](https://hub.docker.
 - **MongoDB running as a replica set**, because saving a configuration uses a transaction. Tower is tested with MongoDB 8.
 - **A master key**: 32 random bytes in Base64, the same for every instance of Tower.
 
-The following example starts Tower and a single-node MongoDB replica set on one machine, for evaluation:
+The following example starts Tower and a single-node MongoDB replica set on one machine, for evaluation. The same commands are in [`docs/examples/quick-start.sh`](docs/examples/quick-start.sh), which `npm run verify-examples` in `docs/` runs and checks:
 
+<!-- quick-start:begin -->
 ```sh
 docker network create tower
 docker run -d --name tower-mongo --network tower mongo:8 --replSet rs0
+until docker exec tower-mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 })' >/dev/null 2>&1; do sleep 1; done
 docker exec tower-mongo mongosh --quiet --eval \
   'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "tower-mongo:27017" }] })'
 
@@ -149,6 +151,7 @@ docker run -d --name tower --network tower -p 127.0.0.1:3000:3000 \
 # The password of the user admin is printed once, at the first start
 docker logs tower
 ```
+<!-- quick-start:end -->
 
 Then open <http://localhost:3000> and sign in as `admin`. To choose the first password instead, set `ADMIN_PASSWORD` when Tower starts for the first time.
 
