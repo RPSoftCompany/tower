@@ -16,6 +16,8 @@ port="${TOWER_VERIFY_PORT:-3299}"
 work="$(mktemp -d)"
 
 cleanup() {
+  [ -f "$work/compose.yaml" ] &&
+    TOWER_MASTER_KEY=unused docker compose -p "$prefix-compose" -f "$work/compose.yaml" down -v >/dev/null 2>&1 || true
   docker rm -f "$prefix" "$prefix-mongo" >/dev/null 2>&1 || true
   docker network rm "$prefix" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -82,5 +84,33 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
   "http://127.0.0.1:$port/members/login")"
 [ "$status" = 200 ] || fail "signing in as admin answered $status"
 echo "ok: signing in as admin with that password works"
+
+# --- Docker Compose -----------------------------------------------------------
+
+docker rm -f "$prefix" "$prefix-mongo" >/dev/null 2>&1 || true
+compose="$(cat "$docs/examples/compose.yaml")"
+[[ "$compose" == *'"127.0.0.1:3000:3000"'* ]] || fail "compose.yaml no longer publishes 127.0.0.1:3000"
+echo "${compose//127.0.0.1:3000:3000/127.0.0.1:$port:3000}" > "$work/compose.yaml"
+
+echo "Running compose.yaml (project $prefix-compose, port $port)"
+# Without the master key, Compose refuses to start
+if TOWER_MASTER_KEY= docker compose -p "$prefix-compose" -f "$work/compose.yaml" config >/dev/null 2>&1; then
+  fail "compose.yaml starts without TOWER_MASTER_KEY"
+fi
+TOWER_MASTER_KEY="$(openssl rand -base64 32)" \
+  docker compose -p "$prefix-compose" -f "$work/compose.yaml" up -d --wait --wait-timeout 240 \
+  > "$work/compose.log" 2>&1 || { cat "$work/compose.log" >&2; fail "docker compose up"; }
+
+for _ in $(seq 1 90); do
+  curl -sf "http://127.0.0.1:$port/health/ready" >/dev/null && break
+  sleep 2
+done
+curl -sf "http://127.0.0.1:$port/health/ready" >/dev/null ||
+  { TOWER_MASTER_KEY=unused docker compose -p "$prefix-compose" -f "$work/compose.yaml" logs >&2; fail "Tower of compose.yaml did not become ready"; }
+# Compose reads TOWER_MASTER_KEY for every command; logs do not use it
+TOWER_MASTER_KEY=unused docker compose -p "$prefix-compose" -f "$work/compose.yaml" logs tower > "$work/tower.log" 2>&1
+grep -q 'Tower created the user "admin" with the password: ' "$work/tower.log" ||
+  fail "the password of admin was not printed by Tower of compose.yaml"
+echo "ok: compose.yaml starts Tower, ready, with the password of admin in its log"
 
 echo "All examples verified."

@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
+import { withMermaid } from 'vitepress-plugin-mermaid';
 
 const repository = 'https://github.com/RPSoftCompany/tower';
 const root = (path: string) =>
@@ -22,7 +23,7 @@ for (const file of ['tower-icon.svg', 'tower-icon-light.svg', 'favicon.svg']) {
   copyFileSync(root(`ui/public/${file}`), root(`docs/public/brand/${file}`));
 }
 
-export default defineConfig({
+const config = defineConfig({
   title: 'Tower',
   description:
     'Documentation of Tower, an open-source configuration server with a configuration hierarchy defined by each organization.',
@@ -53,6 +54,7 @@ export default defineConfig({
     nav: [
       { text: 'Getting started', link: '/getting-started/quick-start' },
       { text: 'Introduction', link: '/introduction/what-is-tower' },
+      { text: 'Installation', link: '/operations/installation' },
       {
         text: released ? `Tower ${version}` : `Tower ${version} (development)`,
         items: [
@@ -72,15 +74,30 @@ export default defineConfig({
         text: 'Introduction',
         items: [
           { text: 'What Tower is', link: '/introduction/what-is-tower' },
+          { text: 'Core concepts', link: '/introduction/concepts' },
+          { text: 'Conceptual architecture', link: '/introduction/architecture' },
+          { text: 'Configuration resolution', link: '/introduction/resolution' },
+          { text: 'Glossary', link: '/introduction/glossary' },
         ],
       },
       {
         text: 'Getting started',
-        items: [{ text: 'Quick start', link: '/getting-started/quick-start' }],
+        items: [
+          { text: 'Quick start', link: '/getting-started/quick-start' },
+          {
+            text: 'Your first configuration',
+            link: '/getting-started/first-configuration',
+          },
+          {
+            text: 'Your first application integration',
+            link: '/getting-started/first-integration',
+          },
+        ],
       },
       {
         text: 'Installation and operations',
         items: [
+          { text: 'Installing Tower', link: '/operations/installation' },
           { text: 'Running Tower on Kubernetes', link: '/kubernetes' },
           { text: 'Managing keys with tower-keys', link: '/tower-keys' },
         ],
@@ -115,5 +132,17 @@ export default defineConfig({
         ? `Describes Tower ${version}. Released under the GNU General Public License v3.0.`
         : `Describes the development version of Tower ${version}, which may differ from the released one. Released under the GNU General Public License v3.0.`,
     },
+  },
+});
+
+// Diagrams are written in Mermaid, and drawn in the browser in the colors of
+// the theme, without loading anything from other sites
+export default withMermaid({
+  ...config,
+  mermaid: {
+    securityLevel: 'strict',
+    theme: 'neutral',
+    // The text is measured in this font: the one of the page
+    fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
   },
 });

@@ -12,6 +12,7 @@
     "docs:dev": "cd docs && npm run dev",
     "docs:build": "cd docs && npm run build && npm run check-links",
     "docs:screenshots": "npm run build:backend && npm run build:ui && rm -rf backend/client && cp -r ui/dist/spa backend/client && (cd ui && npx playwright test -c playwright.docs.config.js)",
+    "docs:tutorials": "npm run build:backend && npm run build:ui && rm -rf backend/client && cp -r ui/dist/spa backend/client && (cd ui && npx playwright test -c playwright.tutorials.config.js)",
     "docs:verify-examples": "cd docs && npm run verify-examples"
   },
   "repository": {

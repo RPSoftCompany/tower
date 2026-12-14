@@ -83,6 +83,12 @@ jobs:
         env:
           # The tests create a new database and remove it at the end
           MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
+      - name: Follow the tutorials of the documentation
+        # On the build made by test:ui, on a new database of their own
+        run: npx playwright test -c playwright.tutorials.config.js
+        working-directory: ui
+        env:
+          MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
       - name: Save screenshots of failed tests
         if: failure()
         uses: actions/upload-artifact@v7

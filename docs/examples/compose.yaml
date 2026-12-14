@@ -1,0 +1,34 @@
+# Tower with a MongoDB replica set of one member
+name: tower
+
+services:
+  mongo:
+    image: mongo:8
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    # Starts the replica set the first time, then waits for it to be writable
+    healthcheck:
+      test: >-
+        mongosh --quiet --eval "try { rs.status() } catch (e) {
+        rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }
+        quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  tower:
+    image: rpsofttower/tower:4.0.0
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: mongodb://mongo:27017/tower?replicaSet=rs0
+      TOWER_MASTER_KEY: ${TOWER_MASTER_KEY:?Set TOWER_MASTER_KEY}
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

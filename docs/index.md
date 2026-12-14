@@ -15,23 +15,23 @@ hero:
       link: /getting-started/quick-start
     - theme: alt
       text: Core concepts
-      link: /introduction/what-is-tower#core-concepts
+      link: /introduction/concepts
     - theme: alt
       text: GitHub
       link: https://github.com/RPSoftCompany/tower
 
 features:
   - title: Introduction
-    details: What Tower is, the problems it addresses and the concepts it is built on.
+    details: What Tower is, its concepts and architecture, and how it resolves a configuration.
     link: /introduction/what-is-tower
     linkText: Read the introduction
   - title: Getting started
-    details: Run Tower with Docker and sign in for the first time.
+    details: Run Tower with Docker, create your first configuration and read it from an application.
     link: /getting-started/quick-start
     linkText: Start Tower
   - title: Installation and operations
-    details: Deploy Tower on Kubernetes, and manage its keys with tower-keys.
-    link: /kubernetes
+    details: Install Tower with Docker or on Kubernetes, and manage its keys with tower-keys.
+    link: /operations/installation
     linkText: Run Tower on Kubernetes
   - title: Security
     details: How Tower encrypts stored secrets, hashes passwords and manages its keys.

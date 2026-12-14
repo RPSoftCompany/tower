@@ -20,7 +20,7 @@ npx yarn@1.22.22 install --frozen-lockfile
 | Also check links to other sites | `npm run check-links:external` |
 | Run and check the examples | `npm run verify-examples` |
 
-From the main directory, `npm run docs:build` builds the site and checks its links, and `npm run docs:screenshots` takes the screenshots.
+From the main directory, `npm run docs:build` builds the site and checks its links, `npm run docs:screenshots` takes the screenshots, and `npm run docs:tutorials` follows the tutorials in a browser.
 
 The site is served at `/tower/`. To build it for another address, such as a domain of its own, set `TOWER_DOCS_BASE`, for example `TOWER_DOCS_BASE=/ npm run build`.
 
@@ -32,6 +32,7 @@ The site is served at `/tower/`. To build it for another address, such as a doma
 - Write for the reader of each section: users of the interface, administrators, developers of applications that read configurations, or operators of Tower. Leave internals of Tower to the developer documents (`backend/INTEGRATIONS.md`, `ui/DESIGN.md`).
 - Use the terms of the interface, and say once what the API calls them when it differs.
 - Describe only what Tower does today, checked in the code.
+- Draw diagrams in [Mermaid](https://mermaid.js.org/), in a `mermaid` code block, and say in the text that follows what the diagram shows, for readers who cannot see it.
 
 ## Screenshots
 
@@ -64,15 +65,25 @@ Commands and files that pages show are kept in `docs/examples/`, and included in
 
 `npm run verify-examples` runs them against disposable resources: containers and a network with a unique name, removed at the end, also on failure. It never uses an existing Tower or database. It also checks that the quick start in `README.md` is the same as `docs/examples/quick-start.sh`.
 
+The tutorials of `docs/getting-started` are followed step by step in a browser by `ui/test/tutorials/tutorials.spec.js`, on a new installation, which also runs the examples they show. When a step changes, change the test too:
+
+```sh
+MONGO_URL="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm run docs:tutorials
+```
+
 Say in the page how an example was checked:
 
-- **Verified example**, when `verify-examples` runs it and checks its outcome.
+- **Verified example**, when `verify-examples` or the tutorials test runs it and checks its outcome.
 - **Reviewed, not run**, when it needs a service that the verification does not have, such as a Vault server; say what was checked by hand.
 
 | Example | Checked by |
 |---|---|
 | `examples/quick-start.sh` | `verify-examples`: Tower becomes ready, serves the sign-in page and accepts the password it printed |
+| `examples/compose.yaml` | `verify-examples`: refused without a master key; with one, Tower becomes ready and prints the password of `admin` |
+| `examples/read-configuration.sh` | The tutorials test: the answer of step 8 of *Your first configuration* |
+| `examples/read-configuration.mjs` | The tutorials test: the output, before and after a new version, and the error without a valid token |
+| `examples/read-configuration-version.sh` | The tutorials test: the earlier version is returned |
 
 ## Publishing
 
-Pull requests that change the documentation build the site and check its links and examples (`.github/workflows/docs.yml`). The site is published from `master` by running the workflow by hand. It says which version of Tower it describes, and marks it as a development version when that version is not published on Docker Hub yet.
+Pull requests that change the documentation build the site and check its links and examples (`.github/workflows/docs.yml`). The tutorials are followed by the browser tests of every pull request (`.github/workflows/node.js.yml`), so that a change of the interface that breaks a tutorial is noticed. The site is published from `master` by running the workflow by hand. It says which version of Tower it describes, and marks it as a development version when that version is not published on Docker Hub yet.

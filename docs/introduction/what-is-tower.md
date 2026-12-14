@@ -11,30 +11,17 @@ Applications usually need different configurations for different situations: an 
 
 Many configuration servers solve part of this, but expect configurations to fit a structure of their own, such as an application and a profile. In Tower, the organization defines the structure: which dimensions a configuration depends on, and in which order.
 
-## Core concepts
+## Tower in short
 
-These concepts are described in detail in the following sections of the documentation; this is an overview.
+- **A hierarchy of your own.** The organization chooses the dimensions its configurations depend on, such as `Environment → Region → Application`, and their values.
+- **Versioned configurations.** Each configuration is a list of typed variables for one path of the hierarchy, such as `PROD / eu-west / billing-api`. Every save is a new version.
+- **Constant variables.** Variables set once at a level, such as for all of `PROD`, and applied to every configuration below it, as defaults or forced.
+- **Checks before saving.** Validation rules and allowed combinations, per value.
+- **Secrets.** Passwords encrypted in Tower, or references to HashiCorp Vault, AWS Secrets Manager and Azure Key Vault, read when a configuration is served.
+- **Delivery to applications.** Endpoints that write configurations in the format each application expects, and deliveries to Kubernetes Secrets and to files over SCP.
+- **Access control and audit.** Users from LDAP or single sign-on, permissions per group and per value, technical users for applications, and an audit log.
 
-Bases
-: The dimensions of the configuration hierarchy, such as `Environment`, `Region` or `Application`, in an order chosen by the organization. In the API, a base is a *base configuration*; in the interface, it is set up under *Base models*.
-
-Values
-: The values of each base, such as `PROD` and `TEST` for `Environment`. Each value can have validation rules, a list of the combinations it allows and a template choosing which bases its configurations are made of. In the API, a value is a *configuration model*.
-
-Configurations
-: The variables of one combination of values, such as `PROD / eu-west / billing-api`. Every save creates a new version; earlier versions are kept, can be compared and restored.
-
-Constant variables
-: Variables set at a part of the hierarchy, such as for every configuration of `PROD`, and added to each configuration below it when it is read. A constant can be *forced*, replacing the configuration's own value, or added only when the configuration does not have the variable.
-
-Endpoints and templates
-: Addresses at which applications read their configurations, such as `/v1/{Environment}/{Application}`, each with a template that writes the configuration in the format the application expects.
-
-Connections
-: Settings of external systems: LDAP for signing in; HashiCorp Vault, AWS Secrets Manager and Azure Key Vault for secrets that variables refer to; Kubernetes and SCP for delivering configurations.
-
-Deliveries
-: Writes of a saved configuration to a Kubernetes Secret or, over SCP, to a file on a server, recorded with their outcome.
+[Core concepts](concepts.md) explains each of these, and [Conceptual architecture](architecture.md) how Tower fits with the systems around it.
 
 ## Versions of Tower
 
@@ -43,3 +30,5 @@ This documentation describes Tower 4. Tower 4.0 changed how stored secrets are e
 ## Next steps
 
 - [Quick start](../getting-started/quick-start.md): run Tower with Docker.
+- [Your first configuration](../getting-started/first-configuration.md): set up a hierarchy, a configuration and an application's access, step by step.
+- [Core concepts](concepts.md)

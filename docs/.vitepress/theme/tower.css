@@ -117,3 +117,9 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Labels of diagrams: as Mermaid measured them, not as paragraphs of a page */
+.vp-doc .mermaid :is(p, span, div) {
+  margin: 0;
+  line-height: 1.5;
+}

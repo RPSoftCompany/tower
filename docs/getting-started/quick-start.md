@@ -56,6 +56,7 @@ To choose the first password instead of a random one, add `-e ADMIN_PASSWORD=...
 
 ## Next steps
 
-- [What Tower is](../introduction/what-is-tower.md): the concepts of Tower.
+- [Your first configuration](first-configuration.md): continue on this Tower, from the first sign-in to an application reading its configuration.
+- [Installing Tower](../operations/installation.md): an installation with Docker Compose, and the settings that matter from the start.
 - [Running Tower on Kubernetes](../kubernetes.md): health endpoints and an example deployment.
 - Keep the file `tower-master-key` with the backups of the database: without it, the stored secrets cannot be recovered. [Managing keys with tower-keys](../tower-keys.md) explains how to rotate it.
