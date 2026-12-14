@@ -42,6 +42,7 @@
 - Every base of a connection definition offers Any value, Empty value only, or a value; SCP uploads no longer require a value for every base. Adding a base model changes no match.
 - Deleting base models lists the connection definitions they limit before saving.
 - **`tower-keys`** (`node dist/cli/keys.js`, also in the Docker image): status and verification of the keyring and of every stored secret, rotation of the master key, of the JWT key and of the data key (every stored secret re-encrypted, resumable), revocation of a retired JWT key, destruction of an unused data or search key, rebuilding the password index and rotating its search key; it runs only while Tower is stopped. Instances record a heartbeat in the new `instance` collection, and stop when the keyring changes under them. See `docs/tower-keys.md`.
+- Health endpoints for the probes of Kubernetes: `GET /health/live` (the process answers, without checking the database) and `GET /health/ready` (connected to the database and not stopping). `GET /health` is unchanged. See `docs/kubernetes.md`.
 - Vault tokens, the Vault shared token, and Secrets Manager and Key Vault rules can list allowed secret prefixes. Variables of the configurations they serve can refer only to secrets starting with one of them: saving a configuration or constant variables that refer to others is refused with 400, and such secrets are not read. Without prefixes, nothing changes.
 
 ### Changed

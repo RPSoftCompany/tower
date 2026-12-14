@@ -32,6 +32,7 @@ Commands that change the keyring (`rotate-*`, `revoke-jwt-key`,
   running anyway stops at its next heartbeat when it sees the keyring
   changed.
 - Start Tower again after the command, with the master key it says.
+- On Kubernetes, scale Tower to 0 first ([kubernetes.md](kubernetes.md)).
 - `rotate-data-key` takes time in proportion to the number of stored
   versions: plan the downtime for it.
 

@@ -384,6 +384,7 @@ export const PERMITTED_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   'Configuration validation failed. No comment provided',
   'Connection not provided',
   'Database is not available',
+  'Tower is stopping',
   'Invalid base model',
   'Invalid connection details',
   'Invalid connection type',
