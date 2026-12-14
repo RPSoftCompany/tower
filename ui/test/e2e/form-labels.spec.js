@@ -93,7 +93,9 @@ test('the sign-in fields are required, without a marker on each', async ({
 test('examples are help text linked to the field', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/settings/connections/ldap');
-	await expect(page.getByRole('heading', { name: 'LDAP' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'LDAP', exact: true }),
+	).toBeVisible();
 
 	const url = page.getByRole('textbox', { name: 'URL', exact: true });
 	await expect(url).toHaveAccessibleDescription(
