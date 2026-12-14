@@ -2,8 +2,7 @@
 
 How the backend builds the configuration it serves or delivers, which
 definitions of connections a configuration matches, what saving starts, and how
-credentials of connections are handled. User documentation:
-https://rpsoft.gitbook.io/tower/
+credentials of connections are handled.
 
 ## Effective configuration
 

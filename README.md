@@ -163,7 +163,6 @@ For anything beyond evaluation, secure MongoDB, keep the master key in a secret 
 - [Key management with `tower-keys`](docs/tower-keys.md): verification, rotation and recovery
 - [Import and export of variables](docs/import-export-4.0.md)
 - [Security](SECURITY.md): protections, audit log and reporting vulnerabilities
-- [User guide](https://rpsoft.gitbook.io/tower/): configuration, hierarchy, users and permissions, endpoints and templates. It still describes Tower 3.x and is being updated for 4.0.
 - API reference: Swagger UI at `/explorer` of a running Tower, enabled in production with `ENABLE_SWAGGER=true`
 
 ## Contributing
