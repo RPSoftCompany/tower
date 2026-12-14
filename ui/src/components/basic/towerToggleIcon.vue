@@ -18,18 +18,13 @@
 
 <template>
 	<q-btn
-		class="tw-relative tw-cursor-pointer"
+		:aria-pressed="localToggle"
+		:class="{ 'tw:bg-selected tw:text-accent': localToggle }"
 		flat
-		padding="0.5rem"
+		padding="0.375rem"
 		@click="localToggle = !localToggle"
 	>
 		<q-icon :name="icon" :size="size" />
-		<q-icon
-			:color="localToggle ? 'positive' : 'negative'"
-			:name="localToggle ? 'sym_o_done' : 'sym_o_close'"
-			class="tw-absolute yesNoIcon heavy"
-			size="xs"
-		/>
 		<slot />
 	</q-btn>
 </template>
@@ -56,14 +51,6 @@ const emits = defineEmits(['update:toggled']);
 //====================================================
 const localToggle = computed({
 	get: () => props.toggled,
-	set: value => emits('update:toggled', value)
+	set: (value) => emits('update:toggled', value),
 });
 </script>
-
-<style scoped>
-.yesNoIcon {
-	left: 1.25rem;
-	top: 1.25rem;
-	z-index: 1;
-}
-</style>

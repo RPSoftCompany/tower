@@ -22,6 +22,8 @@ export interface Hook {
 	template: string;
 	method: string;
 	headers?: Array<HookHeader>;
+	// nonSensitive: variables of sensitive types are left out of the body
+	payload?: 'nonSensitive' | 'all';
 	_id?: string;
 }
 
@@ -32,7 +34,14 @@ export interface HookParent {
 	hooks: Array<Hook>;
 }
 
+/**
+ * A sensitive header's value is never sent to the browser: valueConfigured
+ * says one is saved. In a draft, its value is the change: undefined keeps the
+ * saved one, a text replaces it.
+ */
 export interface HookHeader {
 	name: string;
-	value: string;
+	value?: string | undefined;
+	sensitive?: boolean;
+	valueConfigured?: boolean;
 }

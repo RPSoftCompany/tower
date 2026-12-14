@@ -17,217 +17,284 @@
   -->
 
 <template>
-	<q-page class="row items-center justify-center">
-		<div
-			class="tw-grid tw-grid-cols-2 tw-gap-1 tw-justify-items-center animate__animated animate__bounce"
+	<auth-panel description="Sign in to your Tower account." title="Sign in">
+		<!-- What happened: kept until the next attempt, read when it appears -->
+		<auth-message v-if="message" v-bind="message" />
+
+		<form
+			class="tower-auth__form"
+			method="post"
+			novalidate
+			@submit.prevent="signIn"
 		>
-			<q-img
-				alt="Tower configuration server logo"
-				class="tw-h-80 tw-w-80 tw-mr-20 tw-min-w-[10rem]"
-				spinner-color="secondary"
-				src="img/tower.png"
-			/>
-			<q-form
+			<q-input
+				ref="usernameField"
+				v-model="username"
+				:error="!!usernameError"
+				:error-message="usernameError"
+				aria-required="true"
+				autocapitalize="off"
+				autocomplete="username"
+				autocorrect="off"
 				autofocus
-				class="tw-w-full tw-grid tw-grid-cols-1 tw-gap-1 tw-justify-items-center tw-items-center"
-				greedy
-				@submit="loginMethod"
+				label="Username"
+				name="username"
+				outlined
+				spellcheck="false"
+			/>
+			<password-field
+				ref="passwordField"
+				v-model="password"
+				:error="!!passwordError"
+				:error-message="passwordError"
+				aria-required="true"
+				autocomplete="current-password"
+				label="Password"
+				name="password"
+			/>
+			<q-btn
+				:aria-disabled="signingIn"
+				class="tw:bg-action tower-btn-large tower-auth__submit"
+				flat
+				no-caps
+				type="submit"
 			>
-				<div class="tw-w-full tw-grid tw-justify-items-center">
-					<q-input
-						v-model="login"
-						:rules="[
-							(val) => (val && val.length > 0) || 'Please type your username',
-						]"
-						class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
-						color="secondary"
-						label="Username"
-						autocomplete="towerUsername"
-						lazy-rules
-					/>
-					<q-input
-						v-model="password"
-						:rules="[
-							(val) => (val && val.length > 0) || 'Please type your password',
-						]"
-						class="tw-w-full tw-min-w-[10rem] tw-max-w-[25rem]"
-						color="secondary"
-						label="Password"
-						lazy-rules
-						type="password"
-						autocomplete="towerPassword"
-					/>
-					<q-btn
-						:disable="!login || !password"
-						:loading="loading"
-						class="tw-mt-5 tw-bg-secondary"
-						flat
-						text-color="primary"
-						type="submit"
-					>
-						<q-icon class="tw-mr-3" color="dark" name="sym_o_login"></q-icon>
-						<div>Login</div>
-					</q-btn>
-				</div>
-				<q-separator class="tw-bg-secondary tw-w-full"></q-separator>
-				<q-btn :disable="!isSsoAvailable" outline @click="redirectToSSO"
-					>SSO Login</q-btn
-				>
-			</q-form>
-		</div>
-	</q-page>
+				<q-spinner v-if="signingIn" aria-hidden="true" class="tw:mr-2" />
+				{{ signingIn ? 'Signing in…' : 'Sign in' }}
+			</q-btn>
+			<span aria-live="polite" class="tw:sr-only">{{
+				signingIn ? 'Signing in…' : ''
+			}}</span>
+		</form>
+
+		<template v-if="providers.length > 0">
+			<div aria-hidden="true" class="tower-auth__divider">or</div>
+			<div class="tower-auth__providers">
+				<q-btn
+					v-for="provider of providers"
+					:key="provider"
+					:icon="providerDetails[provider]?.icon"
+					:label="providerDetails[provider]?.label"
+					class="tower-btn-secondary tower-btn-large"
+					flat
+					no-caps
+					@click="redirectToSSO(provider)"
+				/>
+			</div>
+		</template>
+	</auth-panel>
 </template>
 
 <script lang="ts" setup>
-import { onMounted, Ref, ref, watch } from 'vue';
-import { towerAxios, towerAxios as axios } from 'boot/axios';
-import { useQuasar } from 'quasar';
-import { ionWarning } from '@quasar/extras/ionicons-v6';
-import { userStore } from 'stores/user';
-import { useRouter } from 'vue-router';
+import { nextTick, onMounted, ref, watch } from 'vue';
+import { QInput } from 'quasar';
+import { ionLogoGithub, ionLogoGoogle } from '@quasar/extras/ionicons-v6';
 import { AxiosError } from 'axios';
-import { navigationStore } from 'stores/navigation';
-
-const $q = useQuasar();
-const router = useRouter();
-
-//====================================================
-// Data
-//====================================================
-const login: Ref<null | string> = ref(null);
-const password: Ref<null | string> = ref(null);
-const loading = ref(false);
-const userSt = userStore();
-const navigationSt = navigationStore();
-const isSsoAvailable = ref(false);
-
-//====================================================
-// Mounted
-//====================================================
-onMounted(async () => {
-	await mounted();
-});
-
-//====================================================
-// Methods
-//====================================================
+import { useRoute, useRouter } from 'vue-router';
+import { towerAxios } from 'boot/axios';
+import { userStore } from 'stores/user';
+import { internalPath, navigationStore } from 'stores/navigation';
+import AuthPanel from 'components/basic/authPanel.vue';
+import AuthMessage from 'components/basic/authMessage.vue';
+import PasswordField from 'components/basic/passwordField.vue';
+import {
+	AuthMessage as Message,
+	connectionFailureOf,
+} from 'components/basic/authMessage';
 
 /**
- * Initializes the login page by resetting user state
- * and checking SSO availability. This method is called when the component is mounted
- * and when the route changes.
+ * Sign in (DESIGN.md, Pre-login pages). The password stays in the field
+ * only: it is sent in the body of the request and cleared after a failure.
  */
-const mounted = async () => {
-	if (userSt) {
-		userSt.$reset();
-	}
 
-	try {
-		const isSsoAvailableResponse = await towerAxios.get('/sso/available');
-		if (isSsoAvailableResponse.status === 200) {
-			isSsoAvailable.value = isSsoAvailableResponse.data;
-		}
-	} catch (e) {
-		// IGNORE
+const providerDetails: Record<
+	string,
+	{ label: string; path: string; icon?: string }
+> = {
+	sso: { label: 'Sign in with SSO', path: '/sso/login', icon: 'sym_o_badge' },
+	google: {
+		label: 'Sign in with Google',
+		path: '/sso/google/login',
+		icon: ionLogoGoogle,
+	},
+	github: {
+		label: 'Sign in with GitHub',
+		path: '/sso/github/login',
+		icon: ionLogoGithub,
+	},
+};
+
+const MESSAGES: Record<string, Message> = {
+	invalid: {
+		tone: 'error',
+		title: 'Sign-in failed',
+		text: 'Invalid username or password.',
+	},
+	limited: {
+		tone: 'error',
+		title: 'Too many sign-in attempts',
+		text: 'Please try again later.',
+	},
+	passwordChanged: {
+		tone: 'success',
+		title: 'Your password was changed',
+		text: 'Sign in with your new password.',
+	},
+	expired: {
+		tone: 'info',
+		title: 'Your session has expired',
+		text: 'Sign in again to continue using Tower.',
+	},
+	cancelled: {
+		tone: 'info',
+		title: 'Sign-in was cancelled',
+		text: 'Choose a way to sign in to continue.',
+	},
+	notAllowed: {
+		tone: 'error',
+		title: 'Single sign-on failed',
+		text: 'This account is not allowed to sign in to Tower.',
+	},
+	failed: {
+		tone: 'error',
+		title: 'Single sign-on failed',
+		text: 'Please try again, or contact your administrator.',
+	},
+};
+
+const router = useRouter();
+const route = useRoute();
+const userSt = userStore();
+const navigationSt = navigationStore();
+
+const username = ref('');
+const password = ref('');
+const usernameError = ref('');
+const passwordError = ref('');
+const signingIn = ref(false);
+const message = ref<Message | null>(null);
+const providers = ref<Array<string>>([]);
+const usernameField = ref<QInput | null>(null);
+const passwordField = ref<InstanceType<typeof PasswordField> | null>(null);
+
+watch(username, () => (usernameError.value = ''));
+watch(password, () => (passwordError.value = ''));
+
+/**
+ * Why the page was opened (?reason=expired, ?ssoError=...), shown once:
+ * the parameters are taken out of the address
+ */
+const readReason = async () => {
+	const reason = route.query.reason;
+	const ssoError = route.query.ssoError;
+	if (typeof ssoError === 'string') {
+		message.value = MESSAGES[ssoError] ?? MESSAGES.failed ?? null;
+	} else if (reason === 'expired') {
+		message.value = MESSAGES.expired ?? null;
+	} else if (reason === 'passwordChanged') {
+		message.value = MESSAGES.passwordChanged ?? null;
+	}
+	if (reason !== undefined || ssoError !== undefined) {
+		await router.replace({ name: 'Login' });
 	}
 };
 
-/**
- * Handles user authentication by sending login credentials to the server.
- * If successful, it sets user details and roles in the store.
- * For new users, redirects to the password change page.
- * For existing users, redirects to either stored destination or configuration page.
- * Displays error notification for invalid credentials or blocked users.
- */
-const loginMethod = async () => {
+const loadProviders = async () => {
 	try {
-		loading.value = true;
-		const response = await axios.post('/members/login?include=user', {
-			username: login.value,
-			password: password.value,
-		});
+		const response = await towerAxios.get('/sso/providers');
+		providers.value = (response.data as Array<string>).filter(
+			(name) => providerDetails[name],
+		);
+	} catch {
+		// Signing in with a password still works
+		providers.value = [];
+	}
+};
 
-		if (response.status === 200 && response.data) {
-			if (response.data.user.newUser) {
-				userSt.setUserDetails(
-					response.data.user.display
-						? response.data.user.display
-						: response.data.user.username,
-					[],
-					response.data.user.type === 'ldap',
-				);
-				navigationSt.allowNavigation();
-				await router.push({ name: 'ChangePassword' });
-				return;
-			}
-		}
+onMounted(async () => {
+	userSt.$reset();
+	await Promise.all([readReason(), loadProviders()]);
+});
 
-		if (response.status === 200 && response.data) {
-			const responseUserRoles = await axios.get('/members/getUserRoles');
-			if (responseUserRoles.status === 200 && responseUserRoles.data) {
-				userSt.setUserDetails(
-					response.data.user.display
-						? response.data.user.display
-						: response.data.user.username,
-					responseUserRoles.data,
-					response.data.user.type === 'ldap',
-				);
-			}
-		}
-	} catch (e) {
-		let message = 'Invalid username or password';
+const failureOf = (error: unknown): Message => {
+	const connection = connectionFailureOf(error);
+	if (connection) {
+		return connection;
+	}
+	if ((error as AxiosError).response?.status === 429) {
+		return MESSAGES.limited as Message;
+	}
+	// 401, and 400 for what cannot be a password: never more than that
+	return MESSAGES.invalid as Message;
+};
 
-		if (e instanceof AxiosError) {
-			if (e.response && e.response.status) {
-				message = e.response.data.message;
-			}
-		}
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			textColor: 'secondary',
-			icon: ionWarning,
-			message: message,
-		});
+// Back where the user was going, when it is a page of Tower
+const proceed = async () => {
+	navigationSt.allowNavigation();
+	const destination = internalPath(navigationSt.getDestination);
+	navigationSt.setDestination('');
+	await router.push(destination ?? { name: 'Configuration' });
+};
 
-		loading.value = false;
-
+const signIn = async () => {
+	if (signingIn.value) {
+		return;
+	}
+	usernameError.value = username.value === '' ? 'Enter your username' : '';
+	passwordError.value = password.value === '' ? 'Enter your password' : '';
+	if (usernameError.value) {
+		usernameField.value?.focus();
+		return;
+	}
+	if (passwordError.value) {
+		passwordField.value?.focus();
 		return;
 	}
 
-	navigationSt.allowNavigation();
-	if (!navigationSt.getDestination) {
-		await router.push({ name: 'Configuration' });
-	} else {
-		await router.push(navigationSt.getDestination);
-	}
+	signingIn.value = true;
+	message.value = null;
+	try {
+		// Sent as typed: neither name nor password is trimmed
+		const response = await towerAxios.post('/members/login?include=user', {
+			username: username.value,
+			password: password.value,
+		});
+		const user = response.data.user;
+		const name = user.display ? user.display : user.username;
 
-	loading.value = false;
+		if (user.newUser) {
+			userSt.setUserDetails(name, [], user.type === 'ldap');
+			navigationSt.allowNavigation();
+			await router.push({ name: 'ChangePassword' });
+			return;
+		}
+
+		const roles = await towerAxios.get('/members/getUserRoles');
+		userSt.setUserDetails(name, roles.data, user.type === 'ldap');
+		await proceed();
+	} catch (error) {
+		// Compared before it is stored: the ref holds a reactive copy
+		const failure = failureOf(error);
+		message.value = failure;
+		if (failure === MESSAGES.invalid || failure === MESSAGES.limited) {
+			password.value = '';
+			passwordField.value?.hide();
+			await nextTick();
+			passwordField.value?.focus();
+		}
+	} finally {
+		signingIn.value = false;
+	}
 };
 
 /**
- * Redirects user to SSO login page.
- * Uses different URLs based on development or production environment.
+ * Signing in with a provider leaves Tower for it
  */
-const redirectToSSO = () => {
-	if (process.env.NODE_ENV === 'development') {
-		location.href = 'http://localhost:3000/sso/login';
-	} else {
-		location.href = '/sso/login';
-	}
+const redirectToSSO = (provider: string) => {
+	const path = providerDetails[provider]?.path ?? '';
+	location.href =
+		process.env.NODE_ENV === 'development'
+			? `http://localhost:3000${path}`
+			: path;
 };
-
-/**
- * Watches for route changes and reinitializes the login page
- * by calling the mounted method when the route changes
- */
-watch(
-	() => router.currentRoute,
-	async () => {
-		await mounted();
-	},
-	{
-		immediate: true,
-	},
-);
 </script>

@@ -1,3 +1,4 @@
+import { useTestKeys } from './testKeys';
 import { model } from 'mongoose';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
 import {
@@ -52,7 +53,11 @@ describe('restrictions of models', () => {
     service.maxConfiguration = { aggregate };
     service.maxConstantVariable = { aggregate };
 
-    await service.findVariable(['configuration.view'], 'x', false, false);
+    await service.findVariable(['configuration.view'], {
+      target: 'name',
+      match: 'exact',
+      text: 'x',
+    });
 
     expect(aggregate).toHaveBeenCalledTimes(2);
     for (const [pipeline] of aggregate.mock.calls) {
@@ -119,13 +124,16 @@ describe('session of the UI', () => {
       {} as any,
     );
     const cookie = jest.fn();
+    const setHeader = jest.fn();
     const output = await controller.login(
       { username: 'a', password: 'b' },
       'ip',
       { headers, secure: false } as any,
-      { cookie } as any,
+      { cookie, setHeader } as any,
     );
     expect(cookie).toHaveBeenCalledTimes(ui ? 1 : 0);
+    // Never cached, with the token or without it
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(output.id).toBe(ui ? undefined : 'tok');
   });
 
@@ -134,7 +142,7 @@ describe('session of the UI', () => {
     [{ blocked: true }, false],
     [{ temporaryBlocked: true }, false],
   ])('of a user %p is accepted: %s', async (user, accepted) => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     process.env.TOKEN_HEADERS = '[]';
     const guard = new TowerAuthGuard(
       { create: jest.fn() } as any,

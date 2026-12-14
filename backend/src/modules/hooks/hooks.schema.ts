@@ -16,14 +16,22 @@ export class HookObject {
 
   @Prop({ required: true, type: [] })
   headers: HookObjectHeader[];
+
+  // nonSensitive (default): variables of sensitive types are left out
+  @Prop({ required: false })
+  payload?: 'nonSensitive' | 'all';
 }
 
 class HookObjectHeader {
   @Prop({ required: true })
   name: string;
 
+  // Encrypted when sensitive
   @Prop()
   value: string;
+
+  @Prop({ required: false })
+  sensitive?: boolean;
 }
 
 export type HookDocument = HydratedDocument<Hook>;

@@ -17,46 +17,29 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col tw-justify-between tw-h-full tw-max-h-full">
-		<div class="tw-flex tw-items-center">
-			<base-toolbar
-				class="tw-flex-grow"
-				@update:baseModels="onBaseModelChange"
-			/>
-			<div>
-				<q-btn
-					:disable="
-						basesCount !== Object.keys(baseModelComputed).length ||
-						archiveConfigs.length > 3
-					"
-					flat
-					icon="sym_o_add"
-					@click="addArchiveConfig"
-				></q-btn>
-			</div>
-		</div>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
+	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
+		<h1>Archive</h1>
+		<p class="tower-page-description tw:flex-none">
+			Compare saved versions of up to four configurations, side by side.
+		</p>
+		<comparison-navigator
+			:count="archiveConfigs.length"
+			class="tw:flex-none"
+			@add="addArchiveConfig"
+		/>
+		<section aria-label="Comparison" class="tower-data-card">
 			<search-toolbar
 				v-if="archiveConfigs.length > 0"
 				v-model:filter="filter"
 				v-model:showDiff="showDiff"
 				:export-enabled="false"
 				:import-enabled="false"
-				class="tw-mt-3"
+				:show-title="false"
+				class="tower-data-card__header"
+				filter-label="Filter variables"
 				title="Archive"
 			></search-toolbar>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<div
-				v-if="archiveConfigs.length > 0"
-				class="tw-mt-3 tw-flex-1 tw-max-h-full tw-overflow-auto"
-			>
+			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
 				<compare-table
 					:configs="archiveConfigs"
 					:filter="filter"
@@ -67,29 +50,22 @@
 					@versionChanged="versionChanged"
 				></compare-table>
 			</div>
-			<div v-else class="tw-h-full tw-flex-1 tw-flex tw-justify-center">
-				<div
-					class="tw-self-center tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-				>
-					<div>
-						Select configuration bases above and click the '+' button to view
-						archive history and compare different versions
-						<div class="tw-text-center tw-text-xs tw-text-gray-500">
-							Tip: You can add up to four different configurations at the same
-							time
-						</div>
-					</div>
-				</div>
-			</div>
-		</transition>
+			<empty-state
+				v-else
+				icon="sym_o_compare_arrows"
+				text="Select configurations to compare their saved versions: up to four, each at the version you choose."
+				title="No configurations selected"
+			/>
+		</section>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import BaseToolbar from 'components/bases/baseToolbar.vue';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
+import ComparisonNavigator, {
+	ComparisonPath,
+} from 'components/navigator/comparisonNavigator.vue';
+import EmptyState from 'components/basic/emptyState.vue';
 import { computed, Ref, ref } from 'vue';
-import { basesStore } from 'stores/bases';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
 import CompareTable from 'components/basic/compareTable.vue';
@@ -101,19 +77,15 @@ import {
 import { valueExists } from 'components/constantVariables/constantVariable';
 import { useQuasar } from 'quasar';
 import { Configuration } from 'components/configuration/configuration';
-import { Base } from 'components/bases/base';
 
 //====================================================
 // Const
 //====================================================
-const baseSt = basesStore();
 const $q = useQuasar();
 
 //====================================================
 // Data
 //====================================================
-const currentBaseModels: Ref<Array<ConfigurationModel>> = ref([]);
-
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
 
 const filter = ref('');
@@ -123,63 +95,25 @@ const showDiff = ref(true);
 // Methods
 //====================================================
 /**
- * A callback function that is triggered when the base model changes.
- *
- * @param {Array<ConfigurationModel>} value - The new array of configuration models.
+ * Adds the configuration selected to the comparison, with its last versions
+ * (20 at first). The entry keeps which configuration it is, so the selection
+ * can change afterwards.
  */
-const onBaseModelChange = (value: Array<ConfigurationModel>) => {
-	currentBaseModels.value = value;
-};
-
-/**
- * Adds a new archive configuration to the `archiveConfigs` array.
- * The function checks if the number of bases matches the currently computed base model count.
- * If it does, it constructs a filter and retrieves configurations from the server. The retrieved configurations
- * are then processed and added to the archive. If an error occurs during the process, or if the configuration does not exist,
- * an error notification is displayed, and the configuration is removed from the array.
- *
- * The function performs the following steps:
- * - Verifies if the `basesCount` matches the length of `baseModelComputed`.
- * - Constructs a filter object for fetching configuration data.
- * - Iterates over `allBases` and `currentBaseModels` to update filter conditions and create a path string.
- * - Adds a loading configuration object to `archiveConfigs` with an ID, path, and loading status.
- * - Fetches configuration data from the server using `towerAxios`.
- * - Processes the response data and updates the corresponding configuration in `archiveConfigs`.
- * - Displays error notifications and cleans up data if the process fails or no configuration exists.
- *
- * The function does not return any value.
- */
-const addArchiveConfig = async () => {
-	if (basesCount.value !== Object.keys(baseModelComputed.value).length) {
-		return;
-	}
-
+const addArchiveConfig = async (selected: ComparisonPath) => {
 	const rowsLimit = 20;
 
 	const filter: any = {
 		order: 'version DESC',
 		include: ['member'],
-		where: {},
+		where: selected.where,
 		limit: rowsLimit,
 	};
-
-	allBases.value.forEach((el) => {
-		filter.where[el.name] = { $eq: null };
-	});
-
-	let pathArray: Array<string> = [];
-
-	currentBaseModels.value.forEach((el) => {
-		if (el && el.name !== '__NONE__') {
-			filter.where[el.base] = el.name;
-			pathArray.push(el.name);
-		}
-	});
 
 	archiveConfigs.value.push({
 		id: Math.random().toString(),
 		loading: true,
-		path: pathArray.join(' / '),
+		path: selected.text,
+		where: selected.where,
 	});
 
 	const place = archiveConfigs.value.length - 1;
@@ -215,7 +149,6 @@ const addArchiveConfig = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: "Configuration doesn't exist",
 			});
@@ -226,7 +159,6 @@ const addArchiveConfig = async () => {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting configuration data',
 		});
@@ -279,20 +211,12 @@ const versionChanged = async (data: VersionChangeEvent) => {
 
 			const filter: any = {
 				include: ['member'],
+				// The entry's own configuration, not what is selected now
 				where: {
+					...archiveConfigs.value[configIndex].where,
 					version: data.version + 1,
 				},
 			};
-
-			allBases.value.forEach((el) => {
-				filter.where[el.name] = { $eq: null };
-			});
-
-			currentBaseModels.value.forEach((el) => {
-				if (el && el.name !== '__NONE__') {
-					filter.where[el.base] = el.name;
-				}
-			});
 
 			try {
 				const response = await towerAxios.get(
@@ -311,7 +235,6 @@ const versionChanged = async (data: VersionChangeEvent) => {
 					$q.notify({
 						color: 'negative',
 						position: 'top',
-						textColor: 'secondary',
 						icon: 'sym_o_error',
 						message: "Configuration doesn't exist",
 					});
@@ -320,7 +243,6 @@ const versionChanged = async (data: VersionChangeEvent) => {
 				$q.notify({
 					color: 'negative',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_error',
 					message: 'Error collecting configuration data',
 				});
@@ -365,77 +287,6 @@ const switchPlaces = (data: SwitchPlacesEvent) => {
 //====================================================
 // Computed
 //====================================================
-/**
- * A computed property that generates an object mapping base model identifiers to their corresponding names.
- *
- * The property observes the `currentBaseModels` value and responds reactively to changes. It iterates over the
- * `currentBaseModels` collection, and for each item with a defined `base` property, it adds an entry to the
- * resulting object where the `base` value acts as the key and the `name` value acts as the value.
- *
- * @constant {import('vue').ComputedRef<Object>} baseModelComputed
- *    A Vue computed reference representing the constructed base model mapping.
- *
- * Returns:
- * - An empty object if no `currentBaseModels` are available.
- * - A mapping object if `currentBaseModels` contains entries with valid `base` values.
- */
-const baseModelComputed = computed(() => {
-	if (!currentBaseModels.value) {
-		return {};
-	}
-
-	const baseModel: any = {};
-
-	currentBaseModels.value.forEach((el) => {
-		if (el?.base) {
-			baseModel[el.base] = el.name;
-		}
-	});
-
-	return baseModel;
-});
-
-/**
- * A computed property representing the count of bases, optionally filtered by a template
- * if template support is enabled in the current base model. The count is dynamically
- * determined based on the current state of the application.
- *
- * This property performs the following logic:
- * - If the first base model in `currentBaseModels` exists and has `templateEnabled` set to `true`:
- *   - It filters the `baseSt.getBases` array based on the presence of corresponding templates
- *     defined in the current base model.
- *   - The count is then set to the length of the filtered array.
- * - Otherwise, the count simply reflects the total number of bases in `baseSt.getBases`.
- *
- * @type {number}
- */
-const basesCount = computed(() => {
-	if (currentBaseModels.value[0]) {
-		const baseModel = currentBaseModels.value[0] as ConfigurationModel;
-		if (baseModel.options.templateEnabled) {
-			const all: Array<Base> = [];
-			for (let i = 0; i < baseSt.getBases.length; i++) {
-				if (baseModel.template && baseModel.template[i] && baseSt.getBases[i]) {
-					all.push(baseSt.getBases[i] as Base);
-				}
-			}
-
-			return all.length;
-		}
-	}
-
-	return baseSt.getBases.length;
-});
-
-/**
- * A computed property that retrieves all bases using the `baseSt.getBases` function.
- * It dynamically computes and returns the updated list of bases whenever
- * the underlying state or dependencies change.
- *
- * @constant {ComputedRef<*>} allBases
- */
-const allBases = computed(() => baseSt.getBases);
-
 /**
  * A computed variable that generates a sorted array of unique variable names
  * extracted from the `archiveConfigs` data structure based on specific conditions.

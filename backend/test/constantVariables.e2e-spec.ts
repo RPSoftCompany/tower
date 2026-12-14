@@ -8,6 +8,8 @@ import { ConfigurationsModule } from '../src/modules/configurations/configuratio
 import { BaseConfigurationsService } from '../src/modules/base-configurations/base-configurations.service';
 import { ConfigurationModelsService } from '../src/modules/configuration-models/configuration-models.service';
 import { ConstantVariablesService } from '../src/modules/constant-variables/constant-variables.service';
+import { getConnectionToken } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
 
 describe('Constant Variables (e2e)', () => {
   const HOST = process.env.HOST ? process.env.HOST : 'localhost';
@@ -51,6 +53,12 @@ describe('Constant Variables (e2e)', () => {
     constantVariablesService = all.module.get<ConstantVariablesService>(
       ConstantVariablesService,
     );
+
+    // Saves are based on a version: start without those of an earlier run
+    const db = all.module.get<Connection>(getConnectionToken());
+    for (const name of ['constantVariable', 'maxConstantVariable']) {
+      await db.collection(name).deleteMany({ Project: 'Project' });
+    }
 
     await baseConfigurationService.create({
       name: 'Project',
@@ -191,6 +199,7 @@ describe('Constant Variables (e2e)', () => {
       await axios.post(
         `${axiosHost}/constantVariables`,
         {
+          basedOnVersion: 0,
           variables: [
             {
               name: 'string',
@@ -214,6 +223,7 @@ describe('Constant Variables (e2e)', () => {
     const response = await axios.post(
       `${axiosHost}/constantVariables`,
       {
+        basedOnVersion: 0,
         Project: 'Project',
         variables: [
           {

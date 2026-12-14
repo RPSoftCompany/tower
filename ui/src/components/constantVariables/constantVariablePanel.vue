@@ -17,276 +17,246 @@
   -->
 
 <template>
-	<q-card
-		class="tw-bg-darkPage tw-text-secondary tw-flex tw-items-start tw-flex-col tw-justify-between tw-pt-2 tw-rounded tw-grow tw-overflow-hidden tw-max-h-full"
-		flat
-	>
-		<q-inner-loading :showing="loading">
-			<q-spinner-clock color="secondary" size="3em" />
-			<div class="tw-mt-3">Please wait, loading...</div>
-		</q-inner-loading>
-		<div
-			v-if="
-				(!constVariablesArchive || constVariablesArchive.length === 0) &&
-				!constVariables?.variables &&
-				!loading
-			"
-			class="tw-w-full tw-h-full tw-flex tw-justify-center tw-items-center"
+	<div class="tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full">
+		<q-card
+			class="tower-data-card__body tw:bg-workspace tw:text-ink tw:flex tw:items-start tw:flex-col tw:justify-between tw:grow tw:overflow-hidden tw:max-h-full"
+			flat
 		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
-				There aren't any constant variables in this configuration
-				<div
-					class="tw-text-center tw-text-xs tw-text-gray-500"
+			<q-inner-loading :showing="loading">
+				<q-spinner-clock color="secondary" size="3em" />
+				<div class="tw:mt-3">Please wait, loading...</div>
+			</q-inner-loading>
+			<conflict-notice
+				v-if="conflict"
+				:conflict="conflict"
+				:saving="loading"
+				class="tw:w-full tw:flex-none"
+				@keep-mine="saveConstantVariables(conflict.current)"
+				@load-theirs="loadNewerVersion"
+			/>
+			<new-constant-variable-panel
+				v-if="userCanModify && !loading && adding"
+				ref="newVariablePanel"
+				:existing-variable-names="constVariableNames"
+				class="tw:w-full tw:flex-none"
+				@addNewConstantVariable="addNewConstantVariable"
+				@close="adding = false"
+			/>
+			<empty-state
+				v-if="loadError && !loading"
+				error
+				icon="sym_o_error"
+				text="Nothing was changed. Check your connection and try again."
+				title="The constant variables could not be loaded"
+			>
+				<q-btn
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_refresh"
+					label="Try again"
+					@click="getConstantVariables"
+				/>
+			</empty-state>
+			<empty-state
+				v-else-if="isEmpty && !adding && !loading"
+				:text="
+					userCanModify
+						? 'Constant variables set here are added to, or override, every configuration below this level.'
+						: 'Nothing is set at this level, and you cannot add variables here.'
+				"
+				title="No constant variables yet"
+			>
+				<q-btn
 					v-if="userCanModify"
-				>
-					You can create one using the panel below
-				</div>
-			</div>
-		</div>
-		<div
-			v-if="
-				constVariablesArchive && constVariablesArchive.length > 0 && !loading
-			"
-			:class="{
-				'tw-grid-cols-5': constVariablesArchive.length > 0,
-				'tw-grid-cols-2': constVariablesArchive.length === 0,
-			}"
-			class="tw-grid tw-w-full tw-gap-3 tw-justify-items-stretch tw-text-sm tw-font-semibold tw-max-h-full"
-		>
-			<div class="tw-text-center tw-w-full">Name</div>
-			<div
-				v-if="constVariablesArchive.length > 0"
-				class="tw-flex tw-col-span-2"
-			>
-				<q-btn
-					:disable="version <= 0 || loading"
-					class="tw-flex-none"
+					class="tw:bg-action"
 					flat
-					icon="sym_o_first_page"
-					padding="sm"
-					@click="version = 0"
-				>
-					<q-tooltip :delay="400" v-if="version > 0"
-						>Go to the first version
-					</q-tooltip>
-				</q-btn>
-				<q-btn
-					:disable="version <= 0 || loading"
-					class="tw-flex-none"
-					flat
-					icon="sym_o_chevron_left"
-					padding="sm"
-					@click="version--"
-				>
-					<q-tooltip :delay="400" v-if="version > 0">
-						Go to the {{ previousVersionAsOrdinal }} version
-					</q-tooltip>
-				</q-btn>
-				<div class="tw-grow tw-flex tw-justify-center">
-					<div class="tw-mr-3">
-						<div>
-							Version #{{ version + 1 }}, created
-							{{ currentVersionDate }}
-						</div>
-						<div
-							class="tw-text-center tw-text-gray-600 tw-font-light tw-text-xs"
-						>
-							created by
-							<span class="tw-font-medium">{{ currentVersionAuthor }}</span>
-						</div>
-					</div>
-					<div v-if="userCanModify" class="tw-flex tw-self-center">
-						<q-separator inset vertical />
-						<q-btn
-							:disable="!differentThanShownVersion"
-							flat
-							icon="sym_o_undo"
-							padding="sm"
-							@click="fullRevert"
-						>
-							<q-tooltip v-if="differentThanShownVersion" :delay="400"
-								>Revert to this version
-							</q-tooltip>
-						</q-btn>
-					</div>
-				</div>
-				<q-btn
-					:disable="version >= constVariablesArchive.length - 1 || loading"
-					class="tw-flex-none"
-					flat
-					icon="sym_o_chevron_right"
-					padding="sm"
-					@click="version++"
-				>
-					<q-tooltip
-						:delay="400"
-						v-if="version !== constVariablesArchive.length - 1"
-						>Go to the {{ nextVersionAsOrdinal }} version
-					</q-tooltip>
-				</q-btn>
-				<q-btn
-					:disable="version >= constVariablesArchive.length - 1"
-					flat
-					icon="sym_o_last_page"
-					padding="sm"
-					@click="version = constVariablesArchive.length - 1"
-				>
-					<q-tooltip
-						:delay="400"
-						v-if="version !== constVariablesArchive.length - 1"
-						>Go to the current version
-					</q-tooltip>
-				</q-btn>
-			</div>
-			<div
-				:class="{ 'tw-col-span-2': constVariablesArchive.length > 0 }"
-				class="tw-text-center tw-w-full"
-			>
-				Value
-			</div>
-		</div>
-		<div
-			v-if="!loading && constVariables?.variables"
-			class="tw-w-full tw-flex tw-grow tw-max-h-full tw-overflow-auto"
-		>
-			<q-intersection
-				v-if="
-					(!constVariablesWithCurrentArchive ||
-						constVariablesWithCurrentArchive.length === 0) &&
-					!loading
-				"
-				transition="fade"
-				class="tw-w-full tw-flex tw-justify-center tw-items-stretch tw-my-auto"
-			>
-				<div>
-					<div
-						class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-						v-if="version === constVariablesArchive.length - 1"
-					>
-						There are no constant variables in this configuration
-						<div
-							class="tw-text-center tw-text-xs tw-text-gray-500"
-							v-if="userCanModify"
-						>
-							You can create one using the panel below
-						</div>
-					</div>
-					<div
-						class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400"
-						v-else
-					>
-						There are no constant variables in this version or the latest
-						configuration
-						<div
-							class="tw-text-center tw-text-xs tw-text-gray-500"
-							v-if="userCanModify"
-						>
-							There is no existing data set that can be used for comparison.
-						</div>
-					</div>
-				</div>
-			</q-intersection>
-			<div
-				:class="{ 'tw-col-span-2': constVariablesArchive.length > 0 }"
-				class="tw-flex-1 tw-overflow-auto tw-max-h-full"
-			>
-				<q-intersection
-					v-for="constVar of constVariablesWithCurrentArchive"
-					:key="constVar.name"
-					once
-					class="tower-configuration-row"
-					transition="fade"
-				>
-					<constant-variable-row
-						v-model:add-if-absent="constVar.addIfAbsent"
-						v-model:forced="constVar.forced"
-						v-model:type="constVar.type"
-						v-model:value="constVar.value"
-						v-model:value-key="constVar.valueKey"
-						:current-archive="constVariableArchiveVersion(constVar.name)"
-						:current-version="
-							constVariableArchiveVersion(
-								constVar.name,
-								constVariablesArchive.length - 1,
-							)
-						"
-						:deleted="constVar.deleted"
-						:disable="!userCanModify"
-						:grid="constVariablesArchive.length > 0 ? 3 : 2"
-						:is-new="constVar.isNew"
-						:name="constVar.name"
-						:showDiff="showDiff"
-						@addVariable="addNewConstantVariable"
-						@removeVariable="removeConstantVariable"
-					/>
-				</q-intersection>
-			</div>
-			<div
-				v-if="
-					constVariablesWithCurrentArchive.length === 0 &&
-					filter &&
-					constVariables?.variables.length > 0
-				"
-				class="tw-w-full tw-h-full tw-flex tw-justify-center tw-items-center"
-			>
-				<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
-					All variables have been filtered out
-					<div class="tw-text-center tw-text-xs tw-text-gray-500">
-						Please update your filter in the panel above
-					</div>
-				</div>
-			</div>
-		</div>
-		<div v-if="userCanModify" class="tw-w-full">
-			<transition
-				enter-active-class="animated fadeIn"
-				leave-active-class="animated fadeOut"
-			>
-				<new-constant-variable-panel
-					v-if="!loading"
-					:existing-variable-names="constVariableNames"
-					@addNewConstantVariable="addNewConstantVariable"
+					icon="sym_o_add"
+					label="Add first variable"
+					@click="startAdding"
 				/>
-			</transition>
-			<transition
-				enter-active-class="animated fadeIn"
-				leave-active-class="animated fadeOut"
+			</empty-state>
+			<div
+				v-if="
+					constVariablesWithCurrentArchive.length > 0 && !loading && !loadError
+				"
+				class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
 			>
-				<save-panel
+				<div>Name</div>
+				<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+					<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
+					<div class="tw:pl-2.5 tw:flex-1">Value</div>
+					<div class="tower-row__flag">
+						Forced
+						<info-tip
+							label="Forced"
+							text="Replaces the value and type of this variable in every configuration below this level that defines it. Those configurations cannot change it."
+						/>
+					</div>
+					<div class="tower-row__flag">
+						Add if missing
+						<info-tip
+							label="Add if missing"
+							text="Adds this variable to every configuration below this level that does not define it. Configurations that define it keep their own value unless Forced is on."
+						/>
+					</div>
+					<div class="tower-row__actions">
+						<span class="sr-only">Actions</span>
+					</div>
+				</div>
+			</div>
+			<div
+				v-if="!loading && !loadError && constVariables?.variables"
+				class="tw:w-full tw:flex tw:grow tw:max-h-full tw:overflow-auto"
+			>
+				<empty-state
 					v-if="
-						(constVariables?.variables &&
-							constVariables?.variables.length > 0) ||
-						allDeleted
+						(!constVariablesWithCurrentArchive ||
+							constVariablesWithCurrentArchive.length === 0) &&
+						!loading &&
+						!filter &&
+						constVariablesArchive.length > 0
 					"
-					:save-enabled="isDifferent && !loading"
-					@saveClicked="saveConstantVariables"
-				/>
-			</transition>
-		</div>
-	</q-card>
+					text="Every constant variable was removed in the latest version. Earlier versions are in the history."
+					title="No constant variables in the latest version"
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_history"
+						label="Open history"
+						@click="toggleHistory"
+					/>
+				</empty-state>
+				<div class="tw:flex-1 tw:overflow-auto tw:max-h-full">
+					<q-intersection
+						v-for="constVar of constVariablesWithCurrentArchive"
+						:key="constVar.name"
+						:class="{ 'tower-row-highlight': highlighted === constVar.name }"
+						:data-variable="constVar.name"
+						once
+						class="tower-configuration-row"
+						transition="fade"
+					>
+						<constant-variable-row
+							v-model:add-if-absent="constVar.addIfAbsent"
+							v-model:forced="constVar.forced"
+							v-model:type="constVar.type"
+							v-model:value="constVar.value"
+							v-model:value-key="constVar.valueKey"
+							:current-archive="
+								constVariableArchiveVersion(constVar.name, latestIndex)
+							"
+							:current-version="
+								constVariableArchiveVersion(constVar.name, latestIndex)
+							"
+							:deleted="constVar.deleted"
+							:disable="!userCanModify"
+							:grid="2"
+							:is-new="constVar.isNew"
+							:name="constVar.name"
+							:source="constVar.source"
+							:value-state="constVar.valueState"
+							@addVariable="addNewConstantVariable"
+							@removeVariable="removeConstantVariable"
+						/>
+					</q-intersection>
+				</div>
+				<empty-state
+					v-if="
+						constVariablesWithCurrentArchive.length === 0 &&
+						filter &&
+						constVariables?.variables.length > 0
+					"
+					:title="`No variables match “${filter}”`"
+					icon="sym_o_search_off"
+					text="Try another filter, or clear it to see every variable."
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						label="Clear filter"
+						@click="emit('clearFilter')"
+					/>
+				</empty-state>
+			</div>
+			<div v-if="userCanModify" class="tw:w-full">
+				<transition
+					enter-active-class="animated fadeIn"
+					leave-active-class="animated fadeOut"
+				>
+					<save-panel
+						v-if="
+							(constVariables?.variables &&
+								constVariables?.variables.length > 0) ||
+							allDeleted
+						"
+						:blocked-text="blockedText"
+						:save-enabled="isDifferent && !loading && !blockedText"
+						@saveClicked="saveConstantVariables"
+					/>
+				</transition>
+			</div>
+		</q-card>
+		<history-panel
+			v-if="historyOpen"
+			v-model="version"
+			:can-modify="userCanModify"
+			:current-variables="constVariables?.variables ?? []"
+			:flags="[
+				{ key: 'forced', label: 'forced' },
+				{ key: 'addIfAbsent', label: 'add if missing' },
+			]"
+			:loading="historyLoading"
+			:error="historyError"
+			:restorable="differentThanShownVersion"
+			:versions="constVariablesArchive"
+			class="tw:flex-none"
+			:context-label="contextLabel"
+			:unsaved="isDifferent"
+			@close="historyOpen = false"
+			@locate="locateVariable"
+			@retry="loadVersion(version)"
+			@restore="fullRevert"
+		/>
+	</div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeMount, Ref, ref, watch } from 'vue';
+import {
+	keepsSaved,
+	passwordsBlockedText,
+	savedVariable,
+} from 'components/configuration/passwords';
+import { computed, nextTick, onBeforeMount, Ref, ref, watch } from 'vue';
 import { towerAxios } from 'boot/axios';
 import { useQuasar } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { basesStore } from 'stores/bases';
 import ConstantVariableRow from 'components/constantVariables/constantVariableRow.vue';
 import {
+	ConfigurationVariableType,
 	ConstantVariable,
 	ConstantVariableValue,
 	ConstantVariableValueToDisplay,
 	valueAsString,
-	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import SavePanel from 'components/basic/savePanel.vue';
 import NewConstantVariablePanel from 'components/constantVariables/newConstantVariablePanel.vue';
-import { Import, ImportDetails } from 'components/models';
+import HistoryPanel from 'components/configuration/historyPanel.vue';
+import InfoTip from 'components/basic/infoTip.vue';
+import EmptyState from 'components/basic/emptyState.vue';
+import { Import } from 'components/models';
+import {
+	exportedFile,
+	importedVariables,
+	ImportError,
+} from 'components/configuration/variablesFile';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
 import { cloneDeep } from 'lodash';
-import { toOrdinal } from 'number-to-words';
+import { AxiosError } from 'axios';
+import ConflictNotice from 'components/configuration/conflictNotice.vue';
+import { changesBetween, Conflict } from 'components/configuration/conflict';
 
 //====================================================
 // Const
@@ -317,6 +287,8 @@ const props = withDefaults(defineProps<constantVariablePanelProps>(), {
 	showDiff: true,
 });
 
+const emit = defineEmits(['clearFilter']);
+
 //====================================================
 // Data
 //====================================================
@@ -324,8 +296,28 @@ const props = withDefaults(defineProps<constantVariablePanelProps>(), {
 const constVariables: Ref<ConstantVariable | null> = ref(null);
 /** Archive of past constant variable configurations */
 const constVariablesArchive: Ref<Array<ConstantVariable>> = ref([]);
+// A save refused because another version was saved meanwhile
+const conflict: Ref<Conflict | null> = ref(null);
+// The filter of the latest load, to read the newer version of a conflict
+let latestFilter: any = {};
 /** Loading state indicator */
 const loading = ref(false);
+// The first load ended, with the variables or with an error
+const loaded = ref(false);
+
+// The form adding a variable is open
+const adding = ref(false);
+
+// The history panel is open, and an earlier version is being loaded in it
+const historyOpen = ref(false);
+const historyLoading = ref(false);
+const historyError = ref(false);
+
+// The last attempt to load the constant variables failed
+const loadError = ref(false);
+const newVariablePanel: Ref<InstanceType<
+	typeof NewConstantVariablePanel
+> | null> = ref(null);
 /** Currently displayed version index */
 
 const version = ref(-1);
@@ -341,18 +333,10 @@ onBeforeMount(async () => {
 // Computed
 //====================================================
 /**
- * Returns formatted date string for the currently selected version
- * @returns {string} Localized date string or empty string if no version selected
+ * Index of the latest saved version, which the table is compared with
  */
-const currentVersionDate = computed(() => {
-	if (version.value >= 0 && constVariablesArchive.value[version.value]) {
-		const date = new Date(
-			constVariablesArchive.value[version.value]?.effectiveDate ?? 0,
-		);
-		return date.toLocaleString();
-	}
-
-	return '';
+const latestIndex = computed(() => {
+	return constVariablesArchive.value.length - 1;
 });
 
 /**
@@ -367,18 +351,6 @@ const allDeleted = computed(() => {
 	}
 
 	return false;
-});
-
-/**
- * Returns username of the author who created the current version
- * @returns {string} Username of version author or empty string if not available
- */
-const currentVersionAuthor = computed(() => {
-	if (version.value >= 0 && constVariablesArchive.value[version.value]) {
-		return constVariablesArchive.value[version.value]?.createdBy?.username;
-	}
-
-	return '';
 });
 
 /**
@@ -405,6 +377,12 @@ const differentThanShownVersion = computed(() => {
 	return isDifferentThan(version.value);
 });
 
+// Why saving is not possible now: passwords whose saved value cannot be
+// decrypted and was not replaced
+const blockedText = computed(() =>
+	passwordsBlockedText(constVariables.value?.variables ?? []),
+);
+
 /**
  * Returns array of all variable names in current configuration
  * @returns {Array<string>} Array of variable names
@@ -425,7 +403,7 @@ const constVariableNames = computed(() => {
  * Combines current variables with an archived version and applies filtering
  * @returns {Array<ConstantVariableValueToDisplay>} Filtered and sorted array of variables
  */
-const constVariablesWithCurrentArchive = computed(() => {
+const allRows = computed(() => {
 	let array: Array<ConstantVariableValueToDisplay> = [];
 
 	if (constVariables.value?.variables) {
@@ -434,10 +412,10 @@ const constVariablesWithCurrentArchive = computed(() => {
 
 	if (
 		constVariablesArchive.value.length > 0 &&
-		constVariablesArchive.value[version.value] &&
-		constVariablesArchive.value[version.value]?.variables
+		constVariablesArchive.value[latestIndex.value] &&
+		constVariablesArchive.value[latestIndex.value]?.variables
 	) {
-		constVariablesArchive.value[version.value]?.variables.forEach(
+		constVariablesArchive.value[latestIndex.value]?.variables.forEach(
 			(archiveEl) => {
 				const exists = array.some((currentEl) => {
 					return archiveEl.name === currentEl.name;
@@ -451,6 +429,8 @@ const constVariablesWithCurrentArchive = computed(() => {
 						type: archiveEl.type,
 						value: archiveEl.value,
 						valueKey: archiveEl.valueKey,
+						source: archiveEl.source,
+						valueState: archiveEl.valueState,
 						deleted: true,
 					});
 				}
@@ -461,6 +441,15 @@ const constVariablesWithCurrentArchive = computed(() => {
 	array.sort((a, b) => {
 		return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 	});
+
+	return array;
+});
+
+/**
+ * The rows matching the filter
+ */
+const constVariablesWithCurrentArchive = computed(() => {
+	let array = allRows.value;
 
 	if (props.filter) {
 		const lowerFilter = props.filter.toLocaleLowerCase('en-US');
@@ -496,35 +485,6 @@ const importEnabled = computed(() => {
 	);
 });
 
-/**
- * A computed property that converts the current version value into its ordinal representation.
- *
- * This property utilizes the reactive `version` state and transforms its value by applying
- * the `toOrdinal` function, which formats a number into its corresponding ordinal form
- * (e.g., 1 to "1st", 2 to "2nd", 3 to "3rd"). It will automatically update when the value
- * of `version` changes.
- *
- * @type {ComputedRef<string>} The ordinal representation of the current version.
- */
-const previousVersionAsOrdinal = computed(() => {
-	return toOrdinal(version.value);
-});
-
-/**
- * A computed variable that determines the next version number as an ordinal string.
- * The value is derived by adding 2 to the current version and converting it to an ordinal format.
- *
- * Dependencies:
- * - `version.value`: Current version number, used as the base for calculation.
- * - `toOrdinal`: A utility function that converts numeric values into their ordinal string representation (e.g., 3 becomes "3rd").
- *
- * Returns:
- * - {string} The next version number incremented by 2, formatted as an ordinal string.
- */
-const nextVersionAsOrdinal = computed(() => {
-	return toOrdinal(version.value + 2);
-});
-
 //====================================================
 // Methods
 //====================================================
@@ -534,6 +494,9 @@ const nextVersionAsOrdinal = computed(() => {
  * @throws Will display error notification if request fails
  */
 const getConstantVariables = async () => {
+	adding.value = false;
+	loadError.value = false;
+	historyOpen.value = false;
 	version.value = -1;
 	constVariables.value = null;
 	constVariablesArchive.value = [];
@@ -564,6 +527,7 @@ const getConstantVariables = async () => {
 		}
 	});
 
+	latestFilter = filter;
 	try {
 		const response = await towerAxios.get(
 			`constantVariables?filter=${JSON.stringify(filter, null, '')}`,
@@ -599,16 +563,11 @@ const getConstantVariables = async () => {
 			}
 		}
 	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			textColor: 'secondary',
-			icon: 'sym_o_error',
-			message: 'Error collecting constant variable data',
-		});
+		loadError.value = true;
 	}
 
 	loading.value = false;
+	loaded.value = true;
 };
 
 /**
@@ -618,7 +577,7 @@ const getConstantVariables = async () => {
  * @returns {ConstantVariableValue | undefined} Variable configuration if found
  */
 const constVariableArchiveVersion = (variableName: string, ver?: number) => {
-	ver = ver || version.value;
+	ver = ver ?? version.value;
 	if (
 		ver < 0 ||
 		!constVariablesArchive.value[ver] ||
@@ -674,23 +633,35 @@ const addNewConstantVariable = (variable: ConstantVariableValueToDisplay) => {
  * Saves current configuration to the server
  * @throws Will display error notification if save fails
  */
-const saveConstantVariables = async () => {
+const saveConstantVariables = async (basedOn?: unknown): Promise<boolean> => {
+	// The version the draft is based on: the latest loaded, unless the user
+	// chose to save over a newer one. The backend refuses a stale one with 409.
+	const basedOnVersion =
+		typeof basedOn === 'number'
+			? basedOn
+			: (constVariablesArchive.value[latestIndex.value]?.version ?? 0);
 	loading.value = true;
+	let saved = false;
 
 	if (constVariables.value) {
 		const full: any = {
 			variables: [],
+			basedOnVersion,
 		};
 
+		// Passwords: a new value, or the saved one kept
 		constVariables.value.variables.forEach((el) => {
-			full.variables.push({
-				name: el.name,
-				type: el.type,
-				value: el.value,
-				valueKey: el.valueKey,
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
+			full.variables.push(
+				savedVariable({
+					name: el.name,
+					type: el.type,
+					value: el.value,
+					valueKey: el.valueKey,
+					addIfAbsent: el.addIfAbsent,
+					forced: el.forced,
+					source: el.source,
+				}),
+			);
 		});
 
 		baseSt.getBases.forEach((el) => {
@@ -702,130 +673,141 @@ const saveConstantVariables = async () => {
 		try {
 			const response = await towerAxios.post('constantVariables', full);
 			if (response.status === 201) {
+				saved = true;
+				conflict.value = null;
 				await getConstantVariables();
 
 				$q.notify({
 					color: 'positive',
 					position: 'top',
-					textColor: 'secondary',
 					icon: 'sym_o_check',
 					message: 'Constant variables saved correctly',
 				});
 			}
 		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				textColor: 'secondary',
-				icon: 'sym_o_error',
-				message: 'Error saving constant variables',
-			});
+			if (e instanceof AxiosError && e.response?.status === 409) {
+				await showConflict(
+					basedOnVersion,
+					Number(e.response.data?.currentVersion),
+				);
+			} else {
+				const detail =
+					e instanceof AxiosError && e.response?.status === 403
+						? `: ${e.response.data?.message}`
+						: '';
+				$q.notify({
+					color: 'negative',
+					position: 'top',
+					icon: 'sym_o_error',
+					message: `Error saving constant variables${detail}`,
+				});
+			}
 		}
 	}
 
 	loading.value = false;
+	return saved;
 };
 
 /**
- * Exports current configuration as JSON string
- * @returns {string} JSON string of current configuration
+ * Shows what the newer version changed, compared with the version the draft
+ * is based on. The draft is kept.
  */
-const exportConfiguration = () => {
+const showConflict = async (basedOn: number, current: number) => {
+	const before =
+		constVariablesArchive.value[latestIndex.value]?.variables ?? [];
+	try {
+		const filter = { ...latestFilter, limit: 1 };
+		const response = await towerAxios.get(
+			`constantVariables?filter=${JSON.stringify(filter, null, '')}`,
+		);
+		const newer = response.data?.[0];
+		conflict.value = {
+			basedOn,
+			current: newer?.version ?? current,
+			changes: changesBetween(before as any, newer?.variables ?? []),
+		};
+	} catch {
+		conflict.value = { basedOn, current, changes: [], unknown: true };
+	}
+};
+
+// The user chose the newer version: the draft is dropped
+const loadNewerVersion = async () => {
+	conflict.value = null;
+	await getConstantVariables();
+};
+
+/**
+ * The variables of the editor, unsaved edits included, as a file without
+ * values of passwords (docs/import-export-4.0.md)
+ */
+const exportConfiguration = (models: Record<string, string>) => {
 	if (!constVariables.value?.variables) {
 		return;
 	}
 
-	const exportDetails = exportJSON();
-	return JSON.stringify(exportDetails);
+	return exportedFile(
+		'constantVariables',
+		models,
+		constVariablesArchive.value[latestIndex.value]?.version,
+		constVariables.value.variables,
+	);
 };
 
 /**
- * Creates export object from current configuration
- * @returns {ImportDetails} Object containing exportable configuration
+ * The saved version an export with passwords is made from: the latest
  */
-const exportJSON = () => {
-	const obj: ImportDetails = {
-		constantVariables: [],
-	};
-
-	constVariables.value?.variables.forEach((el) => {
-		if (obj.constantVariables) {
-			obj.constantVariables.push({
-				name: el.name,
-				type: el.type,
-				value: el.value,
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
-		}
-	});
-
-	return obj;
-};
+const savedVersionId = computed(
+	() => constVariablesArchive.value[latestIndex.value]?._id ?? '',
+);
 
 /**
- * Imports configuration from provided import details
- * @param {Import} importDetails - Import configuration data
- * @throws Will display error notification if import fails
+ * Reads a file for the editor: what it changes, and how to apply it once the
+ * user has seen that (undefined when it cannot be imported). Nothing is
+ * saved until the user saves.
+ *
+ * @param {Import} importDetails - The file read
  */
 const importConfiguration = (importDetails: Import) => {
-	let data = null;
+	let imported: ReturnType<typeof importedVariables>;
 	try {
-		data = JSON.parse(importDetails.fileData as string);
+		imported = importedVariables(
+			importDetails.fileData ?? '',
+			'constantVariables',
+			constVariables.value?.variables ?? [],
+			constVariablesArchive.value[latestIndex.value]?.variables ?? [],
+		);
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
-			message: 'Error importing configuration - invalid file data',
+			message: `Not imported: ${e instanceof ImportError ? e.message : 'the file cannot be read'}`,
 		});
-
 		return;
 	}
 
-	if (data) {
-		if (!data.constantVariables || data.constantVariables.length === 0) {
+	return {
+		summary: imported.summary,
+		apply: () => {
+			if (!constVariables.value) {
+				constVariables.value = {
+					effectiveDate: new Date(),
+					id: '',
+					variables: [],
+				};
+			}
+			constVariables.value.variables =
+				imported.variables as Array<ConstantVariableValue>;
+
 			$q.notify({
-				color: 'negative',
+				color: 'positive',
 				position: 'top',
-				textColor: 'secondary',
-				icon: 'sym_o_error',
-				message:
-					'Error importing constant variables - constant variables data not present',
+				message: 'Variables imported: review them and save',
 			});
-
-			return;
-		}
-		if (!constVariables.value) {
-			constVariables.value = {
-				effectiveDate: new Date(),
-				id: '',
-				variables: [],
-			};
-		}
-
-		const newVariables: Array<ConstantVariableValue> = [];
-
-		data.constantVariables.forEach((el: ConstantVariableValue) => {
-			newVariables.push({
-				name: el.name,
-				type: el.type,
-				value: valueConverter(el.value, el.type),
-				addIfAbsent: el.addIfAbsent,
-				forced: el.forced,
-			});
-		});
-
-		constVariables.value.variables = newVariables;
-
-		$q.notify({
-			color: 'positive',
-			position: 'top',
-			textColor: 'secondary',
-			message: 'Constant variables imported successfully',
-		});
-	}
+		},
+	};
 };
 
 /**
@@ -840,8 +822,12 @@ const fullRevert = () => {
 				name: el.name,
 				type: el.type,
 				value: el.value,
+				valueKey: el.valueKey,
 				forced: el.forced,
 				addIfAbsent: el.addIfAbsent,
+				// A password comes back with the value saved in that version
+				source: el.source,
+				valueState: el.valueState,
 			});
 		});
 	}
@@ -868,9 +854,7 @@ const isDifferentThan = (version?: number) => {
 	}
 
 	if (constVariablesArchive.value.length > 0) {
-		const currentVersion = version
-			? version
-			: constVariablesArchive.value.length - 1;
+		const currentVersion = version ?? constVariablesArchive.value.length - 1;
 		const currentVariables = constVariablesArchive.value[currentVersion];
 
 		if (!currentVariables || !currentVariables.variables) {
@@ -892,6 +876,19 @@ const isDifferentThan = (version?: number) => {
 			if (!local) {
 				return true;
 			} else {
+				if (
+					local.type === ConfigurationVariableType.PASSWORD &&
+					el.type === ConfigurationVariableType.PASSWORD &&
+					el.value === undefined
+				) {
+					// Values of passwords are not here: only whether the saved one
+					// of that version is kept
+					return (
+						!keepsSaved(local, el) ||
+						local.forced !== el.forced ||
+						local.addIfAbsent !== el.addIfAbsent
+					);
+				}
 				if (local.type === 'AWS SM') {
 					if (local.valueKey !== el.valueKey) {
 						return true;
@@ -913,10 +910,18 @@ const isDifferentThan = (version?: number) => {
 //====================================================
 // Watch
 //====================================================
-watch(() => props.configModel, getConstantVariables, {
-	immediate: false,
-	deep: true,
-});
+watch(
+	() => props.configModel,
+	() => {
+		// It was about other constant variables
+		conflict.value = null;
+		return getConstantVariables();
+	},
+	{
+		immediate: false,
+		deep: true,
+	},
+);
 
 watch(isDifferent, (current) => {
 	if (current && !loading.value) {
@@ -926,12 +931,13 @@ watch(isDifferent, (current) => {
 	}
 });
 
-watch(version, async (current) => {
+const loadVersion = async (current: number) => {
 	if (
 		constVariablesArchive.value[current] &&
 		!constVariablesArchive.value[current].variables
 	) {
-		loading.value = true;
+		historyLoading.value = true;
+		historyError.value = false;
 
 		const filter: any = {
 			include: ['member'],
@@ -961,25 +967,146 @@ watch(version, async (current) => {
 				}
 			}
 		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				textColor: 'secondary',
-				icon: 'sym_o_error',
-				message: 'Error collecting constant variable data',
-			});
+			historyError.value = true;
 		}
 
-		loading.value = false;
+		historyLoading.value = false;
 	}
-});
+};
+watch(version, loadVersion);
 
 //====================================================
 // Expose
 //====================================================
+/**
+ * There are no constant variables and no history yet
+ */
+const isEmpty = computed(() => {
+	return (
+		(!constVariablesArchive.value ||
+			constVariablesArchive.value.length === 0) &&
+		!constVariables.value?.variables?.length
+	);
+});
+
+/**
+ * Opens the form adding a variable and moves the focus to it
+ */
+const startAdding = () => {
+	adding.value = true;
+	nextTick(() => {
+		newVariablePanel.value?.focus();
+	});
+};
+
+/**
+ * Opens or closes the history, showing the latest version first
+ */
+const toggleHistory = () => {
+	historyOpen.value = !historyOpen.value;
+	if (historyOpen.value) {
+		version.value = latestIndex.value;
+	}
+};
+
+/**
+ * There is at least one saved version to show in the history
+ */
+const hasHistory = computed(() => {
+	return constVariablesArchive.value.length > 0;
+});
+
+/**
+ * Number, date and author of the latest saved version
+ */
+const versionSummary = computed(() => {
+	const latest = constVariablesArchive.value[latestIndex.value];
+	if (!latest) {
+		return null;
+	}
+
+	const by = latest.createdBy;
+	return {
+		version: latestIndex.value + 1,
+		date: latest.effectiveDate
+			? new Date(latest.effectiveDate).toLocaleString()
+			: '',
+		author: (by ? (by.type === 'ldap' ? by.display : by.username) : '') ?? '',
+	};
+});
+
+/**
+ * Number of variables shown and in all, without those being removed
+ */
+const variableCount = computed(() => {
+	return {
+		shown: constVariablesWithCurrentArchive.value.filter((el) => !el.deleted)
+			.length,
+		total: allRows.value.filter((el) => !el.deleted).length,
+	};
+});
+
+/**
+ * The values chosen, as text
+ */
+const contextLabel = computed(() => {
+	return props.configModel
+		.filter((el) => el && el.name !== '__NONE__')
+		.map((el) => el.name)
+		.join(' › ');
+});
+
+// A variable picked in the history, highlighted for a moment
+const highlighted = ref('');
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Scrolls the table to a variable and highlights it
+ */
+const locateVariable = async (name: string) => {
+	if (!constVariablesWithCurrentArchive.value.some((el) => el.name === name)) {
+		emit('clearFilter');
+		await nextTick();
+	}
+	await nextTick();
+
+	// The rows are drawn once the table is in view, a few frames after the
+	// variables load
+	let row: Element | null = null;
+	for (let frame = 0; frame < 60 && !row; frame++) {
+		row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
+		if (!row) {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		}
+	}
+	row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
+	highlighted.value = name;
+	clearTimeout(highlightTimer);
+	highlightTimer = setTimeout(() => {
+		highlighted.value = '';
+	}, 2500);
+	return !!row;
+};
+
+// Saving from the unsaved-changes dialog
+const canSaveNow = computed(() => isDifferent.value && !loading.value);
+
 defineExpose({
+	loaded,
+	locateVariable,
+	save: () => saveConstantVariables(),
+	canSaveNow,
+	startAdding,
+	variableCount,
+	loadError,
+	versionSummary,
+	toggleHistory,
+	historyOpen,
+	hasHistory,
 	importConfiguration,
 	exportConfiguration,
+	savedVersionId,
 	userCanModify,
 	importEnabled,
 });

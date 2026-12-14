@@ -2,7 +2,6 @@ import { forwardRef, Module } from '@nestjs/common';
 import { ConfigurationsService } from './configurations.service';
 import { ConfigurationsController } from './configurations.controller';
 import { MongooseModule } from '@nestjs/mongoose';
-import { V1, V1Schema } from '../v1/v1.schema';
 import { Configuration, ConfigurationSchema } from './configuration.schema';
 import { Role, RoleSchema } from '../roles/roles.schema';
 import {
@@ -21,6 +20,7 @@ import {
 } from '../constant-variables/constant-variables.schema';
 import { HooksModule } from '../hooks/hooks.module';
 import { ConnectionsModule } from '../connections/connections.module';
+import { ExecutionsModule } from '../executions/executions.module';
 import { V1Module } from '../v1/v1.module';
 import {
   maxConfiguration,
@@ -36,7 +36,6 @@ import {
     MongooseModule.forFeature([
       { name: Configuration.name, schema: ConfigurationSchema },
       { name: ConfigurationModel.name, schema: ConfigurationModelSchema },
-      { name: V1.name, schema: V1Schema },
       { name: Role.name, schema: RoleSchema },
       { name: BaseConfiguration.name, schema: BaseConfigurationSchema },
       { name: Promotion.name, schema: PromotionSchema },
@@ -47,6 +46,7 @@ import {
     ]),
     HooksModule,
     forwardRef(() => ConnectionsModule),
+    forwardRef(() => ExecutionsModule),
     forwardRef(() => V1Module),
   ],
   controllers: [ConfigurationsController],

@@ -17,95 +17,285 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-max-h-full tw-flex tw-flex-col">
-		<div>
-			<base-toolbar @update:baseModels="onBaseModelChange" />
-			<transition
-				enter-active-class="animated fadeIn"
-				leave-active-class="animated fadeOut"
-			>
-				<search-toolbar
-					v-if="!isCurrentBaseModelEmpty && currentBaseModel"
-					v-model:filter="filter"
-					v-model:showDiff="showDiff"
-					:exportEnabled="exportEnabled"
-					:importEnabled="importEnabled"
-					:title="
-						basesCount !== Object.keys(baseModelComputed).length
-							? 'Constant variables'
-							: 'Configuration'
-					"
-					class="tw-mt-3"
-					@exportClicked="exportConfiguration"
-					@importClicked="importConfiguration"
-				>
-					<template #beforeImport>
-						<q-btn
-							v-if="
-								promotionCandidates.length > 0 &&
-								basesCount !== Object.keys(baseModelComputed).length &&
-								currentBaseModel
-							"
-							color="transparent"
-							flat
-							icon="sym_o_stairs"
-							padding="sm"
-							text-color="secondary"
-							@click="showPromotionCandidatesDialog"
-						>
-							<q-tooltip>Promotion candidates</q-tooltip>
-						</q-btn>
+	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
+		<!-- Export with passwords: a file anyone can read the passwords from -->
+		<q-dialog v-model="exportDialog" persistent>
+			<q-card class="tw:w-120">
+				<q-card-section>
+					<div class="text-h6">Export with passwords?</div>
+				</q-card-section>
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div class="tw:text-negative">
+						The file will contain the passwords in plain text. Anyone who gets
+						it can read them.
+					</div>
+					<div>
+						It is made from the saved version: unsaved changes are not included.
+					</div>
+					<div class="tw:text-secondary">
+						The export is recorded in the audit log.
+					</div>
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						color="negative"
+						flat
+						label="Export with passwords"
+						@click="runExportWithPasswords"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+		<!-- What an import changes, before it replaces the variables -->
+		<q-dialog
+			:model-value="!!pendingImport"
+			persistent
+			@update:model-value="(open) => !open && (pendingImport = null)"
+		>
+			<q-card v-if="pendingImport" class="tw:w-120">
+				<q-card-section>
+					<div class="text-h6">Import variables?</div>
+				</q-card-section>
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>
+						From {{ pendingImport.summary.source }}. The variables in the table
+						are replaced; nothing is saved until you save.
+					</div>
+					<template v-for="group of importGroups" :key="group.label">
+						<div v-if="group.names.length > 0">
+							<strong>{{ group.label }} ({{ group.names.length }})</strong>:
+							{{ group.names.slice(0, 20).join(', ')
+							}}{{ group.names.length > 20 ? ', …' : '' }}
+						</div>
 					</template>
-				</search-toolbar>
-			</transition>
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						flat
+						label="Replace variables"
+						@click="applyImport"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+		<div>
+			<h1>{{ title }}</h1>
+			<p class="tower-page-description">{{ description }}</p>
+			<configuration-navigator
+				:open-label-of="openLabelOf"
+				:selection="selection"
+				@change="onPathChange"
+			>
+				<template #actions>
+					<pin-path-button v-if="shown" :path="shownPath" />
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_account_tree"
+						label="Browse hierarchy"
+						no-caps
+						@click="browsing = true"
+					/>
+					<find-path-button />
+				</template>
+				<template v-if="shown" #footer>
+					<!-- Flashes when what is shown changes -->
+					<span :key="contextKey" class="tower-flash tower-meta">
+						<template v-if="versionSummary">
+							<span class="tower-meta__version"
+								>Version #{{ versionSummary.version }}</span
+							>
+							<span v-if="versionSummary.date" class="tower-meta__item">
+								<q-icon aria-hidden="true" name="sym_o_history" />
+								{{ versionSummary.date }}
+							</span>
+							<span v-if="versionSummary.author" class="tower-meta__item">
+								<q-icon aria-hidden="true" name="sym_o_person" />
+								<span class="sr-only">by</span>
+								{{ versionSummary.author }}
+							</span>
+						</template>
+						<span v-else class="tower-meta__item">Not saved yet</span>
+					</span>
+				</template>
+			</configuration-navigator>
+			<hierarchy-browser
+				v-model="browsing"
+				:confirmation-of="confirmationOf"
+				:selection="selection"
+				@apply="onPathChange"
+			/>
 		</div>
 		<transition
 			enter-active-class="animated fadeIn"
 			leave-active-class="animated fadeOut"
 		>
-			<div
-				v-if="!isCurrentBaseModelEmpty"
-				class="tw-mt-3 tw-flex tw-flex-col tw-grow tw-overflow-auto"
-			>
+			<section v-if="shown" :aria-label="title" class="tower-data-card">
+				<search-toolbar
+					v-model:filter="filter"
+					:showDiffEnabled="false"
+					:exportEnabled="exportEnabled"
+					:exportWithPasswordsEnabled="!!savedVersionId"
+					:importEnabled="importEnabled"
+					:showTitle="false"
+					filter-label="Filter variables"
+					:title="title"
+					class="tower-data-card__header"
+					@exportClicked="exportConfiguration"
+					@exportWithPasswordsClicked="confirmExportWithPasswords"
+					@importClicked="importConfiguration"
+				>
+					<template #afterFilter>
+						<span
+							v-if="variableCount.total > 0"
+							aria-live="polite"
+							class="tower-filter-count"
+						>
+							{{
+								filter
+									? `${variableCount.shown} of ${variableCount.total}`
+									: variableCount.total
+							}}
+							{{ variableCount.total === 1 ? 'variable' : 'variables' }}
+						</span>
+						<q-btn
+							v-if="canAddVariables"
+							class="tw:bg-action"
+							flat
+							icon="sym_o_add"
+							label="Add variable"
+							@click="startAdding"
+						/>
+					</template>
+					<template #beforeImport>
+						<q-btn
+							v-if="hasHistory"
+							:aria-pressed="historyOpen"
+							:class="{ 'tower-btn-secondary--on': historyOpen }"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_history"
+							label="History"
+							@click="toggleHistory"
+						/>
+						<q-btn
+							v-if="hasHistory && configurationPanel"
+							:aria-pressed="deliveriesOpen"
+							:class="{ 'tower-btn-secondary--on': deliveriesOpen }"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_local_shipping"
+							label="Deliveries"
+							@click="toggleDeliveries"
+						/>
+						<q-btn
+							v-if="
+								promotionCandidates.length > 0 && shownKind === 'configuration'
+							"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_stairs"
+							label="Promotion candidates"
+							@click="showPromotionCandidatesDialog"
+						/>
+					</template>
+				</search-toolbar>
+				<!-- A new panel for each path: nothing loaded or edited for one
+				     path is shown under another -->
 				<constant-variable-panel
-					v-if="
-						basesCount !== Object.keys(baseModelComputed).length &&
-						currentBaseModel
-					"
+					v-if="shownKind === 'constants'"
+					:key="shownKey"
 					ref="constVariablePanel"
+					@clear-filter="filter = ''"
 					:config-model="currentBaseModels"
 					:filter="filter"
 					:showDiff="showDiff"
 				/>
 				<configuration-panel
-					v-else-if="currentBaseModel"
+					v-else
+					:key="shownKey"
 					ref="configurationPanel"
 					:config-model="currentBaseModels"
 					:filter="filter"
 					:showDiff="showDiff"
 					@update:promotion-candidates="setPromotionCandidates"
+					@clear-filter="filter = ''"
 				></configuration-panel>
+			</section>
+			<div v-else-if="modelsSt.loaded" class="tower-empty-hint">
+				<p class="tw:m-0">{{ hint }}</p>
+				<q-btn
+					v-if="draftDiffers && routeSegments.length > 0"
+					class="tower-btn-secondary tw:mt-3"
+					flat
+					:label="`Back to ${pathText(routeSegments)}`"
+					no-caps
+					@click="selection = routeSelection"
+				/>
 			</div>
 		</transition>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import BaseToolbar from 'components/bases/baseToolbar.vue';
+import FindPathButton from 'components/navigator/findPathButton.vue';
+import PinPathButton from 'components/navigator/pinPathButton.vue';
+import { PathValues, pathPreferencesStore } from 'stores/pathPreferences';
+import HierarchyBrowser, {
+	BrowserConfirmation,
+} from 'components/navigator/hierarchyBrowser.vue';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { computed, Ref, ref } from 'vue';
+import {
+	computed,
+	markRaw,
+	onBeforeUnmount,
+	onMounted,
+	Ref,
+	ref,
+	watch,
+} from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useQuasar } from 'quasar';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ConstantVariablePanel from 'components/constantVariables/constantVariablePanel.vue';
 import ConfigurationPanel from 'components/configuration/configurationPanel.vue';
+import ConfigurationNavigator from 'components/navigator/configurationNavigator.vue';
 import fileDownload from 'js-file-download';
+import {
+	exportWithPasswords,
+	ImportSummary,
+} from 'components/configuration/variablesFile';
 import { Import } from 'components/models';
 import { Configuration } from 'components/configuration/configuration';
 import { basesStore } from 'stores/bases';
+import { configurationModelsStore } from 'stores/configurationModels';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
+import { towerAxios } from 'boot/axios';
+import {
+	applicableBases,
+	emptyModel,
+	emptySelection,
+	isValid,
+	kindOf,
+	PathContext,
+	PathKind,
+	PathSegment,
+	PathSelection,
+	pathKey,
+	pathText,
+	segmentsOf,
+	selectionOfUrl,
+	urlOf,
+	valueText,
+} from 'components/navigator/configurationPath';
 
 //====================================================
 // Data
 //====================================================
-const currentBaseModels: Ref<Array<ConfigurationModel>> = ref([]);
 const filter: Ref<string | null> = ref('');
 const constVariablePanel: Ref<typeof ConstantVariablePanel | null> = ref(null);
 const configurationPanel: Ref<typeof ConfigurationPanel | null> = ref(null);
@@ -114,17 +304,286 @@ const showDiff = ref(true);
 const promotionCandidates: Ref<Array<Configuration>> = ref([]);
 
 const baseSt = basesStore();
+const modelsSt = configurationModelsStore();
+const navigationSt = navigationStore();
+const route = useRoute();
+const router = useRouter();
+const $q = useQuasar();
+
+//====================================================
+// Path
+//====================================================
+const context = computed<PathContext>(() => ({
+	bases: baseSt.getBases,
+	models: modelsSt.byBase,
+}));
+
+// What is shown comes from the URL; the path bar shows the selection, which
+// differs from it only while it cannot be opened
+const routeSelection = computed(() =>
+	selectionOfUrl(
+		`${route.params.configurationPath ?? ''}`.split('/'),
+		context.value,
+	),
+);
+const routeSegments = computed(() =>
+	segmentsOf(routeSelection.value, context.value),
+);
+
+const selection: Ref<PathSelection> = ref(emptySelection());
+const segments = computed(() => segmentsOf(selection.value, context.value));
+
+const draftDiffers = computed(
+	() => pathKey(segments.value) !== pathKey(routeSegments.value),
+);
+
+const shownKind = computed(() =>
+	modelsSt.loaded && !draftDiffers.value && isValid(routeSegments.value)
+		? kindOf(routeSegments.value, context.value)
+		: 'none',
+);
+const shown = computed(() => shownKind.value !== 'none');
+const shownKey = computed(() => pathKey(routeSegments.value));
+// The path shown, as pinned and recent paths keep it
+const shownPath = computed<PathValues>(() =>
+	routeSegments.value.map((el) => ({ base: el.base.name, value: el.name })),
+);
+
+// Recent paths: each path shown, once it is shown
+const preferencesSt = pathPreferencesStore();
+let visited = '';
+watch(
+	[shownKey, shownKind],
+	([key, kind]) => {
+		if (kind !== 'none' && key !== visited) {
+			visited = key;
+			void preferencesSt.visit(towerAxios, { kind, path: shownPath.value });
+		}
+	},
+	{ immediate: true },
+);
+
+// The values of the path, as the panels take them
+const currentBaseModels = computed<Array<ConfigurationModel>>(() =>
+	routeSegments.value.map((el) => el.model ?? emptyModel(el.base.name)),
+);
+
+/**
+ * A level above opens its constant variables
+ */
+const openLabelOf = (prefix: Array<PathSegment>) => {
+	const last = prefix[prefix.length - 1];
+	return last && kindOf(prefix, context.value) === 'constants'
+		? `Open constants at ${last.base.name}: ${valueText(last.name)}`
+		: null;
+};
+
+const browsing = ref(false);
+
+// Browse hierarchy opens what the selected path is
+const confirmationOf = (
+	path: Array<PathSegment>,
+	kind: PathKind,
+	valid: boolean,
+): BrowserConfirmation => {
+	if (kind === 'configuration') {
+		return {
+			label: 'Open configuration',
+			reason: valid ? undefined : 'Change the values marked first.',
+		};
+	}
+	if (kind === 'constants') {
+		return {
+			label: 'Open constants',
+			reason: valid ? undefined : 'Change the values marked first.',
+		};
+	}
+	return {
+		label: 'Open',
+		reason:
+			path.length === 0
+				? 'Choose a value first.'
+				: 'Choose a value other than Empty value for the last base.',
+	};
+};
+
+/**
+ * A change of the path: after the unsaved changes are saved or discarded,
+ * the path is opened when it can be; otherwise it stays in the path bar,
+ * with what to change, and nothing is shown.
+ */
+const onPathChange = (next: PathSelection) => {
+	const nextSegments = segmentsOf(next, context.value);
+	if (pathKey(nextSegments) === pathKey(segments.value)) {
+		selection.value = next;
+		return;
+	}
+
+	navigationSt.guard(pathText(nextSegments) || 'an empty path', () => {
+		selection.value = next;
+		if (
+			isValid(nextSegments) &&
+			kindOf(nextSegments, context.value) !== 'none' &&
+			pathKey(nextSegments) !== pathKey(routeSegments.value)
+		) {
+			void router.push(`/configuration${urlOf(nextSegments)}`);
+		}
+	});
+};
+
+// The URL changed (or the values were loaded): the path bar follows it,
+// keeping the values it holds for bases that do not apply now
+watch(
+	() => pathKey(routeSegments.value),
+	() => {
+		if (pathKey(segments.value) !== pathKey(routeSegments.value)) {
+			selection.value = routeSelection.value;
+		}
+	},
+	{ immediate: true },
+);
+
+/**
+ * Why nothing is shown, and what to do
+ */
+const hint = computed(() => {
+	const path = segments.value;
+	if (path.length === 0) {
+		return `Choose ${baseSt.getBases[0]?.name ?? 'a value'} above to see its constant variables, or a value of every base to see a configuration.`;
+	}
+	if (!isValid(path)) {
+		return 'This path cannot be opened. Change the values marked above.';
+	}
+	const values = Object.fromEntries(path.map((el) => [el.base.name, el.name]));
+	const next = applicableBases(context.value, values)[path.length];
+	return next
+		? `Constant variables are set at a value, not at Empty value. Choose ${next.name}, or change a value above.`
+		: 'Choose a value other than Empty value above.';
+});
+
+// Saving from the unsaved-changes dialog saves what is shown
+const editor: UnsavedEditor = markRaw({
+	label: () => pathText(routeSegments.value) || 'this page',
+	canSave: () => !!currentPanel.value?.canSaveNow,
+	save: async () => (await currentPanel.value?.save()) === true,
+});
+
+onMounted(() => {
+	navigationSt.registerEditor(editor);
+	void modelsSt.load(towerAxios);
+	void preferencesSt.load(towerAxios);
+});
+
+onBeforeUnmount(() => navigationSt.unregisterEditor(editor));
+
 //====================================================
 // Methods
 //====================================================
 /**
- * A function that is triggered when the base model changes.
- * It updates the current base models with the provided value.
- *
- * @param {Array<ConfigurationModel>} value - The new array of base models to update.
+ * The user can add variables to the configuration shown
  */
-const onBaseModelChange = (value: Array<ConfigurationModel>) => {
-	currentBaseModels.value = [...value];
+const canAddVariables = computed(() => {
+	const panel = constVariablePanel.value ?? configurationPanel.value;
+	return !!panel?.userCanModify && !panel?.loadError;
+});
+
+/**
+ * The panel shown: configuration or constant variables
+ */
+const currentPanel = computed(() => {
+	return constVariablePanel.value ?? configurationPanel.value;
+});
+
+/**
+ * A variable named by the link (?variable=, as Find variable opens it):
+ * located and highlighted once the variables are shown, then taken out of
+ * the address. Nothing is changed or revealed.
+ */
+watch(
+	() => [route.query.variable, currentPanel.value?.loaded] as const,
+	async ([name, loaded]) => {
+		if (typeof name !== 'string' || name === '' || !loaded) {
+			return;
+		}
+		const query = { ...route.query };
+		delete query.variable;
+		// By path: a route with its parameter would encode the slashes in it
+		await router.replace({ path: route.path, query, hash: route.hash });
+		if (!(await currentPanel.value?.locateVariable(name))) {
+			$q.notify({
+				color: 'warning',
+				position: 'top',
+				icon: 'sym_o_info',
+				message: `${name} is not defined here now: it may have been renamed, removed, or hidden by a filter.`,
+			});
+		}
+	},
+	{ immediate: true },
+);
+
+/**
+ * The values chosen, as text
+ */
+const contextKey = computed(() => shownKey.value);
+
+/**
+ * What the page shows, in a sentence
+ */
+const description = computed(() => {
+	const last = routeSegments.value[routeSegments.value.length - 1];
+	if (!shown.value || !last) {
+		return 'Choose values above to see the effective configuration or the constants of a level.';
+	}
+
+	return shownKind.value === 'configuration'
+		? 'Effective configuration for the selected hierarchy, including inherited constants.'
+		: `Manage constants defined at ${last.base.name}: ${valueText(last.name)} and inherited by descendant configurations.`;
+});
+
+/**
+ * Number of variables shown and in all
+ */
+const variableCount = computed(() => {
+	return currentPanel.value?.variableCount ?? { shown: 0, total: 0 };
+});
+
+/**
+ * The latest saved version of what is shown
+ */
+const versionSummary = computed(
+	() => currentPanel.value?.versionSummary ?? null,
+);
+
+/**
+ * There are saved versions to show in the history
+ */
+const hasHistory = computed(() => !!currentPanel.value?.hasHistory);
+
+/**
+ * The history panel is open
+ */
+const historyOpen = computed(() => !!currentPanel.value?.historyOpen);
+
+/**
+ * Opens or closes the history panel
+ */
+const deliveriesOpen = computed(
+	() => !!configurationPanel.value?.deliveriesOpen,
+);
+
+const toggleDeliveries = () => {
+	configurationPanel.value?.toggleDeliveries();
+};
+
+const toggleHistory = () => {
+	currentPanel.value?.toggleHistory();
+};
+
+/**
+ * Opens the form adding a variable
+ */
+const startAdding = () => {
+	(constVariablePanel.value ?? configurationPanel.value)?.startAdding();
 };
 
 /**
@@ -149,30 +608,75 @@ const onBaseModelChange = (value: Array<ConfigurationModel>) => {
  * - Additional identifiers from `baseModelComputed.value` are appended to the filename.
  * - The file is downloaded only if data is successfully retrieved.
  */
-const exportConfiguration = () => {
-	let data = null;
-	let filename = '';
-
-	if (constVariablePanel.value) {
-		filename = 'constVariables';
-		data = constVariablePanel.value.exportConfiguration();
-	} else if (configurationPanel.value) {
-		filename = 'configuration';
-		data = configurationPanel.value.exportConfiguration();
+const exportFilename = (withPasswords: boolean) => {
+	let filename = constVariablePanel.value ? 'constVariables' : 'configuration';
+	Object.values(baseModelComputed.value).forEach((el) => {
+		filename += `-${el}`;
+	});
+	if (withPasswords) {
+		filename += '-with-passwords';
 	}
 
+	if (filename.length >= 123) {
+		filename = filename.substring(0, 122);
+	}
+
+	return `${filename}.json`;
+};
+
+const exportConfiguration = () => {
+	const data = (
+		constVariablePanel.value ?? configurationPanel.value
+	)?.exportConfiguration(baseModelComputed.value);
+
 	if (data) {
-		Object.values(baseModelComputed.value).forEach((el) => {
-			filename += `-${el}`;
-		});
+		fileDownload(data, exportFilename(false));
+	}
+};
 
-		if (filename.length >= 123) {
-			filename = filename.substring(0, 122);
-		}
+// The saved version, for an export with passwords
+const savedVersionId = computed(
+	(): string =>
+		(constVariablePanel.value ?? configurationPanel.value)?.savedVersionId ??
+		'',
+);
 
-		filename = `${filename}.json`;
+/**
+ * Export with passwords: by the server, from the saved version, after a
+ * confirmation (docs/import-export-4.0.md)
+ */
+const exportDialog = ref(false);
+const confirmExportWithPasswords = () => {
+	if (savedVersionId.value) {
+		exportDialog.value = true;
+	}
+};
 
+const runExportWithPasswords = async () => {
+	const id = savedVersionId.value;
+	if (!id) {
+		return;
+	}
+	const kind = constVariablePanel.value ? 'constantVariables' : 'configuration';
+	const filename = exportFilename(true);
+
+	try {
+		const { data, omitted } = await exportWithPasswords(kind, id);
 		fileDownload(data, filename);
+		if (omitted > 0) {
+			$q.notify({
+				color: 'warning',
+				position: 'top',
+				message: `${omitted} ${omitted === 1 ? 'password' : 'passwords'} could not be decrypted and ${omitted === 1 ? 'was' : 'were'} left out`,
+			});
+		}
+	} catch {
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			icon: 'sym_o_error',
+			message: 'The export with passwords failed',
+		});
 	}
 };
 
@@ -185,12 +689,38 @@ const exportConfiguration = () => {
  * @function
  * @param {Import} importDetails - The import details used to configure the import process.
  */
+const pendingImport: Ref<{
+	summary: ImportSummary;
+	apply: () => void;
+} | null> = ref(null);
+
 const importConfiguration = (importDetails: Import) => {
-	if (constVariablePanel.value) {
-		constVariablePanel.value.importConfiguration(importDetails);
-	} else if (configurationPanel.value) {
-		configurationPanel.value.importConfiguration(importDetails);
-	}
+	pendingImport.value =
+		(constVariablePanel.value ?? configurationPanel.value)?.importConfiguration(
+			importDetails,
+		) ?? null;
+};
+
+const importGroups = computed(() => {
+	const summary = pendingImport.value?.summary;
+	return summary
+		? [
+				{ label: 'Added', names: summary.added },
+				{ label: 'Changed', names: summary.changed },
+				{ label: 'Removed', names: summary.removed },
+				{ label: 'Saved passwords kept', names: summary.passwordsKept },
+				{ label: 'Passwords replaced', names: summary.passwordsReplaced },
+				{
+					label: 'Passwords that need a value',
+					names: summary.passwordsRequired,
+				},
+			]
+		: [];
+});
+
+const applyImport = () => {
+	pendingImport.value?.apply();
+	pendingImport.value = null;
 };
 
 /**
@@ -218,86 +748,14 @@ const setPromotionCandidates = (value: Array<Configuration>) => {
 //====================================================
 // Computed
 //====================================================
-/**
- * baseModelComputed
- */
-const baseModelComputed = computed(() => {
-	if (!currentBaseModels.value) {
-		return {};
-	}
+const title = computed(() =>
+	shownKind.value === 'constants' ? 'Constant variables' : 'Configuration',
+);
 
-	const baseModel: any = {};
-
-	currentBaseModels.value.forEach((el) => {
-		if (el?.base) {
-			baseModel[el.base] = el.name;
-		}
-	});
-
-	return baseModel;
-});
-
-/**
- * basesCount
- */
-const basesCount = computed(() => {
-	if (currentBaseModels.value[0]) {
-		const baseModel = currentBaseModels.value[0] as ConfigurationModel;
-		if (baseModel.options.templateEnabled) {
-			const all: Array<Base> = [];
-			for (let i = 0; i < baseSt.getBases.length; i++) {
-				if (baseModel.template && baseModel.template[i]) {
-					all.push(baseSt.getBases[i]);
-				}
-			}
-
-			return all.length;
-		}
-	}
-
-	return baseSt.getBases.length;
-});
-
-/**
- * isCurrentBaseModelEmpty
- */
-const isCurrentBaseModelEmpty = computed(() => {
-	if (!currentBaseModels.value || currentBaseModels.value.length === 0) {
-		return true;
-	} else {
-		let exists = false;
-		currentBaseModels.value.forEach((el) => {
-			if (el && el.name !== '__NONE__') {
-				exists = true;
-			}
-		});
-		return !exists;
-	}
-});
-
-/**
- * currentBaseModel
- */
-const currentBaseModel = computed(() => {
-	if (isCurrentBaseModelEmpty.value) {
-		return null;
-	} else {
-		let last: ConfigurationModel | null = null;
-		for (const model of currentBaseModels.value) {
-			if (model) {
-				last = model;
-			} else {
-				break;
-			}
-		}
-
-		if (last && last.name === '__NONE__') {
-			return null;
-		}
-
-		return last;
-	}
-});
+// Values of the path by base, for file names
+const baseModelComputed = computed(() =>
+	Object.fromEntries(routeSegments.value.map((el) => [el.base.name, el.name])),
+);
 
 /**
  * importEnabled

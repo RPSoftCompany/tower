@@ -1,4 +1,4 @@
-import { hashSync } from 'bcrypt';
+import { hashPassword } from '../src/crypto/passwords';
 import { ConfigurationsController } from '../src/modules/configurations/configurations.controller';
 import { LoginLimiter } from '../src/modules/members/loginLimiter';
 import { MembersService } from '../src/modules/members/members.service';
@@ -19,7 +19,12 @@ const serviceFor = (member: any, model: any = {}) =>
     tokens as any,
   );
 
-const memberWith = (password = hashSync('secret', 4)) =>
+let secretHash: string;
+beforeAll(async () => {
+  secretHash = await hashPassword('secret');
+});
+
+const memberWith = (password = secretHash) =>
   ({
     id: 'id',
     username: 'user',
@@ -110,25 +115,34 @@ describe('password change', () => {
     },
   );
 
-  it('ends sessions when the old password was not hashed', async () => {
-    await serviceFor(memberWith('plain')).upsert('id', { password: 'new' });
+  it('keeps the hash when the password stays the same', async () => {
+    const member = memberWith();
+    await serviceFor(member).upsert('id', { password: 'secret', display: 'x' });
+    expect(member.password).toBe(secretHash);
+    expect(member.display).toBe('x');
+  });
+
+  it('ends sessions when the stored value is not a hash', async () => {
+    await serviceFor(memberWith('new')).upsert('id', { password: 'new' });
     expect(tokens.endSessions).toHaveBeenCalled();
   });
+
+  it.each(['x'.repeat(1025), 'a\ud800', 5])(
+    'refuses a password that cannot be hashed: %p',
+    async (password) => {
+      const member = memberWith();
+      await expect(
+        serviceFor(member).upsert('id', { password } as any),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        serviceFor(null, { create: jest.fn() }).create({ password } as any),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(member.save).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('startup', () => {
-  it('saves members with a plain text password only', async () => {
-    const plain = memberWith('plain');
-    const hashed = memberWith();
-    const find = jest
-      .fn()
-      .mockResolvedValueOnce([plain, hashed])
-      .mockResolvedValue([hashed]);
-    await serviceFor(null, { find, create: jest.fn() }).onModuleInit();
-    expect(plain.save).toHaveBeenCalled();
-    expect(hashed.save).not.toHaveBeenCalled();
-  });
-
   const createdAdmin = async () => {
     const create = jest.fn();
     await serviceFor(null, { create }).checkIfAdminUserExists();
@@ -150,22 +164,21 @@ describe('startup', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('does not let anyone choose the encryption key', async () => {
-    const getInitialized = jest.fn(async () => ({ booted: true }));
-    const controller = new ConfigurationsController(
-      { getInitialized } as any,
-      {} as any,
-    );
-    delete process.env.ALLOW_HTTP_INITIALIZATION;
-    await expect(controller.initialize('x'.repeat(32))).rejects.toMatchObject({
-      status: 403,
-    });
-    expect(getInitialized).not.toHaveBeenCalled();
+  it('refuses an ADMIN_PASSWORD that cannot be hashed', async () => {
+    process.env.ADMIN_PASSWORD = 'x'.repeat(1025);
+    await expect(
+      serviceFor(null, { create: jest.fn() }).checkIfAdminUserExists(),
+    ).rejects.toThrow('ADMIN_PASSWORD');
+  });
 
-    process.env.ALLOW_HTTP_INITIALIZATION = 'true';
-    await expect(controller.initialize('x'.repeat(32))).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(getInitialized).toHaveBeenCalled();
+  it('does not let anyone set keys over HTTP', () => {
+    // Keys are provisioned with the server (TOWER_MASTER_KEY) only
+    const prototype = ConfigurationsController.prototype as any;
+    const paths = Object.getOwnPropertyNames(prototype)
+      .map((name) => Reflect.getMetadata('path', prototype[name]))
+      .filter((path) => path !== undefined);
+    expect(paths).toContain('initialized');
+    expect(paths).not.toContain('/initialize');
+    expect(paths).not.toContain('initializationAllowed');
   });
 });

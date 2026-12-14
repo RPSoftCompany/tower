@@ -1,10 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
 import { Member } from '../members/member.schema';
-import {
-  decryptPassword,
-  encryptPassword,
-} from '../../helpers/encryptionHelper';
+import { decryptVariables, encryptVariables } from '../../crypto/secrets';
 import { BadRequestException } from '@nestjs/common';
 
 export class ConfigurationVariable {
@@ -70,50 +67,22 @@ export class Configuration {
 
 const ConfigurationSchema = SchemaFactory.createForClass(Configuration);
 
+// Passwords are decrypted in the results of queries, with the combination of
+// each record: __metadata has to be read with the variables
 ConfigurationSchema.post('find', (docs: Configuration[]) => {
-  docs = docs.map((doc: Configuration) => {
-    if (doc.variables) {
-      doc.variables = doc.variables.map((variable: ConfigurationVariable) => {
-        if (variable.type === 'password') {
-          variable.value = decryptPassword(variable.value);
-        }
-
-        return variable;
-      });
-    }
-
-    return doc;
-  });
-
-  return docs;
+  for (const doc of docs ?? []) {
+    decryptVariables('configuration', doc);
+  }
 });
 
 ConfigurationSchema.post('findOne', (doc: Configuration) => {
-  if (doc?.variables) {
-    doc.variables = doc.variables.map((variable: ConfigurationVariable) => {
-      if (variable.type === 'password') {
-        variable.value = decryptPassword(variable.value);
-      }
-
-      return variable;
-    });
-  }
-
-  return doc;
+  decryptVariables('configuration', doc);
 });
 
 ConfigurationSchema.post('aggregate', (docs: Configuration[]) => {
   if (Array.isArray(docs)) {
     for (const doc of docs) {
-      if (doc.variables) {
-        doc.variables = doc.variables.map((variable: ConfigurationVariable) => {
-          if (variable.type === 'password') {
-            variable.value = decryptPassword(variable.value);
-          }
-
-          return variable;
-        });
-      }
+      decryptVariables('configuration', doc);
     }
   }
 });
@@ -131,11 +100,9 @@ ConfigurationSchema.pre('validate', async function () {
     'AZURE keyVault',
   ];
 
-  this.variables = this.variables.map((variable: ConfigurationVariable) => {
-    if (variable.type === 'password') {
-      variable.value = encryptPassword(variable.value);
-    }
+  encryptVariables('configuration', this.__metadata, this.variables);
 
+  this.variables = this.variables.map((variable: ConfigurationVariable) => {
     if (typeof variable.name !== 'string') {
       throw new BadRequestException(`Invalid variable type: ${variable.type}`);
     }

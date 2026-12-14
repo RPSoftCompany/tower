@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { ConfigModule } from '@nestjs/config';
 import { MembersModule } from './modules/members/members.module';
 import { AuthModule } from './auth/auth.module';
 import { AccessTokenModule } from './modules/access-token/access-token.module';
 import { GroupsModule } from './modules/groups/groups.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { ConnectionsModule } from './modules/connections/connections.module';
+import { ExecutionsModule } from './modules/executions/executions.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ConfigurationModelsModule } from './modules/configuration-models/configuration-models.module';
 import { ConfigurationsModule } from './modules/configurations/configurations.module';
@@ -18,18 +18,20 @@ import { HooksModule } from './modules/hooks/hooks.module';
 import { RestConfigurationsModule } from './modules/rest-configurations/rest-configurations.module';
 import { BaseConfigurationsModule } from './modules/base-configurations/base-configurations.module';
 import { MaxConfigurationModule } from './modules/max-configuration/max-configuration.module';
+import { HealthController } from './health.controller';
+import { CryptoModule } from './crypto/crypto.module';
 import { SsoModule } from './modules/sso/sso.module';
+import { PathPreferencesModule } from './modules/path-preferences/path-preferences.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-    }),
     MongooseModule.forRoot(process.env.DATABASE_URL),
+    CryptoModule,
     ScheduleModule.forRoot(),
     MaxConfigurationModule,
     V1Module,
     ConnectionsModule,
+    ExecutionsModule,
     MembersModule,
     AccessTokenModule,
     BaseConfigurationsModule,
@@ -44,8 +46,9 @@ import { SsoModule } from './modules/sso/sso.module';
     RestConfigurationsModule,
     RolesModule,
     SsoModule,
+    PathPreferencesModule,
   ],
   providers: [],
-  controllers: [],
+  controllers: [HealthController],
 })
 export class AppModule {}

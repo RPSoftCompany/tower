@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'crypto';
 import { AddressInfo } from 'net';
 import { ConnectionsService } from '../src/modules/connections/connections.service';
-import { encryptPassword } from '../src/helpers/encryptionHelper';
+import { encryptCredential } from '../src/crypto/secrets';
+import { useTestKeys } from './testKeys';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { Server } = require('ssh2');
@@ -65,14 +66,16 @@ describe('SCP', () => {
   const updateOne = jest.fn(async (..._: any[]) => undefined);
 
   beforeAll(async () => {
-    process.env.SECRET = 'x'.repeat(32);
+    useTestKeys();
     first = await startServer();
     second = await startServer();
     service = Object.create(ConnectionsService.prototype);
     service.logger = { error: jest.fn() };
     service.restModel = { findById: async () => ({}) };
     service.v1Service = {
-      compileConfiguration: async () => ({ template: 'content' }),
+      incorporateAll: async (_: any, __: any, configuration: any) =>
+        configuration,
+      renderConfiguration: async () => ({ template: 'content' }),
     };
     service.connectionModel = { collection: { updateOne } };
   });
@@ -82,31 +85,49 @@ describe('SCP', () => {
     second.server.close();
   });
 
-  const connection = (port: number, hostKey?: string) => ({
-    _id: 'id',
-    authType: 'userpass',
-    host: '127.0.0.1',
-    username: 'u',
-    password: encryptPassword('p'),
-    port,
-    hostKey,
-    items: [{ path: '/file', template: { id: 't' } }],
-  });
+  const connection = (port: number, hostKey?: string) => {
+    const scp = {
+      _id: 'id',
+      system: 'SCP',
+      authType: 'userpass',
+      host: '127.0.0.1',
+      username: 'u',
+      password: undefined,
+      port,
+      hostKey,
+      items: [{ path: '/file', template: { id: 't' } }],
+    };
+    scp.password = encryptCredential(scp, 'password', 'p');
+    return scp;
+  };
 
   const push = async (port: number, hostKey?: string) => {
     updateOne.mockClear();
-    service.logger.error.mockClear();
-    await service.requestSCP(connection(port, hostKey), [], [], {
-      variables: [],
-    });
+    const scp = connection(port, hostKey);
+    const [result] = await service.executeDelivery(
+      {
+        allBases: [],
+        operations: [
+          {
+            result: { integration: 'SCP', outcome: 'pending' },
+            connection: scp,
+            item: scp.items[0],
+          },
+        ],
+      },
+      [],
+      { variables: [] },
+    );
+    return result;
   };
 
   let hostKey: string;
 
   it('remembers the server and uses the port of the connection', async () => {
-    await push(first.port);
+    const result = await push(first.port);
 
-    expect(service.logger.error.mock.calls).toEqual([]);
+    expect(result.error).toBeUndefined();
+    expect(result.outcome).toBe('succeeded');
     expect(first.files['/file']).toBe('content');
     hostKey = updateOne.mock.calls[0][1].$set.hostKey;
     expect(hostKey).toMatch(/^SHA256:[\w+/]{43}$/);
@@ -121,19 +142,21 @@ describe('SCP', () => {
   });
 
   it('sends nothing to a different server, even the password', async () => {
-    await push(second.port, hostKey);
+    const result = await push(second.port, hostKey);
 
     expect(second.logins).toEqual([]);
     expect(second.files).toEqual({});
-    expect(service.logger.error.mock.calls[0][0]).toContain('is different');
+    expect(result.outcome).toBe('failed');
+    expect(result.error).toContain('is different');
   });
 
   it('test of a connection checks the server', async () => {
-    const test = (port: number) =>
-      service.testConnection('SCP', {
-        ...connection(port, hostKey),
-        password: 'p',
-      });
+    // A draft, not saved: tested with the credentials it carries
+    const test = (port: number) => {
+      const draft: any = connection(port, hostKey);
+      delete draft._id;
+      return service.testConnection('SCP', { ...draft, password: 'p' });
+    };
     await test(first.port);
     await expect(test(second.port)).rejects.toThrow('is different');
   });
@@ -143,7 +166,11 @@ it('only provided fields of a connection are changed', async () => {
   const set = jest.fn();
   const service: any = Object.create(ConnectionsService.prototype);
   service.connectionModel = {
-    findOne: async () => ({ set, save: async () => 'saved' }),
+    findOne: async () => ({
+      system: 'LDAP',
+      set,
+      save: async () => ({ toObject: () => ({ system: 'LDAP' }) }),
+    }),
   };
   await service.upsert({ _id: 'id', system: 'LDAP', enabled: false });
   expect(set.mock.calls).toEqual([['enabled', false]]);

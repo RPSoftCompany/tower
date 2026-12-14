@@ -17,68 +17,104 @@
   -->
 
 <template>
-	<q-card
-		class="tw-bg-darkPage tw-text-secondary tw-gap-3 row tw-px-4 tw-pb-3 tw-pt-1 tw-rounded"
-		flat
-	>
-		<div
-			class="tw-w-full tw-grid tw-grid-cols-3 tw-gap-3 tw-content-center tw-place-items-center"
+	<!-- Space is reserved, so that the page does not move when the bar appears -->
+	<div class="tw:flex tw:items-end tw:justify-center tw:min-h-16 tw:flex-none">
+		<transition
+			enter-active-class="animated fadeInUp tower-save-bar--animated"
+			leave-active-class="animated fadeOut tower-save-bar--animated"
 		>
-			<q-btn
-				v-if="!hasErrors"
-				:class="{
-					'tw-bg-dark': !saveEnabled,
-					'tw-bg-secondary': saveEnabled,
-				}"
-				:disable="!saveEnabled"
-				:loading="loading"
-				class="tw-text-primary tw-col-start-2"
-				color="primary"
-				flat
-				@click="emit('saveClicked')"
+			<div
+				v-if="hasErrors || saveEnabled || loading"
+				class="tower-save-bar"
+				role="status"
 			>
-				<q-icon
-					:color="saveEnabled ? 'dark' : 'secondary'"
-					class="tw-mr-3"
-					name="sym_o_save"
-				></q-icon>
-				<div
-					:class="{
-						'tw-text-secondary': !saveEnabled,
-						'tw-text-dark': saveEnabled,
-					}"
-				>
-					Save changes
+				<!-- Same geometry in every state, so Save does not move -->
+				<span class="tower-save-bar__lead">
+					<q-spinner v-if="loading" size="1rem" />
+					<q-icon
+						v-else-if="reason && !incomplete"
+						class="tower-save-bar__error"
+						name="sym_o_error"
+					/>
+					<span v-else class="tower-save-bar__dot" />
+				</span>
+				<div class="tower-save-bar__text">
+					<div>
+						{{
+							loading
+								? 'Saving changes…'
+								: !saveEnabled && reason
+									? 'Cannot be saved yet'
+									: changeCount
+										? `${changeCount} unsaved ${changeCount === 1 ? 'change' : 'changes'}`
+										: 'Unsaved changes'
+						}}
+					</div>
+					<div
+						v-if="reason && !loading"
+						:class="{ 'tower-save-bar__context': incomplete }"
+						class="tower-save-bar__reason"
+					>
+						{{ reason }}
+					</div>
+					<div v-else-if="context && !loading" class="tower-save-bar__context">
+						{{ context }}
+					</div>
 				</div>
-			</q-btn>
-			<div v-else class="tw-col-start-2">
-				<div class="tw-italic tw-text-lg tw-text-negative tw-text-center">
-					There are errors in your configuration, please fix them
-				</div>
-				<div
-					class="tw-text-center tw-italic tw-text-xs tw-text-negative tw-opacity-80"
-				>
-					{{ errorText ? errorText : 'All errors are highlighted in red' }}
-				</div>
+				<q-btn
+					v-if="discardable && !loading"
+					class="tower-save-bar__discard"
+					flat
+					label="Discard"
+					no-caps
+					@click="emit('discard')"
+				/>
+				<q-btn
+					:disable="!saveEnabled || !!reason || loading"
+					:label="loading ? 'Saving…' : 'Save changes'"
+					class="tower-save-bar__action"
+					flat
+					no-caps
+					@click="emit('saveClicked')"
+				/>
 			</div>
-		</div>
-	</q-card>
+		</transition>
+	</div>
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 //====================================================
 // Props
 //====================================================
-defineProps<{
+const props = defineProps<{
 	saveEnabled: boolean;
 	hasErrors?: boolean;
 	errorText?: string;
+	blockedText?: string;
+	changeCount?: number;
+	// Offer to throw the changes away
+	discardable?: boolean;
 	loading?: boolean;
+	// What the changes belong to, such as the base being edited
+	context?: string;
+	// The reason is missing input of a new entity, not an error yet
+	incomplete?: boolean;
 }>();
+// What stops saving, if anything
+const reason = computed(() => {
+	if (props.blockedText) {
+		return props.blockedText;
+	}
+
+	return props.hasErrors ? props.errorText || 'Fix the highlighted fields' : '';
+});
+
 //====================================================
 // Emits
 //====================================================
-const emit = defineEmits(['saveClicked']);
+const emit = defineEmits(['saveClicked', 'discard']);
 </script>
 
 <style scoped></style>

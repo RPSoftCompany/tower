@@ -17,93 +17,202 @@
   -->
 
 <template>
-	<div class="tw-flex tw-flex-col justify-between tw-h-full">
-		<q-dialog v-model="deleteGroupDialog">
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6">Delete {{ currentGroup?.name }}</div>
-				</q-card-section>
+	<div class="tower-master-detail">
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="!nameError"
+			:current="currentName"
+			:next="pendingGroup?.name ?? 'the new group'"
+			@discard="select(pendingId ?? '')"
+			@save="saveAndSwitch"
+		/>
 
+		<!-- Administrator access changes are confirmed when saving -->
+		<q-dialog v-model="adminDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					Are you sure you want to remove <b>{{ currentGroup?.name }}</b> group?
+					<div class="text-h6">
+						{{
+							grantsAdmin
+								? `Grant Administrator to ${currentName}?`
+								: `Revoke Administrator from ${currentName}?`
+						}}
+					</div>
 				</q-card-section>
-
+				<q-card-section>
+					{{
+						grantsAdmin
+							? `Every member of ${currentName} gets every permission and access to Settings, from their next request.`
+							: `Members of ${currentName} lose administrator access from their next request, unless another of their groups grants it.`
+					}}
+				</q-card-section>
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" />
 					<q-btn
 						v-close-popup
-						color="negative"
+						:class="grantsAdmin ? 'tw:bg-action' : 'tower-btn-destructive'"
+						:label="grantsAdmin ? 'Grant and save' : 'Revoke and save'"
 						flat
-						label="Yes"
+						@click="saveGroup(true)"
+					/>
+				</q-card-actions>
+			</q-card>
+		</q-dialog>
+
+		<q-dialog v-model="deleteDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
+				<q-card-section>
+					<div class="text-h6">Delete {{ currentGroup?.name }}?</div>
+				</q-card-section>
+				<q-card-section>
+					Its members lose the permissions it grants. The users themselves are
+					not deleted.
+				</q-card-section>
+				<q-card-actions align="right">
+					<q-btn v-close-popup flat label="Cancel" />
+					<q-btn
+						v-close-popup
+						class="tower-btn-destructive"
+						flat
+						label="Delete group"
 						@click="deleteGroup"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-h-full tw-flex tw-flex-col tw-items-center tw-overflow-auto">
-			<tower-select
-				label="Group name"
-				class="tw-w-[33.3%]"
-				option-label="name"
-				:options="allGroups"
-				v-model="currentGroup"
-				v-model:filter="inputValue"
-			>
-				<template #before>
-					<q-icon name="sym_o_group" size="sm" />
-				</template>
-				<template #after>
+
+		<!-- Groups -->
+		<settings-entity-list
+			v-show="!narrow || !detailOpen"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading"
+			:shown="filteredGroups.length"
+			:total="allGroups.length"
+			add-label="Add group"
+			empty-icon="sym_o_group_off"
+			empty-text="Add a group to give its members permissions."
+			empty-title="No groups available."
+			search-label="Find group"
+			title="Groups"
+			@add="requestSelect('new')"
+			@retry="getAllGroups"
+		>
+			<settings-entity-item
+				v-for="group of filteredGroups"
+				:key="group._id ?? group.name"
+				:active="group._id === selectedId"
+				:meta="groupMeta(group)"
+				:name="group.name"
+				icon="sym_o_group"
+				@select="requestSelect(group._id ?? '')"
+			/>
+		</settings-entity-list>
+
+		<!-- The chosen group -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="Group details"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All groups"
+				no-caps
+				@click="detailOpen = false"
+			/>
+			<empty-state
+				v-if="!selectedId"
+				icon="sym_o_group"
+				title="Select a group to view and manage its permissions."
+			/>
+			<template v-else>
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon aria-hidden="true" name="sym_o_group" size="1.5rem" />
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<h2 :title="currentGroup?.name" class="tower-entity-header__name">
+							{{ isNew ? 'New group' : currentGroup?.name }}
+						</h2>
+						<div class="tower-entity-header__meta">{{ grantedText }}</div>
+					</div>
 					<q-btn
-						v-if="inputValue || currentGroup"
+						v-if="!isNew"
+						:aria-label="`More actions for ${currentGroup?.name}`"
+						class="tower-btn-secondary"
 						flat
-						padding="sm"
-						:disable="!!currentGroup && !currentGroup._id"
-						@click="addOrDeleteGroup"
+						icon="sym_o_more_horiz"
+						padding="xs"
 					>
-						<q-icon :name="currentGroup?._id ? 'sym_o_delete' : 'sym_o_add'" />
+						<q-menu anchor="bottom right" self="top right">
+							<q-list dense role="menu">
+								<q-item
+									v-close-popup
+									class="tower-menu-destructive"
+									role="menuitem"
+									clickable
+									@click="deleteDialog = true"
+								>
+									<q-item-section avatar>
+										<q-icon name="sym_o_delete" size="1.125rem" />
+									</q-item-section>
+									<q-item-section>Delete group</q-item-section>
+								</q-item>
+							</q-list>
+						</q-menu>
 					</q-btn>
-				</template>
-			</tower-select>
-		</div>
-		<div class="tw-mt-6 tower-min-height" v-if="currentGroup">
-			<search-toolbar
-				class="tw-mb-3"
-				:export-enabled="false"
-				:showDiffEnabled="false"
-				v-model:filter="filter"
-				title=""
-			/>
-			<q-virtual-scroll
-				:items="filteredRoles"
-				v-slot="{ item }"
-				style="max-height: calc(100vh - 22rem)"
-			>
-				<q-item clickable @click="addOrRemoveRole(item.name)">
-					<q-item-section avatar>
-						<q-icon
-							:name="
-								currentRoles.includes(item.name)
-									? 'sym_o_check'
-									: 'sym_o_check_box_outline_blank'
-							"
-							:color="currentRoles.includes(item.name) ? 'positive' : 'grey-7'"
-							class="heavy"
-							size="sm"
+				</header>
+
+				<div class="tower-detail__sections">
+					<settings-section
+						v-if="isNew"
+						description="Name the group, then choose its permissions."
+						icon="sym_o_group_add"
+						title="New group"
+					>
+						<q-input
+							aria-required="true"
+							v-model="newName"
+							:rules="[() => !nameError || nameError]"
+							autofocus
+							class="tw:max-w-md"
+							dense
+							label="Group name"
+							outlined
 						/>
-					</q-item-section>
-					<q-item-section>
-						<q-item-label>{{ item.name }}</q-item-label>
-					</q-item-section>
-				</q-item>
-			</q-virtual-scroll>
-		</div>
-		<div v-if="currentGroup">
+					</settings-section>
+
+					<settings-section
+						description="Manage permissions assigned to this group."
+						icon="sym_o_shield"
+						title="Permissions"
+					>
+						<permission-editor
+							v-model="currentRoles"
+							:catalog="catalog"
+							:disable="saving"
+							:saved="savedRoles"
+						/>
+					</settings-section>
+				</div>
+			</template>
 			<save-panel
+				v-if="selectedId"
+				:blocked-text="nameError"
+				:change-count="isNew ? 0 : changeCount"
+				:loading="saving"
 				:save-enabled="isDifferent"
-				@save-clicked="saveChanges"
-				:loading="loading"
+				class="tower-detail__save"
+				discardable
+				@discard="discardChanges"
+				@save-clicked="saveGroup(false)"
 			/>
-		</div>
+		</section>
 	</div>
 </template>
 
@@ -111,12 +220,16 @@
 import { Group } from 'pages/settings/types/group';
 import { computed, onMounted, ref, Ref, watch } from 'vue';
 import { towerAxios } from 'boot/axios';
-import TowerSelect from 'components/basic/towerSelect.vue';
 import { Role } from 'pages/settings/types/Role';
 import SavePanel from 'components/basic/savePanel.vue';
+import EmptyState from 'components/basic/emptyState.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
+import PermissionEditor from 'components/settings/permissionEditor.vue';
 import { useQuasar } from 'quasar';
 import { navigationStore } from 'stores/navigation';
-import SearchToolbar from 'components/configuration/searchToolbar.vue';
 
 //====================================================
 // Const
@@ -128,19 +241,27 @@ const navigationSt = navigationStore();
 // Data
 //====================================================
 const allGroups: Ref<Array<Group>> = ref([]);
-const currentGroup: Ref<Group | null> = ref(null);
-
 const allRoles: Ref<Array<Role>> = ref([]);
 
+// The group shown: its id, or 'new' while a group is being added
+const selectedId: Ref<string | null> = ref(null);
+// Its permissions, with unsaved changes, and as saved
 const currentRoles: Ref<Array<string>> = ref([]);
+const savedRoles: Ref<Array<string>> = ref([]);
+const newName = ref('');
 
 const loading = ref(false);
+const loadError = ref(false);
+const saving = ref(false);
+const search = ref('');
 
-const inputValue = ref('');
+const narrow = computed(() => $q.screen.width < 1100);
+const detailOpen = ref(false);
 
-const deleteGroupDialog = ref(false);
-
-const filter = ref('');
+const switchDialog = ref(false);
+const pendingId: Ref<string | null> = ref(null);
+const adminDialog = ref(false);
+const deleteDialog = ref(false);
 
 //====================================================
 // onMounted
@@ -150,251 +271,294 @@ onMounted(async () => {
 });
 
 //====================================================
+// Computed
+//====================================================
+const isNew = computed(() => selectedId.value === 'new');
+
+const currentGroup = computed(() => {
+	return allGroups.value.find((el) => el._id === selectedId.value) ?? null;
+});
+
+const currentName = computed(() => {
+	return isNew.value
+		? newName.value || 'the new group'
+		: (currentGroup.value?.name ?? '');
+});
+
+const pendingGroup = computed(() => {
+	return allGroups.value.find((el) => el._id === pendingId.value) ?? null;
+});
+
+// Every permission there is, and any a group has that is not defined anymore
+const catalog = computed(() => {
+	const names = new Set(allRoles.value.map((el) => el.name));
+	for (const group of allGroups.value) {
+		group.roles.forEach((el) => names.add(el));
+	}
+
+	return Array.from(names).sort();
+});
+
+const filteredGroups = computed(() => {
+	const text = search.value?.toLowerCase() ?? '';
+	return text
+		? allGroups.value.filter((el) => el.name.toLowerCase().includes(text))
+		: allGroups.value;
+});
+
+const countText = computed(() => {
+	const total = allGroups.value.length;
+	const word = total === 1 ? 'group' : 'groups';
+	return search.value
+		? `${filteredGroups.value.length} of ${total} ${word}`
+		: `${total} ${word}`;
+});
+
+const changeCount = computed(() => {
+	const added = currentRoles.value.filter(
+		(el) => !savedRoles.value.includes(el),
+	).length;
+	const removed = savedRoles.value.filter(
+		(el) => !currentRoles.value.includes(el),
+	).length;
+	return added + removed;
+});
+
+const isDifferent = computed(() => isNew.value || changeCount.value > 0);
+
+const nameError = computed(() => {
+	if (!isNew.value) {
+		return '';
+	}
+
+	if (!newName.value.trim()) {
+		return 'Enter a group name';
+	}
+
+	if (allGroups.value.some((el) => el.name === newName.value)) {
+		return 'A group with this name exists already';
+	}
+
+	return '';
+});
+
+const grantedText = computed(() => {
+	const total = catalog.value.length;
+	return `${currentRoles.value.length} of ${total} ${total === 1 ? 'permission' : 'permissions'} granted`;
+});
+
+const grantsAdmin = computed(() => currentRoles.value.includes('admin'));
+
+//====================================================
 // Methods
 //====================================================
+const groupMeta = (group: Group) => {
+	const count = group.roles.length;
+	const text = `${count} ${count === 1 ? 'permission' : 'permissions'}`;
+	return group._id === selectedId.value && changeCount.value > 0
+		? `${text} · unsaved changes`
+		: text;
+};
+
 /**
  * getAllGroups
  */
 const getAllGroups = async () => {
-	const filter = {
-		order: 'name ASC',
-	};
-
-	let response = await towerAxios.get(
-		`groups?filter=${JSON.stringify(filter, undefined, '')}`,
-	);
-
-	if (response.status === 200) {
-		allGroups.value = response.data;
-	}
-
-	response = await towerAxios.get(
-		`Roles?filter=${JSON.stringify(filter, undefined, '')}`,
-	);
-
-	if (response.status === 200) {
-		allRoles.value = response.data;
-	}
-};
-
-/**
- * addRole
- */
-const addRole = (role: string) => {
-	currentRoles.value.push(role);
-	currentRoles.value = currentRoles.value.sort();
-};
-
-/**
- * removeRole
- */
-const removeRole = (role: string) => {
-	currentRoles.value = currentRoles.value.filter((el) => {
-		return el !== role;
-	});
-};
-
-/**
- * addOrRemoveRole
- */
-const addOrRemoveRole = (role: string) => {
-	if (currentRoles.value.includes(role)) {
-		removeRole(role);
-	} else {
-		addRole(role);
-	}
-};
-
-/**
- * saveChanges
- */
-const saveChanges = async () => {
 	loading.value = true;
+	loadError.value = false;
 
-	if (currentRoles.value && currentGroup.value && currentGroup.value._id) {
-		for (let role of currentRoles.value) {
-			const found = currentGroup.value?.roles.some((el) => {
-				return el === role;
-			});
+	try {
+		const filter = {
+			order: 'name ASC',
+		};
 
-			if (!found) {
-				await towerAxios.post(
-					`/groups/${currentGroup.value._id}/role?role=${role}`,
-				);
-			}
+		let response = await towerAxios.get(
+			`groups?filter=${JSON.stringify(filter, undefined, '')}`,
+		);
+
+		if (response.status === 200) {
+			allGroups.value = response.data;
 		}
 
-		for (let role of currentGroup.value.roles) {
-			const found = currentRoles.value.some((el) => {
-				return el === role;
-			});
+		response = await towerAxios.get(
+			`Roles?filter=${JSON.stringify(filter, undefined, '')}`,
+		);
 
-			if (!found) {
-				await towerAxios.delete(
-					`/groups/${currentGroup.value._id}/role?role=${role}`,
-				);
-			}
+		if (response.status === 200) {
+			allRoles.value = response.data;
 		}
-
-		currentGroup.value.roles = [...currentRoles.value];
-	} else if (currentGroup.value && !currentGroup.value._id) {
-		// New group
-		const response = await towerAxios.post('/groups', {
-			name: currentGroup.value.name,
-			roles: currentRoles.value,
-		});
-		if (response.status === 201) {
-			currentGroup.value = response.data;
-			if (!!currentGroup.value) {
-				currentGroup.value.roles = [...currentRoles.value];
-			}
-		}
-
-		await getAllGroups();
+	} catch (e) {
+		loadError.value = true;
 	}
-
-	$q.notify({
-		color: 'positive',
-		position: 'top',
-		textColor: 'secondary',
-		message: 'Group data saved successfully',
-	});
 
 	loading.value = false;
 };
 
 /**
- * addGroup
+ * Shows a group, or asks first when there are unsaved changes
  */
-const addGroup = () => {
-	allGroups.value = allGroups.value.filter((el) => {
-		return !!el._id;
+const requestSelect = (id: string) => {
+	if (saving.value) {
+		return;
+	}
+
+	if (id === selectedId.value) {
+		detailOpen.value = true;
+		return;
+	}
+
+	if (isDifferent.value) {
+		pendingId.value = id;
+		switchDialog.value = true;
+		return;
+	}
+
+	select(id);
+};
+
+const select = (id: string) => {
+	selectedId.value = id || null;
+	detailOpen.value = !!id;
+	newName.value = '';
+
+	const group = allGroups.value.find((el) => el._id === id);
+	savedRoles.value = group ? [...group.roles].sort() : [];
+	currentRoles.value = [...savedRoles.value];
+};
+
+const discardChanges = () => {
+	if (isNew.value) {
+		select('');
+		return;
+	}
+
+	currentRoles.value = [...savedRoles.value];
+};
+
+const saveAndSwitch = async () => {
+	const next = pendingId.value;
+	if (await saveGroup(false)) {
+		select(next ?? '');
+	}
+};
+
+/**
+ * Saves the permissions of the group being edited when saving started
+ */
+const saveGroup = async (confirmed: boolean) => {
+	if (saving.value || !selectedId.value || nameError.value) {
+		return false;
+	}
+
+	if (!confirmed && savedRoles.value.includes('admin') !== grantsAdmin.value) {
+		adminDialog.value = true;
+		return false;
+	}
+
+	const id = selectedId.value;
+	const roles = [...currentRoles.value];
+	const saved = [...savedRoles.value];
+	saving.value = true;
+
+	try {
+		if (id === 'new') {
+			const name = newName.value;
+			await towerAxios.post('/groups', { name, roles });
+			await getAllGroups();
+			const created = allGroups.value.find((el) => el.name === name);
+			select(created?._id ?? '');
+		} else {
+			for (const role of roles.filter((el) => !saved.includes(el))) {
+				await towerAxios.post(
+					`/groups/${id}/role?role=${encodeURIComponent(role)}`,
+				);
+			}
+
+			for (const role of saved.filter((el) => !roles.includes(el))) {
+				await towerAxios.delete(
+					`/groups/${id}/role?role=${encodeURIComponent(role)}`,
+				);
+			}
+
+			const group = allGroups.value.find((el) => el._id === id);
+			if (group) {
+				group.roles = roles;
+			}
+			savedRoles.value = [...roles].sort();
+		}
+	} catch (e) {
+		// Some changes may have been saved: compare with what is saved now,
+		// and keep the rest of the changes to save again
+		await getAllGroups();
+		const group = allGroups.value.find((el) => el._id === id);
+		if (group && selectedId.value === id) {
+			savedRoles.value = [...group.roles].sort();
+		}
+
+		$q.notify({
+			color: 'negative',
+			position: 'top',
+			icon: 'sym_o_error',
+			message: 'Error saving group data',
+		});
+
+		saving.value = false;
+		return false;
+	}
+
+	$q.notify({
+		color: 'positive',
+		position: 'top',
+		message: 'Group data saved successfully',
 	});
 
-	let currGroup = {
-		roles: [],
-		name: inputValue.value,
-	};
-	allGroups.value.push(currGroup);
-	currentGroup.value = currGroup;
+	saving.value = false;
+	return true;
 };
 
 /**
  * deleteGroup
  */
 const deleteGroup = async () => {
-	if (!currentGroup.value) {
+	const group = currentGroup.value;
+	if (!group?._id) {
 		return;
 	}
 
-	loading.value = true;
+	saving.value = true;
 
 	try {
-		await towerAxios.delete(`/groups/${currentGroup.value._id}`);
+		await towerAxios.delete(`/groups/${group._id}`);
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error deleting group',
 		});
 
+		saving.value = false;
 		return;
 	}
 
 	$q.notify({
 		color: 'positive',
 		position: 'top',
-		textColor: 'secondary',
 		message: 'Group removed successfully',
 	});
 
-	currentGroup.value = null;
+	saving.value = false;
+	select('');
 	await getAllGroups();
-
-	loading.value = false;
 };
-
-/**
- * showDeleteGroupDialog
- */
-const showDeleteGroupDialog = () => {
-	deleteGroupDialog.value = true;
-};
-
-/**
- * addOrDeleteGroup
- */
-const addOrDeleteGroup = () => {
-	if (currentGroup.value && !inputValue.value) {
-		showDeleteGroupDialog();
-	} else if (inputValue.value) {
-		addGroup();
-	}
-};
-
-//====================================================
-// Computed
-//====================================================
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	if (!currentGroup.value) {
-		return false;
-	}
-
-	if (!currentGroup.value._id) {
-		return true;
-	}
-
-	if (currentGroup.value.roles.length !== currentRoles.value.length) {
-		return true;
-	}
-
-	return currentGroup.value.roles.some((role) => {
-		return !currentRoles.value.some((el) => {
-			return el === role;
-		});
-	});
-});
-
-/**
- * filteredRoles
- */
-const filteredRoles = computed(() => {
-	if (allRoles.value && allRoles.value.length > 0 && filter.value) {
-		const localFilter = filter.value.toLowerCase();
-
-		return allRoles.value.filter((el) => {
-			return el.name.toLowerCase().includes(localFilter);
-		});
-	}
-
-	return allRoles.value;
-});
 
 //====================================================
 // Watch
 //====================================================
 watch(
-	() => currentGroup.value,
-	(current) => {
-		allGroups.value = allGroups.value.filter((el) => {
-			return !!el._id;
-		});
-
-		if (current) {
-			currentRoles.value = [...current.roles];
-		}
-	},
-);
-
-watch(
 	() => isDifferent.value,
 	(current) => {
-		if (current && !loading.value) {
+		if (current && !saving.value) {
 			navigationSt.preventNavigation();
 		} else {
 			navigationSt.allowNavigation();
@@ -402,11 +566,3 @@ watch(
 	},
 );
 </script>
-
-<style scoped>
-.tower-min-height {
-	min-height: calc(100vh - 16rem);
-	max-height: calc(100vh - 16rem);
-	overflow: auto;
-}
-</style>

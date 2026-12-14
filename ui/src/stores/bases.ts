@@ -39,7 +39,7 @@ export const basesStore = defineStore('tower_bases', {
 				};
 
 				response = await axios.get(
-					`baseConfigurations?filter=${JSON.stringify(filter, null, '')}`
+					`baseConfigurations?filter=${JSON.stringify(filter, null, '')}`,
 				);
 				if (response.status === 200) {
 					this.bases = response.data;

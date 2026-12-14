@@ -17,189 +17,133 @@
   -->
 
 <template>
-	<div class="tw-flex tw-w-full tw-items-stretch">
-		<div class="tw-flex tw-grow">
-			<q-select
-				v-model="localTargetType"
-				:disable="readOnly"
-				:options="Object.values(ConfigurationModelRuleTargetType)"
-				borderless
-				class="tw-mr-1"
-				color="secondary"
-				dense
-				options-dense
-				popup-content-class="shadow-black"
-			>
-				<template v-slot:selected>
-					<q-icon
-						:name="
-							localTargetType === 'name' ? 'sym_o_badge' : 'sym_o_data_object'
-						"
-						size="sm"
-					/>
-				</template>
-				<template v-slot:option="{ itemProps, opt }">
-					<q-item class="tw-text-secondary" v-bind="itemProps">
-						<q-item-section class="tw-flex">
-							<q-icon
-								:name="opt === 'name' ? 'sym_o_badge' : 'sym_o_data_object'"
-								size="sm"
-							/>
-						</q-item-section>
-						<q-item-section>
-							<q-item-label class="tw-min-w-[5rem]">{{ opt }}</q-item-label>
-						</q-item-section>
-					</q-item>
-				</template>
-			</q-select>
-			<q-input
-				ref="targetValueInput"
-				v-model="localTargetValue"
-				:disable="readOnly"
-				:label="`Target ${localTargetType} ${
-					localTargetRegEx ? 'regular expression' : 'text'
-				}`"
-				:rules="[
-					(val) =>
-						!!val ||
-						`Target ${localTargetType} ${
-							localTargetRegEx ? 'regular expression' : 'text'
-						} can't be empty`,
-				]"
-				class="tw-grow"
-				color="secondary"
-				dense
-				@blur="targetValueInput.resetValidation()"
-			>
-				<template #append>
-					<q-icon
-						v-if="localTargetRegEx"
-						class="tw-cursor-pointer"
-						name="sym_o_function"
-						@click="switchTargetRegEx"
-					>
-						<q-tooltip>Switch to regular expression</q-tooltip>
-					</q-icon>
-					<q-icon
-						v-else
-						class="tw-cursor-pointer"
-						name="sym_o_text_fields"
-						@click="switchTargetRegEx"
-					>
-						<q-tooltip>Switch to text</q-tooltip>
-					</q-icon>
-				</template>
-			</q-input>
+	<div class="tower-rule" role="group" :aria-label="`Rule ${position}`">
+		<div class="tower-rule__body">
+			<div class="tower-rule__line">
+				<span class="tower-rule__word">Variables whose</span>
+				<q-select
+					v-model="localTargetType"
+					:disable="readOnly"
+					:options="targetTypeOptions"
+					aria-label="Variables are chosen by their"
+					class="tower-rule__choice"
+					dense
+					emit-value
+					map-options
+					options-dense
+				/>
+				<q-select
+					v-model="localTargetRegEx"
+					:disable="readOnly"
+					:options="matchOptions"
+					:aria-label="`How the variable ${localTargetType} is compared`"
+					class="tower-rule__choice tower-rule__choice--wide"
+					dense
+					emit-value
+					map-options
+					options-dense
+				/>
+				<q-input
+					ref="targetValueInput"
+					v-model="localTargetValue"
+					:disable="readOnly"
+					:aria-label="`Variable ${localTargetType}`"
+					:error="(touched.target || !!revealErrors) && !localTargetValue"
+					:aria-describedby="helpId"
+					class="tw:flex-1 tw:min-w-32 tower-mono-input"
+					dense
+					hide-bottom-space
+					@blur="touched.target = true"
+					@update:model-value="touched.target = true"
+				/>
+			</div>
+			<div class="tower-rule__line">
+				<span class="tower-rule__word">must have a</span>
+				<q-select
+					v-model="localConditionType"
+					:disable="readOnly"
+					:options="conditionTypeOptions"
+					aria-label="What is checked"
+					class="tower-rule__choice"
+					dense
+					emit-value
+					map-options
+					options-dense
+				/>
+				<q-select
+					v-model="localConditionRegEx"
+					:disable="readOnly"
+					:options="thatOptions"
+					:aria-label="`How the ${localConditionType} is compared`"
+					class="tower-rule__choice tower-rule__choice--wide"
+					dense
+					emit-value
+					map-options
+					options-dense
+				/>
+				<q-input
+					v-model="localConditionValue"
+					:disable="readOnly"
+					:aria-label="`Required ${localConditionType}`"
+					:error="(touched.condition || !!revealErrors) && !localConditionValue"
+					:aria-describedby="helpId"
+					class="tw:flex-1 tw:min-w-32 tower-mono-input"
+					dense
+					hide-bottom-space
+					@blur="touched.condition = true"
+					@update:model-value="touched.condition = true"
+				/>
+			</div>
+			<div class="tower-rule__line">
+				<span class="tower-rule__word">otherwise show</span>
+				<q-input
+					v-model="localError"
+					:disable="readOnly"
+					:error="(touched.error || !!revealErrors) && !localError"
+					aria-label="Error message"
+					class="tw:flex-1"
+					dense
+					hide-bottom-space
+					:aria-describedby="helpId"
+					@blur="touched.error = true"
+					@update:model-value="touched.error = true"
+				/>
+			</div>
+			<p v-if="!readOnly" :id="helpId" class="tower-field-help tw:m-0">
+				Example: variables whose {{ localTargetType }}
+				{{ localTargetRegEx ? 'matches' : 'is' }}
+				<code>{{ example(localTargetType, localTargetRegEx) }}</code> must have
+				a {{ localConditionType }}
+				{{ localConditionRegEx ? 'that matches' : 'of' }}
+				<code>{{ example(localConditionType, localConditionRegEx) }}</code>,
+				otherwise show <code>Port must be a number</code>.
+			</p>
 		</div>
-		<div class="tw-flex tw-ml-3 tw-grow">
-			<q-select
-				v-model="localConditionType"
-				:disable="readOnly"
-				:options="Object.values(ConfigurationModelRuleConditionType)"
-				borderless
-				class="tw-mr-1"
-				color="secondary"
-				dense
-				options-dense
-				popup-content-class="shadow-black"
-			>
-				<template v-slot:selected>
-					<q-icon
-						:name="
-							localConditionType === 'type'
-								? 'sym_o_data_object'
-								: 'sym_o_variables'
-						"
-						size="sm"
-					/>
-				</template>
-				<template v-slot:option="{ itemProps, opt }">
-					<q-item class="tw-text-secondary" v-bind="itemProps">
-						<q-item-section class="tw-flex">
-							<q-icon
-								:name="opt === 'type' ? 'sym_o_data_object' : 'sym_o_variables'"
-								size="sm"
-							/>
-						</q-item-section>
-						<q-item-section>
-							<q-item-label class="tw-min-w-[5rem]">{{ opt }}</q-item-label>
-						</q-item-section>
-					</q-item>
-				</template>
-			</q-select>
-			<q-input
-				ref="conditionValueInput"
-				v-model="localConditionValue"
-				:disable="readOnly"
-				:label="`Condition ${localConditionType} ${
-					localConditionRegEx ? 'regular expression' : 'text'
-				}`"
-				:rules="[
-					(val) =>
-						!!val ||
-						`Condition ${localConditionType} ${
-							localConditionRegEx ? 'regular expression' : 'text'
-						} can't be empty`,
-				]"
-				class="tw-grow"
-				color="secondary"
-				dense
-				@blur="conditionValueInput.resetValidation()"
-			>
-				<template #append>
-					<q-icon
-						v-if="localConditionRegEx"
-						class="tw-cursor-pointer"
-						name="sym_o_function"
-						@click="switchConditionRegEx"
-					>
-						<q-tooltip>Switch to regular expression</q-tooltip>
-					</q-icon>
-					<q-icon
-						v-else
-						class="tw-cursor-pointer"
-						name="sym_o_text_fields"
-						@click="switchConditionRegEx"
-					>
-						<q-tooltip>Switch to text</q-tooltip>
-					</q-icon>
-				</template>
-			</q-input>
-		</div>
-		<q-input
-			ref="errorInput"
-			v-model="localError"
-			:disable="readOnly"
-			:rules="[(val) => !!val || `Error message can't be empty`]"
-			class="tw-ml-3 tw-grow"
-			color="secondary"
-			dense
-			label="Error message"
-			@blur="errorInput.resetValidation()"
-		/>
 		<q-btn
-			:disable="readOnly"
-			class="tw-ml-2 tw-my-2"
+			v-if="!readOnly"
+			aria-label="Remove rule"
+			class="tw:self-start"
 			flat
-			padding="sm"
-			@click="addDeleteButtonClicked"
+			icon="sym_o_delete"
+			padding="xs"
+			@click="emit('deleteClicked', props.id)"
 		>
-			<q-icon :name="isNew ? 'sym_o_add' : 'sym_o_delete'" size="sm"></q-icon>
+			<q-tooltip :delay="500">Remove rule</q-tooltip>
 		</q-btn>
 	</div>
 </template>
 
 <script lang="ts" setup>
 /**
- * Component that represents a single rule row in the configuration model.
- * Allows users to define target and condition parameters for validation rules,
- * including support for regular expressions and error messages.
+ * One rule of a configuration model, written as a sentence:
+ * "Variables whose <name|type> <is|matches> X must have a <value|type> that
+ * <is|matches> Y, otherwise show <error>".
  */
 import {
 	ConfigurationModelRuleConditionType,
 	ConfigurationModelRuleTargetType,
 } from 'components/configurationModel/configurationModel';
-import { computed, Ref, ref } from 'vue';
+import { computed, reactive, Ref, ref, useId } from 'vue';
 import { QInput } from 'quasar';
 
 //====================================================
@@ -207,6 +151,7 @@ import { QInput } from 'quasar';
 //====================================================
 const props = defineProps<{
 	id?: string;
+	position?: number;
 	targetType: ConfigurationModelRuleTargetType;
 	targetValue: string;
 	targetRegEx: boolean;
@@ -214,8 +159,9 @@ const props = defineProps<{
 	conditionType: ConfigurationModelRuleConditionType;
 	conditionRegEx: boolean;
 	error: string;
-	isNew: boolean;
 	readOnly?: boolean;
+	// Show empty fields as errors before they are touched
+	revealErrors?: boolean;
 }>();
 
 //====================================================
@@ -229,7 +175,6 @@ const emit = defineEmits([
 	'update:conditionValue',
 	'update:conditionRegEx',
 	'update:error',
-	'addClicked',
 	'deleteClicked',
 ]);
 
@@ -237,189 +182,99 @@ const emit = defineEmits([
 // Data
 //====================================================
 const targetValueInput: Ref<QInput | null> = ref(null);
-const conditionValueInput: Ref<QInput | null> = ref(null);
-const errorInput: Ref<QInput | null> = ref(null);
+
+// Empty fields are marked only after the user has left them once
+const touched = reactive({ target: false, condition: false, error: false });
+
+const targetTypeOptions = [
+	{ label: 'name', value: ConfigurationModelRuleTargetType.NAME },
+	{ label: 'type', value: ConfigurationModelRuleTargetType.TYPE },
+];
+
+const conditionTypeOptions = [
+	{ label: 'value', value: ConfigurationModelRuleConditionType.VALUE },
+	{ label: 'type', value: ConfigurationModelRuleConditionType.TYPE },
+];
+
+const matchOptions = [
+	{ label: 'is', value: false },
+	{ label: 'matches', value: true },
+];
+
+const thatOptions = [
+	{ label: 'that is', value: false },
+	{ label: 'that matches', value: true },
+];
 
 //====================================================
 // Computed
 //====================================================
-/**
- * A computed property that binds to the `targetType` prop and emits updates when changed.
- *
- * The `localTargetType` serves as a two-way data binding interface. It uses the `get` function
- * to retrieve the value of `props.targetType` and the `set` function to emit the updated
- * value of `targetType` using the `update:targetType` event.
- *
- * This computed property is useful for synchronizing the state of a component
- * with its parent using Vue's props and events system.
- *
- * Dependencies:
- * - `props.targetType`: The current value of the target type provided by the parent component.
- * - `emit`: A function to notify the parent component about updates.
- */
 const localTargetType = computed({
 	get: () => props.targetType,
 	set: (value) => emit('update:targetType', value),
 });
 
-/**
- * Represents a computed property that acts as a two-way binding for the target value.
- *
- * The `localTargetValue` allows getting the value of `props.targetValue`
- * and setting it by emitting an `update:targetValue` event with the new value.
- *
- * It is used to create a reactive and synchronized property within a component,
- * enabling external updates through props while maintaining local reactivity.
- */
 const localTargetValue = computed({
 	get: () => props.targetValue,
 	set: (value) => emit('update:targetValue', value),
 });
 
-/**
- * A computed property that acts as a two-way binding for the `targetRegEx` value.
- *
- * The `get` function retrieves the current `targetRegEx` value from the component's `props`.
- * The `set` function updates the `targetRegEx` value by emitting an `update:targetRegEx` event with the new value.
- *
- * Used to synchronize the target regular expression between the parent component and this component.
- */
 const localTargetRegEx = computed({
-	get: () => props.targetRegEx,
+	get: () => !!props.targetRegEx,
 	set: (value) => emit('update:targetRegEx', value),
 });
 
-/**
- * A computed property that serves as a two-way data binding for the `conditionType` property.
- * It retrieves the current `conditionType` value from the parent component via `props` and
- * emits an update event when the value is modified.
- *
- * The `get` method fetches the current value of `conditionType`.
- * The `set` method allows updating the `conditionType` value and emits an
- * 'update:conditionType' event to notify the parent component.
- *
- * This variable is useful for maintaining synchronization between a parent component's state
- * and the local state of a child component.
- *
- * @type {object} - Vue computed property with getter and setter.
- */
 const localConditionType = computed({
 	get: () => props.conditionType,
 	set: (value) => emit('update:conditionType', value),
 });
 
-/**
- * A computed property that synchronizes with a parent component's conditionValue.
- * It acts as a two-way data binding mechanism.
- *
- * - The `get` function retrieves the current `conditionValue` from the `props` of the component.
- * - The `set` function emits an `update:conditionValue` event with the provided value to update the parent component.
- *
- * This variable is designed to be reactive and updates whenever the bound `conditionValue` changes.
- */
 const localConditionValue = computed({
 	get: () => props.conditionValue,
 	set: (value) => emit('update:conditionValue', value),
 });
 
-/**
- * A computed property that binds to a regular expression, used for local condition assessment.
- * This property provides both getter and setter functionalities.
- * - **Getter**: Retrieves the current value of `conditionRegEx` from the parent component's props.
- * - **Setter**: Emits an update event (`update:conditionRegEx`) with the new value to synchronize changes with the parent component.
- */
 const localConditionRegEx = computed({
-	get: () => props.conditionRegEx,
+	get: () => !!props.conditionRegEx,
 	set: (value) => emit('update:conditionRegEx', value),
 });
 
-/**
- * A computed property that manages the local error state with a getter and setter.
- *
- * The getter retrieves the `error` property passed through `props`.
- * The setter emits an `update:error` event with the updated error value.
- *
- * This is typically used to synchronize a parent's error state with a child component's local error state in a unidirectional data flow setup.
- *
- * @type {import('vue').ComputedRef<unknown>}
- */
 const localError = computed({
 	get: () => props.error,
 	set: (value) => emit('update:error', value),
-});
-
-/**
- * isValid
- */
-const isValid = computed(() => {
-	return !!(props.error && props.targetValue && props.conditionValue);
 });
 
 //====================================================
 // Methods
 //====================================================
 /**
- * Toggles between regular expression and plain text mode for target value.
- * Updates the localTargetRegEx value to its opposite state.
+ * An example value for a field of the rule
  */
-const switchTargetRegEx = () => {
-	localTargetRegEx.value = !localTargetRegEx.value;
-};
-
-/**
- * Toggles between regular expression and plain text mode for condition value.
- * Updates the localConditionRegEx value to its opposite state.
- */
-const switchConditionRegEx = () => {
-	localConditionRegEx.value = !localConditionRegEx.value;
-};
-
-/**
- * Handles the click event for the add/delete button.
- * If the row is new, validates inputs and emits 'addClicked' event if valid.
- * If the row exists, emits 'deleteClicked' event with the row ID.
- */
-const addDeleteButtonClicked = () => {
-	if (props.isNew) {
-		validate();
-		if (isValid.value) {
-			emit('addClicked');
-		}
-	} else {
-		emit('deleteClicked', props.id);
+const example = (what: string, regEx: boolean) => {
+	if (regEx) {
+		return what === 'name' ? '^app\\.' : '^\\d+$';
 	}
+
+	if (what === 'type') {
+		return 'number';
+	}
+
+	return what === 'name' ? 'app.port' : '8080';
 };
 
-/**
- * Validates all input fields in the rule row.
- * Triggers validation on target value, condition value, and error message inputs.
- */
-const validate = () => {
-	if (targetValueInput.value && conditionValueInput.value && errorInput.value) {
-		targetValueInput.value.validate();
-		conditionValueInput.value.validate();
-		errorInput.value.validate();
-	}
-};
+const helpId = `tower-rule-help-${useId()}`;
 
 /**
- * Resets validation state for all input fields.
- * Clears validation messages on target value, condition value, and error message inputs.
+ * Moves the focus to the first field, used right after the rule is added
  */
-const resetValidation = () => {
-	if (targetValueInput.value && conditionValueInput.value && errorInput.value) {
-		targetValueInput.value?.resetValidation();
-		conditionValueInput.value.resetValidation();
-		errorInput.value.resetValidation();
-	}
+const focus = () => {
+	targetValueInput.value?.focus();
 };
 
 //====================================================
 // Expose
 //====================================================
 defineExpose({
-	resetValidation,
+	focus,
 });
 </script>
-
-<style scoped></style>

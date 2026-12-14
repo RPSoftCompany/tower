@@ -17,6 +17,10 @@ export class Audit {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Member' })
   userId: Member;
 
+  // The user's name when the request was made; absent before Tower 4.0
+  @Prop({ required: false })
+  username?: string;
+
   @Prop({ required: true })
   query: string;
 
@@ -37,8 +41,28 @@ export class Audit {
 
   @Prop({ required: false })
   errorDescription?: string;
+
+  // Which parts had values removed before saving; absent before Tower 4.0
+  @Prop({ required: false, type: Object })
+  redaction?: AuditRedaction;
+}
+
+export interface AuditRedaction {
+  version: number;
+  url: boolean;
+  query: boolean;
+  body: boolean;
+  /** For structured errors: a message was left out */
+  errorDescription: boolean;
+  /** 'structured' when the error was saved as a summary (from version 2) */
+  errorFormat?: string;
 }
 
 const AuditsSchema = SchemaFactory.createForClass(Audit);
+
+// Newest first, in a stable order; users and entities for filters and lists
+AuditsSchema.index({ date: -1, _id: -1 });
+AuditsSchema.index({ userId: 1 });
+AuditsSchema.index({ entity: 1 });
 
 export { AuditsSchema };

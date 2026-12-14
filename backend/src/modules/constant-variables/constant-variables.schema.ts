@@ -1,10 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
 import { Member } from '../members/member.schema';
-import {
-  decryptPassword,
-  encryptPassword,
-} from '../../helpers/encryptionHelper';
+import { decryptVariables, encryptVariables } from '../../crypto/secrets';
 import { BadRequestException } from '@nestjs/common';
 
 export class ConstantVariableObject {
@@ -42,6 +39,8 @@ export class ConstantVariableObject {
 
   sourceBase?: string;
   sourceModel?: string;
+  // The record it comes from, to reveal it
+  sourceId?: string;
 }
 
 export type ConstantVariableDocument = HydratedDocument<ConstantVariable>;
@@ -67,38 +66,22 @@ const ConstantVariableSchema = SchemaFactory.createForClass(ConstantVariable);
 
 ConstantVariableSchema.index({ __metadata: 1, version: 1 }, { unique: true });
 
-ConstantVariableSchema.post('find', (docs: any) => {
-  docs = docs.map((doc: ConstantVariable) => {
-    if (doc.variables) {
-      doc.variables = doc.variables.map((variable: ConstantVariableObject) => {
-        if (variable.type === 'password') {
-          variable.value = decryptPassword(variable.value);
-        }
+// Passwords are decrypted in the results of queries, with the combination of
+// each record: __metadata has to be read with the variables
+ConstantVariableSchema.post('find', (docs: ConstantVariable[]) => {
+  for (const doc of docs ?? []) {
+    decryptVariables('constant', doc);
+  }
+});
 
-        return variable;
-      });
-    }
-
-    return doc;
-  });
-
-  return docs;
+ConstantVariableSchema.post('findOne', (doc: ConstantVariable) => {
+  decryptVariables('constant', doc);
 });
 
 ConstantVariableSchema.post('aggregate', (docs: ConstantVariable[]) => {
   if (Array.isArray(docs)) {
     for (const doc of docs) {
-      if (doc.variables) {
-        doc.variables = doc.variables.map(
-          (variable: ConstantVariableObject) => {
-            if (variable.type === 'password') {
-              variable.value = decryptPassword(variable.value);
-            }
-
-            return variable;
-          },
-        );
-      }
+      decryptVariables('constant', doc);
     }
   }
 });
@@ -116,11 +99,9 @@ ConstantVariableSchema.pre('validate', async function () {
     'AZURE keyVault',
   ];
 
-  this.variables = this.variables.map((variable: ConstantVariableObject) => {
-    if (variable.type === 'password') {
-      variable.value = encryptPassword(variable.value);
-    }
+  encryptVariables('constant', this.__metadata, this.variables);
 
+  this.variables = this.variables.map((variable: ConstantVariableObject) => {
     if (!allTypes.includes(variable.type)) {
       throw new BadRequestException(`Invalid variable type: ${variable.type}`);
     }

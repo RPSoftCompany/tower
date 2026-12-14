@@ -17,28 +17,37 @@
   -->
 
 <template>
-	<div class="fullscreen bg-darkPage text-center q-pa-md flex flex-center">
-		<div>
-			<div class="text-secondary" style="font-size: min(30vh, 30vw)">403</div>
-
-			<div
-				class="text-secondary"
-				style="opacity: 0.4; font-size: min(6vh, 6vw)"
-			>
-				You have insufficient permissions to view this page
-			</div>
-
-			<q-btn
-				class="q-mt-xl"
-				color="secondary"
-				label="Go Home"
-				no-caps
-				text-color="primary"
-				to="/login"
-				unelevated
-			/>
-		</div>
-	</div>
+	<auth-panel
+		v-if="noAccess"
+		description="You are signed in, but an administrator of Tower has to give you access. Contact them, then sign in again."
+		title="You have no access yet"
+	>
+		<q-btn
+			class="tower-btn-secondary tower-btn-large tw:w-full"
+			flat
+			label="Back to sign in"
+			no-caps
+			to="/login"
+		/>
+	</auth-panel>
+	<auth-panel
+		v-else
+		description="Your account does not have the permissions this page needs. An administrator of Tower can give them to you."
+		title="You cannot see this page"
+	>
+		<q-btn
+			class="tw:bg-action tower-btn-large tw:w-full"
+			flat
+			label="Go to Tower"
+			no-caps
+			to="/"
+		/>
+	</auth-panel>
 </template>
 
-<script lang="ts" setup></script>
+<script lang="ts" setup>
+import { useRoute } from 'vue-router';
+import AuthPanel from 'components/basic/authPanel.vue';
+
+const noAccess = useRoute().query.reason === 'noAccess';
+</script>

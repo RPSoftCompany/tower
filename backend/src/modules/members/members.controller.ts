@@ -47,6 +47,7 @@ import { NewPasswordDto } from './dto/newPassword.dto';
 import { Types } from 'mongoose';
 import { AccessTokenService } from '../access-token/access-token.service';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @Controller('members')
 @ApiTags('Members')
@@ -105,7 +106,7 @@ export class MembersController {
         const jFilter = JSON.parse(filter);
         return this.membersService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -120,6 +121,7 @@ export class MembersController {
    */
   @Post()
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiResponse({ status: 201 })
   @HttpCode(201)
@@ -137,6 +139,7 @@ export class MembersController {
    */
   @Patch(':id')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -151,6 +154,7 @@ export class MembersController {
    */
   @Get('/getTechnicalUserToken')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -242,6 +246,7 @@ export class MembersController {
    */
   @Put(':id')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @ApiResponse({ status: 200 })
   @Roles(['admin'])
   @ApiBearerAuth()
@@ -255,6 +260,7 @@ export class MembersController {
 
   @Post('/changeUserPassword')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles([])
   @ApiResponse({ status: 204 })
   @HttpCode(204)
@@ -283,6 +289,7 @@ export class MembersController {
    * @param include
    */
   @Post('/login')
+  @UseInterceptors(AuditInterceptor)
   @ApiResponse({ status: 200 })
   @HttpCode(200)
   @ApiQuery({ name: 'include', required: false })
@@ -293,12 +300,18 @@ export class MembersController {
     @Res({ passthrough: true }) res: Response,
     @Query('include') include?: string,
   ) {
+    // The answer holds the token (or sets it): never kept by a cache
+    res.setHeader('Cache-Control', 'no-store');
+
     const output: any = await this.membersService.login(
       loginDto,
       true,
       include,
       ip,
     );
+
+    // For the audit
+    (req as any).__userData = { _id: output.userId };
 
     if (isUiRequest(req)) {
       // Scripts of the UI have no access to the token
@@ -315,6 +328,7 @@ export class MembersController {
    */
   @Post('/logout')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles([])
   @ApiBearerAuth()
   @ApiBasicAuth()
@@ -335,6 +349,7 @@ export class MembersController {
    */
   @Post('/setAsTechnicalUser')
   @UseGuards(TowerAuthGuard)
+  @UseInterceptors(AuditInterceptor)
   @Roles(['admin'])
   @ApiBearerAuth()
   @ApiBasicAuth()

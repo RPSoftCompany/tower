@@ -1,9 +1,6 @@
 import { Schema, SchemaFactory } from '@nestjs/mongoose';
-import {
-  ConstantVariable,
-  ConstantVariableObject,
-} from '../constant-variables/constant-variables.schema';
-import { decryptPassword } from '../../helpers/encryptionHelper';
+import { ConstantVariable } from '../constant-variables/constant-variables.schema';
+import { decryptVariables } from '../../crypto/secrets';
 
 /**
  * Schema definition for MaxConstantVariable collection
@@ -19,67 +16,22 @@ export class MaxConstantVariable extends ConstantVariable {}
 const MaxConstantVariableSchema =
   SchemaFactory.createForClass(MaxConstantVariable);
 
-/**
- * Post-find middleware that decrypts password values in the result set
- * Executes after all find() operations on the collection
- */
+// Passwords are decrypted in the results of queries, with the combination of
+// each record: __metadata has to be read with the variables
 MaxConstantVariableSchema.post('find', (docs: MaxConstantVariable[]) => {
-  docs = docs.map((doc: MaxConstantVariable) => {
-    if (doc.variables) {
-      doc.variables = doc.variables.map((variable: ConstantVariableObject) => {
-        // Decrypt password type variables before returning to the client
-        if (variable.type === 'password') {
-          variable.value = decryptPassword(variable.value);
-        }
-
-        return variable;
-      });
-    }
-
-    return doc;
-  });
-
-  return docs;
-});
-
-/**
- * Post-findOne middleware that decrypts password values in a single document
- * Executes after findOne() operations on the collection
- */
-MaxConstantVariableSchema.post('findOne', (doc: MaxConstantVariable) => {
-  if (doc?.variables) {
-    doc.variables = doc.variables.map((variable: ConstantVariableObject) => {
-      // Decrypt password type variables before returning to the client
-      if (variable.type === 'password') {
-        variable.value = decryptPassword(variable.value);
-      }
-
-      return variable;
-    });
+  for (const doc of docs ?? []) {
+    decryptVariables('constant', doc);
   }
-
-  return doc;
 });
 
-/**
- * Post-aggregate middleware that decrypts password values in aggregation results
- * Executes after aggregate() operations on the collection
- */
+MaxConstantVariableSchema.post('findOne', (doc: MaxConstantVariable) => {
+  decryptVariables('constant', doc);
+});
+
 MaxConstantVariableSchema.post('aggregate', (docs: MaxConstantVariable[]) => {
   if (Array.isArray(docs)) {
     for (const doc of docs) {
-      if (doc.variables) {
-        doc.variables = doc.variables.map(
-          (variable: ConstantVariableObject) => {
-            // Decrypt password type variables before returning to the client
-            if (variable.type === 'password') {
-              variable.value = decryptPassword(variable.value);
-            }
-
-            return variable;
-          },
-        );
-      }
+      decryptVariables('constant', doc);
     }
   }
 });

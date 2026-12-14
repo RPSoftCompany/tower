@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -20,16 +21,20 @@ import { filterTranslator } from '../../helpers/filterTranslator';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Connection, ConnectionDocument } from './connections.schema';
-import { LDAP, LDAPConnectionDocument } from './ldapConnection.schema';
+import { LDAP } from './ldapConnection.schema';
 import { SCP } from './ScpConnection.schema';
-import { Vault, VaultConnectionDocument } from './VaultConnection.schema';
+import { Vault } from './VaultConnection.schema';
 import sftp from 'ssh2-sftp-client';
 import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
 import {
-  decryptIfEncrypted,
-  decryptPassword,
-} from '../../helpers/encryptionHelper';
+  assertReadable,
+  decryptCredential,
+  decryptVaultToken,
+  connectionTarget,
+  UNREADABLE_SECRET,
+  UnreadableSecretError,
+} from '../../crypto/secrets';
 import {
   RestConfiguration,
   RestConfigurationDocument,
@@ -37,12 +42,13 @@ import {
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import { Configuration } from '../configurations/configuration.schema';
-import { V1Service } from '../v1/v1.service';
+import { copyOfConfiguration, V1Service } from '../v1/v1.service';
 import {
   BaseConfiguration,
   BaseConfigurationDocument,
 } from '../base-configurations/base-configurations.schema';
 import { AWSConnection } from './AWSConnection.schema';
+import { awsClientConfig, awsClientOf } from './awsCredentials';
 import {
   GetSecretValueCommand,
   SecretsManagerClient,
@@ -51,7 +57,72 @@ import { AzureConnection } from './AzureConnection.schema';
 import { ClientSecretCredential } from '@azure/identity';
 import { SecretClient } from '@azure/keyvault-secrets';
 import { KubernetesConnection } from './KubernetesConnection.schema';
-import { isEmpty } from 'lodash';
+import {
+  applySecret,
+  mergeVaultTokens,
+  publicConnection,
+  SECRET_FIELDS,
+  secretsOfNew,
+  withoutSecrets,
+} from './credentials';
+import {
+  configurationBasesOf,
+  DeliveryIntegration,
+  DeliveryOperation,
+  DeliveryPlan,
+  DeliveryResult,
+  deliveryErrorOf,
+  destinationKeyOf,
+  isAmbiguousError,
+  KUBERNETES_TIMEOUT_MS,
+  kubernetesNamespaceError,
+  kubernetesSecretName,
+  kubernetesSecretsUrl,
+  matchesDefinition,
+} from './delivery';
+import {
+  allowsSecret,
+  prefixesOf,
+  SECRET_TYPES,
+  secretNotAllowed,
+} from './secretScopes';
+
+// Fields of each connection, other than credentials, that a request changes
+const UPDATABLE_FIELDS: Record<string, string[]> = {
+  LDAP: [
+    'enabled',
+    'bindDN',
+    'defaultGroups',
+    'url',
+    'displayAttribute',
+    'usernameAttribute',
+    'searchBase',
+  ],
+  Vault: ['enabled', 'url', 'useGlobalToken', 'globalTokenPrefixes'],
+  SCP: ['enabled', 'authType', 'username', 'host', 'port', 'hostKey'],
+  AWSConnection: [
+    'enabled',
+    'region',
+    'authType',
+    'accessKeyId',
+    'roleArn',
+    'webIdentityTokenFile',
+    'roleSessionName',
+  ],
+  AzureConnection: ['enabled', 'tenantId', 'clientId', 'vaultName', 'url'],
+  KubernetesConnection: ['enabled', 'url', 'namespace'],
+};
+
+// Connections with definitions matched against configurations
+const ITEM_SYSTEMS = [
+  SCP.name,
+  AWSConnection.name,
+  AzureConnection.name,
+  KubernetesConnection.name,
+];
+
+const plainOf = (doc: any) =>
+  typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
 
 @Injectable()
 export class ConnectionsService implements OnModuleInit {
@@ -134,14 +205,8 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Handles the upsert operation for various types of system connections. This method updates an existing
-   * connection if an ID is provided or creates a new connection if no ID is specified. It supports
-   * connections for LDAP, Vault, SCP, AWS, Azure, and Kubernetes systems.
-   *
-   * @param {CreateLDAPConnectionDto | CreateSCPConnectionDto | CreateVaultConnectionDto | CreateAWSConnectionDto | CreateAzureConnectionDto | CreateKubernetesConnectionDto} createConnectionDto
-   * Object containing the necessary details to either create or update a connection. The type of connection is determined by the provided system property.
-   * @return {Promise<LDAPConnectionDocument | VaultConnectionDocument | SCPConnectionDocument | AWSConnectionDocument | AzureConnectionDocument | KubernetesConnectionDocument>}
-   * Returns a Promise resolving to the saved or updated connection document for the respective system. Throws an exception if the system name or details are invalid.
+   * Creates a connection, or changes one: only the fields given are changed.
+   * Credentials are write-only, see credentials.ts.
    */
   async upsert(
     createConnectionDto:
@@ -152,160 +217,120 @@ export class ConnectionsService implements OnModuleInit {
       | CreateAzureConnectionDto
       | CreateKubernetesConnectionDto,
   ) {
-    if (!!createConnectionDto._id) {
-      if (createConnectionDto.system === 'LDAP') {
-        const ldapConnection = createConnectionDto as CreateLDAPConnectionDto;
+    const values: any = createConnectionDto ?? {};
+    const fields = UPDATABLE_FIELDS[values.system];
 
-        const existingConnection: LDAPConnectionDocument =
-          await this.connectionModel.findOne({
-            system: LDAP.name,
-          });
-
-        this.assignProvided(existingConnection, ldapConnection, [
-          'enabled',
-          'bindCredentials',
-          'bindDN',
-          'defaultGroups',
-          'url',
-          'displayAttribute',
-          'usernameAttribute',
-          'searchBase',
-        ]);
-
-        return await existingConnection.save();
-      } else if (createConnectionDto.system === Vault.name) {
-        const VaultConnection = createConnectionDto as CreateVaultConnectionDto;
-
-        const existingConnection: VaultConnectionDocument =
-          await this.connectionModel.findOne({
-            system: 'Vault',
-          });
-
-        this.assignProvided(existingConnection, VaultConnection, [
-          'enabled',
-          'url',
-          'globalToken',
-          'useGlobalToken',
-          'tokens',
-        ]);
-
-        return await existingConnection.save();
-      } else if (createConnectionDto.system === SCP.name) {
-        const SCPConnection = createConnectionDto as CreateSCPConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          SCPConnection._id,
-        );
-
-        if (existingConnection && existingConnection.system === SCP.name) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(SCPConnection[key])) {
-              existingConnection[key] = SCPConnection[key];
-            }
-          }
-
-          this.assignProvided(existingConnection, SCPConnection, [
-            'port',
-            'hostKey',
-          ]);
-
-          // It belonged to a different server
-          if (
-            (existingConnection.isModified('host') ||
-              existingConnection.isModified('port')) &&
-            !existingConnection.isModified('hostKey')
-          ) {
-            existingConnection.set('hostKey', '');
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else if (createConnectionDto.system === AWSConnection.name) {
-        const AWSConn = createConnectionDto as CreateAWSConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          AWSConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === AWSConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(AWSConn[key])) {
-              existingConnection[key] = AWSConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        } else {
-          throw new BadRequestException('Invalid system id');
-        }
-      } else if (createConnectionDto.system === AzureConnection.name) {
-        const AzureConn = createConnectionDto as CreateAzureConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          AzureConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === AzureConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(AzureConn[key])) {
-              existingConnection[key] = AzureConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        }
-      } else if (KubernetesConnection.name) {
-        const KubernetesConn =
-          createConnectionDto as CreateKubernetesConnectionDto;
-
-        const existingConnection = await this.connectionModel.findById(
-          KubernetesConn._id,
-        );
-
-        if (
-          existingConnection &&
-          existingConnection.system === KubernetesConnection.name
-        ) {
-          for (const key in existingConnection) {
-            if (key !== 'id' && !isEmpty(KubernetesConn[key])) {
-              existingConnection[key] = KubernetesConn[key];
-            }
-          }
-
-          return await existingConnection.save();
-        }
-      } else {
-        throw new BadRequestException('Invalid system name');
-      }
-    } else if (createConnectionDto.system === SCP.name) {
-      const SCPConnection = createConnectionDto as CreateSCPConnectionDto;
-      return await this.connectionModel.create(SCPConnection);
-    } else if (createConnectionDto.system === AWSConnection.name) {
-      const AWSConnection = createConnectionDto as CreateAWSConnectionDto;
-      return await this.connectionModel.create(AWSConnection);
-    } else if (createConnectionDto.system === AzureConnection.name) {
-      const AzureConnection = createConnectionDto as CreateAzureConnectionDto;
-      return await this.connectionModel.create(AzureConnection);
-    } else if (createConnectionDto.system === KubernetesConnection.name) {
-      const kubernetesConnection =
-        createConnectionDto as CreateKubernetesConnectionDto;
-      return await this.connectionModel.create(kubernetesConnection);
+    if (!fields) {
+      throw new BadRequestException(
+        values._id ? 'Invalid system name' : 'Invalid connection details',
+      );
     }
 
-    throw new BadRequestException('Invalid connection details');
+    if (values.system === KubernetesConnection.name) {
+      const namespaceError = kubernetesNamespaceError(values.namespace);
+      if (namespaceError && (!values._id || values.namespace !== undefined)) {
+        throw new BadRequestException(namespaceError);
+      }
+    }
+
+    if (!values._id) {
+      // LDAP and Vault exist always, they are only changed
+      if ([LDAP.name, Vault.name].includes(values.system)) {
+        throw new BadRequestException('Invalid connection details');
+      }
+
+      this.normalizePrefixes(values);
+      return publicConnection(
+        await this.connectionModel.create(secretsOfNew(values)),
+      );
+    }
+
+    // There is one LDAP and one Vault connection, the others are found by id
+    const existingConnection: any = [LDAP.name, Vault.name].includes(
+      values.system,
+    )
+      ? await this.connectionModel.findOne({ system: values.system })
+      : await this.connectionModel.findById(values._id);
+
+    if (!existingConnection || existingConnection.system !== values.system) {
+      throw new BadRequestException('Invalid system id');
+    }
+
+    this.normalizePrefixes(values);
+    // Credentials are bound to where the connection sends them
+    const target = JSON.stringify(connectionTarget(existingConnection));
+    this.assignProvided(existingConnection, values, fields);
+    const moved =
+      JSON.stringify(connectionTarget(existingConnection)) !== target;
+
+    // An empty list is not saved, a connection keeps at least one rule
+    if (
+      ITEM_SYSTEMS.includes(values.system) &&
+      Array.isArray(values.items) &&
+      values.items.length > 0
+    ) {
+      existingConnection.set('items', values.items);
+    }
+
+    for (const field of SECRET_FIELDS[values.system]) {
+      applySecret(existingConnection, values, field, moved);
+    }
+
+    if (values.system === Vault.name) {
+      if (values.tokens !== undefined) {
+        existingConnection.set(
+          'tokens',
+          mergeVaultTokens(
+            existingConnection,
+            existingConnection.tokens,
+            values.tokens,
+            moved,
+          ),
+        );
+      } else if (moved && existingConnection.tokens?.some((el) => el.token)) {
+        throw new BadRequestException(
+          'The Vault tokens are bound to the server they were saved for: enter them again',
+        );
+      }
+    }
+
+    if (
+      values.system === SCP.name &&
+      (existingConnection.isModified('host') ||
+        existingConnection.isModified('port')) &&
+      !existingConnection.isModified('hostKey')
+    ) {
+      // It belonged to a different server
+      existingConnection.set('hostKey', '');
+    }
+
+    return publicConnection(await existingConnection.save());
   }
 
   /**
-   * Changes only the fields which were provided in the request.
+   * Prefixes of secrets, as saved: the Vault shared token's, and those of
+   * each AWS and Azure rule (__prefixes__, left out when there are none).
+   * Vault tokens are normalized with mergeVaultTokens.
    */
+  private normalizePrefixes(values: any) {
+    if (values.system === Vault.name && 'globalTokenPrefixes' in values) {
+      values.globalTokenPrefixes =
+        prefixesOf(values.globalTokenPrefixes, 'globalTokenPrefixes') ?? [];
+    }
+
+    if (
+      [AWSConnection.name, AzureConnection.name].includes(values.system) &&
+      Array.isArray(values.items)
+    ) {
+      values.items = values.items.map((item: any) => {
+        const prefixes = prefixesOf(item?.__prefixes__, '__prefixes__');
+        const rest = { ...item };
+        delete rest.__prefixes__;
+        return prefixes?.length ? { ...rest, __prefixes__: prefixes } : rest;
+      });
+    }
+  }
+
   private assignProvided(connection: any, values: any, fields: string[]) {
     for (const field of fields) {
       if (values[field] !== undefined) {
@@ -320,10 +345,14 @@ export class ConnectionsService implements OnModuleInit {
    * @param {Statement} [filter] - Optional filter criteria used to query and refine the retrieved connections.
    * @return {Promise<Array<Connection | LDAP | SCP | Vault>>} A promise that resolves to an array containing the resulting connections.
    */
-  find(filter?: Statement): Promise<Array<Connection | LDAP | SCP | Vault>> {
+  /**
+   * Connections without their credentials.
+   */
+  async find(filter?: Statement): Promise<Array<any>> {
     const newFilter = filterTranslator(filter);
+    const projected = Object.keys(newFilter.fields ?? {}).length > 0;
 
-    return this.connectionModel.find(
+    const connections = await this.connectionModel.find(
       newFilter.where,
       newFilter.fields as ProjectionType<any>,
       {
@@ -332,6 +361,8 @@ export class ConnectionsService implements OnModuleInit {
         skip: newFilter.skip,
       },
     );
+
+    return connections.map((el) => publicConnection(el, projected));
   }
 
   /**
@@ -347,7 +378,7 @@ export class ConnectionsService implements OnModuleInit {
     });
 
     if (connection.length > 0) {
-      return connection[0];
+      return publicConnection(connection[0]);
     }
 
     return {};
@@ -385,7 +416,85 @@ export class ConnectionsService implements OnModuleInit {
    * Tests the connection for a given connection type and corresponding connection details.
    *
    * @param {string} type - The type of connection to test. It should be one of the following: 'LDAP', '*/
-  async testConnection(
+  /**
+   * Tests a connection, which may not be saved yet. With the _id of a saved
+   * connection of the same type, the credentials left out are the saved ones:
+   * the browser never has them. Nothing is saved, the credentials are not in
+   * the answer or in its errors.
+   */
+  async testConnection(type: string, body?: any) {
+    if (!SECRET_FIELDS[type]) {
+      throw new BadRequestException('Invalid connection type');
+    }
+    if (!body || typeof body !== 'object') {
+      throw new BadRequestException('Connection not provided');
+    }
+
+    const connection = { ...body };
+    if (body._id) {
+      const [stored]: any[] = Types.ObjectId.isValid(`${body._id}`)
+        ? await this.connectionModel.find({
+            _id: new Types.ObjectId(`${body._id}`),
+          })
+        : [];
+
+      if (!stored || stored.system !== type) {
+        throw new BadRequestException('Invalid system id');
+      }
+
+      // A saved credential decrypts only for the server or account it was
+      // saved for: it is never sent anywhere else
+      for (const field of SECRET_FIELDS[type]) {
+        if (connection[field] === undefined && stored[field]) {
+          try {
+            connection[field] = decryptCredential(
+              {
+                ...connection,
+                _id: stored._id,
+                system: type,
+                [field]: stored[field],
+              },
+              field,
+            );
+          } catch (e) {
+            if (e instanceof UnreadableSecretError) {
+              throw new BadRequestException(
+                `${field} is bound to the server or account it was saved for: enter it again to test another one`,
+              );
+            }
+            throw e;
+          }
+        }
+      }
+
+      // The saved server, only if it is the one tested
+      if (
+        type === SCP.name &&
+        connection.hostKey === undefined &&
+        connection.host === stored.host &&
+        Number(connection.port ?? 22) === Number(stored.port ?? 22)
+      ) {
+        connection.hostKey = stored.hostKey;
+      }
+    }
+
+    const secrets = SECRET_FIELDS[type].map((field) => connection[field]);
+    try {
+      await this.testWith(type, connection);
+    } catch (e) {
+      if (e instanceof HttpException) {
+        throw new HttpException(
+          withoutSecrets(e.message, secrets),
+          e.getStatus(),
+        );
+      }
+      throw new ServiceUnavailableException(
+        withoutSecrets(e?.message, secrets),
+      );
+    }
+  }
+
+  private async testWith(
     type: string,
     body?:
       | LDAP
@@ -456,13 +565,8 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Connection not provided');
       }
 
-      const client = new SecretsManagerClient({
-        region: awsConnection.region,
-        credentials: {
-          secretAccessKey: awsConnection.secretAccessKey,
-          accessKeyId: awsConnection.accessKeyId,
-        },
-      });
+      // Not cached: the settings tested may never be saved
+      const client = new SecretsManagerClient(awsClientConfig(awsConnection));
 
       try {
         // Try random secret ID
@@ -492,7 +596,6 @@ export class ConnectionsService implements OnModuleInit {
           connection.clientSecret,
         );
 
-        const vaultName = connection.vaultName;
         const url = connection.url;
 
         const client = new SecretClient(url, credentials);
@@ -512,13 +615,19 @@ export class ConnectionsService implements OnModuleInit {
         throw new BadRequestException('Connection not provided');
       }
 
+      const namespaceError = kubernetesNamespaceError(connection.namespace);
+      if (namespaceError) {
+        throw new BadRequestException(namespaceError);
+      }
+
       try {
         await axios.get(
-          `${connection.url}/api/v1/namespaces/${connection.namespace}/secrets`,
+          kubernetesSecretsUrl(connection.url, connection.namespace),
           {
             headers: {
               Authorization: `Bearer ${connection.token}`,
             },
+            timeout: KUBERNETES_TIMEOUT_MS,
           },
         );
       } catch (e) {
@@ -542,40 +651,169 @@ export class ConnectionsService implements OnModuleInit {
     const vaultVariableName = variableName.replace(/.*\//, '');
     const vaultVariablePath = variableName.replace(/\/[^/]*$/, '');
 
-    if (!connection.enabled) {
-      return '';
+    const credentials = this.vaultCredentials(connection, configurationBases);
+    const allowed = credentials.filter((el) =>
+      allowsSecret(el.prefixes, variableName),
+    );
+    if (allowed.length < credentials.length && allowed.length === 0) {
+      throw secretNotAllowed(undefined, variableName);
     }
 
-    if (connection.useGlobalToken) {
-      const token = decryptPassword(connection.globalToken);
-      return await this.requestVault(
-        token,
+    for (const credential of allowed) {
+      const value = await this.requestVault(
+        credential.token(),
         `${connection.url}/v1/${vaultVariablePath}`,
         vaultVariableName,
       );
-    } else {
-      for (const key in configurationBases) {
-        const found = connection.tokens.find((el) => {
-          return el.base === key && el.name === configurationBases[key];
-        });
 
-        if (found && found.token) {
-          const token = decryptIfEncrypted(found.token);
-
-          const value = await this.requestVault(
-            token,
-            `${connection.url}/v1/${vaultVariablePath}`,
-            vaultVariableName,
-          );
-
-          if (value) {
-            return value;
-          }
-        }
+      // The shared token is the only one: its answer is used, as before
+      if (value || connection.useGlobalToken) {
+        return value;
       }
     }
 
     return '';
+  }
+
+  /**
+   * The Vault tokens a configuration may use, in the order they are tried:
+   * the shared token, or the tokens of its base values.
+   */
+  private vaultCredentials(
+    connection: Vault | null,
+    configurationBases: Record<string, unknown>,
+  ): Array<{ token: () => string; prefixes?: string[] }> {
+    if (!connection?.enabled) {
+      return [];
+    }
+
+    if (connection.useGlobalToken) {
+      return connection.globalToken
+        ? [
+            {
+              token: () => decryptCredential(connection, 'globalToken'),
+              prefixes: connection.globalTokenPrefixes,
+            },
+          ]
+        : [];
+    }
+
+    const result = [];
+    for (const key in configurationBases) {
+      const found = (connection.tokens ?? []).find(
+        (el) => el.base === key && el.name === configurationBases[key],
+      );
+      if (found?.token) {
+        result.push({
+          token: () => decryptVaultToken(connection, found),
+          prefixes: found.prefixes,
+        });
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * The rule of AWS or Azure that resolves secrets of a configuration: the
+   * first matching rule of the first enabled connection.
+   */
+  private secretRuleOf(
+    connections: Array<any>,
+    configurationBases: Record<string, string | null>,
+  ) {
+    for (const connection of connections) {
+      if (connection.enabled === false) {
+        continue;
+      }
+
+      const item = (connection.items ?? []).find((el: any) =>
+        matchesDefinition(el, configurationBases),
+      );
+      if (item) {
+        return { connection, item };
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Refuses variables of a configuration, including the constants it
+   * inherits, that refer to secrets outside the prefixes of the credential
+   * that would read them. Nothing is read from Vault, AWS or Azure.
+   */
+  async checkSecretReferences(
+    userRoles: string[],
+    allBases: BaseConfiguration[],
+    configuration: any,
+  ) {
+    const effective = await this.v1Service.incorporateConstantVariables(
+      userRoles,
+      allBases,
+      copyOfConfiguration(configuration),
+    );
+
+    await this.checkReferences(allBases, configuration, effective.variables);
+  }
+
+  /**
+   * Refuses constant variables that would bring, to configurations they apply
+   * to, references to secrets outside the prefixes of their credentials.
+   */
+  async checkConstantSecretReferences(
+    allBases: BaseConfiguration[],
+    constants: Array<any>,
+    configurations: Array<any>,
+  ) {
+    for (const configuration of configurations) {
+      const own = new Set(
+        (configuration.variables ?? []).map((el: any) => el.name),
+      );
+      const applied = constants.filter(
+        (el) => el.forced || (el.addIfAbsent && !own.has(el.name)),
+      );
+      await this.checkReferences(allBases, configuration, applied);
+    }
+  }
+
+  private async checkReferences(
+    allBases: BaseConfiguration[],
+    configuration: any,
+    variables: Array<any>,
+  ) {
+    const secrets = (variables ?? []).filter((el) =>
+      SECRET_TYPES.includes(el.type),
+    );
+    if (secrets.length === 0) {
+      return;
+    }
+
+    const bases = configurationBasesOf(allBases, configuration);
+    const vaultBases = Object.fromEntries(
+      Object.entries(bases).filter(([, value]) => value),
+    );
+    const vault = await this.connectionModel.findOne({ system: Vault.name });
+    const aws = this.secretRuleOf(await this.getAWSConnections(), bases);
+    const azure = this.secretRuleOf(await this.getAzureConnections(), bases);
+
+    for (const variable of secrets) {
+      const reference = `${variable.value ?? ''}`;
+      let allowed = true;
+      if (variable.type === 'Vault') {
+        const credentials = this.vaultCredentials(vault as any, vaultBases);
+        allowed =
+          credentials.length === 0 ||
+          credentials.some((el) => allowsSecret(el.prefixes, reference));
+      } else {
+        const rule = variable.type === 'AWS SM' ? aws : azure;
+        allowed = !rule || allowsSecret(rule.item.__prefixes__, reference);
+      }
+
+      if (!allowed) {
+        throw secretNotAllowed(variable.name, reference);
+      }
+    }
   }
 
   /**
@@ -602,24 +840,23 @@ export class ConnectionsService implements OnModuleInit {
     connections: AWSConnection[],
     configurationBases: any,
     variableName: string,
-    valueKey: string,
+    _valueKey: string,
   ) {
     for (const connection of connections) {
-      for (const item of connection.items) {
-        let valid = true;
-        for (const key in configurationBases) {
-          if (item[key] && item[key] !== configurationBases[key]) {
-            valid = false;
-          }
-        }
+      // Only an explicit false: connections saved without the flag stay active
+      if (connection.enabled === false) {
+        continue;
+      }
 
-        if (valid) {
-          const client = new SecretsManagerClient({
-            region: connection.region,
-            credentials: {
-              secretAccessKey: connection.secretAccessKey,
-              accessKeyId: connection.accessKeyId,
-            },
+      for (const item of connection.items) {
+        if (matchesDefinition(item, configurationBases)) {
+          if (!allowsSecret(item.__prefixes__, variableName)) {
+            throw secretNotAllowed(undefined, variableName);
+          }
+
+          const client = awsClientOf({
+            ...plainOf(connection),
+            secretAccessKey: decryptCredential(connection, 'secretAccessKey'),
           });
 
           try {
@@ -628,7 +865,7 @@ export class ConnectionsService implements OnModuleInit {
               VersionStage: 'AWSCURRENT',
             });
 
-            return client.send(command);
+            return await client.send(command);
           } catch (e) {
             throw new BadRequestException(e.message);
           }
@@ -665,28 +902,29 @@ export class ConnectionsService implements OnModuleInit {
     variableName: string,
   ) {
     for (const connection of connections) {
-      for (const item of connection.items) {
-        let valid = true;
-        for (const key in configurationBases) {
-          if (item[key] && item[key] !== configurationBases[key]) {
-            valid = false;
-          }
-        }
+      // Only an explicit false: connections saved without the flag stay active
+      if (connection.enabled === false) {
+        continue;
+      }
 
-        if (valid) {
+      for (const item of connection.items) {
+        if (matchesDefinition(item, configurationBases)) {
+          if (!allowsSecret(item.__prefixes__, variableName)) {
+            throw secretNotAllowed(undefined, variableName);
+          }
+
           try {
             const credentials = new ClientSecretCredential(
               connection.tenantId,
               connection.clientId,
-              connection.clientSecret,
+              decryptCredential(connection, 'clientSecret'),
             );
 
-            const vaultName = connection.vaultName;
             const url = connection.url;
 
             const client = new SecretClient(url, credentials);
 
-            return client.getSecret(variableName);
+            return await client.getSecret(variableName);
           } catch (e) {
             throw new BadRequestException(e.message);
           }
@@ -698,68 +936,196 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Executes an SCP hook by aggregating configurations, filtering items, and making SCP requests based on user roles and the provided configuration.
-   *
-   * @param {string[]} userRoles - Array of user roles used to determine access permissions and scope of the SCP hook execution.
-   * @param {Object} configurationBases - Object containing key-value pairs used to filter items within the hook execution.
-   * @param {Configuration} configuration - Configuration object containing additional details required for the execution of the SCP hook.
-   * @return {Promise<void>} A Promise that resolves when the SCP hook execution is completed.
+   * The deliveries of a configuration: every definition of every SCP and
+   * Kubernetes connection that matches it, in the order of the connections and
+   * of their definitions. Nothing is sent yet.
    */
-  async executeSCPHook(
-    userRoles: string[],
-    configurationBases: any,
+  async planDelivery(
     configuration: Configuration,
-  ) {
-    const filter = {
-      input: '$items',
-      as: 'item',
-      cond: { $and: [] },
+    allBases?: BaseConfiguration[],
+  ): Promise<DeliveryPlan> {
+    allBases ??= await this.baseConfigurationModel.find();
+    const bases = configurationBasesOf(allBases, configuration);
+    const operations: DeliveryOperation[] = [];
+
+    const connections: any[] = await this.connectionModel.find({
+      system: { $in: [SCP.name, KubernetesConnection.name] },
+    });
+
+    const identity = {
+      configurationId: (configuration as any)?._id
+        ? `${(configuration as any)._id}`
+        : undefined,
+      version: configuration?.version,
     };
 
-    const project: any = {
-      authType: 1,
-      key: 1,
-      host: 1,
-      port: 1,
-      hostKey: 1,
-      username: 1,
-      password: 1,
-    };
+    for (const connection of connections) {
+      const kubernetes = connection.system === KubernetesConnection.name;
+      const items: any[] = connection.items ?? [];
 
-    for (const key in configurationBases) {
-      filter.cond.$and.push({
-        $eq: [`$$item.${key}`, configurationBases[key]],
+      items.forEach((item, index) => {
+        if (!matchesDefinition(item, bases)) {
+          return;
+        }
+
+        const result: DeliveryResult = {
+          integration: kubernetes ? 'KubernetesConnection' : 'SCP',
+          connectionId: `${connection._id}`,
+          definition: index + 1,
+          destination: '',
+          ...identity,
+          outcome: 'pending',
+        };
+        const operation: DeliveryOperation = { result, connection, item };
+
+        if (kubernetes) {
+          const secret = kubernetesSecretName(item, bases);
+          const namespaceError = kubernetesNamespaceError(connection.namespace);
+          result.destination = `${connection.namespace}/${secret.name ?? '?'}`;
+          operation.secretName = secret.name;
+          result.destinationKey = destinationKeyOf(
+            result.integration,
+            connection,
+            item,
+            secret.name,
+          );
+          if (namespaceError || secret.error) {
+            result.outcome = 'failed';
+            result.error = namespaceError ?? secret.error;
+          }
+        } else {
+          result.destination = `${connection.host}:${connection.port ?? 22}:${item.path}`;
+          result.destinationKey = destinationKeyOf(
+            result.integration,
+            connection,
+            item,
+          );
+          if (!item.template?.id) {
+            result.outcome = 'failed';
+            result.error = 'The upload has no template';
+          }
+        }
+
+        // Only an explicit false: connections saved without the flag stay active
+        if (connection.enabled === false && result.outcome === 'pending') {
+          result.outcome = 'skipped';
+          result.error = 'The connection is disabled';
+        }
+
+        operations.push(operation);
       });
     }
 
-    project.items = {
-      $filter: filter,
-    };
+    return { operations, allBases };
+  }
 
-    const aggregation = [
-      {
-        $match: {
-          system: SCP.name,
-          items: { $elemMatch: configurationBases },
-        },
-      },
-      {
-        $project: project,
-      },
-    ];
+  /**
+   * A configuration with the constant variables the user can see merged in;
+   * secrets are not resolved. What Hooks are called with.
+   */
+  async withConstants(
+    userRoles: string[],
+    allBases: any[],
+    configuration: Configuration,
+  ): Promise<Configuration> {
+    const effective = await this.v1Service.incorporateConstantVariables(
+      userRoles,
+      allBases,
+      copyOfConfiguration(configuration),
+    );
+    assertReadable(effective.variables);
+    return effective;
+  }
 
-    const connections: SCP[] =
-      await this.connectionModel.aggregate(aggregation);
+  /**
+   * Runs the deliveries planned. The effective configuration, with constant
+   * variables and secrets of Vault, AWS and Azure, is resolved once, for all
+   * of them. A failed delivery does not stop the next ones.
+   */
+  async executeDelivery(
+    plan: DeliveryPlan,
+    userRoles: string[],
+    configuration: Configuration,
+  ): Promise<DeliveryResult[]> {
+    const pending = plan.operations.filter(
+      (el) => el.result.outcome === 'pending',
+    );
 
-    const allBases = await this.baseConfigurationModel.find();
+    if (pending.length > 0) {
+      let effective: Configuration;
+      try {
+        effective = await this.v1Service.incorporateAll(
+          userRoles,
+          plan.allBases,
+          configuration,
+        );
+      } catch (e) {
+        const unreadable = e instanceof UnreadableSecretError;
+        const error = unreadable
+          ? UNREADABLE_SECRET
+          : `The configuration could not be resolved: ${deliveryErrorOf(e)}`;
+        for (const operation of pending) {
+          this.finish(operation, error, false, unreadable);
+        }
+      }
 
-    for (const connection of connections) {
-      const allPromises = [];
-      allPromises.push(
-        this.requestSCP(connection, userRoles, allBases, configuration),
+      if (effective) {
+        // The order of each integration is kept; they do not wait for each other
+        const run = async (integration: DeliveryIntegration) => {
+          for (const operation of pending) {
+            if (operation.result.integration !== integration) {
+              continue;
+            }
+
+            try {
+              if (integration === 'SCP') {
+                await this.deliverSCP(operation, effective);
+              } else {
+                await this.deliverKubernetes(operation, effective);
+              }
+              this.finish(operation);
+            } catch (e) {
+              // A credential of the connection that cannot be decrypted
+              const unreadable = e instanceof UnreadableSecretError;
+              this.finish(
+                operation,
+                unreadable
+                  ? UNREADABLE_SECRET
+                  : deliveryErrorOf(e, operation.secrets ?? []),
+                isAmbiguousError(e),
+                unreadable,
+              );
+            }
+          }
+        };
+
+        await Promise.all([run('SCP'), run('KubernetesConnection')]);
+      }
+    }
+
+    return plan.operations.map((el) => el.result);
+  }
+
+  private finish(
+    operation: DeliveryOperation,
+    error?: string,
+    ambiguous = false,
+    // Nothing was sent: a secret could not be decrypted
+    refused = false,
+  ) {
+    operation.result.outcome = error
+      ? refused
+        ? 'refused'
+        : ambiguous
+          ? 'unknown'
+          : 'failed'
+      : 'succeeded';
+    operation.result.time = new Date().toISOString();
+    if (error) {
+      operation.result.error = error;
+      this.logger.error(
+        `Delivery ${operation.result.integration} ${operation.result.connectionId} #${operation.result.definition} ${operation.result.destination} ${operation.result.outcome}: ${error}`,
       );
-
-      await Promise.all(allPromises);
     }
   }
 
@@ -808,301 +1174,138 @@ export class ConnectionsService implements OnModuleInit {
     return fingerprint;
   }
 
-  /**
-   * Initiates a secure copy protocol (SCP) request based on a given connection configuration, user roles, and templates.
-   * Verifies the connection type, handles authentication, compiles configuration data, and uploads it to the remote server.
-   *
-   * @param {SCP} connection An object representing the SCP configuration, including host, port, authentication type, and connection-specific details.
-   * @param {string[]} userRoles An array of strings representing the roles assigned to the user, used to determine permissions and configurations.
-   * @param {any} allBases A data structure containing base-level configurations needed for compiling the template.
-   * @param {Configuration} configuration An object representing the configuration to be compiled and uploaded, including variables and other parameters.
-   * @return {Promise<void>} Resolves after the SCP request completes successfully, or logs an error and completes if an issue occurs.
-   */
-  private async requestSCP(
-    connection: SCP,
-    userRoles: string[],
-    allBases: any,
-    configuration: Configuration,
-  ) {
-    for (const connectionItem of connection.items) {
-      if (connectionItem.template.id) {
-        const template: RestConfiguration = await this.restModel.findById(
-          connectionItem.template.id,
-        );
-
-        if (template) {
-          const sftpConnection = new sftp();
-
-          try {
-            const hostKey = await this.connectSftp(sftpConnection, {
-              ...connection,
-              password: decryptPassword(connection.password),
-              key: decryptPassword(connection.key),
-            });
-
-            if (!connection.hostKey) {
-              // Remember the server, so that nobody can pretend to be it later
-              connection.hostKey = hostKey;
-              await this.connectionModel.collection.updateOne(
-                {
-                  _id: (connection as any)._id,
-                  hostKey: { $in: [null, ''] },
-                } as any,
-                { $set: { hostKey } },
-              );
-            }
-
-            configuration.variables = configuration.variables.map((el) => {
-              if (el.type === 'password') {
-                el.value = decryptIfEncrypted(el.value);
-              }
-
-              return el;
-            });
-
-            const all = await this.v1Service.compileConfiguration(
-              userRoles,
-              configuration,
-              allBases,
-              template,
-            );
-
-            const stream = new Readable();
-            stream.push(all.template);
-            stream.push(null);
-
-            await sftpConnection.put(stream, connectionItem.path);
-          } catch (e) {
-            this.logger.error(`Error during the SCP connection: ${e.message}`);
-          } finally {
-            await sftpConnection.end().catch(() => undefined);
-          }
-        }
-      }
+  async deliverSCP(operation: DeliveryOperation, effective: any) {
+    const { connection, item } = operation;
+    const template: RestConfiguration = await this.restModel.findById(
+      item.template.id,
+    );
+    if (!template) {
+      throw new Error('The template of the upload no longer exists');
     }
-  }
 
-  /**
-   * Executes a Kubernetes hook by iterating through all Kubernetes connections,
-   * and processing requests based on the provided configurations.
-   *
-   * @param {any} configurationBases - Base configurations required for the Kubernetes hook execution.
-   * @param {Configuration} configuration - Additional configuration details necessary for the operation.
-   * @return {Promise<void>} Resolves when all Kubernetes requests have been processed.
-   */
-  async executeKubernetesHook(
-    configurationBases: any,
-    configuration: Configuration,
-  ) {
-    const allConnections = await this.connectionModel.find({
-      system: KubernetesConnection.name,
-    });
+    const sftpConnection = new sftp();
 
-    for (const connection of allConnections) {
-      const kubernetesConnection =
-        connection as unknown as KubernetesConnection;
-      const promises = [];
-      promises.push(
-        this.requestKubernetes(
-          kubernetesConnection,
-          configurationBases,
-          configuration,
-        ),
+    try {
+      const password = decryptCredential(connection, 'password');
+      const key = decryptCredential(connection, 'key');
+      operation.secrets = [password, key].filter((el) => el);
+      const hostKey = await this.connectSftp(sftpConnection, {
+        ...plainOf(connection),
+        password,
+        key,
+      });
+
+      if (!connection.hostKey) {
+        // Remember the server, so that nobody can pretend to be it later
+        connection.hostKey = hostKey;
+        await this.connectionModel.collection.updateOne(
+          {
+            _id: connection._id,
+            hostKey: { $in: [null, ''] },
+          } as any,
+          { $set: { hostKey } },
+        );
+      }
+
+      const rendered = await this.v1Service.renderConfiguration(
+        effective,
+        template,
       );
 
-      await Promise.all(promises);
+      const stream = new Readable();
+      stream.push(rendered.template);
+      stream.push(null);
+
+      await sftpConnection.put(stream, item.path);
+    } finally {
+      await sftpConnection.end().catch(() => undefined);
     }
   }
 
-  /**
-   * Handles Kubernetes secret management based on the provided configuration and connection details.
-   *
-   * @param {KubernetesConnection} kubernetesConnection - The connection details required to interact with the Kubernetes API.
-   * @param {any} configurationBases - A collection of base configuration items used for validation and secret naming.
-   * @param {Configuration} configuration - A configuration object containing variables and other settings for secret management.
-   * @return {Promise<void>} A promise that resolves when the Kubernetes secrets are successfully processed.
-   */
-  private async requestKubernetes(
-    kubernetesConnection: KubernetesConnection,
-    configurationBases: any,
-    configuration: Configuration,
-  ) {
-    for (const connectionItem of kubernetesConnection.items) {
-      let valid = true;
+  async deliverKubernetes(operation: DeliveryOperation, effective: any) {
+    const { connection, item, secretName } = operation;
+    const token = decryptCredential(connection, 'token');
+    operation.secrets = [token].filter((el) => el);
+    const headers = { Authorization: `Bearer ${token}` };
+    const options = { headers, timeout: KUBERNETES_TIMEOUT_MS };
 
-      for (const base in configurationBases) {
-        if (
-          connectionItem[base] !== null &&
-          connectionItem[base] !== configurationBases[base]
-        ) {
-          valid = false;
-        }
+    let stringData: Record<string, string>;
+    if (item.__mode__ === 'Full') {
+      stringData = {};
+      for (const variable of effective.variables) {
+        stringData[variable.name] = `${variable.value}`;
+      }
+    } else {
+      const template = await this.restModel.findOne({
+        _id: item.__template__,
+      });
+      if (!template) {
+        throw new Error('The template of the definition no longer exists');
       }
 
-      if (valid) {
-        const values = {};
-        configuration.variables.forEach((variable) => {
-          if (variable.type === 'password') {
-            values[variable.name] = `${decryptIfEncrypted(variable.value)}`;
-          } else {
-            values[variable.name] = `${variable.value}`;
-          }
-        });
-
-        try {
-          let secretName: string = connectionItem.__secretName__ as string;
-          let i = Object.keys(configurationBases).length - 1;
-          while (!secretName && i >= 0) {
-            const baseName = Object.keys(configurationBases)[i];
-            secretName = configurationBases[`${baseName}`];
-            i--;
-          }
-
-          if (!secretName) {
-            this.logger.error(`Can't establish secretName`);
-          } else {
-            let isNew = false;
-
-            for (const base of Object.keys(configurationBases)) {
-              secretName = secretName.replace(
-                `{${base}}`,
-                configurationBases[base],
-              );
-            }
-            secretName = secretName.toLowerCase();
-
-            try {
-              await axios.get(
-                `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                {
-                  headers: {
-                    Authorization: `Bearer ${kubernetesConnection.token}`,
-                  },
-                },
-              );
-            } catch (e) {
-              if (e.response?.status === 404) {
-                isNew = true;
-              }
-            }
-
-            if (connectionItem.__mode__ === 'Full') {
-              if (isNew) {
-                await axios.post(
-                  `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets`,
-                  {
-                    apiVersion: 'v1',
-                    kind: 'Secret',
-                    metadata: {
-                      name: secretName,
-                      annotations: {
-                        'tower-update-timestamp': `${new Date().toISOString()}`,
-                      },
-                    },
-                    type: 'Opaque',
-                    stringData: values,
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${kubernetesConnection.token}`,
-                    },
-                  },
-                );
-              } else {
-                await axios.put(
-                  `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                  {
-                    apiVersion: 'v1',
-                    kind: 'Secret',
-                    metadata: {
-                      name: secretName,
-                      annotations: {
-                        'tower-update-timestamp': `${new Date().toISOString()}`,
-                      },
-                    },
-                    type: 'Opaque',
-                    stringData: values,
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${kubernetesConnection.token}`,
-                    },
-                  },
-                );
-              }
-            } else {
-              const template = await this.restModel.findOne({
-                _id: connectionItem.__template__,
-              });
-
-              if (template) {
-                configuration.variables.map((variable) => {
-                  if (variable.type === 'password') {
-                    variable.value = decryptIfEncrypted(variable.value);
-                  }
-
-                  return variable;
-                });
-
-                const renderedData = await this.v1Service.renderTemplate(
-                  template.template,
-                  template.returnType,
-                  configuration,
-                );
-                let stringData = {};
-                stringData[`${connectionItem.__variableName__}`] = renderedData;
-
-                if (isNew) {
-                  await axios.post(
-                    `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets`,
-                    {
-                      apiVersion: 'v1',
-                      kind: 'Secret',
-                      metadata: {
-                        name: secretName,
-                        annotations: {
-                          'tower-update-timestamp': `${new Date().toISOString()}`,
-                        },
-                      },
-                      type: 'Opaque',
-                      stringData: stringData,
-                    },
-                    {
-                      headers: {
-                        Authorization: `Bearer ${kubernetesConnection.token}`,
-                      },
-                    },
-                  );
-                } else {
-                  await axios.patch(
-                    `${kubernetesConnection.url}/api/v1/namespaces/${kubernetesConnection.namespace}/secrets/${secretName}`,
-                    {
-                      apiVersion: 'v1',
-                      kind: 'Secret',
-                      metadata: {
-                        name: secretName,
-                        annotations: {
-                          'tower-update-timestamp': `${new Date().toISOString()}`,
-                        },
-                      },
-                      type: 'Opaque',
-                      stringData: stringData,
-                    },
-                    {
-                      headers: {
-                        Authorization: `Bearer ${kubernetesConnection.token}`,
-                        'Content-Type': 'application/merge-patch+json',
-                      },
-                    },
-                  );
-                }
-              }
-            }
-          }
-        } catch (e) {
-          this.logger.error(e.message);
-        }
+      let rendered: string;
+      try {
+        rendered = (
+          await this.v1Service.renderConfiguration(effective, template)
+        ).template;
+      } catch (e) {
+        throw new Error(`The template could not be rendered: ${e.message}`);
       }
+      stringData = { [`${item.__variableName__}`]: rendered };
+    }
+
+    let isNew = false;
+    try {
+      await axios.get(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        options,
+      );
+    } catch (e) {
+      // Other errors as before: a token may update Secrets without reading them
+      if (e.response?.status === 404) {
+        isNew = true;
+      }
+    }
+
+    const body = {
+      apiVersion: 'v1',
+      kind: 'Secret',
+      metadata: {
+        name: secretName,
+        annotations: {
+          'tower-update-timestamp': `${new Date().toISOString()}`,
+        },
+      },
+      type: 'Opaque',
+      stringData,
+    };
+
+    if (isNew) {
+      await axios.post(
+        kubernetesSecretsUrl(connection.url, connection.namespace),
+        body,
+        options,
+      );
+    } else if (item.__mode__ === 'Full') {
+      // Replaces the data of the Secret
+      await axios.put(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        body,
+        options,
+      );
+    } else {
+      // Changes only the key
+      await axios.patch(
+        kubernetesSecretsUrl(connection.url, connection.namespace, secretName),
+        body,
+        {
+          ...options,
+          headers: {
+            ...headers,
+            'Content-Type': 'application/merge-patch+json',
+          },
+        },
+      );
     }
   }
 

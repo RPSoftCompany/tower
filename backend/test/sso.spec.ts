@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { generateKeyPairSync } from 'crypto';
 import { createServer, Server } from 'http';
@@ -6,6 +7,7 @@ import { sign } from 'jsonwebtoken';
 import { AddressInfo } from 'net';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
+import { Audit } from '../src/modules/audits/audits.schema';
 import { MembersService } from '../src/modules/members/members.service';
 import { setupSso } from '../src/modules/sso/sso.config';
 import { SsoController } from '../src/modules/sso/sso.controller';
@@ -19,6 +21,7 @@ const originalEnv = { ...process.env };
 
 const membersService = { findOrCreateSsoMember: jest.fn() };
 const accessTokenService = { createAccessToken: jest.fn() };
+const auditModel = { create: jest.fn() };
 
 let idp: Server;
 let issuer: string;
@@ -70,6 +73,7 @@ const startApp = async (verificationKey: string) => {
       SsoService,
       { provide: MembersService, useValue: membersService },
       { provide: AccessTokenService, useValue: accessTokenService },
+      { provide: getModelToken(Audit.name), useValue: auditModel },
     ],
   }).compile();
 
@@ -154,16 +158,21 @@ describe('SSO login', () => {
       'http://localhost:3000/sso/callback',
     );
     expect(response.headers.get('set-cookie')).toMatch(
-      /tower_session=tower-token; Max-Age=600; [^,]*, [^,]*HttpOnly; SameSite=Strict/,
+      /tower_session=tower-token; Max-Age=(?:599|600); [^,]*, [^,]*HttpOnly; SameSite=Strict/,
     );
     expect(membersService.findOrCreateSsoMember).toHaveBeenCalledWith(
       `${issuer}|alice-id`,
       'alice',
+      true,
     );
     const [ttl, id] = accessTokenService.createAccessToken.mock.calls[0];
     expect(id).toBe('member-id');
     expect(ttl).toBeGreaterThan(590);
     expect(ttl).toBeLessThanOrEqual(600);
+    expect(auditModel.create).toHaveBeenCalledTimes(1);
+    expect(auditModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'SUCCESS', userId: 'member-id' }),
+    );
   });
 
   it('accepts tokens signed with a shared secret', async () => {
@@ -203,6 +212,9 @@ describe('SSO login', () => {
     async (name) => {
       await startApp(pem);
       expectRejected(await login({ name }), 401);
+      expect(auditModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'ERROR', url: '/sso/callback' }),
+      );
       expect(membersService.findOrCreateSsoMember).not.toHaveBeenCalled();
     },
   );
@@ -258,7 +270,14 @@ describe('MembersService.findOrCreateSsoMember', () => {
     const member: any = { type: 'openId', username: 'alice' };
     member.save = jest.fn(async () => member);
     const { service } = serviceFor([member]);
-    expect(await service.findOrCreateSsoMember('i|1', 'alice')).toBe(member);
+    await expect(
+      service.findOrCreateSsoMember('i|1', 'alice'),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(member.ssoSubject).toBeUndefined();
+
+    expect(await service.findOrCreateSsoMember('i|1', 'alice', true)).toBe(
+      member,
+    );
     expect(member.ssoSubject).toBe('i|1');
     expect(member.save).toHaveBeenCalled();
   });
@@ -270,7 +289,7 @@ describe('MembersService.findOrCreateSsoMember', () => {
   ])('does not take over %p', async (member) => {
     const { service } = serviceFor([member]);
     await expect(
-      service.findOrCreateSsoMember('i|1', 'alice'),
+      service.findOrCreateSsoMember('i|1', 'alice', true),
     ).rejects.toMatchObject({ status: 401 });
   });
 

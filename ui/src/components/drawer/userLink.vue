@@ -18,78 +18,66 @@
 
 <template>
 	<q-item
-		class="tw-px-2 2xl:tw-py-1 tw-py-0 tw-mb-1 2xl:tw-mx-2 tw-mx-3 tw-rounded 2xl:tw-min-h-[2.25rem] tw-min-h-[2rem]"
+		:aria-label="`Account ${userSt.name}`"
+		aria-haspopup="menu"
+		class="tower-nav-item"
 		clickable
-		tag="div"
+		role="button"
 	>
 		<q-menu anchor="top right">
 			<q-list>
-				<q-item>
-					<q-item-section class="tw-flex tw-min-w-[6rem] tw-max-w-[13rem]">
-						<q-icon
-							class="filled tw-self-center"
-							name="sym_o_account_circle"
-							size="lg"
-						></q-icon>
-						<div
-							class="tw-mt-2 tw-self-center tw-font-medium tw-text-sm fullWordWrap"
-						>
-							{{ userSt.name }}
-						</div>
+				<q-item class="tw:max-w-[15rem]">
+					<q-item-section class="tw:font-medium fullWordWrap">
+						{{ userSt.name }}
 					</q-item-section>
 				</q-item>
+				<q-separator spaced="0.25rem" />
 				<q-item clickable @click="changePassword" v-if="!userSt.isNonLocalUser">
 					<q-item-section avatar>
-						<q-icon color="secondary" name="mdi-lock-reset" />
+						<q-icon name="sym_o_lock_reset" />
 					</q-item-section>
 					<q-item-section>Change password</q-item-section>
 				</q-item>
 				<q-item clickable @click="changeTheme">
 					<q-item-section avatar>
-						<q-icon color="secondary" name="mdi-theme-light-dark" />
+						<q-icon name="sym_o_contrast" />
 					</q-item-section>
-					<q-item-section>Change Theme</q-item-section>
+					<q-item-section>Change theme</q-item-section>
 				</q-item>
 				<q-item clickable @click="logout">
 					<q-item-section avatar>
-						<q-icon color="secondary" name="mdi-logout" />
+						<q-icon name="sym_o_logout" />
 					</q-item-section>
-					<q-item-section>Logout</q-item-section>
+					<q-item-section>Sign out</q-item-section>
 				</q-item>
 			</q-list>
 		</q-menu>
-		<div class="tw-flex tw-w-full tw-justify-center 2xl:tw-justify-start">
-			<q-icon
-				:size="$q.screen.gt.lg ? 'xs' : 'sm'"
-				class="tw-self-center 2xl:tw-mr-2 tw-grow 2xl:tw-grow-0 filled"
-				name="sym_o_account_circle"
-			>
-			</q-icon>
-			<div
-				class="tw-self-center tw-grow tw-justify-self-center 2xl:tw-block tw-hidden tw-truncate"
-			>
-				{{ userSt.name }}
-			</div>
-			<q-icon
-				class="tw-self-center tw-transition-all tw-text-secondary"
-				name="sym_o_chevron_right"
-				size="xs"
-			/>
+		<q-icon name="sym_o_account_circle" size="1.125rem" />
+		<div class="tw:hidden tw:lg:block tw:grow tw:truncate">
+			{{ userSt.name }}
 		</div>
+		<q-icon class="tw:text-secondary" name="sym_o_chevron_right" size="1rem" />
 	</q-item>
 </template>
 
 <script lang="ts" setup>
 import { userStore } from 'stores/user';
+import { setAppearance } from 'components/basic/appearance';
+import { navigationStore } from 'stores/navigation';
 import { useRouter } from 'vue-router';
 import { basesStore } from 'stores/bases';
+import { configurationModelsStore } from 'stores/configurationModels';
+import { pathPreferencesStore } from 'stores/pathPreferences';
 import { useQuasar } from 'quasar';
 import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 
 const userSt = userStore();
+const navigationSt = navigationStore();
 const router = useRouter();
 const baseSt = basesStore();
+const modelsSt = configurationModelsStore();
+const preferencesSt = pathPreferencesStore();
 const $q = useQuasar();
 
 //====================================================
@@ -107,7 +95,6 @@ const logout = async () => {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: 'Error logging out',
 			});
@@ -116,7 +103,12 @@ const logout = async () => {
 	}
 
 	userSt.logout();
+	// Signed out on purpose: nothing to return to
+	navigationSt.setDestination('');
 	baseSt.reset();
+	// Another user can see other models
+	modelsSt.reset();
+	preferencesSt.reset();
 	router.push({ name: 'Login' });
 };
 
@@ -130,15 +122,8 @@ const changePassword = () => {
 /**
  * changeTheme
  */
-const changeTheme = () => {
-	if (!$q.dark.isActive) {
-		$q.dark.set(true);
-		$q.localStorage.set('theme', 'dark');
-	} else {
-		$q.dark.set(false);
-		$q.localStorage.set('theme', 'light');
-	}
-};
+const changeTheme = () =>
+	setAppearance($q, $q.dark.isActive ? 'light' : 'dark');
 </script>
 
 <style scoped></style>

@@ -28,6 +28,7 @@ import { TowerAuthGuard } from '../../auth/towerAuthGuard';
 import { Roles } from '../../auth/roles.decorator';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
 import { AddHookDto } from './dto/add-hook.dto';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Hooks')
 @UseGuards(TowerAuthGuard)
@@ -52,7 +53,7 @@ export class HooksController {
         const jFilter = JSON.parse(filter);
         return this.hooksService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -71,7 +72,7 @@ export class HooksController {
         const jFilter = JSON.parse(filter);
         return this.hooksService.count(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

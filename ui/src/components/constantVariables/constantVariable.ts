@@ -17,18 +17,23 @@
  */
 
 import { Member } from 'components/user/user';
+import { PasswordFields } from 'components/configuration/passwords';
 
 export interface ConstantVariable {
 	effectiveDate: Date;
 	variables: Array<ConstantVariableValue>;
 	id: string;
+	// Saved versions: the id in the database
+	_id?: string | undefined;
 	createdBy?: Member;
+	// Saved versions have one, from 1
+	version?: number;
 }
 
-export interface ConstantVariableValue {
+export interface ConstantVariableValue extends PasswordFields {
 	name: string;
 	value: string | number | Array<string> | boolean | null | undefined;
-	valueKey?: string;
+	valueKey?: string | undefined;
 	type: ConfigurationVariableType;
 	forced: boolean;
 	addIfAbsent: boolean;

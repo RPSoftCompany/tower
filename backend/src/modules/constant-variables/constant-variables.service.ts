@@ -1,5 +1,9 @@
+import { decryptVariables, withCombination } from '../../crypto/secrets';
+import { variablesFile } from '../../crypto/variablesFile';
+import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -9,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { CreateConstantVariableDto } from './dto/create-constant-variable.dto';
 import {
+  basedOnVersionOf,
+  checkBasedOnVersion,
   getHiddenModels,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
@@ -31,12 +37,17 @@ import {
 import { runInBackground } from '../../helpers/backgroundHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConfigurationsModule } from '../configurations/configurations.module';
-import { V1Service } from '../v1/v1.service';
 import { ConnectionsService } from '../connections/connections.service';
+import { ExecutionsService } from '../executions/executions.service';
 import { MaxConstantVariable } from '../max-constant-variable/max-constant-variable.schema';
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
 import { MaxConfigurationModule } from '../max-configuration/max-configuration.module';
+import { messageForLog } from '../../helpers/errorForLog';
+import {
+  markPasswordIndexStale,
+  updatePasswordIndex,
+} from '../../crypto/passwordIndex';
 
 @Injectable()
 export class ConstantVariablesService implements OnModuleInit {
@@ -56,10 +67,10 @@ export class ConstantVariablesService implements OnModuleInit {
     private maxConstantVariable: Model<MaxConstantVariableModule>,
     @InjectModel(maxConfiguration.name)
     private maxConfigurationModel: Model<MaxConfigurationModule>,
-    @Inject(forwardRef(() => V1Service))
-    private readonly v1Service: V1Service,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
+    @Inject(forwardRef(() => ExecutionsService))
+    private readonly executionsService: ExecutionsService,
     private readonly hooksService: HooksService,
   ) {}
 
@@ -108,6 +119,8 @@ export class ConstantVariablesService implements OnModuleInit {
     if (exists) {
       return;
     }
+    // Rebuilt: the password index names records that no longer exist
+    markPasswordIndexStale();
 
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
@@ -205,6 +218,19 @@ export class ConstantVariablesService implements OnModuleInit {
     userId: string,
     createConstantVariableDto: CreateConstantVariableDto,
   ) {
+    // Checked first: the before hook is not called for a change refused here
+    const basedOnVersion = basedOnVersionOf(
+      createConstantVariableDto.basedOnVersion,
+    );
+    delete createConstantVariableDto.basedOnVersion;
+
+    // Passwords kept or restored name a saved one to copy: only one the user
+    // can see. Hooks get the values
+    createConstantVariableDto.variables = await resolvePasswordSources(
+      createConstantVariableDto.variables,
+      (id) => this.findById(userRoles, id),
+    );
+
     await this.hooksService.executeHook(
       'beforeCreate',
       'ConstantVariable',
@@ -324,46 +350,85 @@ export class ConstantVariablesService implements OnModuleInit {
       throw new BadRequestException('At least one base model has to be used');
     }
 
-    const previousVariables: MaxConstantVariable =
-      await this.maxConstantVariable.findOne(changeFilter);
+    await this.checkAffectedConfigurations(userRoles, changeFilter);
 
-    let version = 1;
-    if (previousVariables !== null) {
-      version = previousVariables.version + 1;
-    }
+    // Secrets they bring to those configurations must be within the
+    // prefixes of the credentials that would read them there
+    await this.connectionsService.checkConstantSecretReferences(
+      allBases,
+      createConstantVariableDto.variables,
+      await this.maxConfigurationModel.find(this.scopeOf(changeFilter)),
+    );
 
     createConstantVariableDto.createdBy = userId;
-    createConstantVariableDto.version = version;
     createConstantVariableDto.__metadata = __metadata;
 
-    const created: ConstantVariable = await this.constantVariableModel.create(
-      createConstantVariableDto,
-    );
+    // The version check and both writes are one transaction: a save committed
+    // meanwhile makes it retry, and the retry finds the newer version
+    const session = await this.constantVariableModel.startSession();
+    let created: ConstantVariable;
+    try {
+      created = await session.withTransaction(async (transactionSession) => {
+        const previousVariables = (await this.maxConstantVariable.findOne(
+          changeFilter,
+          null,
+          { session: transactionSession },
+        )) as unknown as MaxConstantVariable | null;
 
-    await this.maxConstantVariable.updateOne(
-      changeFilter,
-      { $set: createConstantVariableDto },
-      { upsert: true },
-    );
+        const current = previousVariables?.version ?? 0;
+        checkBasedOnVersion(basedOnVersion, current);
+
+        // A copy, because saving encrypts the values and a transaction can be retried
+        const toSave = {
+          ...createConstantVariableDto,
+          variables: (createConstantVariableDto.variables ?? []).map((el) => ({
+            ...el,
+          })),
+          version: current + 1,
+        };
+        const [saved] = await this.constantVariableModel.create([toSave], {
+          session: transactionSession,
+        });
+
+        // The variables as saved, with the passwords encrypted
+        // Stored as it is, with the passwords encrypted (no decrypting hook)
+        const latest = await this.maxConstantVariable.findOneAndUpdate(
+          changeFilter,
+          { $set: { ...toSave, variables: saved.toObject().variables } },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            lean: true,
+            session: transactionSession,
+          },
+        );
+        await updatePasswordIndex(
+          this.maxConstantVariable.db.db,
+          'maxConstantVariable',
+          latest,
+          transactionSession,
+        );
+
+        return saved;
+      });
+    } finally {
+      await session.endSession();
+    }
 
     runInBackground(this.logger, async () => {
+      // As saved, with the passwords decrypted for the Hooks allowed them
+      const saved: any = (created as any).toObject();
       await this.hooksService.executeHook(
         'afterCreate',
         'ConstantVariable',
-        created,
+        decryptVariables('constant', {
+          ...saved,
+          variables: (saved.variables ?? []).map((el: any) => ({ ...el })),
+        }),
       );
 
-      if (previousVariables === null) {
-        return;
-      } else {
-        await this.onConstantVariablesChange(
-          userRoles,
-          created,
-          previousVariables,
-          changeFilter,
-          allBases,
-        );
-      }
+      // Also the first constant variables of these bases change configurations
+      await this.onConstantVariablesChange(userId, changeFilter);
     });
 
     return created;
@@ -396,11 +461,15 @@ export class ConstantVariablesService implements OnModuleInit {
 
     if (userRoles.includes('admin')) {
       return this.constantVariableModel
-        .find(newFilter.where, newFilter.fields as ProjectionType<any>, {
-          sort: newFilter.order,
-          limit: newFilter.limit,
-          skip: newFilter.skip,
-        })
+        .find(
+          newFilter.where,
+          withCombination(newFilter.fields) as ProjectionType<any>,
+          {
+            sort: newFilter.order,
+            limit: newFilter.limit,
+            skip: newFilter.skip,
+          },
+        )
         .populate('createdBy', ['username', 'type', 'display']);
     } else {
       const match = await this.getRolesMatch(userRoles);
@@ -429,6 +498,27 @@ export class ConstantVariablesService implements OnModuleInit {
   }
 
   /**
+   * A saved version as a file with the values of its passwords, for export
+   * (docs/import-export-4.0.md); null when the user cannot see it.
+   */
+  async exportFile(userRoles: string[], id: string) {
+    const record = await this.findById(userRoles, id);
+    if (!record) {
+      return null;
+    }
+
+    const bases = await this.baseConfigurationModel
+      .find()
+      .sort({ sequenceNumber: 1 })
+      .exec();
+    return variablesFile(
+      'constantVariables',
+      record,
+      bases.map((el) => el.name),
+    );
+  }
+
+  /**
    * Retrieves a specific record by its unique identifier if it matches the provided user roles.
    *
    * @param {string[]} userRoles - The roles associated with the user that will be used to filter the data.
@@ -436,6 +526,10 @@ export class ConstantVariablesService implements OnModuleInit {
    * @return {Promise<ConstantVariable>} The matching record if found, otherwise null.
    */
   async findById(userRoles: string[], id: string): Promise<ConstantVariable> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+
     const value = await this.find(userRoles, {
       where: {
         _id: new Types.ObjectId(id),
@@ -571,6 +665,8 @@ export class ConstantVariablesService implements OnModuleInit {
     const __projectFilter: any = {};
     Object.assign(__projectFilter, __partitionBy);
     __projectFilter.variables = 1;
+    // Passwords are decrypted with it
+    __projectFilter.__metadata = 1;
     __projectFilter.show = { $eq: ['$effectiveDate', '$maxDate'] };
     __projectFilter.effectiveDate = 1;
 
@@ -615,6 +711,7 @@ export class ConstantVariablesService implements OnModuleInit {
             const old = allContVariables[index];
             if (!old.forced) {
               allContVariables[index] = variable;
+              variable.sourceId = `${(found as any)._id}`;
               // eslint-disable-next-line @typescript-eslint/no-unused-vars
               for (const key in currentSequence) {
                 allContVariables[index].sourceBase = base.name;
@@ -625,6 +722,7 @@ export class ConstantVariablesService implements OnModuleInit {
           } else {
             variable.sourceBase = base.name;
             variable.sourceModel = currentSequence[base.name];
+            variable.sourceId = `${(found as any)._id}`;
             allContVariables.push(variable);
           }
         }
@@ -660,77 +758,73 @@ export class ConstantVariablesService implements OnModuleInit {
     };
   }
 
+  // The configurations constants apply to: those with these values
+  private scopeOf(changeFilter: Record<string, unknown>) {
+    const scope = {};
+    for (const key in changeFilter) {
+      if (changeFilter[key]) {
+        scope[key.replace(/^__metadata\./, '')] = changeFilter[key];
+      }
+    }
+
+    return scope;
+  }
+
   /**
-   * Handles changes in constant variables by updating configurations, executing hooks,
-   * and managing connections. This method performs operations such as querying configurations,
-   * incorporating updates, and executing specific service hooks.
+   * Refuses constant variables that would change configurations the user is
+   * not allowed to see: the whole effective configuration of each must be
+   * accessible to the user who changes it. Names of such configurations are
+   * not disclosed.
    *
-   * @param {string[]} userRoles An array of user roles used for authorization and scoping actions.
-   * @param {ConstantVariable} currentConstantVariables The current state of constant variables.
-   * @param {ConstantVariable} previousConstantVariables The previous state of constant variables before the change.
-   * @param {BaseModelStatement} bases Base model statement object used to filter configurations.
-   * @param {BaseConfiguration[]} allBases A collection of base configurations affecting the behavior of the method.
-   * @return {Promise<void>} A promise that resolves when all operations have been successfully executed.
+   * Constants of a configuration are set at subsets of its models, so a user
+   * who can see every model of a configuration can see its constants too.
+   */
+  private async checkAffectedConfigurations(
+    userRoles: string[],
+    changeFilter: Record<string, unknown>,
+  ) {
+    const hidden = (await this.getRolesMatch(userRoles)).$nor;
+    if (hidden.length === 0) {
+      return;
+    }
+
+    const scope = this.scopeOf(changeFilter);
+
+    // Counted: the decrypting find hooks fail on no result
+    const affected = await this.maxConfigurationModel.countDocuments(
+      { ...scope, $or: hidden },
+      { limit: 1 },
+    );
+
+    if (affected > 0) {
+      throw new ForbiddenException(
+        'These constant variables apply to configurations you are not allowed to access. Nothing was saved.',
+      );
+    }
+  }
+
+  /**
+   * Starts the deliveries, Hooks included, of every configuration the saved
+   * constant variables apply to.
    */
   private async onConstantVariablesChange(
-    userRoles: string[],
-    currentConstantVariables: ConstantVariable,
-    previousConstantVariables: ConstantVariable,
+    userId: string,
     bases: BaseModelStatement,
-    allBases: BaseConfiguration[],
   ) {
-    // Find all configurations
     for (const key in bases) {
       if (!bases[key]) {
-        bases[key] = null;
         delete bases[key];
       }
     }
 
-    const query: any = bases;
+    const all: Configuration[] = await this.maxConfigurationModel.find(bases);
 
-    const all: Configuration[] = await this.maxConfigurationModel.find(query);
-
-    for (const configuration of all) {
-      this.hooksService
-        .executeHook('afterCreate', 'Configuration', configuration)
-        .then(() => {
-          // IGNORE
-        })
-        .catch((e) => {
-          this.logger.error(e);
-        });
-
-      // SCP
-      const bases: any = {};
-      for (const base of allBases) {
-        bases[base.name] = configuration[base.name];
-      }
-
-      const newConfig = await this.v1Service.incorporateAll(
-        userRoles,
-        allBases,
-        configuration,
-      );
-
-      // Kubernetes
-      this.connectionsService
-        .executeSCPHook(userRoles, bases, newConfig)
-        .then(() => {
-          // IGNORE
-        })
-        .catch((e) => {
-          // IGNORE
-        });
-
-      this.connectionsService
-        .executeKubernetesHook(bases, newConfig)
-        .then(() => {
-          // IGNORE
-        })
-        .catch((e) => {
-          // IGNORE
-        });
+    // Deliveries and afterCreate Hooks of the configurations, recorded and run
+    // in order, one save starting them all
+    try {
+      await this.executionsService.enqueue(all, 'constantVariables', userId);
+    } catch (e) {
+      this.logger.error(`Deliveries could not be started: ${messageForLog(e)}`);
     }
   }
 

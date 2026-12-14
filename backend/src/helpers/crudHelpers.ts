@@ -1,4 +1,5 @@
 import { BadRequestException, Logger } from '@nestjs/common';
+import { errorForLog } from './errorForLog';
 
 export const CRUDExceptionWrapper = async (fn: () => Promise<any>) => {
   const logger = new Logger(CRUDExceptionWrapper.name);
@@ -14,7 +15,7 @@ export const CRUDExceptionWrapper = async (fn: () => Promise<any>) => {
     } else if (e.name === 'ValidationError') {
       throw new BadRequestException(e.message);
     } else {
-      logger.error(e.message);
+      logger.error(errorForLog(e));
       throw e;
     }
   }

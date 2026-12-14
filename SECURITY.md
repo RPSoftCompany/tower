@@ -1,0 +1,84 @@
+# Security
+
+Only the latest version of Tower receives security fixes.
+
+## Reporting a vulnerability
+
+Please do not create a public issue. Use
+[a private report](https://github.com/RPSoftCompany/tower/security/advisories/new)
+instead and describe how to reproduce the problem and which version it affects.
+
+## Keys and stored secrets
+
+Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
+
+- **One external key.** `TOWER_MASTER_KEY` (32 random bytes, `openssl rand -base64 32`) only wraps the keyring stored in the database. Separate random keys encrypt secrets, sign access tokens and will index passwords for search; none is derived from the master key. There is no default key and no way to set one over HTTP.
+- **Tower does not start** when the master key is missing, invalid or not the database's, when the keyring is incomplete, or on a database of Tower 3.x. It never creates keys for a database that holds data.
+- **Stored secrets** (passwords of configurations and constant variables, connection credentials, Vault tokens, sensitive Hook headers) are encrypted with AES-256-GCM and bound to their record, field and purpose: a value copied to another record cannot be decrypted. Credentials of LDAP, Vault, SCP and Kubernetes connections, Vault tokens and Hook headers are also bound to the server they are sent to, and must be entered again when it changes. Lengths are hidden up to 32 bytes.
+- **A value that cannot be decrypted** is never treated as empty: it is not served, delivered or sent to a Hook, and a save cannot replace it with an empty value.
+- **Keep the master key with the backups** of the database: without it, or without the keyring of the backup, encrypted data cannot be recovered. A copy of the database alone reveals no secret, but someone who can write to the database can change users and roles, so treat write access to it as full access to Tower.
+- **Passwords of Tower users** are hashed with Argon2id (64 MiB, 3 passes, 4 lanes, random salt), at most 4 at once; a hash with other parameters is replaced at the next login. A login with an unknown username does the same work, so its time does not tell whether the user exists. Passwords longer than 1024 bytes are refused. Each request with Basic authentication verifies the password again: prefer access tokens for integrations.
+- **Access tokens** expire when their time is up, checked against the record of the session as well as the signed expiry; technical tokens do not expire and end when they are revoked.
+- **Passwords of configurations and constant variables are never sent in reads.** Responses say only that a value is set, or that it cannot be decrypted, and are not cached (`Cache-Control: no-store`). A value is revealed one at a time, `POST /configurations/:id/reveal` or `POST /constantVariables/:id/reveal`, by a user who can see that version; each request is in the audit log. A save keeps a password by naming a saved version the user can see, and the server copies it, so the browser never needs the value. Values of passwords are not compared between versions.
+- **Exported files hold no passwords unless asked.** Export to a file writes each password as omitted. Export with passwords is made by the server from the saved version, after a confirmation, for a user who can reveal those passwords, and is recorded in the audit log with how many passwords it included. An import keeps the saved password of each name, or requires a new value; it never makes Tower accept ciphertext.
+- **The server log does not show error objects.** Errors are logged as class, code and message, with credentials removed from the message (the rules of the audit log), and a stack only when unexpected.
+- **Keys are rotated offline** with `tower-keys` (`docs/tower-keys.md`), while Tower is stopped: a new master key re-wraps the keyring; a new JWT key retires the old one, which a revocation erases, ending every token it signed; a new data key re-encrypts every stored secret, history included, after which the old one can be erased. A running instance that finds the keyring changed stops.
+- Passwords of the latest versions are found by an exact value through keyed fingerprints (HMAC-SHA-256), never by decrypting them during a search; whoever reads the database sees which of them are equal, not their values. History is not indexed.
+
+## Audit log
+
+### Confirmed protections
+
+- **Request parts are sanitized before saving.** Values of credential fields
+  (passwords, secrets, tokens, keys, sessions...), values of `password`
+  variables and credentials in paths are replaced with `[REDACTED]`. Each
+  record says which parts were changed (`redaction`).
+- **Errors are saved as a summary, never as free text.** From 4.0, an error is
+  recorded as its class (such as `BadRequestException`), its code (such as
+  `11000` or `ECONNREFUSED`) and its message only when that message is one of
+  Tower's own fixed texts, which hold no request data. Any other message, such
+  as one repeating a value sent in the request, is not saved; the record says
+  a message was left out. A test checks that every fixed message in the code is
+  on the permitted list.
+- **Everything is sanitized again when read**, in `GET /audits/events/:id`
+  and in the legacy `GET /audits`. What cannot be checked is withheld, not
+  guessed at: an error description without the structured-summary marker is
+  never returned, by either API. The outcome and HTTP status code stay
+  visible. There is no reveal action and no API returning a withheld value.
+- **No records of Tower 3.x.** Tower 4.0 does not use databases of 3.x (see
+  above), so audit records saved before 4.0, which could hold credentials,
+  never reach it. Databases and backups of 3.x keep them: protect or delete
+  those.
+- **Only administrators** can read the audit log.
+
+### Intentional restrictions
+
+These are deliberate, not defects:
+
+- Search, filters, sorting and facets use metadata only (path, entity, user,
+  method, outcome, status code, time). Request bodies, query parameters and
+  error descriptions cannot be searched, filtered, sorted or listed, as that
+  would reveal what they contain.
+- The legacy `GET /audits` and `/audits/count` refuse filters and sorting on
+  `body`, `query`, `errorDescription` and other fields that are not metadata,
+  with 400. This was a breaking change of 4.0; it will not be relaxed.
+- Error messages that are not Tower's own fixed texts are not recorded, so
+  the audit log does not show why such a request failed. The server log does.
+- There is no export of audit records.
+
+### Remaining risks
+
+- **Previously exposed credentials.** Credentials entered or changed through
+  Tower before 3.7, and values that appeared in error messages before 4.0,
+  may have been readable through the audit API of those versions, and stay in
+  their databases and backups. Review them and rotate those that matter.
+- **Server logs.** Failed requests are logged by the server with their full
+  error, which may repeat request values. Protect the logs like the database.
+
+### Retention
+
+Audit records are kept for `AUDIT_TTL` days. If it is not set, they are kept
+indefinitely: Tower deletes nothing by itself, and has no default retention
+period. Setting `AUDIT_TTL` makes the database remove records older than that
+many days, permanently, including records an investigation may need; it does
+not remove them from backups.

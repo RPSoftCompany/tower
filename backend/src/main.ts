@@ -3,7 +3,9 @@
  * Handles SSL, Swagger, OIDC, static file serving, and CORS configurations.
  */
 
-import { NestFactory } from '@nestjs/core';
+// First: the modules below read the environment when they are imported
+import './loadEnv';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger, ValidationPipe } from '@nestjs/common';
@@ -15,6 +17,8 @@ import * as express from 'express';
 import * as fs from 'fs';
 import { securityHeaders } from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
+import { loadKeyring, startupErrorOf } from './crypto/startup';
+import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -24,6 +28,21 @@ async function bootstrap() {
   const logLevel = process.env.LOG_LEVEL
     ? JSON.parse(process.env.LOG_LEVEL)
     : ['log', 'error'];
+
+  // Keys first: without them nothing starts (docs/cryptography-4.0.md)
+  try {
+    await loadKeyring(process.env.DATABASE_URL);
+  } catch (e) {
+    logger.error(startupErrorOf(e));
+    process.exit(1);
+  }
+
+  if (process.env.SECRET !== undefined) {
+    logger.warn(
+      'SECRET is no longer used and is ignored: Tower 4.0 uses TOWER_MASTER_KEY',
+    );
+  }
+  delete process.env.SECRET;
 
   // Load SSL certificate paths from environment variables
   const sslKey = process.env.SSL_KEY_PATH ? process.env.SSL_KEY_PATH : null;
@@ -64,6 +83,9 @@ async function bootstrap() {
   }
 
   app.useGlobalPipes(new ValidationPipe());
+  app.useGlobalFilters(
+    new LoggedExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
+  );
 
   // Configure Swagger documentation, it is not public in production by default
   if (
@@ -103,6 +125,10 @@ async function bootstrap() {
     );
     app.use('/', express.static(join(__dirname, '..', 'client')));
   }
+
+  // Finish current requests before stopping. Without useProcessExit, Tower would
+  // not stop in a container, where it is the process number 1
+  app.enableShutdownHooks([], { useProcessExit: true });
 
   // Start the server with a configured port and host
   await app.listen(

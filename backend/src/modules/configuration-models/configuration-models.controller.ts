@@ -35,6 +35,7 @@ import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.inte
 import { REQUEST } from '@nestjs/core';
 import { ReplaceConfigurationModelDto } from './dto/replace-configuration-model.dto';
 import { Request } from 'express';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Configuration Models')
 @ApiBearerAuth()
@@ -123,7 +124,7 @@ export class ConfigurationModelsController {
           jFilter,
         );
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -144,7 +145,7 @@ export class ConfigurationModelsController {
         const jFilter = JSON.parse(filter);
         return (await this.configurationModelsService.find(jFilter)).length;
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

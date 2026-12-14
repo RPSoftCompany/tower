@@ -17,519 +17,874 @@
   -->
 
 <template>
-	<div class="tw-h-full tw-flex tw-flex-col">
-		<div class="tw-flex tw-justify-center tw-text-secondary tw-py-3">
-			<div class="tw-flex tw-w-[33.3%]">
+	<!-- Find variable (DESIGN.md, Find variable): criteria, then the
+	     contexts that match as a tree or a table. Read only: nothing here
+	     changes, saves or reveals a value. -->
+	<div class="tower-find">
+		<h1>Find variable</h1>
+		<p class="tower-page-description">
+			Find variables across your configuration hierarchy.
+		</p>
+
+		<form
+			aria-label="Search criteria"
+			class="tower-find__card"
+			novalidate
+			@submit.prevent="submit"
+		>
+			<div class="tower-find__criteria">
 				<q-select
-					v-model="targetType"
-					:options="Object.values(['name', 'value'])"
-					borderless
-					class="tw-mr-1"
-					color="secondary"
+					v-model="target"
+					:options="TARGETS"
+					class="tower-find__target"
 					dense
-					options-dense
-					:disable="loading"
-					popup-content-class="shadow-black"
-				>
-					<template v-slot:selected>
-						<q-icon
-							:name="targetType === 'name' ? 'sym_o_badge' : 'sym_o_variables'"
-							size="sm"
+					emit-value
+					label="Search in"
+					map-options
+					outlined
+				/>
+				<q-select
+					v-model="shownMatch"
+					:disable="matchFixed"
+					:options="MATCHES"
+					class="tower-find__match"
+					dense
+					emit-value
+					label="Matching mode"
+					map-options
+					outlined
+				/>
+				<field-help :text="queryHelp" class="tower-find__query">
+					<template #default="{ describedBy }">
+						<q-select
+							v-if="target === 'type'"
+							v-model="type"
+							:aria-describedby="describedBy"
+							:error="!!queryError"
+							:error-message="queryError"
+							:options="typeOptions"
+							aria-required="true"
+							dense
+							emit-value
+							label="Variable type"
+							map-options
+							option-label="label"
+							option-value="value"
+							outlined
+						/>
+						<q-input
+							v-else-if="target === 'password'"
+							ref="passwordField"
+							v-model="password"
+							:aria-describedby="describedBy"
+							:error="!!queryError"
+							:error-message="queryError"
+							:type="passwordShown ? 'text' : 'password'"
+							aria-required="true"
+							autocapitalize="off"
+							autocomplete="new-password"
+							autocorrect="off"
+							class="tower-mono-input"
+							dense
+							label="Password to find"
+							outlined
+							spellcheck="false"
+						>
+							<template #append>
+								<q-btn
+									:aria-label="
+										passwordShown ? 'Hide password' : 'Show password'
+									"
+									:aria-pressed="passwordShown"
+									:icon="
+										passwordShown ? 'sym_o_visibility_off' : 'sym_o_visibility'
+									"
+									flat
+									padding="xs"
+									round
+									size="sm"
+									@click="passwordShown = !passwordShown"
+								/>
+							</template>
+						</q-input>
+						<q-input
+							v-else
+							ref="textField"
+							v-model="text"
+							:aria-describedby="describedBy"
+							:class="{ 'tower-mono-input': match === 'regex' }"
+							:error="!!queryError"
+							:error-message="queryError"
+							:label="target === 'name' ? 'Variable name' : 'Variable value'"
+							aria-required="true"
+							autocomplete="off"
+							dense
+							outlined
+							spellcheck="false"
 						/>
 					</template>
-					<template v-slot:option="{ itemProps, opt }">
-						<q-item class="tw-text-secondary" v-bind="itemProps">
-							<q-item-section class="tw-flex">
-								<q-icon
-									:name="
-										opt === NameValue.NAME ? 'sym_o_badge' : 'sym_o_variables'
-									"
-									size="sm"
-								/>
-							</q-item-section>
-							<q-item-section>
-								<q-item-label class="tw-min-w-[5rem]">{{ opt }}</q-item-label>
-							</q-item-section>
-						</q-item>
-					</template>
-				</q-select>
-				<q-input
-					v-model="searchValue"
-					:label="`Find all variables with ${
-						targetType === 'name' ? 'name' : 'value'
-					}${isRegex ? ' using regular expression' : ''}`"
-					class="tw-flex-grow"
-					dense
+				</field-help>
+				<q-btn
 					:loading="loading"
-					:disable="loading"
-					color="secondary"
-					@keyup.enter="search"
-				>
-					<template #append>
-						<q-icon
-							v-if="!isRegex"
-							class="tw-cursor-pointer"
-							name="sym_o_text_fields"
-							@click="isRegex = !isRegex"
-						>
-							<q-tooltip>Switch to regular expression</q-tooltip>
-						</q-icon>
-						<q-icon
-							v-else
-							class="tw-cursor-pointer"
-							name="sym_o_function"
-							@click="isRegex = !isRegex"
-						>
-							<q-tooltip>Switch to text</q-tooltip>
-						</q-icon>
-					</template>
-				</q-input>
-				<q-btn flat dense class="tw-ml-3" :disable="loading" @click="search">
-					<q-icon name="sym_o_search" />
-					<div class="tw-ml-1.5">Search</div>
-				</q-btn>
+					class="tw:bg-action tower-find__submit"
+					flat
+					icon="sym_o_search"
+					label="Search"
+					no-caps
+					type="submit"
+				/>
 			</div>
-		</div>
-		<q-splitter
-			v-if="treeNodes.length > 0 && !loading"
-			v-model="splitterModel"
-			class="tw-flex tw-h-full tw-mt-3"
-		>
-			<template v-slot:before>
-				<q-tree
-					ref="treeRef"
-					:nodes="treeNodes"
-					node-key="id"
-					selected-color="accent"
-					v-model:selected="selectedTreeNode"
+
+			<fieldset class="tower-find__scope">
+				<legend class="tower-find__legend">Search scope</legend>
+				<div class="tower-find__scope-options">
+					<q-radio
+						v-model="scopeMode"
+						color="accent"
+						dense
+						label="All accessible contexts"
+						val="all"
+					/>
+					<q-radio
+						v-model="scopeMode"
+						color="accent"
+						dense
+						label="Specific configuration hierarchy"
+						val="path"
+					/>
+				</div>
+				<configuration-navigator
+					v-if="scopeMode === 'path'"
+					:selection="scope"
+					class="tower-find__scope-path"
+					heading="Search within"
+					@change="(selection) => (scope = selection)"
 				>
-					<template #default-header="{ node }">
-						<q-icon v-if="node.icon" :name="node.icon" size="sm" />
-						<div
-							class="tw-ml-2"
-							:class="{
-								'tw-font-semibold': !!node.value,
-								'tw-text-disabled': node.name === '__NONE__',
-								'tw-italic': node.name === '__NONE__',
-							}"
-						>
-							{{ node.name === '__NONE__' ? 'EMPTY' : node.name }}
+					<template #message>
+						<div v-if="scopeError" class="tower-find__scope-error" role="alert">
+							<q-icon aria-hidden="true" name="sym_o_error" size="1rem" />
+							{{ scopeError }}
+						</div>
+						<div v-else class="tower-find__scope-hint">
+							Configurations at this path and below, and the constant variables
+							of its levels.
 						</div>
 					</template>
-				</q-tree>
-			</template>
-			<template
-				v-slot:after
-				v-if="
-					treeRef &&
-					selectedTreeNode &&
-					treeRef?.getNodeByKey(selectedTreeNode)?.value
-				"
-			>
-				<div
-					class="tw-grid tw-grid-cols-2 tw-px-2 tw-gap-3 tw-justify-items-stretch tw-place-items-center tw-text-sm tw-font-semibold tw-min-h-[2.5rem]"
-				>
-					<div class="tw-text-center">Name</div>
-					<div class="tw-text-center">Value</div>
+				</configuration-navigator>
+			</fieldset>
+		</form>
+
+		<section
+			:aria-busy="loading"
+			aria-labelledby="tower-find-results"
+			class="tower-find__results"
+		>
+			<div class="tower-find__results-head">
+				<div>
+					<h2 id="tower-find-results" class="tower-find__results-title">
+						Results
+					</h2>
+					<p aria-live="polite" class="tower-find__summary" role="status">
+						{{ statusText }}
+					</p>
 				</div>
-				<q-intersection
-					v-for="(value, index) of treeRef?.getNodeByKey(selectedTreeNode)
-						?.value"
-					:key="`${value.name}_${value.value}_${index}`"
-					class="tw-min-h-[2rem]"
-					ssr-prerender
-				>
-					<div
-						class="tw-grid tw-grid-cols-2 tw-gap-3 tw-ml-3 tw-justify-items-stretch tw-place-items-center"
-					>
-						<div class="fullWordWrap">
-							<q-icon
-								v-if="value.global"
-								class="tw-pr-2 filled tw-self-center"
-								name="sym_o_bookmark"
-								size="sm"
-							>
-								<q-tooltip :delay="300">Constant variable</q-tooltip>
-							</q-icon>
-							{{ value.name }}
-						</div>
-						<div
-							class="tw-min-h-[2rem] tw-flex tw-items-center tw-gap-3 tw-text-center"
+				<segmented-control
+					v-if="contexts.length > 0"
+					v-model="view"
+					:options="VIEWS"
+					label="Show results as"
+				/>
+			</div>
+
+			<div v-if="loading" class="tower-find__state">
+				<q-spinner aria-hidden="true" size="1.5rem" />
+				<span>Searching…</span>
+			</div>
+			<empty-state
+				v-else-if="failure === 'unavailable'"
+				error
+				icon="sym_o_lock"
+				:text="failureText"
+				title="Passwords cannot be searched right now"
+			/>
+			<empty-state
+				v-else-if="failure === 'failed'"
+				error
+				icon="sym_o_error"
+				:text="
+					lastQuery?.target === 'password'
+						? 'Check your connection, then enter the password again.'
+						: 'Check your connection and try again.'
+				"
+				title="The search could not be completed"
+			>
+				<q-btn
+					v-if="lastQuery && lastQuery.target !== 'password'"
+					class="tower-btn-secondary"
+					flat
+					label="Try again"
+					no-caps
+					@click="run(lastQuery)"
+				/>
+			</empty-state>
+			<empty-state
+				v-else-if="!searched"
+				icon="sym_o_search"
+				text="Enter your search criteria to discover matching variables and their configuration contexts."
+				title="Find a variable across configurations"
+			/>
+			<empty-state
+				v-else-if="contexts.length === 0"
+				icon="sym_o_search_off"
+				:text="
+					lastQuery?.scope
+						? 'No variable you can see matches these criteria at this path or below it.'
+						: 'No variable you can see matches these criteria.'
+				"
+				title="No matching variables"
+			/>
+
+			<q-splitter
+				v-else-if="view === 'hierarchy'"
+				v-model="treeWidth"
+				:limits="[260, 520]"
+				class="tower-find__split"
+				unit="px"
+			>
+				<template #before>
+					<div class="tower-find__pane">
+						<h3 id="tower-find-contexts" class="tower-find__pane-title">
+							Matching contexts
+						</h3>
+						<q-tree
+							v-model:expanded="expanded"
+							v-model:selected="selectedId"
+							:nodes="tree"
+							aria-labelledby="tower-find-contexts"
+							children-key="children"
+							class="tower-tree tower-find__tree"
+							label-key="label"
+							no-selection-unset
+							node-key="id"
 						>
-							<q-icon :name="currentTypeIcon(value.type)" size="sm">
-								<q-tooltip>{{ currentTypeText(value.type) }}</q-tooltip>
-							</q-icon>
-							<div class="fullWordWrap tw-flex-grow">
-								{{ value.value }}
+							<template #default-header="{ node }">
+								<div class="tower-find__node">
+									<q-icon
+										:name="node.icon"
+										aria-hidden="true"
+										class="tower-find__node-icon"
+										size="1rem"
+									/>
+									<span
+										:class="{ 'tower-find__empty': node.name === EMPTY }"
+										class="tower-find__node-label"
+									>
+										<span class="tw:sr-only">{{ node.base.name }}:</span>
+										{{ node.label }}
+									</span>
+									<span
+										v-if="node.directCount > 0"
+										class="tower-find__count"
+										:title="`${node.directCount} defined here`"
+										>{{ node.directCount }}
+										<span class="tw:sr-only">defined here</span></span
+									>
+									<span
+										v-if="node.belowCount > 0"
+										class="tower-find__below"
+										:title="`${node.belowCount} below`"
+										>{{ node.belowCount }} below</span
+									>
+								</div>
+							</template>
+						</q-tree>
+					</div>
+				</template>
+				<template #after>
+					<div
+						aria-labelledby="tower-find-variables"
+						class="tower-find__pane tower-find__details"
+						role="region"
+					>
+						<h3 id="tower-find-variables" class="tower-find__pane-title">
+							Matching variables
+						</h3>
+						<p v-if="!selected" class="tower-find__note">
+							Choose a context to see its matching variables.
+						</p>
+						<template v-else-if="selected.direct.length === 0">
+							<p class="tower-find__path tower-mono">
+								{{ selectedPath }}
+							</p>
+							<p class="tower-find__note">
+								No matching variable is defined at this level itself.
+								{{ selected.belowCount }} matching
+								{{
+									selected.belowCount === 1 ? 'variable is' : 'variables are'
+								}}
+								defined below it: expand it to see where.
+							</p>
+						</template>
+						<div
+							v-for="found of selected?.direct ?? []"
+							:key="found.id"
+							class="tower-find__context"
+						>
+							<div class="tower-find__context-head">
+								<div>
+									<div class="tower-find__kind">{{ kindText(found.kind) }}</div>
+									<div class="tower-find__path tower-mono">
+										{{ contextText(found) }}
+									</div>
+									<div class="tower-find__meta">
+										{{ found.variables.length }} matching
+										{{
+											found.variables.length === 1 ? 'variable' : 'variables'
+										}}
+									</div>
+								</div>
+								<q-btn
+									:to="linkOf(found)"
+									class="tower-btn-secondary"
+									flat
+									icon="sym_o_open_in_new"
+									:label="
+										found.kind === 'configuration'
+											? 'Open configuration'
+											: 'Open constants'
+									"
+									no-caps
+								/>
 							</div>
+							<table class="tower-token-table tower-find__table">
+								<caption class="tw:sr-only">
+									Matching variables of
+									{{
+										contextText(found)
+									}}
+								</caption>
+								<thead>
+									<tr>
+										<th scope="col">Name</th>
+										<th scope="col">Type</th>
+										<th scope="col">Value</th>
+									</tr>
+								</thead>
+								<tbody>
+									<tr v-for="variable of found.variables" :key="variable.name">
+										<th class="tower-find__name" scope="row">
+											<router-link
+												:aria-label="`${variable.name}, open in ${contextText(found)}`"
+												:to="linkOf(found, variable.name)"
+												class="tower-link tower-mono"
+												>{{ variable.name }}</router-link
+											>
+										</th>
+										<td>{{ typeText(variable.type) }}</td>
+										<td class="tower-find__value">
+											<password-mask v-if="variable.type === 'password'" />
+											<span v-else class="tower-mono">{{
+												valueText(variable)
+											}}</span>
+										</td>
+									</tr>
+								</tbody>
+							</table>
 						</div>
 					</div>
-				</q-intersection>
-			</template>
-		</q-splitter>
-		<div
-			v-else-if="!loading && !emptyOutput"
-			class="tw-w-full tw-flex tw-justify-center tw-items-center tower-max-height"
-		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
-				Use input at the top of the page to find the variable you need
-				<div class="tw-text-center tw-text-xs tw-text-gray-500">
-					Don't forget to hit the Enter key or click the Search button after you
-					set your criteria
+				</template>
+			</q-splitter>
+
+			<div v-else class="tower-find__flat">
+				<table class="tower-token-table tower-find__table">
+					<caption class="tw:sr-only">
+						Matching variables
+					</caption>
+					<thead>
+						<tr>
+							<th
+								v-for="column of COLUMNS"
+								:key="column.key"
+								:aria-sort="ariaSortOf(column.key)"
+								scope="col"
+							>
+								<button
+									class="tower-find__sort"
+									type="button"
+									@click="sortBy(column.key)"
+								>
+									{{ column.label }}
+									<q-icon
+										:name="
+											sort.key === column.key && sort.descending
+												? 'sym_o_arrow_downward'
+												: 'sym_o_arrow_upward'
+										"
+										:class="{
+											'tower-find__sort-icon--on': sort.key === column.key,
+										}"
+										aria-hidden="true"
+										class="tower-find__sort-icon"
+										size="0.875rem"
+									/>
+								</button>
+							</th>
+							<th scope="col"><span class="tw:sr-only">Open</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr v-for="row of pageRows" :key="row.key">
+							<th class="tower-find__name tower-mono" scope="row">
+								{{ row.variable.name }}
+							</th>
+							<td>
+								<div class="tower-find__kind">
+									{{ kindText(row.context.kind) }}
+								</div>
+								<div class="tower-mono">{{ contextText(row.context) }}</div>
+							</td>
+							<td>{{ typeText(row.variable.type) }}</td>
+							<td class="tower-find__value">
+								<password-mask v-if="row.variable.type === 'password'" />
+								<span v-else class="tower-mono">{{
+									valueText(row.variable)
+								}}</span>
+							</td>
+							<td class="tower-find__open">
+								<q-btn
+									:aria-label="`Open ${row.variable.name} in ${contextText(row.context)}`"
+									:to="linkOf(row.context, row.variable.name)"
+									class="tower-btn-secondary"
+									flat
+									label="Open"
+									no-caps
+								/>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+				<div v-if="pageCount > 1" class="tower-find__pages">
+					<q-btn
+						:disable="page === 0"
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_chevron_left"
+						label="Previous"
+						no-caps
+						@click="page--"
+					/>
+					<span class="tower-filter-count"
+						>Page {{ page + 1 }} of {{ pageCount }}</span
+					>
+					<q-btn
+						:disable="page + 1 >= pageCount"
+						class="tower-btn-secondary"
+						flat
+						icon-right="sym_o_chevron_right"
+						label="Next"
+						no-caps
+						@click="page++"
+					/>
 				</div>
 			</div>
-		</div>
-		<div
-			v-else-if="!loading && emptyOutput"
-			class="tw-w-full tw-flex tw-justify-center tw-items-center tower-max-height"
-		>
-			<div class="tw-text-lg tw-tracking-wide tw-italic tw-text-gray-400">
-				It looks like there aren't any variable that fulfill your criteria
-				<div class="tw-text-center tw-text-xs tw-text-gray-500">
-					Please make sure your criteria are correct
-				</div>
-			</div>
-		</div>
+		</section>
 	</div>
 </template>
 
-<script setup lang="ts">
-// This component provides a page for users to search for configuration variables
-// across different configurations based on variable name or value, with an option
-// for regular expression matching. Results are displayed in a tree structure.
-
-import { ref, Ref } from 'vue';
+<script lang="ts" setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
-import { ConfigurationVariable } from 'components/configuration/configuration';
-import { QTree, QTreeNode } from 'quasar';
 import { basesStore } from 'stores/bases';
-import { v4 as uuidv4 } from 'uuid';
+import { configurationModelsStore } from 'stores/configurationModels';
+import EmptyState from 'components/basic/emptyState.vue';
+import FieldHelp from 'components/basic/fieldHelp.vue';
+import SegmentedControl from 'components/basic/segmentedControl.vue';
+import ConfigurationNavigator from 'components/navigator/configurationNavigator.vue';
+import PasswordMask from 'components/findVariable/passwordMask.vue';
+import {
+	EMPTY,
+	PathContext,
+	PathSelection,
+	pathText,
+	segmentsOf,
+} from 'components/navigator/configurationPath';
 import { typeOptions } from 'components/constantVariables/constantVariable';
-import { Base } from 'components/bases/base';
+import {
+	contextsOf,
+	contextText,
+	firstDirect,
+	FoundContext,
+	kindText,
+	linkOf,
+	nodeOf,
+	ResultNode,
+	ResultRow,
+	rowsOf,
+	SearchMatch,
+	SearchResponse,
+	SearchTarget,
+	summaryOf,
+	treeOf,
+	typeText,
+	valueText,
+} from 'components/findVariable/findResults';
 
-//====================================================
-// Interfaces & Enums
-//====================================================
+const TARGETS: Array<{ label: string; value: SearchTarget }> = [
+	{ label: 'Variable names', value: 'name' },
+	{ label: 'Variable values', value: 'value' },
+	{ label: 'Variable types', value: 'type' },
+	{ label: 'Password values', value: 'password' },
+];
 
-/**
- * Enum to define whether the search target is the variable's name or its value.
- */
-enum NameValue {
-	NAME = 'name',
-	VALUE = 'value',
+const MATCHES: Array<{ label: string; value: SearchMatch }> = [
+	{ label: 'Contains', value: 'contains' },
+	{ label: 'Exact match', value: 'exact' },
+	{ label: 'Regular expression', value: 'regex' },
+];
+
+const VIEWS = [
+	{ label: 'Hierarchy', value: 'hierarchy' },
+	{ label: 'Table', value: 'table' },
+];
+
+type SortKey = 'name' | 'context' | 'type' | 'value';
+
+const COLUMNS: Array<{ key: SortKey; label: string }> = [
+	{ key: 'name', label: 'Variable' },
+	{ key: 'context', label: 'Context' },
+	{ key: 'type', label: 'Type' },
+	{ key: 'value', label: 'Value' },
+];
+
+const PAGE_SIZE = 50;
+
+// What was searched for. A password is never kept in it.
+interface SentQuery {
+	target: SearchTarget;
+	match: SearchMatch;
+	text: string;
+	scope: Record<string, string | null> | null;
 }
 
-/**
- * Interface representing an item returned from the configuration find API.
- * It includes the item's ID, metadata (used for tree structure), and an array of found variables.
- * The `[x: string]: unknown;` allows for additional dynamic properties in `__metadata`.
- */
-interface ConfigurationFindItem {
-	_id: string; // The ID of the configuration item (e.g., device, interface).
-	__metadata: any; // Metadata containing hierarchical information (e.g., device name, interface name).
-	variables: Array<ConfigurationVariable>; // Array of variables found within this configuration item.
-
-	[x: string]: unknown; // Allows for additional, unspecified properties, typically within __metadata.
-}
-
-//====================================================
-// Const
-//====================================================
-/**
- * Access to the Pinia store for base configurations (e.g., device, interface types).
- */
 const baseSt = basesStore();
+const modelsSt = configurationModelsStore();
+
+const context = computed<PathContext>(() => ({
+	bases: baseSt.getBases,
+	models: modelsSt.byBase,
+}));
 
 //====================================================
-// Data
+// Criteria
 //====================================================
-/**
- * Reactive reference to the type of search target: 'name' or 'value'.
- * Defaults to searching by variable name.
- */
-const targetType: Ref<NameValue> = ref(NameValue.NAME);
-/**
- * Reactive reference to the search string input by the user.
- */
-const searchValue = ref('');
-/**
- * Reactive boolean indicating whether the `searchValue` should be treated as a regular expression.
- * Defaults to false (plain text search).
- */
-const isRegex = ref(false);
-/**
- * Reactive boolean indicating whether a search operation is currently in progress.
- * Used to disable inputs and show loading indicators.
- */
+const target = ref<SearchTarget>('name');
+const match = ref<SearchMatch>('contains');
+const text = ref('');
+const type = ref<string | null>(null);
+// Only in this field, and only until it is sent: never in the address, the
+// history, a store or storage
+const password = ref('');
+const passwordShown = ref(false);
+
+const scopeMode = ref<'all' | 'path'>('all');
+const scope = ref<PathSelection>({ values: {}, depth: 0 });
+
+const queryError = ref('');
+const scopeError = ref('');
+
+// Types and passwords are found only by an exact match
+const matchFixed = computed(
+	() => target.value === 'type' || target.value === 'password',
+);
+const shownMatch = computed({
+	get: () => (matchFixed.value ? 'exact' : match.value),
+	set: (value: SearchMatch) => {
+		match.value = value;
+	},
+});
+
+const queryHelp = computed(() => {
+	if (target.value === 'password') {
+		return 'Exact matching only. Searches current password variables that you are authorized to view.';
+	}
+	if (target.value === 'value') {
+		return 'Password values are not searched here: choose Password values.';
+	}
+	if (match.value === 'regex') {
+		return 'Not case-sensitive. Example: ^db\\.(host|port)$';
+	}
+	return match.value === 'exact'
+		? 'The whole name or value, case-sensitive.'
+		: 'Any part of the name or value, not case-sensitive.';
+});
+
+const clearPassword = () => {
+	password.value = '';
+	passwordShown.value = false;
+};
+
+watch(target, () => {
+	clearPassword();
+	queryError.value = '';
+});
+watch([text, type, password, match], () => {
+	queryError.value = '';
+});
+watch([scope, scopeMode], () => {
+	scopeError.value = '';
+});
+
+//====================================================
+// Results
+//====================================================
 const loading = ref(false);
-/**
- * Reactive boolean indicating whether the last search yielded no results.
- * Used to display an appropriate message to the user.
- */
-const emptyOutput = ref(false);
+const searched = ref(false);
+const failure = ref<'' | 'failed' | 'unavailable'>('');
+const failureText = ref('');
+const response = ref<SearchResponse>({});
+const lastQuery = ref<SentQuery | null>(null);
+// Only the answer to the last search is shown
+let requestId = 0;
 
-/**
- * Reactive array holding the nodes for the QTree component, representing the search results.
- */
-const treeNodes: Ref<Array<QTreeNode>> = ref([]);
-/**
- * Reactive reference to the currently selected node in the QTree.
- * Can be a QTreeNode object or null if no node is selected.
- */
-const selectedTreeNode: Ref<QTreeNode | null> = ref(null);
-/**
- * Template ref for the QTree component. Allows direct interaction with the QTree instance.
- */
-const treeRef: Ref<QTree | null> = ref(null);
+const contexts = computed<Array<FoundContext>>(() =>
+	contextsOf(response.value, context.value),
+);
 
-/**
- * Reactive reference to the model for the QSplitter component, controlling the split position.
- * Defaults to 50 (50% split).
- */
-const splitterModel = ref(50);
+const statusText = computed(() => {
+	if (loading.value) {
+		return 'Searching…';
+	}
+	if (failure.value || !searched.value) {
+		return '';
+	}
+	if (contexts.value.length === 0) {
+		return 'No matching variables';
+	}
+	return summaryOf(contexts.value);
+});
+
+const view = ref('hierarchy');
+const treeWidth = ref(340);
+const tree = computed<Array<ResultNode>>(() => treeOf(contexts.value));
+const selectedId = ref<string | null>(null);
+const expanded = ref<Array<string>>([]);
+const selected = computed(() => nodeOf(tree.value, selectedId.value));
+const selectedPath = computed(() =>
+	selectedId.value
+		? pathText(
+				(JSON.parse(selectedId.value) as Array<[string, string]>).map(
+					([, name]) => ({ name }),
+				),
+			)
+		: '',
+);
+
+// After a search: the first context with matches chosen, its branch open
+watch(tree, (roots) => {
+	const first = firstDirect(roots);
+	selectedId.value = first?.id ?? null;
+	// Its id is the path up to it: the ids of the paths before it are the
+	// nodes above it
+	const path = first ? (JSON.parse(first.id) as Array<[string, string]>) : [];
+	expanded.value = path.map((_, index) =>
+		JSON.stringify(path.slice(0, index + 1)),
+	);
+	page.value = 0;
+});
 
 //====================================================
-// Methods
+// Table
 //====================================================
-/**
- * Performs the search for variables based on `searchValue`, `targetType`, and `isRegex`.
- * Fetches data from the backend, processes it into a tree structure, and updates UI state.
- */
-const search = async () => {
-	loading.value = true; // Set loading state to true.
-	treeNodes.value = []; // Clear previous search results.
-	emptyOutput.value = false; // Reset empty output flag.
+const sort = ref<{ key: SortKey; descending: boolean }>({
+	key: 'context',
+	descending: false,
+});
+const page = ref(0);
 
-	// Construct query parameters for the API request.
-	const params = `searchText=${searchValue.value}&valueOrName=${
-		targetType.value === NameValue.VALUE // API expects boolean for valueOrName
-	}&isRegex=${isRegex.value}`;
+const collator = new Intl.Collator(undefined, {
+	numeric: true,
+	sensitivity: 'base',
+});
 
-	try {
-		const response = await towerAxios.get(
-			`/configurations/findVariable?${params}`,
+// Passwords are not sorted by value: they come last, in name order
+const sortText = (row: ResultRow, key: SortKey) => {
+	switch (key) {
+		case 'name':
+			return row.variable.name;
+		case 'context':
+			return contextText(row.context);
+		case 'type':
+			return typeText(row.variable.type);
+		default:
+			return row.variable.type === 'password' ? null : valueText(row.variable);
+	}
+};
+
+const rows = computed(() => {
+	const { key, descending } = sort.value;
+	const sign = descending ? -1 : 1;
+	return rowsOf(contexts.value).sort((a, b) => {
+		const x = sortText(a, key);
+		const y = sortText(b, key);
+		if (x === null || y === null) {
+			return x === y ? 0 : x === null ? 1 : -1;
+		}
+		return (
+			sign * collator.compare(x, y) ||
+			collator.compare(a.variable.name, b.variable.name)
 		);
-		if (response.status === 200) {
-			// Check if both regular variables and constant variables are empty.
-			if (
-				response.data.variables.length === 0 &&
-				response.data.constantVariables.length === 0
-			) {
-				emptyOutput.value = true; // Set flag if no results found.
-			} else {
-				emptyOutput.value = false;
-				// Process and build the tree for regular configuration variables.
-				createResponseTree(response.data.variables);
-				// Process and build the tree for global/constant variables.
-				createResponseTreeForGlobals(response.data.constantVariables);
+	});
+});
 
-				// Sort the entire tree alphabetically by label.
-				sortTree(treeNodes.value);
-			}
-		} else {
-			// Handle non-200 responses (e.g., display an error notification).
-			console.error('Search request failed with status:', response.status);
-			emptyOutput.value = true; // Assume empty output on error for simplicity.
+const pageCount = computed(() => Math.ceil(rows.value.length / PAGE_SIZE));
+const pageRows = computed(() =>
+	rows.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE),
+);
+
+const sortBy = (key: SortKey) => {
+	sort.value =
+		sort.value.key === key
+			? { key, descending: !sort.value.descending }
+			: { key, descending: false };
+	page.value = 0;
+};
+
+const ariaSortOf = (key: SortKey) =>
+	sort.value.key !== key
+		? 'none'
+		: sort.value.descending
+			? 'descending'
+			: 'ascending';
+
+//====================================================
+// Searching
+//====================================================
+// The bases of the chosen path, an empty value as null
+const scopeOfPath = () => {
+	const segments = segmentsOf(scope.value, context.value);
+	if (segments.length === 0 || segments.every((el) => el.name === EMPTY)) {
+		return null;
+	}
+	return Object.fromEntries(
+		segments.map((el) => [el.base.name, el.name === EMPTY ? null : el.name]),
+	);
+};
+
+const messageOf = (error: unknown) => {
+	const data = (error as AxiosError<{ message?: unknown }>).response?.data;
+	const message = Array.isArray(data?.message)
+		? data.message.join(' ')
+		: data?.message;
+	return typeof message === 'string' ? message : '';
+};
+
+const run = async (query: SentQuery, secret?: string) => {
+	const id = ++requestId;
+	loading.value = true;
+	failure.value = '';
+	lastQuery.value = query;
+	try {
+		const result =
+			query.target === 'password'
+				? await towerAxios.post('/configurations/findPassword', {
+						password: secret,
+						scope: query.scope,
+					})
+				: await towerAxios.get('/configurations/findVariable', {
+						params: {
+							target: query.target,
+							match: query.match,
+							text: query.text,
+							scope: query.scope ? JSON.stringify(query.scope) : undefined,
+						},
+					});
+		if (id !== requestId) {
+			return;
 		}
+		response.value = result.data as SearchResponse;
+		searched.value = true;
 	} catch (error) {
-		console.error('Error during search:', error);
-		emptyOutput.value = true; // Assume empty output on error.
-		// Optionally, show a user-facing error message.
-	}
-
-	loading.value = false; // Set loading state to false.
-};
-
-/**
- * Constructs the tree structure for regular configuration variables from the API response.
- * Iterates through each configuration item and its associated base hierarchy to build nested tree nodes.
- * @param {Array<ConfigurationFindItem>} configs - Array of configuration items containing variables.
- */
-const createResponseTree = (configs: Array<ConfigurationFindItem>) => {
-	for (const config of configs) {
-		let parent = treeNodes.value; // Start at the root of the tree.
-		let parentIndex = -1; // Index of the current parent node in its children array.
-
-		// Iterate through the defined bases (e.g. 'site', 'device', 'interface') to build the hierarchy.
-		for (let i = 0; i < baseSt.getBases.length; i++) {
-			const base = baseSt.getBases[i];
-			// Get the name for the current base level from metadata or use '__NONE__' if not present.
-			const name = config.__metadata[base?.name ?? 0]
-				? (config.__metadata[base?.name ?? 0] as string)
-				: '__NONE__';
-
-			// Find if a node with this name already exists at the current level.
-			const parentIndexTemp = parent.findIndex((el) => {
-				return el.name === name;
-			});
-
-			if (parentIndexTemp === -1) {
-				// If a node doesn't exist, create and add it.
-				parent.push({
-					id: uuidv4(), // Unique ID for the tree node.
-					name: name, // Internal name, used for matching.
-					label: name === '__NONE__' ? 'EMPTY' : name, // Display label.
-					icon: base.icon, // Icon for this base type.
-					selectable: false, // Intermediate nodes are not selectable by default.
-					children: [], // Initialize children array.
-				});
-				parentIndex = parent.length - 1; // Update the parentIndex to the new node.
-			} else {
-				// If a node exists, use it.
-				parentIndex = parentIndexTemp;
-			}
-
-			// If this is not the last level of the hierarchy, move to the children of the current node.
-			if (i + 1 < baseSt.getBases.length) {
-				if (!parent[parentIndex]?.children) {
-					parent[parentIndex].children = [] as Array<QTreeNode>;
-				}
-				parent = parent[parentIndex]?.children as QTreeNode<unknown>[];
-			}
+		if (id !== requestId) {
+			return;
 		}
-
-		// After iterating through all bases, the current `parent[parentIndex]` is the leaf node for this config item.
-		// Assign the found variables to its 'value' property and make it selectable.
-		if (parent[parentIndex]) {
-			parent[parentIndex].value = config.variables;
-			parent[parentIndex].selectable = true;
+		response.value = {};
+		const status = (error as AxiosError).response?.status;
+		if (status === 400) {
+			// Criteria the server refused: said at the field, nothing searched
+			queryError.value = messageOf(error) || 'These criteria are not valid';
+			searched.value = false;
+		} else if (status === 503 && query.target === 'password') {
+			failure.value = 'unavailable';
+			failureText.value =
+				messageOf(error) ||
+				'Passwords cannot be searched until an administrator rebuilds the password index.';
+		} else {
+			failure.value = 'failed';
+		}
+	} finally {
+		if (id === requestId) {
+			loading.value = false;
 		}
 	}
 };
 
-/**
- * Constructs the tree structure for global/constant variables from the API response.
- * Similar to `createResponseTree` but adapts to potentially different metadata structures for globals.
- * It also marks these variables with a 'global = true' flag.
- * @param {Array<ConfigurationFindItem>} configs - Array of items containing global/constant variables.
- */
-const createResponseTreeForGlobals = (
-	configs: Array<ConfigurationFindItem>,
-) => {
-	for (const config of configs) {
-		const allBasesInGlobal: Array<Base> = [];
-		// Determine the relevant base hierarchy for this global variable item.
-		for (const base of baseSt.getBases) {
-			if (config.__metadata[base.name]) {
-				allBasesInGlobal.push(base);
-			}
-		}
-
-		let parent = treeNodes.value; // Start at the root.
-		let parentIndex = -1;
-
-		// Build the tree hierarchy based on `allBasesInGlobal`.
-		for (let i = 0; i < allBasesInGlobal.length; i++) {
-			const base = allBasesInGlobal[i];
-			const name = config.__metadata[base.name] as string; // Assume name exists as per `allBasesInGlobal` logic.
-
-			const parentIndexTemp = parent.findIndex((el) => {
-				return el.name === name;
-			});
-
-			if (parentIndexTemp === -1) {
-				// Create new node if it doesn't exist.
-				parent.push({
-					id: uuidv4(),
-					name: name,
-					label: name, // Global items usually have direct names.
-					icon: base.icon,
-					selectable: false,
-					children: [],
-				});
-				parentIndex = parent.length - 1;
-			} else {
-				parentIndex = parentIndexTemp;
-			}
-
-			// Descend into children if not the last base level.
-			if (i + 1 < allBasesInGlobal.length) {
-				if (!parent[parentIndex].children) {
-					parent[parentIndex].children = [] as Array<QTreeNode>;
-				}
-				parent = parent[parentIndex].children as QTreeNode<unknown>[];
-			}
-		}
-
-		// Assign variables to the leaf node, mark them as global, and make the node selectable.
-		if (parent[parentIndex]) {
-			parent[parentIndex].value = config.variables.map((el: any) => {
-				el.global = true; // Mark each variable as global.
-				return el;
-			});
-			parent[parentIndex].selectable = true;
+const submit = () => {
+	queryError.value = '';
+	scopeError.value = '';
+	let pathScope: Record<string, string | null> | null = null;
+	if (scopeMode.value === 'path') {
+		pathScope = scopeOfPath();
+		if (!pathScope) {
+			scopeError.value = 'Choose a value of the path to search within.';
 		}
 	}
-};
 
-/**
- * Recursively sorts the tree nodes alphabetically by their `label` property.
- * @param {Array<QTreeNode>} tree - The array of tree nodes (or a sub-tree) to sort.
- * @returns {Array<QTreeNode>} The sorted array of tree nodes.
- */
-const sortTree = (tree: Array<QTreeNode>): Array<QTreeNode> => {
-	if (tree && tree.length > 0) {
-		// Recursively sort children of each node first.
-		for (let item of tree) {
-			if (item.children && item.children.length > 0) {
-				item.children = sortTree(item.children as Array<QTreeNode>);
-			}
+	if (target.value === 'password') {
+		// Sent as typed, never trimmed, and cleared at once
+		const secret = password.value;
+		clearPassword();
+		if (secret === '') {
+			queryError.value = 'Enter the password to find';
+			return;
 		}
-
-		// Sort the current level of nodes.
-		return tree.sort((a: QTreeNode, b: QTreeNode) => {
-			// Ensure labels exist before comparing.
-			if (a.label && b.label) {
-				return a.label.toLowerCase() > b.label.toLowerCase() ? 1 : -1;
-			}
-			// Fallback if labels are missing (should ideally not happen with proper data).
-			return 0; // Or handle as an error/specific case.
-		});
-	}
-	return []; // Return empty array if input tree is empty or null.
-};
-
-/**
- * Retrieves the icon name associated with a given variable type.
- * @param {string} currentType - The type of the variable (e.g., 'string', 'integer').
- * @returns {string | undefined} The icon name if found, otherwise undefined.
- */
-const currentTypeIcon = (currentType: string): string | undefined => {
-	if (currentType) {
-		// Find the type option that matches the currentType.
-		const found = typeOptions.find((el) => {
-			return el.value === currentType;
-		});
-
-		if (found) {
-			return found.icon; // Return the icon string.
+		if (scopeError.value) {
+			return;
 		}
+		void run(
+			{ target: 'password', match: 'exact', text: '', scope: pathScope },
+			secret,
+		);
+		return;
 	}
-	return undefined; // Return undefined if type is not found or input is invalid.
+
+	const value = target.value === 'type' ? (type.value ?? '') : text.value;
+	if (value === '') {
+		queryError.value =
+			target.value === 'type'
+				? 'Choose a variable type'
+				: 'Enter what to search for';
+		return;
+	}
+	if (scopeError.value) {
+		return;
+	}
+	void run({
+		target: target.value,
+		match: matchFixed.value ? 'exact' : match.value,
+		text: value,
+		scope: pathScope,
+	});
 };
 
-/**
- * Retrieves the display text (label) associated with a given variable type.
- * @param {string} currentType - The type of the variable.
- * @returns {string | undefined} The label text if found, otherwise undefined.
- */
-const currentTypeText = (currentType: string): string | undefined => {
-	if (currentType) {
-		// Find the type option that matches the currentType.
-		const found = typeOptions.find((el) => {
-			return el.value === currentType;
-		});
-
-		if (found) {
-			return found.label; // Return the display label.
-		}
+onMounted(() => {
+	if (!modelsSt.loaded) {
+		void modelsSt.load(towerAxios);
 	}
-	return undefined; // Return undefined if type is not found or input is invalid.
-};
+});
+
+onBeforeUnmount(() => {
+	clearPassword();
+	requestId++;
+});
 </script>
-
-<style scoped>
-.tower-max-height {
-	height: calc(100vh - 7rem);
-}
-</style>

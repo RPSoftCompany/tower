@@ -30,7 +30,7 @@ RUN yarn install --frozen-lockfile --production
 
 FROM node:26-alpine
 
-ARG VERSION=3.7.0
+ARG VERSION=4.0.0
 LABEL TOWER_VERSION=${VERSION}
 
 RUN addgroup -S tower && adduser -D -G tower tower
@@ -48,4 +48,8 @@ USER tower
 
 ENV NODE_ENV=production
 
-ENTRYPOINT ["/bin/sh", "-c", "npm run start:prod"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD ["node", "dist/healthcheck"]
+
+# Not through npm, so that Tower is told when the container is being stopped
+ENTRYPOINT ["node", "dist/main"]

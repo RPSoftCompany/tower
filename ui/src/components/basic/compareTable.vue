@@ -19,20 +19,18 @@
 <template>
 	<div
 		:class="`tw-grid-cols-${configs ? configs?.length * 2 + 1 : 1} ${
-			hasScroll ? 'tw-mr-[0.65rem]' : ''
+			hasScroll ? 'tw:mr-[0.65rem]' : ''
 		}`"
-		class="tw-grid tw-sticky tw-px-1 tw-top-0 tw-z-10 tw-bg-darkPage tw-overflow-auto tw-max-h-full"
+		class="tower-table-header tw:grid tw:gap-3 tw:sticky tw:px-2 tw:top-0 tw:z-10 tw:bg-workspace tw:overflow-auto tw:max-h-full"
 	>
-		<div class="tw-text-sm tw-font-semibold tw-self-center tw-text-center">
-			Variable names
-		</div>
+		<div class="tw:self-center">Name</div>
 		<q-card
 			v-for="config of configs"
 			:id="config.id"
 			:key="config.id"
 			:draggable="configs ? configs.length > 1 : false"
-			class="tw-bg-darkPage tw-content-center tw-h-full tw-text-secondary tw-text-center tw-text-sm tw-font-semibold tw-min-h-[3.5rem] tw-col-span-2"
-			:class="{ 'tw-cursor-grab': configs ? configs.length > 1 : false }"
+			class="tw:bg-transparent tw:content-center tw:h-full tw:text-secondary tw:text-xs tw:font-normal tw:py-1 tw:min-h-14 tw:col-span-2"
+			:class="{ 'tw:cursor-grab': configs ? configs.length > 1 : false }"
 			flat
 			square
 			@dragend="dragStarted = false"
@@ -42,22 +40,23 @@
 			<div
 				v-if="dragStarted"
 				:id="config.id"
-				class="tw-absolute dropCover"
+				class="tw:absolute dropCover"
 				@dragover="allowDrop"
 			></div>
 			<q-inner-loading :showing="config.loading">
 				<q-spinner-clock color="secondary" size="2rem" />
 			</q-inner-loading>
 			<template v-if="!config.loading">
-				<div class="tw-flex tw-flex-1 tw-justify-center tw-self-center">
+				<div class="tw:flex tw:flex-1 tw:justify-center tw:self-center">
 					<slot name="header" v-bind="config">
-						<div class="tw-self-center">
+						<div class="tw:self-center">
 							<q-btn
 								:disable="config.version ? config.version <= 0 : true"
-								class="tw-flex-none"
+								class="tw:flex-none"
 								flat
 								icon="sym_o_chevron_left"
-								padding="sm"
+								aria-label="Previous version"
+								padding="xs"
 								@click="
 									versionChanged(
 										config.id,
@@ -67,10 +66,10 @@
 							/>
 						</div>
 						<div
-							class="tw-flex-grow tw-flex tw-justify-center"
+							class="tw:grow tw:flex tw:justify-center"
 							v-if="
 								config.configuration &&
-								config.configuration[config.version ? config.version : 1]
+								config.configuration[config.version ?? 0]
 							"
 						>
 							<div>
@@ -95,10 +94,10 @@
 												: false
 										"
 									>
-										<div class="tw-mt-1 tw-text-xs tw-font-medium">
+										<div class="tw:mt-1 tw:text-xs tw:font-medium tw:text-ink">
 											Comment:
 										</div>
-										<pre class="tw-mt-1 tw-text-xs tw-font-extralight">{{
+										<pre class="tw:mt-1 tw:text-xs tw:whitespace-pre-wrap">{{
 											config.configuration
 												? config.configuration[config.version as number]
 														?.comment
@@ -106,12 +105,10 @@
 										}}</pre>
 									</template>
 								</div>
-								<div
-									class="tw-text-center tw-text-gray-600 tw-font-light tw-text-xs"
-								>
+								<div class="tw:text-muted tw:text-xs">
 									created by
 									<span
-										class="tw-font-medium"
+										class="tw:font-medium"
 										v-if="
 											config.configuration
 												? config.configuration[config.version as number]
@@ -122,29 +119,28 @@
 									>
 								</div>
 							</div>
-							<q-separator class="tw-ml-4 tw-mr-1" vertical />
-							<div class="tw-self-center tw-flex">
-								<q-btn flat padding="0.25rem" text-color="negative">
-									<q-icon
-										name="sym_o_close"
-										color="negative"
-										size="sm"
-										@click="removeConfiguration(config.id)"
-									></q-icon>
-								</q-btn>
+							<div class="tw:self-center tw:flex">
+								<q-btn
+									aria-label="Remove from comparison"
+									flat
+									icon="sym_o_close"
+									padding="xs"
+									@click="removeConfiguration(config.id)"
+								/>
 							</div>
 						</div>
-						<div class="tw-self-center">
+						<div class="tw:self-center">
 							<q-btn
 								:disable="
 									config.version !== undefined && config.configuration
 										? config.version >= config.configuration.length - 1
 										: true
 								"
-								class="tw-flex-none"
+								class="tw:flex-none"
 								flat
 								icon="sym_o_chevron_right"
-								padding="sm"
+								aria-label="Next version"
+								padding="xs"
 								@click="
 									versionChanged(
 										config.id,
@@ -161,24 +157,21 @@
 	<div
 		ref="contentRef"
 		:class="`tw-grid-cols-${configs ? configs.length * 2 + 1 : 1}`"
-		class="tw-grid tw-max-h-full tw-px-1"
+		class="tw:grid tw:gap-x-3 tw:max-h-full tw:px-2"
 	>
-		<template
-			v-for="(variableName, index) of filteredVariables"
-			:key="variableName"
-		>
-			<div class="tw-text-center tw-self-center fullWordWrap">
+		<template v-for="variableName of filteredVariables" :key="variableName">
+			<div class="tower-compare-cell tw:self-stretch fullWordWrap tower-mono">
 				{{ variableName }}
 			</div>
 			<q-intersection
 				once
 				v-for="(config, index) of configs"
 				:key="config.id"
-				class="tw-col-span-2 tw-min-h-[2rem] tower-compareTableIntersection"
+				class="tw:col-span-2 tw:min-h-8 tower-compareTableIntersection"
 				transition="fade"
 			>
 				<q-card
-					class="tw-bg-darkPage tw-text-center fullWordWrap tw-justify-center tw-flex tw-h-full"
+					class="tower-compare-cell tw:bg-transparent fullWordWrap tower-mono tw:flex tw:flex-wrap tw:h-full"
 					flat
 					square
 				>
@@ -205,14 +198,40 @@
 								) === undefined
 							"
 						>
-							<div class="tw-italic tw-text-gray-500 tw-self-center">
+							<div class="tw:text-muted tw:self-center tw:font-sans">
 								Variable doesn't exist in this version
 							</div>
 						</template>
 						<template v-else-if="index > 0">
-							<template v-if="showDiff">
-								<template
-									v-for="diff of diffStrings(
+							<!-- Passwords compare by their tags, never by values (D-12) -->
+							<template
+								v-if="passwordDifference(variableName, config) !== null"
+							>
+								<div class="tw:self-center tw:flex tw:gap-2 tw:flex-wrap">
+									<span>{{
+										getVariableFromConfiguration(
+											variableName,
+											variablesOf(config),
+										)
+									}}</span>
+									<span
+										v-if="passwordDifference(variableName, config)"
+										class="tower-diff-added tw:font-sans"
+										>Different value</span
+									>
+									<span v-else class="tw:text-muted tw:font-sans"
+										>Same value</span
+									>
+								</div>
+							</template>
+							<!-- One text, the parts inline: a part with a line break must
+							     not become a block of its own -->
+							<div
+								v-else-if="showDiff"
+								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+							>
+								<span
+									v-for="(diff, diffIndex) of diffStrings(
 										valueAsString(
 											getVariableFromConfiguration(
 												variableName,
@@ -228,26 +247,18 @@
 											),
 										),
 									)"
-									:key="Math.random()"
+									:key="diffIndex"
+									:class="{
+										'tower-diff-removed': diff.removed,
+										'tower-diff-added': diff.added,
+									}"
+									>{{ diff.value }}</span
 								>
-									<div class="tw-self-center">
-										<span
-											v-if="diff.removed"
-											class="tw-text-negative tw-line-through"
-										>
-											{{ diff.value }}
-										</span>
-										<span v-else-if="diff.added" class="tw-text-positive">
-											{{ diff.value }}
-										</span>
-										<span v-else>
-											{{ diff.value }}
-										</span>
-									</div>
-								</template>
-							</template>
+							</div>
 							<template v-else>
-								<div class="tw-text-start">
+								<div
+									class="tw:text-start tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+								>
 									{{
 										getVariableFromConfiguration(
 											variableName,
@@ -261,7 +272,9 @@
 						<template
 							v-else-if="!(dragStarted && draggedId === `${config.id}`)"
 						>
-							<div class="tw-self-center">
+							<div
+								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
+							>
 								{{
 									getVariableFromConfiguration(
 										variableName,
@@ -283,6 +296,7 @@
 <script lang="ts" setup>
 import { ArchiveConfig } from 'components/basic/basics';
 import { ConfigurationVariable } from 'components/configuration/configuration';
+import { passwordCompareKey } from 'components/configuration/passwords';
 import {
 	ConfigurationVariableType,
 	valueAsString,
@@ -335,6 +349,28 @@ const emit = defineEmits([
  *
  * @type {ComputedRef<Array<string>>} - A reactive reference that contains the filtered list of variables.
  */
+// Variables of the version a column shows
+const variablesOf = (config?: ArchiveConfig): Array<ConfigurationVariable> =>
+	config?.configuration?.[config.version ?? 0]?.variables ?? [];
+
+/**
+ * Whether a password differs from the one of the first column, or null when
+ * the variable is not a password in both
+ */
+const passwordDifference = (variableName: string, config: ArchiveConfig) => {
+	const find = (column?: ArchiveConfig) =>
+		variablesOf(column).find((el) => el.name === variableName);
+	const now = find(config);
+	const first = find(props.configs?.[0]);
+	if (
+		now?.type !== ConfigurationVariableType.PASSWORD ||
+		first?.type !== ConfigurationVariableType.PASSWORD
+	) {
+		return null;
+	}
+	return passwordCompareKey(now) !== passwordCompareKey(first);
+};
+
 const filteredVariables = computed(() => {
 	if (!props.filter) {
 		return props.variables;
@@ -419,6 +455,13 @@ const getVariableFromConfiguration = (
 	});
 
 	if (variable) {
+		// Values of passwords are not loaded, and not compared
+		if (variable.type === ConfigurationVariableType.PASSWORD) {
+			return variable.valueState === 'unreadable'
+				? 'Password (cannot be decrypted)'
+				: '••••••••';
+		}
+
 		return valueConverter(variable.value, ConfigurationVariableType.STRING);
 	}
 

@@ -17,25 +17,20 @@
   -->
 
 <template>
-	<div
-		class="fullscreen bg-darkPage text-secondary text-center q-pa-md flex flex-center"
+	<auth-panel
+		description="There is nothing at this address. It may have been mistyped, or the page may have moved."
+		title="Page not found"
 	>
-		<div>
-			<div style="font-size: 30vh">404</div>
-
-			<div style="opacity: 0.4; font-size: 10vh">Oops. Nothing here...</div>
-
-			<q-btn
-				class="q-mt-xl"
-				color="secondary"
-				label="Go Home"
-				no-caps
-				text-color="dark"
-				to="/"
-				unelevated
-			/>
-		</div>
-	</div>
+		<q-btn
+			class="tw:bg-action tower-btn-large tw:w-full"
+			flat
+			label="Go to Tower"
+			no-caps
+			to="/"
+		/>
+	</auth-panel>
 </template>
 
-<script lang="ts" setup></script>
+<script lang="ts" setup>
+import AuthPanel from 'components/basic/authPanel.vue';
+</script>

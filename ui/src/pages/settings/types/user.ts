@@ -28,9 +28,11 @@ export interface User {
 	username: string;
 	_id?: string;
 	blocked?: boolean;
+	temporaryBlocked?: boolean;
 }
 
 export enum UserType {
 	LOCAL = 'local',
 	LDAP = 'ldap',
+	OPEN_ID = 'openId',
 }

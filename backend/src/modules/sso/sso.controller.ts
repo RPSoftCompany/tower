@@ -1,5 +1,6 @@
 import { Controller, Get, NotFoundException, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { getOAuthProviders } from './oauth';
 import { isSsoConfigured } from './sso.config';
 
 @ApiTags('SSO')
@@ -14,6 +15,14 @@ export class SsoController {
   @Get('available')
   isSsoAvailable() {
     return isSsoConfigured();
+  }
+
+  /**
+   * Login methods displayed by the UI
+   */
+  @Get('providers')
+  getProviders() {
+    return [...(isSsoConfigured() ? ['sso'] : []), ...getOAuthProviders()];
   }
 
   /**

@@ -1,0 +1,128 @@
+# Changelog
+
+## 4.0.0
+
+### Before you update
+
+- **`TOWER_MASTER_KEY` replaces `SECRET`, and Tower 3.x databases are not used.** Generate a key with `openssl rand -base64 32`, set it on every instance and keep it with the backups of the database: it wraps the keys, stored in the database, that encrypt secrets and sign tokens. Tower does not start without a valid key, with a key that is not the database's, or on a database of Tower 3.x, which it does not change. A conversion of 3.x data is not available yet: start 4.0 with a new database. `SECRET`, `ALLOW_HTTP_INITIALIZATION`, `POST /configurations/initialize`, `GET /configurations/initializationAllowed` and the page that set the key are removed. Access tokens of 3.x are not accepted.
+- **Reads no longer return values of passwords.** `GET /configurations`, `/configurations/:id`, `/configurations/findByDate`, `/configurations/findVariable`, `/constantVariables` and their other reads return a password as `{ "name", "type": "password", "valueConfigured": true }` (with `"valueState": "unreadable"` when it cannot be decrypted, otherwise with a `"valueTag"`, equal for equal values, with which History, Archive and save conflicts say whether a password changed), never its value or ciphertext, and are not cached. Get a value with `POST /configurations/:id/reveal` or `POST /constantVariables/:id/reveal` and `{ "name": "..." }`; applications reading configurations keep using `GET /v1/...`, which is unchanged. To keep a password in a save, send `"source": { "id": "<saved version>", "name": "<its name there>" }` instead of `value`; a password with neither, or both, is refused with 400. Inherited constants carry `sourceId`, the version they come from.
+- **Files of variables have a new format, without passwords by default.** Export to a file writes `{ "format": "tower/variables/2", "kind", "source", "passwords": "omitted", "variables" }`, each password as `"valueOmitted": true`. Export with passwords… (More actions) asks for a confirmation and is made by the server from the saved version: `POST /configurations/:id/export` or `POST /constantVariables/:id/export` with `{ "passwords": "included" }`, recorded in the audit log. Import checks the whole file first (at most 5 MiB and 10,000 variables; kind, names, types and values) and shows what changes before replacing the variables; a password without a value keeps the saved one of that name, or must be entered before saving. Files of Tower 3 are still imported.
+- **Connection credentials, Vault tokens and sensitive Hook headers are bound to their server.** Changing the URL, host, port or user of an LDAP, Vault, SCP or Kubernetes connection, or the server of a Hook, requires entering its credentials again; a test of a connection uses a saved credential only for the server it was saved for.
+- **Passwords are limited to 1024 bytes of valid text**, also `ADMIN_PASSWORD`; longer ones are refused with 400, and Tower does not start with such an `ADMIN_PASSWORD`. A value saved as a password is always hashed, also one that looks like a hash: a hash can no longer be copied into a member.
+- **Sessions end when their time is up.** The server-side expiry of access tokens never applied before; now a token is refused once `TTL` seconds have passed since it was issued. Technical tokens do not expire.
+- **The UI needs a newer browser:** Chrome or Edge 111, Firefox 128, Safari 16.4.
+- **Credentials of connections are write-only.** `GET /connections`, `GET /connections/:id` and `PATCH /connections` no longer return LDAP, Vault, SCP, AWS, Azure and Kubernetes credentials, only `<field>Configured` (Vault tokens: `tokenConfigured`), with `<field>State: 'unreadable'` (`tokenState`) when it cannot be decrypted; the settings page then asks to enter it again. Scripts that read credentials back from the API have to keep them elsewhere. In `PATCH /connections`, leave a credential out to keep it, send `null` to remove it; an empty string is refused. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md).
+- `PATCH /connections` changes only the fields of each connection type, and empty strings of other fields are saved, no longer ignored. An `_id` of a connection of another type, or an unknown type, is refused.
+- Kubernetes namespaces and Secret names that are not valid in Kubernetes are refused, and nothing is written for them; before, the request was sent as it was.
+- **Saves name the version they are based on.** `POST /configurations` and `POST /constantVariables` require `basedOnVersion`: the latest version the change is based on, 0 when there is none. A change based on an older version is refused with 409 and `currentVersion`, and nothing is saved or delivered; before, the last save won. API clients that save configurations must read the latest version first.
+- Saving a configuration needs `configurationModel.<base>.<name>.modify` for its models, where that role exists; before, view was enough.
+- Saving constant variables that apply to configurations the user cannot see is refused with 403.
+- **One matching rule for Kubernetes, SCP, Secrets Manager and Key Vault definitions:** a value matches only that value, `null` (Any value) matches every value, also none, and a base left out (Empty value only) matches only configurations without a value. Compared with 3.x: SCP `null` no longer means "no value", a Kubernetes definition without a value for a base matches configurations without one, and a Secrets Manager or Key Vault rule without a value matches only configurations without one. API clients must send `null` for Any value. See [backend/INTEGRATIONS.md](backend/INTEGRATIONS.md).
+
+- **Hook headers are write-only when sensitive.** A sensitive header's value is encrypted and `GET /hooks` returns `valueConfigured` instead. In `PUT /hooks/:id/hookObject`, leave `value` out to keep a sensitive one; it must be entered again when the URL moves to another server. Authentication headers are always sensitive.
+- **Hooks get no sensitive values by default.** Hooks leave out variables of type Password, Vault, AWS SM and Azure Key Vault; choose All variables on a Hook (`payload: 'all'`) to send them, passwords decrypted. Configuration · After create Hooks also get constant variables now, the same after a configuration save and a constant-variables save.
+
+- **The audit API returns no credentials and matches only metadata.** `GET /audits` and `/audits/count` accept in `where` and `order` only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; filters on `body`, `query` or `errorDescription` are refused with 400. Bodies, query parameters, paths and errors are returned without credentials; what cannot be checked is returned as `[REDACTED]`. `GET /audits` returns at most 1000 records, the newest first unless ordered otherwise. Removed values are now `[REDACTED]`, not `***`.
+- **Errors are saved in the audit log as a summary:** the class of the error, its code, and its message only when it is one of Tower's own fixed texts. The outcome and HTTP status code are kept.
+
+- **Blocked accounts are refused like a wrong password.** Signing in to a blocked or temporarily blocked account answers 401 "Invalid username or password", after the same work as a password check, instead of "User blocked" or "User temporary blocked", which told anyone that the username exists and is blocked. The server log says why (`Login refused: member <id> is blocked`). `POST /members/login` is sent with `Cache-Control: no-store`.
+
+### Added
+
+- Audit API: `GET /audits/events` (filtered, ordered and paged events, with the total), `GET /audits/events/:id` (an event with its query parameters, body and error, without credentials, saying what was removed or withheld) and `GET /audits/facets` (the entities, methods, status codes and users recorded).
+- Audit records keep the name of the user, so events of deleted or renamed users still show who made them.
+- Find path (Ctrl+K, or ⌘K on a Mac): finds saved configurations and levels of constant variables by their values or base names, and opens them. `GET /configurations/paths?q=&kind=&limit=` returns at most 50, only of what the user can see, and says when more match.
+- Browse hierarchy: choose a path in columns, one per base, change several values before opening it, end it at any base to open its constant variables, and cancel without changing the page.
+- Pinned and recent paths, kept for each user: pin the path shown with the star next to it; Find path lists pinned and recently opened paths before anything is typed. Only paths the user can open now are listed. `GET /pathPreferences`, `POST` and `DELETE /pathPreferences/pinned`, `POST /pathPreferences/recent`, and `POST /pathPreferences/cleanup` to remove paths of deleted models.
+- When another version was saved while a configuration or constant variables were edited, saving keeps the changes and shows what the newer version changed, to save them over it or load it.
+- `POST /connections/testConnection` with the `_id` of a saved connection tests with its saved credentials.
+- **Deliveries** to SCP and Kubernetes are recorded, with their outcome (delivered, failed, unknown when no answer arrived, skipped, refused), never with the values sent; records are kept `EXECUTION_TTL` days (30 by default). Saving a configuration answers with `__delivery`, the deliveries it started, which the configuration page follows until they end. A Deliveries panel beside a configuration shows each destination with its latest delivery and the latest that succeeded, and can deliver the latest version again to one destination or all; a Deliveries page lists every delivery of the configurations the user may see. API: `GET /executions`, `GET /executions/count`, `GET /executions/destinations`, `POST /executions/redeliver`.
+- Configuration · After create Hooks are recorded as deliveries (integration Hook) and can be delivered again; calls to the same method and URL run in order.
+- Deliveries to the same destination run one after another, in the order they were started, also with several backend instances; a user who may no longer deliver a configuration when its delivery runs gets it refused.
+- Every base of a connection definition offers Any value, Empty value only, or a value; SCP uploads no longer require a value for every base. Adding a base model changes no match.
+- Deleting base models lists the connection definitions they limit before saving.
+- **`tower-keys`** (`node dist/cli/keys.js`, also in the Docker image): status and verification of the keyring and of every stored secret, rotation of the master key, of the JWT key and of the data key (every stored secret re-encrypted, resumable), revocation of a retired JWT key, destruction of an unused data or search key, rebuilding the password index and rotating its search key; it runs only while Tower is stopped. Instances record a heartbeat in the new `instance` collection, and stop when the keyring changes under them. See `docs/tower-keys.md`.
+- Health endpoints for the probes of Kubernetes: `GET /health/live` (the process answers, without checking the database) and `GET /health/ready` (connected to the database and not stopping). `GET /health` is unchanged. See `docs/kubernetes.md`.
+- Vault tokens, the Vault shared token, and Secrets Manager and Key Vault rules can list allowed secret prefixes. Variables of the configurations they serve can refer only to secrets starting with one of them: saving a configuration or constant variables that refer to others is refused with 400, and such secrets are not read. Without prefixes, nothing changes.
+
+### Changed
+
+- The sign-in page is redesigned: the identity and a container centered, "Sign in" throughout, a show/hide button in the password field, messages in the page that tell apart wrong credentials, too many attempts, no connection, an unavailable server, a failed single sign-on and an expired session, and an Appearance choice of Light, Dark or System (also in the application). After an expired session, or opening a page without one, signing in returns to that page with its query.
+- Change password, Page not found, You cannot see this page, the return from single sign-on and Connecting to Tower use the frame of the sign-in page. Change password shows and hides the passwords, says at the field what is missing or does not match, and the sign-in page then confirms the change. The values of a base say what the page shows, say when they cannot be loaded instead of showing none, and can save from the unsaved-changes dialog.
+- Passwords of members are hashed with Argon2id (64 MiB, 3 passes, 4 lanes) instead of bcrypt, at most 4 at once, so a login needs up to 256 MiB more memory at peak. A failed login takes the same time whether the username exists or not. The `bcrypt` dependency is removed.
+- Audit log: a search across all events (paths, entities, user names), filters for time range (Last 7 days at first), user, entity, method, outcome and HTTP status code, and the quick filters All requests, Exclude GET and Failed requests, kept in the URL. Five columns: time in your time zone with milliseconds, user (also deleted or anonymous), method, resource with its path, and the recorded outcome with its HTTP code; where they disagree, both are shown. Pages of 10 to 100 events with the total. Opening an event shows it beside the list (in a dialog in narrow windows): its time in UTC and your time zone, user, status, event ID and path, and its query parameters, request body and error details as read-only text without credentials, with what was removed or withheld said. Values can be copied; there is no way to reveal what was removed.
+- New look of the UI, in both the light and the dark theme.
+- The configuration page chooses values with a configuration path: only the values chosen are shown, each with its base name. Changing one value keeps the values after it; a value its restrictions no longer allow is marked with the reason, and the path is not opened until it is changed. A value opens the constant variables of its level. Links stay as they were.
+- Archive and Time archive use the configuration path too: the path stays after a configuration is added, so the next one differs by one value; adding needs saved versions ("No saved versions" otherwise); Find path and Browse hierarchy select a configuration there instead of opening it.
+- Unsaved changes ask with one dialog everywhere: Keep editing, Discard changes, or Save changes where the page can save them.
+- NestJS 12, Tailwind CSS 4, and TypeScript 7 for type checks.
+- SCP, Kubernetes, Secrets Manager and Key Vault connections with `enabled: false` are not used; ones without the flag are.
+- Kubernetes requests time out after 30 seconds.
+- **Find variable is redesigned.** Search in variable names, values or types, or in password values, with Contains (not case-sensitive), Exact match (case-sensitive) or a regular expression, in all contexts or within a configuration path. Results are shown as a tree of the configurations and constant-variable levels that match, with the count defined at each level and below it, or as a sortable table; each result opens its configuration or constants with the variable highlighted (`?variable=<name>` on the configuration page). Passwords in results are always `••••••••`, whatever their length.
+- **Passwords are found only by Password values**, through fingerprints kept in the new `passwordIndex` collection (HMAC-SHA-256 with the search key of the keyring), by their exact value in the latest versions; their values are never returned. The password is sent in the body of `POST /configurations/findPassword` (`{ "password", "scope" }`), never in a URL, and the audit log records only that a password was searched for. It answers 503 when the index was built with another search key. Tower builds the index at startup when it is missing, before it accepts requests.
+- `GET /configurations/findVariable` takes `target` (`name`, `value` or `type`), `match` (`contains`, `exact` or `regex`), `text` and an optional `scope` (JSON of base names to values, `null` for an empty value). A search in values no longer finds passwords, and `passwordValues` is no longer returned. The parameters of 3.x (`searchText`, `valueOrName`, `isRegex`) are still accepted, with their meaning: an exact or regular-expression search. Search text over 1000 characters is refused with 400, and the audit log no longer records it (it may be a value).
+- The server log shows errors as their class, code and message, with credentials removed from the message, and the stack only for unexpected errors; error objects, which can hold requests, headers or the values that failed, are no longer logged whole.
+
+### Fixed
+
+- `GET /audits/count` counted records of all users when filtered by `user`.
+- Error descriptions in the audit log may contain credentials, also in forms no pattern recognizes: they are now saved as a summary (class, code and only fixed messages), and older ones are withheld.
+- With reduced motion requested, dialogs, menus and fades appear at once.
+- Archive: changing the version of a column, and Time archive: changing the date of a column, loaded the configuration selected at that moment instead of the column's own.
+- Archive and Time archive: a configuration shown at its first version had no column heading (path and version).
+- Saving a configuration delivers to Kubernetes with constant variables and with Vault, AWS and Azure secrets resolved, as saving constant variables does.
+- Deliveries no longer change the configuration they deliver: SCP and Kubernetes could alter each other's content, and secrets resolved twice were sent to AWS as secret names.
+- Saving the first constant variables of a scope delivers the configurations they apply to.
+- Kubernetes templates escape quotes in JSON as endpoints do, and `{Base}` is replaced in every place of a Secret name.
+- Kubernetes namespaces and Secret names are encoded in URLs.
+- Errors of Secrets Manager and Key Vault are reported, and a Key Vault variable without a matching connection no longer fails the request.
+- Changes of an unknown connection type are refused; before, they could change a Kubernetes connection.
+
+## 3.8.0
+
+### Before you update
+
+- **Update to 3.7.0 first.** 3.7.0 can read secrets saved by 3.8.0, older versions cannot, so after the update it is possible to go back only to 3.7.0.
+
+### Added
+
+- Login with Google and GitHub, limited to Google Workspace domains and GitHub organizations. See `SSO_GOOGLE_*` and `SSO_GITHUB_*` in [.env_template](backend/.env_template).
+- Logins, and all changes of users, are saved in the audit log.
+- `GET /health` and a health check of the Docker image.
+
+### Changed
+
+- Secrets are encrypted with AES-256-GCM. Already saved secrets are still readable and are changed to the new format when they are saved again.
+- The login page shows only configured login methods.
+- New SSO users are told that an administrator has to give them access.
+- The UI tells apart an unavailable server and a missing encryption key.
+- Tower finishes current requests when it is being stopped.
+
+### Fixed
+
+- The first variable of an empty configuration can be added in the UI.
+
+## 3.7.0
+
+Fixes security issues, update as soon as possible.
+
+### Before you update
+
+- Back up the database and keep the current value of `SECRET`.
+- All users have to log in again.
+- Set `TRUST_PROXY` if Tower is behind a reverse proxy.
+
+### Changed
+
+- The UI keeps the session in a cookie which scripts cannot read. API clients use tokens as before.
+- `?access_token=` in URLs is not accepted, unless `ALLOW_QUERY_TOKEN=true`.
+- `/explorer` is not available in production, unless `ENABLE_SWAGGER=true`.
+- `POST /configurations/initialize` is not available, unless `ALLOW_HTTP_INITIALIZATION=true`. Set `SECRET` instead.
+- URLs of endpoints are matched exactly and are no longer regular expressions.
+- SCP connections use the configured port and remember the key of the server after the first transfer.
+- Secrets are not saved in the audit log. Older entries may contain them: remove these entries and change the secrets.
+- The password of `admin`, if `ADMIN_PASSWORD` is not set, is random and written to the log when Tower is started for the first time.
+
+### Fixed
+
+- `GET /v1/...?version=N` returns the selected version.

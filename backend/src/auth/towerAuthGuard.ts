@@ -1,3 +1,4 @@
+import { keysLoaded } from '../crypto/keys';
 import {
   CanActivate,
   ExecutionContext,
@@ -23,6 +24,7 @@ import { AuditsModule } from '../modules/audits/audits.module';
 import { getSessionToken } from './sessionCookie';
 import { saveAudit } from '../helpers/auditHelper';
 import { JwtPayload } from 'jsonwebtoken';
+import { errorForLog, messageForLog } from '../helpers/errorForLog';
 
 @Injectable({ scope: Scope.REQUEST })
 export class TowerAuthGuard implements CanActivate {
@@ -48,7 +50,8 @@ export class TowerAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     let user: Member | null = null;
 
-    if (!process.env.SECRET || process.env.SECRET.length !== 32) {
+    // Tower does not start without its keys; never authenticate without them
+    if (!keysLoaded()) {
       throw new ServiceUnavailableException(
         'Tower was not initialized correctly',
       );
@@ -100,7 +103,7 @@ export class TowerAuthGuard implements CanActivate {
     await saveAudit(this.auditModel, this.logger, request, {
       status: 'ERROR',
       statusCode: 401,
-      errorDescription: 'Unauthorized',
+      error: 'Unauthorized',
     });
 
     throw new UnauthorizedException();
@@ -178,7 +181,9 @@ export class TowerAuthGuard implements CanActivate {
 
       return null;
     } catch (e) {
-      this.logger.error(`Error validating request headers: ${e}`);
+      this.logger.error(
+        `Error validating request headers: ${messageForLog(e)}`,
+      );
       return null;
     }
   }
@@ -211,7 +216,7 @@ export class TowerAuthGuard implements CanActivate {
         throw e;
       }
 
-      this.logger.error(e.message);
+      this.logger.error(errorForLog(e));
     }
   }
 

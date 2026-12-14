@@ -17,14 +17,14 @@
   -->
 
 <template>
-	<div class="tw-bg-dark tw-text-secondary tw-px-4 tw-rounded">
+	<div>
 		<q-dialog v-model="showImportDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-dark">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Import {{ title.toLowerCase() }}</div>
 				</q-card-section>
 
-				<q-card-section class="tw-bg-darkPage">
+				<q-card-section>
 					<q-file
 						v-model="importDetails.inputFile"
 						:loading="loadingFile"
@@ -40,7 +40,7 @@
 					</q-file>
 				</q-card-section>
 
-				<q-card-actions align="right" class="tw-bg-darkPage">
+				<q-card-actions align="right">
 					<q-btn
 						v-close-popup
 						color="secondary"
@@ -59,73 +59,89 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div
-			class="tw-w-full tw-grid tw-grid-cols-3 tw-gap-3 tw-py-2 tw-justify-items-stretch tw-justify-self-center tw-place-items-center"
+		<h2
+			v-if="showTitle"
+			class="tw:text-base tw:font-semibold tw:mb-2 fullWordWrap"
 		>
-			<div class="tw-flex tw-col-auto">
-				<q-input
-					v-model="localFilter"
-					:debounce="300"
-					class="tw-flex-grow"
-					clear-icon="sym_o_close"
-					clearable
-					color="secondary"
-					dense
-					label="Filter"
-				>
-					<template v-slot:prepend>
-						<q-icon name="sym_o_search" />
-					</template>
-				</q-input>
-				<tower-toggle-icon
-					v-if="showDiffEnabled"
-					v-model:toggled="localDiff"
-					class="tw-self-center tw-ml-2"
-					icon="sym_o_difference"
-					size="sm"
-				>
-					<q-tooltip :delay="300">Show differences</q-tooltip>
-				</tower-toggle-icon>
-			</div>
-			<div
-				class="tw-text-secondary tw-text-base tw-font-semibold tw-col-auto tw-text-center"
+			{{ title }}
+		</h2>
+		<div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+			<search-field
+				v-model="localFilter"
+				:debounce="300"
+				class="tw:w-80 tw:max-w-full tw:min-w-0"
+				:label="filterLabel"
+				inline
+			/>
+			<tower-toggle-icon
+				v-if="showDiffEnabled"
+				v-model:toggled="localDiff"
+				aria-label="Show differences"
+				icon="sym_o_difference"
+				size="1.25rem"
 			>
-				{{ title }}
-			</div>
-			<div class="tw-col-auto">
-				<div
-					class="tw-w-full tw-grid tw-gap-3 tw-grid-flow-col tw-auto-cols-max tw-place-content-end"
+				<q-tooltip :delay="300">Show differences</q-tooltip>
+			</tower-toggle-icon>
+			<slot name="afterFilter"></slot>
+			<!-- Actions on everything shown, kept together at the end -->
+			<div class="tw:flex tw:items-center tw:gap-2 tw:ml-auto">
+				<slot name="beforeImport"></slot>
+				<q-btn
+					v-if="exportEnabled || importEnabled"
+					aria-label="More actions"
+					flat
+					icon="sym_o_more_horiz"
+					padding="xs"
 				>
-					<slot name="beforeImport"></slot>
-					<q-btn
-						v-if="exportEnabled"
-						color="transparent"
-						flat
-						icon="sym_o_download"
-						padding="sm"
-						text-color="secondary"
-						@click="emits('exportClicked')"
-					>
-						<q-tooltip>Export {{ title.toLowerCase() }}</q-tooltip>
-					</q-btn>
-					<q-btn
-						v-if="importEnabled"
-						color="transparent"
-						flat
-						icon="sym_o_upload"
-						padding="sm"
-						text-color="secondary"
-						@click="showImportDialog = true"
-					>
-						<q-tooltip>Import {{ title.toLowerCase() }}</q-tooltip>
-					</q-btn>
-				</div>
+					<q-tooltip :delay="500">More actions</q-tooltip>
+					<q-menu anchor="bottom right" self="top right">
+						<q-list class="tw:min-w-44" dense role="menu">
+							<q-item
+								v-if="exportEnabled"
+								v-close-popup
+								clickable
+								role="menuitem"
+								@click="emits('exportClicked')"
+							>
+								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+									<q-icon name="sym_o_download" />
+								</q-item-section>
+								<q-item-section>Export to a file</q-item-section>
+							</q-item>
+							<q-item
+								v-if="exportWithPasswordsEnabled"
+								v-close-popup
+								clickable
+								role="menuitem"
+								@click="emits('exportWithPasswordsClicked')"
+							>
+								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+									<q-icon name="sym_o_key" />
+								</q-item-section>
+								<q-item-section>Export with passwords…</q-item-section>
+							</q-item>
+							<q-item
+								v-if="importEnabled"
+								v-close-popup
+								clickable
+								role="menuitem"
+								@click="showImportDialog = true"
+							>
+								<q-item-section avatar class="tw:min-w-0 tw:pr-2">
+									<q-icon name="sym_o_upload" />
+								</q-item-section>
+								<q-item-section>Import from a file</q-item-section>
+							</q-item>
+						</q-list>
+					</q-menu>
+				</q-btn>
 			</div>
 		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
+import SearchField from 'components/basic/searchField.vue';
 import { computed, Ref, ref, watch } from 'vue';
 import { Import } from 'components/models';
 import { useQuasar } from 'quasar';
@@ -146,15 +162,21 @@ const props = withDefaults(
 		showDiff?: boolean;
 		importEnabled?: boolean;
 		exportEnabled?: boolean;
+		// The saved version can be exported with its passwords
+		exportWithPasswordsEnabled?: boolean;
 		showDiffEnabled?: boolean;
+		showTitle?: boolean;
+		filterLabel?: string;
 	}>(),
 	{
+		filterLabel: 'Filter',
 		title: '',
 		filter: '',
 		showDiff: true,
 		importEnabled: false,
 		exportEnabled: false,
 		showDiffEnabled: true,
+		showTitle: true,
 	},
 );
 //====================================================
@@ -165,6 +187,7 @@ const emits = defineEmits([
 	'update:showDiff',
 	'importClicked',
 	'exportClicked',
+	'exportWithPasswordsClicked',
 ]);
 
 //====================================================

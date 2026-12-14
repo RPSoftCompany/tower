@@ -1,670 +1,511 @@
-<!--
-  - Copyright RPSoft 2019,2023. All Rights Reserved.
-  - This file is part of RPSoft Tower.
-  -
-  - Tower is free software: you can redistribute it and/or modify
-  - it under the terms of the GNU General Public License as published by
-  - the Free Software Foundation; either version 3 of the License, or
-  - (at your option) any later version.
-  -
-  - Tower is distributed in the hope that it will be useful,
-  - but WITHOUT ANY WARRANTY; without even the implied warranty of
-  - MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-  - GNU General Public License for more details.
-  -
-  - You should have received a copy of the GNU General Public License
-  - along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
-  -->
-
 <template>
-	<div class="tw-flex tw-flex-col tw-h-full">
-		<q-dialog v-model="connectionItemRemoveDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6">Remove connection item</div>
-				</q-card-section>
+	<div class="tower-master-detail">
+		<unsaved-switch-dialog
+			v-model="switchDialog"
+			:can-save="problems.length === 0"
+			:current="titleOf(draft)"
+			:next="pendingTitle"
+			@discard="confirmSwitch"
+			@save="saveAndSwitch"
+		/>
 
+		<q-dialog v-model="deleteDialog">
+			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw-italic" v-if="currentConnectionItem">{{
-						currentConnectionItem._name
-					}}</span>
-					connection item?
+					<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
 				</q-card-section>
-
+				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+					<div>
+						This deletes the connection to {{ saved?.url }} as
+						{{ identityText(saved).toLowerCase() }}, and its
+						{{ rulesText(saved?.items.length ?? 0) }}, right away.
+					</div>
+					<div>
+						AZURE keyVault variables of the configurations it served get no
+						value until another connection matches them. The Key Vault, its
+						secrets and the Microsoft Entra application are not changed.
+					</div>
+				</q-card-section>
 				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
+					<q-btn v-close-popup flat label="Cancel" no-caps />
 					<q-btn
 						v-close-popup
-						color="negative"
+						class="tower-btn-destructive"
 						flat
-						label="Yes"
-						@click="removeConnectionItem"
+						label="Delete connection"
+						no-caps
+						@click="deleteConnection"
 					/>
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<q-dialog v-model="connectionRemoveDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
-					<div class="text-h6">Remove connection</div>
-				</q-card-section>
 
-				<q-card-section>
-					Are you sure you want to remove
-					<span class="tw-italic" v-if="currentConnection">{{
-						currentConnection.connectionName
-					}}</span>
-					connection?
-				</q-card-section>
-
-				<q-card-actions align="right">
-					<q-btn v-close-popup color="secondary" flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						color="negative"
-						flat
-						label="Yes"
-						@click="removeConnection"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-		<div class="tw-flex tw-flex-col tw-items-center">
-			<tower-select
-				v-model="currentConnection"
-				:loading="loading"
-				:options="allConnections"
-				class="tw-w-[33.3%]"
-				label="Connection"
-				option-label="connectionName"
-				@update:modelValue="currentConnectionUpdated"
-			>
-				<template #after>
-					<q-btn flat padding="sm" @click="addNewConnection">
-						<q-icon name="sym_o_add" />
-					</q-btn>
-					<q-btn
-						v-if="
-							currentConnectionClone &&
-							currentConnectionClone.connectionName !== 'New connection'
-						"
-						flat
-						padding="sm"
-						@click="connectionRemoveDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
-				</template>
-			</tower-select>
-		</div>
-		<div
-			class="tw-mt-5 tw-flex tw-gap-3 tw-h-full"
-			v-if="currentConnectionClone"
+		<settings-entity-list
+			v-show="!narrow || !detailOpen"
+			v-model:search="search"
+			:count-text="countText"
+			:error="loadError"
+			:loading="loading && connections.length === 0"
+			:shown="shownConnections.length"
+			:total="connections.length"
+			add-label="Add connection"
+			empty-icon="sym_o_key"
+			empty-text="Add a connection to read AZURE keyVault variables from a Key Vault."
+			empty-title="No Azure Key Vault connections configured."
+			search-label="Find connection"
+			title="Connections"
+			@add="requestSelect('new')"
+			@retry="load"
 		>
-			<q-form autocomplete="off" class="tw-flex-grow">
-				<q-input
-					v-model="currentConnectionClone.tenantId"
-					label="Directory (tenant) ID"
-					color="secondary"
-					:rules="[(val) => !!val || 'TenantId can\'t be empty']"
+			<settings-entity-item
+				v-if="selectedId === 'new'"
+				:active="true"
+				:meta="metaOf(draft, null)"
+				:name="draft?.vaultName || 'New connection'"
+				icon="sym_o_key"
+			>
+				<span class="tower-pending tw:mt-0">New</span>
+			</settings-entity-item>
+			<settings-entity-item
+				v-for="connection of shownConnections"
+				:key="connection._id ?? ''"
+				:active="connection._id === selectedId"
+				:meta="metaOf(connection, connection.items.length)"
+				:name="titleOf(connection)"
+				icon="sym_o_key"
+				@select="requestSelect(connection._id ?? '')"
+			>
+				<span
+					v-if="connection._id === selectedId && changeCount > 0"
+					class="tower-pending tw:mt-0"
+					>Modified</span
 				>
-				</q-input>
-				<div class="tw-flex-grow">
-					<q-input
-						v-model="currentConnectionClone.clientId"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'ClientId can\'t be empty']"
-						label="Application (client) ID"
-					/>
-				</div>
-				<q-input
-					v-model="currentConnectionClone.clientSecret"
-					dense
-					color="secondary"
-					:rules="[(val) => !!val || 'Secret key can\'t be empty']"
-					:type="passwordVisible ? 'text' : 'password'"
-					label="Client secret"
-					autocomplete="off"
-				>
-					<template #append>
-						<q-btn
-							:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
-							flat
-							padding="sm"
-							@click="passwordVisible = !passwordVisible"
-						></q-btn>
-					</template>
-				</q-input>
-				<div class="tw-flex-grow">
-					<q-input
-						v-model="currentConnectionClone.vaultName"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'Key Vault name can\'t be empty']"
-						label="Key Vault name"
-					/>
-				</div>
-				<div class="tw-flex-grow">
-					<q-input
-						v-model="currentConnectionClone.url"
-						dense
-						color="secondary"
-						:rules="[(val) => !!val || 'Key Vault URL can\'t be empty']"
-						label="Key Vault URL"
-					/>
-				</div>
-				<div class="tw-flex-grow">
-					<tower-select
-						v-model="currentConnectionItem"
-						:options="currentConnectionClone.items"
-						label="Connection items"
-						option-label="_name"
-					>
-						<template #after>
-							<q-btn flat padding="sm" @click="addConnectionItem">
-								<q-icon name="sym_o_add" />
-							</q-btn>
-							<q-btn
-								flat
-								padding="sm"
-								@click="connectionItemRemoveDialog = true"
-							>
-								<q-icon name="sym_o_delete" />
-							</q-btn>
-						</template>
-					</tower-select>
-				</div>
-				<div
-					v-if="currentConnectionItem"
-					class="tw-rounded tw-mt-3 tw-pb-3 tw-px-3 tw-border tw-border-dark tw-bg-dark"
-				>
-					<div
-						v-for="base of allBases"
-						:key="base._id"
-						class="tw-flex-grow tw-py-1"
-					>
-						<tower-select
-							:label="base.name"
-							v-model="currentConnectionItem[base.name] as string"
-							:options="allModels.get(base.name)"
-							dense
-							color="secondary"
-							displayAsEmpty="ANY"
-							clearable
-							@update:model-value="updateConnectionItemName"
-						>
-						</tower-select>
-					</div>
-				</div>
-			</q-form>
-			<div class="tw-w-[20rem]">
-				<div
-					class="tw-flex tw-flex-col tw-py-3 tw-self-start tw-rounded tw-border tw-border-dark tw-bg-dark"
-				>
-					<div class="tw-text-xl tw-font-medium tw-mx-3">Test connection</div>
-					<div class="tw-text-gray-500 tw-mx-3">
-						Test provided connection details
-					</div>
-					<q-separator spaced class="tw-bg-darkPage tw-mx-[-1px]" />
-					<q-btn
-						class="tw-bg-secondary tw-mx-3 tw-flex-grow"
-						flat
-						text-color="primary"
-						:disable="!!hasErrors"
-						@click="testConnection"
-					>
-						<q-icon
-							class="tw-mr-3"
-							color="primary"
-							name="sym_o_cable"
-							size="sm"
-						/>
-						Test connection
-					</q-btn>
-				</div>
-			</div>
-		</div>
-		<div v-if="currentConnection">
-			<save-panel
-				:save-enabled="isDifferent && canSave"
-				:has-errors="!!hasErrors"
-				:error-text="hasErrors"
-				@save-clicked="saveConnection"
+			</settings-entity-item>
+		</settings-entity-list>
+
+		<!-- The chosen connection -->
+		<section
+			v-show="!narrow || detailOpen"
+			aria-label="Azure Key Vault connection"
+			class="tower-detail"
+		>
+			<q-btn
+				v-if="narrow"
+				class="tw:self-start"
+				flat
+				icon="sym_o_arrow_back"
+				label="All connections"
+				no-caps
+				@click="detailOpen = false"
 			/>
-		</div>
+			<empty-state
+				v-if="!draft || !saved"
+				icon="sym_o_key"
+				title="Select a connection to view and manage its Key Vault details, credentials and configuration rules."
+			/>
+			<div v-else ref="formArea" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar">
+						<q-icon aria-hidden="true" name="sym_o_key" size="1.5rem" />
+					</span>
+					<div class="tw:flex-1 tw:min-w-0">
+						<div
+							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+						>
+							<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
+							<span v-if="isNew" class="tower-pending tw:mt-0"
+								>New connection, not saved yet</span
+							>
+						</div>
+						<div class="tower-entity-header__meta">
+							Azure Key Vault · {{ identityText(draft) }}
+						</div>
+					</div>
+					<q-btn
+						:aria-label="
+							isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
+						"
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_delete"
+						padding="sm"
+						@click="askDelete"
+					/>
+				</header>
+
+				<validation-summary
+					v-if="showSummary"
+					:problems="problems"
+					:scope="formArea"
+					@reveal="showErrors = true"
+				/>
+
+				<settings-section
+					description="Identify the Azure Key Vault used to retrieve secrets."
+					title="Key Vault details"
+				>
+					<div class="tower-kv__resource">
+						<q-input
+							aria-required="true"
+							v-model="draft.vaultName"
+							:error="!!errorOf('vaultName')"
+							:error-message="errorOf('vaultName')"
+							autocomplete="off"
+							class="tower-mono-input tower-kv__name"
+							hide-bottom-space
+							label="Key Vault name"
+							outlined
+							spellcheck="false"
+							@blur="touch('vaultName')"
+						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									aria-required="true"
+									v-model="draft.url"
+									:error="!!errorOf('url')"
+									:error-message="errorOf('url')"
+									autocomplete="off"
+									class="tower-mono-input tower-kv__url"
+									label="Key Vault URL"
+									outlined
+									spellcheck="false"
+									@blur="touch('url')"
+								/>
+							</template>
+							<template #help
+								>The endpoint Tower uses to access this Key Vault. Example:
+								<code>https://name.vault.azure.net</code></template
+							>
+						</field-help>
+					</div>
+					<div v-if="standardUrl" class="tower-kv__generate">
+						<span class="tower-settings-note tw:mt-0">
+							Public Azure cloud: {{ standardUrl }}
+						</span>
+						<q-btn
+							:aria-label="`Set the Key Vault URL to ${standardUrl}`"
+							:label="draft.url ? 'Use standard URL' : 'Generate standard URL'"
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_link"
+							no-caps
+							@click="draft.url = standardUrl"
+						/>
+					</div>
+				</settings-section>
+
+				<settings-section
+					description="Configure the Microsoft Entra application Tower uses to authenticate."
+					title="Application credentials"
+				>
+					<div class="tower-kv__pair">
+						<q-input
+							aria-required="true"
+							v-model="draft.tenantId"
+							:error="!!errorOf('tenantId')"
+							:error-message="errorOf('tenantId')"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Directory (tenant) ID"
+							outlined
+							spellcheck="false"
+							@blur="touch('tenantId')"
+						/>
+						<q-input
+							aria-required="true"
+							v-model="draft.clientId"
+							:error="!!errorOf('clientId')"
+							:error-message="errorOf('clientId')"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Application (client) ID"
+							outlined
+							spellcheck="false"
+							@blur="touch('clientId')"
+						/>
+					</div>
+					<field-help
+						:text="
+							saved.clientSecretConfigured
+								? undefined
+								: 'Use the client secret value, not its identifier.'
+						"
+					>
+						<template #default="{ describedBy }">
+							<credential-field
+								:aria-describedby="describedBy"
+								aria-required="true"
+								v-model="draft.clientSecret"
+								:error="errorOf('clientSecret')"
+								:configured="!!saved.clientSecretConfigured"
+								:unreadable="saved.clientSecretState === 'unreadable'"
+								hidden-text="The credential is hidden."
+								label="Client secret"
+								noun="secret"
+								@blur="touch('clientSecret')"
+							/>
+						</template>
+					</field-help>
+					<div v-if="secretKept" class="tower-settings-note tw:mt-0">
+						The application changed, but the saved client secret is kept.
+						Replace it too if it belongs to the previous application.
+					</div>
+
+					<div>
+						<connection-test
+							:key="selectedId ?? ''"
+							:blocked-text="
+								testBlocked
+									? 'Complete the required Key Vault and application credential fields to test the connection.'
+									: undefined
+							"
+							:payload="testPayload"
+							:relevant="[
+								draft.url,
+								draft.tenantId,
+								draft.clientId,
+								draft.clientSecret,
+							]"
+							description="Send a test secret request using the configured application credentials."
+							success-text="Azure Key Vault returned the expected response to the test request."
+							success-title="Connection test successful"
+							type="AzureConnection"
+						/>
+						<div class="tower-scp__identity-note tw:mt-2">
+							<q-icon name="sym_o_info" size="1rem" />
+							<span
+								>The test requests a non-existent secret. Access to actual
+								secrets has not been verified.</span
+							>
+						</div>
+					</div>
+				</settings-section>
+
+				<connection-rules
+					ref="rulesSection"
+					v-model:rules="rules"
+					:bases="basesSt.getBases"
+					:item-options="{ secretPrefixes: 'secret names' }"
+					:models="models"
+					description="Define which configurations use this Key Vault connection."
+					variables="AZURE keyVault"
+				/>
+
+				<save-panel
+					v-if="changeCount > 0 || saving"
+					:blocked-text="saveBlockedText"
+					:change-count="isNew ? 0 : changeCount"
+					:context="`Connection ${titleOf(draft)}`"
+					:has-errors="problems.length > 0"
+					:incomplete="!showSummary"
+					:loading="saving"
+					:save-enabled="changeCount > 0"
+					class="tower-connection__save"
+					discardable
+					@discard="discard"
+					@save-clicked="save"
+				/>
+			</div>
+		</section>
 	</div>
 </template>
 
-<script setup lang="ts">
-import { computed, onMounted, ref, Ref, watch } from 'vue';
-import TowerSelect from 'components/basic/towerSelect.vue';
+<script lang="ts" setup>
+import {
+	hasSecret,
+	SecretChange,
+	secretChanged,
+} from 'components/connections/credentials';
+import FieldHelp from 'components/basic/fieldHelp.vue';
+import { computed } from 'vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import { useQuasar } from 'quasar';
-import { navigationStore } from 'stores/navigation';
-import { towerAxios } from 'boot/axios';
-import { AxiosError } from 'axios';
-import { cloneDeep, isEmpty, isEqual } from 'lodash';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
-import { basesStore } from 'stores/bases';
-import { v4 as uuidv4 } from 'uuid';
-
-//====================================================
-// Const
-//====================================================
-const $q = useQuasar();
-const navigationSt = navigationStore();
-const baseSt = basesStore();
+import EmptyState from 'components/basic/emptyState.vue';
+import ValidationSummary from 'components/basic/validationSummary.vue';
+import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsEntityList from 'components/settings/settingsEntityList.vue';
+import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
+import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
+import ConnectionTest from 'components/connections/connectionTest.vue';
+import CredentialField from 'components/connections/credentialField.vue';
+import ConnectionRules from 'components/connections/connectionRules.vue';
+import { RuleItem } from 'components/connections/configurationRules';
+import {
+	rulesText,
+	same,
+	shortId,
+	useRuleConnections,
+} from 'components/connections/useRuleConnections';
 
 //====================================================
 // Interfaces
 //====================================================
 interface AzureConnection {
 	_id?: string;
-	__v?: string;
-	connectionName: string;
 	system: string;
 	enabled: boolean;
 	tenantId: string;
 	clientId: string;
-	clientSecret: string;
+	// The change of the secret: the saved one is never sent to the browser
+	clientSecret?: SecretChange;
+	clientSecretConfigured?: boolean;
+	// Saved, but it cannot be decrypted
+	clientSecretState?: string;
 	vaultName: string;
 	url: string;
-	items: AzureConnectionItem[];
-}
-
-interface AzureConnectionItem {
-	[x: string]: unknown;
+	items: Array<RuleItem>;
 }
 
 //====================================================
-// Data
+// Const
 //====================================================
-const currentConnection: Ref<AzureConnection | null> = ref(null);
-const currentConnectionClone: Ref<AzureConnection | null> = ref(null);
-const currentConnectionItem: Ref<AzureConnectionItem | null> = ref(null);
-const allConnections: Ref<Array<AzureConnection>> = ref([]);
-const allModels: Ref<Map<string, Array<string>>> = ref(new Map());
-
-const connectionItemRemoveDialog = ref(false);
-const connectionRemoveDialog = ref(false);
-
-const passwordVisible = ref(false);
-
-const loading = ref(false);
+// Key Vault names: 3 to 24 letters, digits and hyphens
+const VAULT_NAME = /^[a-zA-Z0-9-]{3,24}$/;
 
 //====================================================
-// onMounted
+// Methods
 //====================================================
-onMounted(async () => {
-	await getAllModels();
-	await getAllConnections();
+const titleOf = (connection: AzureConnection | null) =>
+	connection?.vaultName || (connection?._id ? 'No name' : 'New connection');
+
+// Which application signs in where, without its secret
+const identityText = (connection: AzureConnection | null) =>
+	[
+		`Tenant ${shortId(connection?.tenantId) || 'not set'}`,
+		`Client ${shortId(connection?.clientId) || 'not set'}`,
+	].join(' · ');
+
+const metaOf = (connection: AzureConnection | null, count: number | null) =>
+	[
+		identityText(connection),
+		...(count === null ? [] : [rulesText(count)]),
+	].join(' · ');
+
+//====================================================
+// Editing
+//====================================================
+const {
+	basesSt,
+	connections,
+	models,
+	loading,
+	loadError,
+	saving,
+	search,
+	selectedId,
+	saved,
+	draft,
+	rules,
+	rulesSection,
+	showErrors,
+	detailOpen,
+	switchDialog,
+	deleteDialog,
+	formArea,
+	narrow,
+	isNew,
+	countText,
+	shownConnections,
+	pendingTitle,
+	changeCount,
+	problems,
+	showSummary,
+	saveBlockedText,
+	errorOf,
+	touch,
+	load,
+	requestSelect,
+	confirmSwitch,
+	saveAndSwitch,
+	discard,
+	save,
+	askDelete,
+	deleteConnection,
+} = useRuleConnections<AzureConnection>({
+	system: 'AzureConnection',
+	blank: () => ({
+		system: 'AzureConnection',
+		enabled: true,
+		tenantId: '',
+		clientId: '',
+		vaultName: '',
+		url: '',
+		items: [],
+	}),
+	secrets: ['clientSecret'],
+	changes: (now, then) =>
+		(['vaultName', 'url', 'tenantId', 'clientId'] as const)
+			.map((field) => !same(now[field], then[field]))
+			.filter(Boolean).length + (secretChanged(now.clientSecret) ? 1 : 0),
+	errors: (now) => {
+		const result = new Map<string, string>();
+		if (!now.vaultName) {
+			result.set('vaultName', "Key Vault name can't be empty");
+		}
+		if (!now.url) {
+			result.set('url', "Key Vault URL can't be empty");
+		}
+		if (!now.tenantId) {
+			result.set('tenantId', "Directory (tenant) ID can't be empty");
+		}
+		if (!now.clientId) {
+			result.set('clientId', "Application (client) ID can't be empty");
+		}
+		if (!hasSecret(now.clientSecretConfigured, now.clientSecret)) {
+			result.set('clientSecret', "Client secret can't be empty");
+		}
+		return result;
+	},
+	title: titleOf,
+	// The client secret is never searched
+	searchable: (el) => [el.vaultName, el.url, el.tenantId, el.clientId],
 });
 
 //====================================================
 // Computed
 //====================================================
-/**
- * isDifferent
- */
-const isDifferent = computed(() => {
-	return !isEqual(currentConnection.value, currentConnectionClone.value);
+// The URL of the vault in the public Azure cloud, offered, never applied
+const standardUrl = computed(() => {
+	const name = draft.value?.vaultName ?? '';
+	if (!VAULT_NAME.test(name)) {
+		return '';
+	}
+	const url = `https://${name.toLowerCase()}.vault.azure.net`;
+	return draft.value?.url === url ? '' : url;
 });
 
-const canSave = computed(() => {
-	if (currentConnectionClone.value) {
-		return (
-			!isEmpty(currentConnectionClone.value.clientId) &&
-			!isEmpty(currentConnectionClone.value.vaultName) &&
-			!isEmpty(currentConnectionClone.value.clientSecret) &&
-			!isEmpty(currentConnectionClone.value.tenantId) &&
-			!isEmpty(currentConnectionClone.value.url)
-		);
-	}
-
-	return false;
-});
-
-/**
- * hasErrors
- */
-const hasErrors = computed(() => {
-	return '';
-});
-
-/**
- * allBases
- */
-const allBases = computed(() => baseSt.getBases);
-
-//====================================================
-// Methods
-//====================================================
-/**
- * getAllConnections
- */
-const getAllConnections = async () => {
-	loading.value = true;
-
-	const filter = {
-		where: {
-			system: 'AzureConnection',
-		},
-	};
-
-	allConnections.value = [];
-
-	try {
-		const response = await towerAxios.get(
-			`/connections?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-
-		if (response?.status === 200 && response.data.length > 0) {
-			response.data.forEach((connection: AzureConnection) => {
-				const tempConnection = {
-					...connection,
-					connectionName: `${connection.tenantId} - ${connection.clientId}`,
-				};
-
-				delete tempConnection.__v;
-
-				if (tempConnection.items) {
-					tempConnection.items = tempConnection.items.map((item) => {
-						item._name = setConnectionItemName(item);
-						item._id = uuidv4();
-						return item;
-					});
-				}
-
-				allConnections.value.push(tempConnection);
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			textColor: 'secondary',
-			icon: 'sym_o_error',
-			message: 'Error collecting AWS Secrets Manager details',
-		});
-	}
-	loading.value = false;
-};
-
-/**
- * getAllModels
- */
-const getAllModels = async () => {
-	loading.value = true;
-
-	const filter = {
-		order: 'name ASC',
-	};
-
-	try {
-		const response = await towerAxios.get(
-			`/configurationModels?filter=${JSON.stringify(filter, undefined, '')}`,
-		);
-		if (response.status === 200) {
-			response.data.forEach((el: ConfigurationModel) => {
-				if (allModels.value.has(el.base)) {
-					allModels.value.get(el.base)?.push(el.name);
-				} else {
-					allModels.value.set(el.base, [el.name]);
-				}
-			});
-		}
-	} catch (e) {
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			textColor: 'secondary',
-			icon: 'sym_o_error',
-			message: 'Error collecting SCP details',
-		});
-	}
-
-	loading.value = false;
-};
-
-/**
- * currentConnectionUpdated
- */
-const currentConnectionUpdated = () => {
-	passwordVisible.value = false;
-	currentConnectionClone.value = cloneDeep(currentConnection.value);
-	currentConnectionItem.value = null;
-};
-
-/**
- * addNewConnection
- */
-const addNewConnection = () => {
-	currentConnectionClone.value = {
-		connectionName: 'New connection',
-		items: [],
-		tenantId: '',
-		clientId: '',
-		clientSecret: '',
-		vaultName: '',
-		url: '',
-		system: 'AzureConnection',
-		enabled: true,
-	};
-
-	currentConnection.value = {
-		connectionName: 'New connection',
-		items: [],
-		system: 'AzureConnection',
-		tenantId: '',
-		clientId: '',
-		clientSecret: '',
-		vaultName: '',
-		url: '',
-		enabled: true,
-	};
-
-	currentConnectionItem.value = null;
-
-	passwordVisible.value = false;
-};
-
-/**
- * addConnectionItem
- */
-const addConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		const temp: AzureConnectionItem = { _id: uuidv4() };
-		temp._name = setConnectionItemName(temp);
-
-		currentConnectionClone.value?.items.push(temp);
-
-		currentConnectionItem.value = temp;
-	}
-};
-
-/**
- * removeConnectionItem
- */
-const removeConnectionItem = () => {
-	if (currentConnectionClone.value) {
-		currentConnectionClone.value.items =
-			currentConnectionClone.value.items.filter((el) => {
-				return el._id !== currentConnectionItem.value?._id;
-			});
-
-		currentConnectionItem.value = null;
-	}
-};
-
-/**
- * removeConnection
- */
-const removeConnection = async () => {
-	if (currentConnection.value) {
-		try {
-			if (currentConnection.value?._id) {
-				const response = await towerAxios.delete(
-					`/connections/${currentConnection.value._id}`,
-				);
-
-				if (response.status === 204) {
-					$q.notify({
-						color: 'positive',
-						position: 'top',
-						textColor: 'secondary',
-						message: 'Connection removed successfully',
-					});
-
-					currentConnection.value = null;
-					currentConnectionClone.value = null;
-				}
-			}
-
-			await getAllConnections();
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				textColor: 'secondary',
-				icon: 'sym_o_error',
-				message: 'Error deleting connection',
-			});
-		}
-	}
-
-	connectionRemoveDialog.value = false;
-};
-
-/**
- * setConnectionItemName
- */
-const setConnectionItemName = (item: AzureConnectionItem) => {
-	let _name = '';
-	for (let i = 0; i < allBases.value.length; i++) {
-		const base = allBases.value[i];
-		if (item[base.name]) {
-			_name += `${item[base.name]}`;
-		} else {
-			_name += '<<ANY>>';
-		}
-
-		if (i + 1 < allBases.value.length) {
-			_name += '/';
-		}
-	}
-
-	return _name;
-};
-
-/**
- * updateConnectionItemName
- */
-const updateConnectionItemName = () => {
-	if (currentConnectionItem.value) {
-		currentConnectionItem.value._name = setConnectionItemName(
-			currentConnectionItem.value,
-		);
-	}
-};
-
-/**
- * saveConnection
- */
-const saveConnection = async () => {
-	if (currentConnectionClone.value) {
-		loading.value = true;
-
-		const temp = cloneDeep(currentConnectionClone.value);
-		temp.items = [];
-		currentConnectionClone.value.items.forEach((item) => {
-			const tempItem: AzureConnectionItem = {};
-			for (const base of allBases.value) {
-				tempItem[base.name] = item[base.name] ? item[base.name] : undefined;
-			}
-			temp.items.push(tempItem);
-		});
-
-		try {
-			const response = await towerAxios.patch('/connections', temp);
-			if (response.status === 200) {
-				await getAllConnections();
-				currentConnection.value = cloneDeep(currentConnectionClone.value);
-				currentConnection.value.connectionName = `${currentConnection.value.tenantId} - ${currentConnection.value.clientId}`;
-
-				$q.notify({
-					color: 'positive',
-					position: 'top',
-					textColor: 'secondary',
-					message: 'Connection saved successfully',
-				});
-			}
-		} catch (e) {
-			$q.notify({
-				color: 'negative',
-				position: 'top',
-				textColor: 'secondary',
-				icon: 'sym_o_error',
-				message: 'Error saving connection',
-			});
-		}
-	}
-
-	loading.value = false;
-};
-
-/**
- * testConnection
- */
-const testConnection = async () => {
-	try {
-		loading.value = true;
-
-		const response = await towerAxios.post(
-			'/connections/testConnection?type=AzureConnection',
-			currentConnectionClone.value,
-		);
-
-		if (response.status === 204) {
-			$q.notify({
-				color: 'positive',
-				position: 'top',
-				textColor: 'secondary',
-				message: 'Connection established successfully',
-			});
-		}
-	} catch (e) {
-		const testConnectionMessage = ((e as AxiosError).response?.data as any)
-			?.error?.message
-			? ((e as AxiosError).response?.data as any)?.error?.message
-			: (e as AxiosError).message;
-
-		$q.notify({
-			color: 'negative',
-			position: 'top',
-			textColor: 'secondary',
-			icon: 'sym_o_error',
-			message: testConnectionMessage,
-		});
-	}
-
-	loading.value = false;
-};
-
-//====================================================
-// Watch
-//====================================================
-watch(
-	() => isDifferent.value,
-	(current) => {
-		if (current && !loading.value) {
-			navigationSt.preventNavigation();
-		} else {
-			navigationSt.allowNavigation();
-		}
-	},
+const secretKept = computed(
+	() =>
+		!isNew.value &&
+		!!saved.value &&
+		!!draft.value &&
+		(!same(draft.value.tenantId, saved.value.tenantId) ||
+			!same(draft.value.clientId, saved.value.clientId)) &&
+		!secretChanged(draft.value.clientSecret) &&
+		!!saved.value.clientSecretConfigured,
 );
-</script>
 
-<style scoped></style>
+const testBlocked = computed(
+	() =>
+		!draft.value?.url ||
+		!draft.value.tenantId ||
+		!draft.value.clientId ||
+		!hasSecret(draft.value.clientSecretConfigured, draft.value.clientSecret),
+);
+
+// Without a new secret, the backend tests with the saved one of this connection
+const testPayload = computed(() => ({
+	...(draft.value?._id ? { _id: draft.value._id } : {}),
+	system: 'AzureConnection',
+	url: draft.value?.url,
+	vaultName: draft.value?.vaultName,
+	tenantId: draft.value?.tenantId,
+	clientId: draft.value?.clientId,
+	...(draft.value?.clientSecret
+		? { clientSecret: draft.value.clientSecret }
+		: {}),
+}));
+</script>

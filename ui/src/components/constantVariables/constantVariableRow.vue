@@ -19,14 +19,14 @@
 <template>
 	<div>
 		<q-dialog v-model="deleteDialog" persistent>
-			<q-card class="tw-min-w-[30%]">
-				<q-card-section class="tw-bg-negative">
+			<q-card class="tw:min-w-[30%]">
+				<q-card-section>
 					<div class="text-h6">Remove constant variable</div>
 				</q-card-section>
 
 				<q-card-section>
 					Are you sure you want to remove
-					<span class="tw-italic">{{ localName }}</span> constant variable?
+					<span class="tw:italic">{{ localName }}</span> constant variable?
 				</q-card-section>
 
 				<q-card-actions align="right">
@@ -35,7 +35,7 @@
 						v-close-popup
 						color="negative"
 						flat
-						label="Yes"
+						label="Remove"
 						@click="removeVariable"
 					/>
 				</q-card-actions>
@@ -43,174 +43,39 @@
 		</q-dialog>
 
 		<div
-			:class="{
-				'tw-grid-cols-2': grid === 2,
-				'tw-grid-cols-5': grid === 3,
-				'tw-rounded': wasModified || isNew || deleted,
-				configurationRowModified: wasModified || isNew || deleted,
-			}"
-			class="tw-grid tw-w-full tw-gap-3 tw-min-h-[2.75rem] tw-pl-2 tw-mr-2 tw-my-px"
+			:class="{}"
+			class="tower-row tower-variable-grid tw:w-full tw:gap-3 tw:items-center"
 		>
 			<div
 				:class="{
-					'tw-line-through': deleted,
-					'tw-italic': deleted,
-					'tw-text-gray-500': deleted,
+					'tw:line-through': deleted,
+					'tw:italic': deleted,
+					'tw:text-muted': deleted,
 				}"
-				class="tw-self-center fullWordWrap"
+				class="tw:self-center fullWordWrap tower-mono tw:flex"
 			>
 				{{ localName }}
 			</div>
-			<div
-				v-if="grid === 3"
-				class="tw-text-center tw-self-center tw-col-span-2"
-			>
-				<template v-if="!currentArchive">
-					<div class="tw-italic tw-text-gray-500">
-						Variable doesn't exist in this version
-					</div>
-				</template>
-				<template v-else>
-					<div class="tw-flex 2xl:tw-flex-row tw-flex-col tw-my-0.5">
-						<!-- Type -->
-						<div class="tw-flex tw-grow">
-							<q-icon
-								:class="{
-									'tw-bg-secondary':
-										currentArchive.type !== localType.value &&
-										!deleted &&
-										showDiff,
-									deleted: deleted,
-								}"
-								:color="
-									currentArchive.type !== localType.value && showDiff
-										? 'dark'
-										: undefined
-								"
-								:name="currentArchiveTypeIcon"
-								class="tw-flex-none tw-p-2 tw-mx-0.5 tw-rounded tw-self-center"
-								size="sm"
-							/>
-							<!-- Variable -->
-							<div class="tw-text-center tw-grow tw-self-center fullWordWrap">
-								<div
-									v-if="
-										localType.value === ConfigurationVariableType.PASSWORD &&
-										!passwordVisible
-									"
-								>
-									&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;&#x2022;
-								</div>
-								<div v-else-if="valueExists(currentArchive) && !deleted">
-									<template v-if="showDiff">
-										<template
-											v-for="(diff, index) of diffStrings(
-												valueAsString(localValue),
-												valueAsString(currentArchive?.value),
-											)"
-											:key="`${diff.value}_${index}`"
-										>
-											<span
-												v-if="diff.removed"
-												class="tw-text-negative tw-line-through"
-											>
-												{{ diff.value }}
-											</span>
-											<span v-else-if="diff.added" class="tw-text-positive">
-												{{ diff.value }}
-											</span>
-											<span v-else>
-												{{ diff.value }}
-											</span>
-										</template>
-									</template>
-									<template v-else>
-										{{ valueAsString(currentArchive.value) }}
-									</template>
-								</div>
-								<div
-									v-else-if="currentArchive?.value === null"
-									:class="{ 'tw-line-through': deleted }"
-									class="tw-italic tw-text-gray-500"
-								>
-									Empty value
-								</div>
-								<div
-									v-else-if="deleted"
-									class="tw-italic tw-text-gray-500 tw-line-through"
-								>
-									{{ localValue }}
-								</div>
-							</div>
-						</div>
-						<div class="tw-flex tw-self-center">
-							<!-- Forced -->
-							<q-icon
-								:class="{
-									'tw-bg-secondary':
-										currentArchive.forced !== localForced &&
-										!deleted &&
-										showDiff,
-									deleted: deleted,
-								}"
-								:color="
-									currentArchive?.forced !== localForced && showDiff
-										? 'dark'
-										: undefined
-								"
-								:name="currentArchive?.forced ? 'sym_o_edit_off' : 'sym_o_edit'"
-								class="tw-flex-none tw-p-2 tw-mx-0.5 tw-rounded"
-								size="sm"
-							/>
-							<!-- Add if absent -->
-							<q-icon
-								:class="{
-									'tw-bg-secondary':
-										currentArchive.addIfAbsent !== localAddIfAbsent &&
-										!deleted &&
-										showDiff,
-									deleted: deleted,
-								}"
-								:color="
-									currentArchive.addIfAbsent !== localAddIfAbsent && showDiff
-										? 'dark'
-										: undefined
-								"
-								:name="
-									currentArchive.addIfAbsent ? 'sym_o_share' : 'sym_o_share_off'
-								"
-								class="tw-flex-none tw-p-2 tw-mx-0.5 tw-rounded"
-								size="sm"
-							/>
-							<!-- revert -->
-							<q-separator inset vertical />
-							<q-btn
-								:disable="!revertEnabled"
-								flat
-								icon="sym_o_undo"
-								padding="sm"
-								@click="revert"
-							>
-								<q-tooltip v-if="revertEnabled"
-									>{{ deleted ? 'Recreate variable' : 'Undo changes' }}
-								</q-tooltip>
-							</q-btn>
-						</div>
-					</div>
-				</template>
-			</div>
-			<div
-				v-if="!deleted"
-				:class="{ 'tw-col-span-2': grid === 3 }"
-				class="tw-flex tw-self-center"
-			>
+			<div v-if="!deleted" class="tw:flex tw:self-center tw:items-center">
 				<!-- Type -->
-				<type-select v-model="localType" :disable="disable" />
+				<type-select
+					class="tower-row__type tw:flex-none"
+					v-model="localType"
+					:disable="disable"
+				/>
 				<!-- value -->
-				<div class="tw-flex-grow tw-mx-2">
+				<div class="tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
+					<span
+						v-if="(wasModified || isNew) && !deleted"
+						class="tower-modified"
+					>
+						<span class="sr-only">Modified</span>
+						<q-tooltip>Modified</q-tooltip>
+					</span>
 					<!-- String -->
 					<template v-if="localType.value === ConfigurationVariableType.STRING">
 						<q-input
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as string"
 							:disable="disable"
 							color="secondary"
@@ -221,27 +86,18 @@
 					<template
 						v-if="localType.value === ConfigurationVariableType.PASSWORD"
 					>
-						<q-input
-							v-model="localValue as string"
-							:disable="disable"
-							autocomplete="off"
-							:type="passwordVisible ? 'text' : 'password'"
-							color="secondary"
-							dense
-						>
-							<template #append>
-								<q-btn
-									:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
-									flat
-									padding="sm"
-									@click="passwordVisible = !passwordVisible"
-								></q-btn>
-							</template>
-						</q-input>
+						<password-value
+							v-model="localValue as string | undefined"
+							:name="localName"
+							:readonly="disable"
+							:source="source"
+							:value-state="valueState"
+						/>
 					</template>
 					<!-- Number -->
 					<template v-if="localType.value === ConfigurationVariableType.NUMBER">
 						<q-input
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as number"
 							:disable="disable"
 							color="secondary"
@@ -254,16 +110,15 @@
 						v-if="localType.value === ConfigurationVariableType.BOOLEAN"
 					>
 						<q-btn-toggle
+							class="tower-boolean"
 							v-model="localValue"
 							:disable="disable"
 							:options="[
 								{ label: 'True', value: true },
 								{ label: 'False', value: false },
 							]"
-							class="tw-mt-1.5"
 							toggle-text-color="primary"
 							dense
-							spread
 							toggle-color="secondary"
 							unelevated
 						/>
@@ -271,6 +126,7 @@
 					<!-- Text -->
 					<template v-if="localType.value === ConfigurationVariableType.TEXT">
 						<q-input
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as string"
 							:disable="disable"
 							color="secondary"
@@ -281,6 +137,7 @@
 					<!-- List -->
 					<template v-if="localType.value === ConfigurationVariableType.LIST">
 						<q-select
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as Array<string>"
 							:disable="disable"
 							color="secondary"
@@ -300,6 +157,7 @@
 					<!-- Vault -->
 					<template v-if="localType.value === ConfigurationVariableType.VAULT">
 						<q-input
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as string"
 							:disable="disable"
 							color="secondary"
@@ -308,10 +166,11 @@
 					</template>
 					<!-- AWS -->
 					<template v-if="localType.value === ConfigurationVariableType.AWS">
-						<div class="tw-flex tw-gap-1">
+						<div class="tw:flex tw:gap-1">
 							<q-input
+								:aria-label="`Value of ${localName}`"
 								v-model="localValue as string"
-								class="tw-flex-grow"
+								class="tw:grow"
 								:disable="disable"
 								label="Secret name"
 								:hide-bottom-space="true"
@@ -321,7 +180,7 @@
 							/>
 							<q-input
 								v-model="localKey"
-								class="tw-flex-grow"
+								class="tw:grow"
 								:disable="disable"
 								label="Key"
 								:hide-bottom-space="true"
@@ -334,6 +193,7 @@
 					<!-- Azure -->
 					<template v-if="localType.value === ConfigurationVariableType.AZURE">
 						<q-input
+							:aria-label="`Value of ${localName}`"
 							v-model="localValue as string"
 							label="Secret Name"
 							:disable="disable"
@@ -342,52 +202,65 @@
 						/>
 					</template>
 				</div>
-				<!-- Forced -->
-				<q-checkbox
-					v-model="localForced"
-					:disable="disable"
-					checked-icon="sym_o_edit_off"
-					color="secondary"
-					keep-color
-					size="lg"
-					unchecked-icon="sym_o_edit"
-				>
-					<q-tooltip>Editable in configuration</q-tooltip>
-				</q-checkbox>
-				<!-- Add if absent -->
-				<q-checkbox
-					v-model="localAddIfAbsent"
-					:disable="disable"
-					checked-icon="sym_o_share"
-					color="secondary"
-					keep-color
-					size="lg"
-					unchecked-icon="sym_o_share_off"
-				>
-					<q-tooltip>Add variable if not in configuration</q-tooltip>
-				</q-checkbox>
-				<!-- delete variable -->
-				<q-separator inset vertical />
-				<q-btn
-					:disable="disable"
-					flat
-					padding="sm"
-					:color="deleteButtonColor"
-					@mouseenter="!disable ? (deleteButtonColor = 'negative') : null"
-					@mouseleave="!disable ? (deleteButtonColor = undefined) : null"
-					@click="deleteDialog = true"
-				>
-					<q-icon name="sym_o_delete" :color="deleteButtonColor"></q-icon>
-				</q-btn>
+				<!-- Forced and Add if missing: switches in labelled columns -->
+				<div class="tower-row__flag">
+					<q-toggle
+						v-model="localForced"
+						:aria-label="`Forced: ${localName}`"
+						:disable="disable"
+						dense
+					/>
+				</div>
+				<div class="tower-row__flag">
+					<q-toggle
+						v-model="localAddIfAbsent"
+						:aria-label="`Add if missing: ${localName}`"
+						:disable="disable"
+						dense
+					/>
+				</div>
+				<!-- Actions keep the same width in every row -->
+				<div class="tower-row__actions">
+					<!-- undo changes -->
+					<q-btn
+						v-if="!disable && currentArchive && revertEnabled"
+						aria-label="Undo changes"
+						flat
+						icon="sym_o_undo"
+						padding="xs"
+						@click="revert"
+					>
+						<q-tooltip :delay="500">Undo changes</q-tooltip>
+					</q-btn>
+					<!-- delete variable -->
+					<q-btn
+						:disable="disable"
+						flat
+						padding="xs"
+						:aria-label="`Remove ${localName}`"
+						class="tower-row__delete"
+						@click="deleteDialog = true"
+					>
+						<q-icon name="sym_o_delete" />
+					</q-btn>
+				</div>
 			</div>
 			<div
 				v-else
-				class="tw-text-center tw-self-center tw-italic tw-text-gray-500 tw-col-span-2"
+				class="tw:flex tw:items-center tw:gap-2 tw:self-center tw:text-muted tw:pl-2.5"
 			>
-				Deleted variable
+				<span class="tw:flex-1">Removed, will be deleted when you save</span>
+				<q-btn
+					v-if="!disable"
+					aria-label="Recreate variable"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_undo"
+					label="Keep it"
+					@click="revert"
+				/>
 			</div>
 		</div>
-		<q-separator color="dark"></q-separator>
 	</div>
 </template>
 
@@ -403,10 +276,10 @@ import {
 	typeOptions,
 	valueAsString,
 	valueConverter,
-	valueExists,
 } from 'components/constantVariables/constantVariable';
 import TypeSelect from 'components/basic/typeSelect.vue';
-import { diffChars } from 'diff';
+import PasswordValue from 'components/configuration/passwordValue.vue';
+import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
 
 //====================================================
 // Props
@@ -423,7 +296,6 @@ import { diffChars } from 'diff';
  * @property {boolean} [deleted] - Whether the variable is marked as deleted
  * @property {boolean} [isNew] - Whether the variable is newly added
  * @property {boolean} [disable] - Whether the variable controls are disabled
- * @property {boolean} showDiff - Whether to show differences with archive version
  * @property {Object} [currentArchive] - Archive version of the variable for comparison
  * @property {Object} [currentVersion] - Current version of the variable
  */
@@ -439,13 +311,14 @@ const props = defineProps<{
 	deleted?: boolean;
 	isNew?: boolean;
 	disable?: boolean;
-	showDiff: boolean;
 	currentArchive?: {
 		type: ConfigurationVariableType;
 		value: string | number | Array<string> | boolean | null | undefined;
 		forced: boolean;
-		valueKey?: string;
+		valueKey?: string | undefined;
 		addIfAbsent: boolean;
+		source?: PasswordSource | undefined;
+		valueState?: string | undefined;
 	};
 	currentVersion?: {
 		type: ConfigurationVariableType;
@@ -453,6 +326,9 @@ const props = defineProps<{
 		forced: boolean;
 		addIfAbsent: boolean;
 	};
+	// Passwords: where the saved value is, and whether it can be decrypted
+	source?: PasswordSource | undefined;
+	valueState?: string | undefined;
 }>();
 
 //====================================================
@@ -493,6 +369,9 @@ const revert = () => {
 			valueKey: props.currentArchive?.valueKey,
 			forced: props.currentArchive?.forced,
 			addIfAbsent: props.currentArchive?.addIfAbsent,
+			// A password comes back with its saved value
+			source: props.currentArchive?.source,
+			valueState: props.currentArchive?.valueState,
 		});
 
 		return;
@@ -524,7 +403,10 @@ const revert = () => {
 		localAddIfAbsent.value = props.currentArchive?.addIfAbsent;
 	}
 
-	if (
+	if (passwordChanged.value !== null) {
+		// Back to the saved value
+		localValue.value = undefined;
+	} else if (
 		props.currentArchive?.value !== undefined &&
 		localValue.value !== props.currentArchive?.value
 	) {
@@ -539,17 +421,6 @@ const revert = () => {
 	}
 };
 
-/**
- * diffStrings
- * @param current
- * @param archive
- */
-const diffStrings = (current: string, archive: string) => {
-	if (props.deleted) {
-		return diffChars(archive, '');
-	}
-	return diffChars(archive, current);
-};
 //====================================================
 // Data
 //====================================================
@@ -571,32 +442,32 @@ const localForced = ref(props.forced);
 const localAddIfAbsent = ref(props.addIfAbsent);
 /** Controls visibility of delete confirmation dialog */
 const deleteDialog = ref(false);
-/** Color of the delete button */
-const deleteButtonColor: Ref<string | undefined> = ref(undefined);
-/** Controls password visibility */
-const passwordVisible = ref(false);
+
+/**
+ * Whether a password differs from the archive, or null when it is not a
+ * password with a saved value in both: values of passwords are not
+ * compared, only whether the saved one is kept
+ */
+const passwordChanged = computed(() => {
+	const archive = props.currentArchive;
+	if (
+		archive?.type !== ConfigurationVariableType.PASSWORD ||
+		archive.value !== undefined ||
+		!archive.source ||
+		localType.value.value !== ConfigurationVariableType.PASSWORD
+	) {
+		return null;
+	}
+
+	return !keepsSaved(
+		{ value: localValue.value, source: props.source },
+		archive,
+	);
+});
 
 //====================================================
 // Computed
 //====================================================
-/**
- * Icon for the archived version of variable type
- * @returns {string|undefined} Material icon name
- */
-const currentArchiveTypeIcon = computed(() => {
-	if (props.currentArchive) {
-		const found = typeOptions.find((el) => {
-			return el.value === props.currentArchive?.type;
-		});
-
-		if (found) {
-			return found.icon;
-		}
-	}
-
-	return undefined;
-});
-
 const revertEnabled = computed(() => {
 	if (props.deleted) {
 		return true;
@@ -608,7 +479,8 @@ const revertEnabled = computed(() => {
 		const archive = props.currentArchive;
 		return (
 			archive.type !== localType.value.value ||
-			valueAsString(archive.value) !== valueAsString(localValue.value) ||
+			(passwordChanged.value ??
+				valueAsString(archive.value) !== valueAsString(localValue.value)) ||
 			archive.addIfAbsent !== localAddIfAbsent.value ||
 			archive.forced !== localForced.value ||
 			archive.valueKey !== localKey.value
@@ -628,7 +500,8 @@ const wasModified = computed(() => {
 		const archive = props.currentVersion;
 		return (
 			archive.type !== localType.value.value ||
-			valueAsString(archive.value) !== valueAsString(localValue.value) ||
+			(passwordChanged.value ??
+				valueAsString(archive.value) !== valueAsString(localValue.value)) ||
 			archive.addIfAbsent !== localAddIfAbsent.value ||
 			archive.forced !== localForced.value
 		);
@@ -666,7 +539,16 @@ const emit = defineEmits([
 watch(
 	localType,
 	() => {
-		localValue.value = valueConverter(localValue.value, localType.value.value);
+		// A password without a new value keeps the saved one
+		if (
+			localType.value.value !== ConfigurationVariableType.PASSWORD ||
+			localValue.value !== undefined
+		) {
+			localValue.value = valueConverter(
+				localValue.value,
+				localType.value.value,
+			);
+		}
 		emit('update:type', localType.value.value);
 		emit('update:value', localValue.value);
 	},
@@ -705,7 +587,7 @@ watch(
 			localType.value = {
 				label: '',
 				value: current,
-				icon: getTypeIcon(current),
+				icon: typeOptions.find((el) => el.value === current)?.label,
 			};
 		}
 	},

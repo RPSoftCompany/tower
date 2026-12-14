@@ -29,6 +29,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiExtraModels,
+  ApiOperation,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -44,6 +45,7 @@ import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.inte
 import { AWSConnection } from './AWSConnection.schema';
 import { AzureConnection } from './AzureConnection.schema';
 import { KubernetesConnection } from './KubernetesConnection.schema';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Connections')
 @UseGuards(TowerAuthGuard)
@@ -59,6 +61,11 @@ export class ConnectionsController {
 
   @Patch()
   @Roles(['admin'])
+  @ApiOperation({
+    summary: 'Creates or changes a connection',
+    description:
+      'Credentials (bindCredentials, globalToken, the token of each Vault token, password, key, secretAccessKey, clientSecret, token) are write-only. Leave one out to keep the saved one, send a new value to replace it, or null to remove it where the connection works without it. An empty string is refused. The response has <field>Configured instead of each credential.',
+  })
   @ApiExtraModels(
     CreateLDAPConnectionDto,
     CreateSCPConnectionDto,
@@ -108,6 +115,11 @@ export class ConnectionsController {
 
   @Get()
   @Roles(['admin'])
+  @ApiOperation({
+    summary: 'Connections, without their credentials',
+    description:
+      'Each credential is replaced with <field>Configured, true when one is saved and can be decrypted. Vault tokens have tokenConfigured.',
+  })
   @UseGuards(TowerAuthGuard)
   @ApiQuery({ name: 'filter', required: false })
   findAll(@Query('filter') filter?: string) {
@@ -116,7 +128,7 @@ export class ConnectionsController {
         const jFilter = JSON.parse(filter);
         return this.connectionsService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -140,6 +152,11 @@ export class ConnectionsController {
 
   @Post('/testConnection')
   @Roles(['admin'])
+  @ApiOperation({
+    summary: 'Tests a connection without saving it',
+    description:
+      'With the _id of a saved connection of the same type, credentials left out are the saved ones. Nothing is saved, and credentials are never in the answer.',
+  })
   @ApiResponse({ status: 204 })
   @HttpCode(204)
   @ApiExtraModels(LDAP, Vault, SCP)

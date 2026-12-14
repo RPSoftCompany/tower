@@ -31,6 +31,7 @@ import { REQUEST } from '@nestjs/core';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 import { RolesService } from '../roles/roles.service';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Groups')
 @Controller('groups')
@@ -62,7 +63,7 @@ export class GroupsController {
         const jFilter = JSON.parse(filter);
         return this.groupsService.find(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -84,7 +85,7 @@ export class GroupsController {
         const jFilter = JSON.parse(filter);
         return this.groupsService.findOne(jFilter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -106,7 +107,7 @@ export class GroupsController {
         const jFilter = JSON.parse(where);
         return await this.groupsService.count({ where: jFilter });
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {

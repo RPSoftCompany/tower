@@ -1,27 +1,27 @@
+import { withCombination } from '../../crypto/secrets';
+import { variablesFile } from '../../crypto/variablesFile';
+import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
   Logger,
   OnModuleInit,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CreateConfigurationDto } from './dto/create-configuration.dto';
 import {
+  basedOnVersionOf,
+  checkBasedOnVersion,
   getHiddenModels,
+  MODEL_ROLE,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
-import { V1Module } from '../v1/v1.module';
-import { V1 } from '../v1/v1.schema';
-import { CreateV1Dto } from '../v1/dto/create-v1.dto';
-import * as process from 'process';
-import {
-  decryptPassword,
-  encryptPassword,
-} from '../../helpers/encryptionHelper';
 import { Configuration, ConfigurationDocument } from './configuration.schema';
 import {
   filterTranslator,
@@ -33,22 +33,57 @@ import { BaseConfiguration } from '../base-configurations/base-configurations.sc
 import { ConfigurationModel } from '../configuration-models/configuration-models.schema';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { Promotion } from '../promotions/promotions.schema';
-import { runInBackground } from '../../helpers/backgroundHelper';
-import { testUserRegExp, userRegExp } from '../../helpers/regexHelper';
+import {
+  escapeRegExp,
+  testUserRegExp,
+  userRegExp,
+} from '../../helpers/regexHelper';
 import { HooksService } from '../hooks/hooks.service';
 import { ConnectionsService } from '../connections/connections.service';
+import { ExecutionsService } from '../executions/executions.service';
 import { V1Service } from '../v1/v1.service';
 import { maxConfiguration } from '../max-configuration/max-configuration.schema';
 import { MaxConfigurationModule } from '../max-configuration/max-configuration.module';
 import { MaxConstantVariableModule } from '../max-constant-variable/max-constant-variable.module';
 import { MaxConstantVariable } from '../max-constant-variable/max-constant-variable.schema';
 
+import {
+  CANDIDATES,
+  DEFAULT_RESULTS,
+  FoundPath,
+  MAX_RESULTS,
+  parseQuery,
+  PathKind,
+  pathOf,
+  ranked,
+  termsFilter,
+} from './configurationPaths';
+import { messageForLog } from '../../helpers/errorForLog';
+import {
+  fingerprint,
+  IndexEntry,
+  IndexSource,
+  markPasswordIndexStale,
+  PASSWORD_INDEX,
+  passwordSearchAvailable,
+  updatePasswordIndex,
+} from '../../crypto/passwordIndex';
+import { InvalidSecretError } from '../../crypto/envelope';
+import { passwordSearchKey } from '../../crypto/keys';
+import {
+  MAX_SEARCH_LENGTH,
+  SEARCH_MATCHES,
+  SEARCH_TARGETS,
+  VARIABLE_TYPES,
+  VariableQuery,
+  withoutSearchFields,
+} from './variableSearch';
+
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
   private readonly logger = new Logger(ConfigurationsService.name);
 
   constructor(
-    @InjectModel(V1.name) private v1Model: Model<V1Module>,
     @InjectModel(Role.name) private rolesModel: Model<Role>,
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfiguration>,
@@ -66,20 +101,15 @@ export class ConfigurationsService implements OnModuleInit {
     private readonly hooksService: HooksService,
     @Inject(forwardRef(() => ConnectionsService))
     private readonly connectionsService: ConnectionsService,
+    @Inject(forwardRef(() => ExecutionsService))
+    private readonly executionsService: ExecutionsService,
     @Inject(forwardRef(() => V1Service))
     private readonly v1Service: V1Service,
   ) {}
 
   /**
-   * Initializes the module by performing necessary checks and setups, such as validating the encryption key, initializing
-   * configurations, and creating indexes. If the environment variable `SECRET` is not properly configured with a 32-character
-   * encryption key, the method logs and exits the initialization process.
-   *
-   * The method also manages reinitialization scenarios by checking the current state and comparing encryption keys.
-   * If the encryption key mismatch is detected, the method logs an error and halts further execution.
-   *
-   * @return {Promise<void>} A promise that resolves when the module is successfully initialized, or rejects/logs errors
-   * during the process if there are issues with the encryption key or other system checks.
+   * Checks that MongoDB is a replica set, creates the collection of the
+   * latest versions if it is missing, and the indexes.
    */
   async onModuleInit(): Promise<void> {
     if (
@@ -97,41 +127,6 @@ export class ConfigurationsService implements OnModuleInit {
         'Tower is not compatible with a single node MongoDB deployment',
       );
     }
-
-    if (process.env.SECRET && process.env.SECRET.length !== 32) {
-      process.env.SECRET = null;
-      this.logger.error('================= ERROR ===================');
-      this.logger.error('Encryption key should be 32 characters long');
-      this.logger.error('===========================================');
-      return;
-    }
-
-    const isInitialized = await this.getInitialized();
-
-    if (!isInitialized) {
-      if (process.env.SECRET && process.env.SECRET.length === 32) {
-        await this.initialize({
-          booted: true,
-          encryptionCheck: encryptPassword(process.env.SECRET),
-        });
-      } else {
-        this.logger.error('================= ERROR ===================');
-        this.logger.error('  SECRET environment variable is not set   ');
-        this.logger.error('===========================================');
-      }
-    } else {
-      if (
-        decryptPassword(isInitialized.encryptionCheck) !== process.env.SECRET
-      ) {
-        process.env.SECRET = null;
-        this.logger.error('================= ERROR ===================');
-        this.logger.error('         Invalid encryption key            ');
-        this.logger.error('===========================================');
-        return;
-      }
-    }
-
-    this.logger.debug('Encryption key check finished');
 
     await this.createMaxConfigurationsCollection();
 
@@ -188,6 +183,8 @@ export class ConfigurationsService implements OnModuleInit {
     }
 
     if (!exists) {
+      // Rebuilt: the password index names records that no longer exist
+      markPasswordIndexStale();
       const allBases: BaseConfiguration[] =
         await this.baseConfigurationModel.find();
 
@@ -351,28 +348,6 @@ export class ConfigurationsService implements OnModuleInit {
   }
 
   /**
-   * Retrieves and returns an initialised instance of V1 from the data store.
-   *
-   * @return {Promise<V1>} A promise that resolves to an instance of V1.
-   */
-  async getInitialized(): Promise<V1> {
-    return this.v1Model.findOne();
-  }
-
-  /**
-   * Initialises the resource using the provided data transfer object.
-   *
-   * @param {CreateV1Dto} createV1Dto - The data transfer object containing initialisation details.
-   * @return {Promise<any>} A promise that resolves to the created resource if initialisation is required, or undefined if already initialised.
-   */
-  async initialize(createV1Dto: CreateV1Dto) {
-    const initialized = await this.getInitialized();
-    if (!initialized) {
-      return this.v1Model.create(createV1Dto);
-    }
-  }
-
-  /**
    * Creates a new configuration based on the provided details and validates it using various constraints and rules.
    *
    * @param {CreateConfigurationDto} createConfigurationDto - The data transfer object containing configuration details such as variables, draft status, and comments.
@@ -387,6 +362,18 @@ export class ConfigurationsService implements OnModuleInit {
     userRoles: string[],
     userId: string,
   ): Promise<Configuration> {
+    // Checked first: the before hook is not called for a change refused here
+    const basedOnVersion = basedOnVersionOf(
+      createConfigurationDto.basedOnVersion,
+    );
+
+    // Passwords kept, restored or promoted name a saved one to copy: only one
+    // the user can see. Rules and hooks get the values
+    createConfigurationDto.variables = await resolvePasswordSources(
+      createConfigurationDto.variables,
+      (id) => this.findById(userRoles, id),
+    );
+
     await this.hooksService.executeHook(
       'beforeCreate',
       'Configuration',
@@ -399,7 +386,7 @@ export class ConfigurationsService implements OnModuleInit {
       const out = await session.withTransaction(async (transactionSession) => {
         const allRoles: Array<Role> = await this.rolesModel.find(
           {
-            name: MODEL_VIEW_ROLE,
+            name: MODEL_ROLE,
           },
           null,
           { session: transactionSession },
@@ -427,7 +414,7 @@ export class ConfigurationsService implements OnModuleInit {
 
         let numberOfModelsUsed = 0;
 
-        let metaData = {};
+        const metaData = {};
         const queryObject = {};
 
         for (const base of allBases) {
@@ -465,6 +452,18 @@ export class ConfigurationsService implements OnModuleInit {
                 ) {
                   throw new UnauthorizedException();
                 }
+              }
+
+              // Saving changes the configuration: modify is needed too, where
+              // the role exists
+              if (
+                allRolesString.includes(`${currentRole}.modify`) &&
+                !userRoles.includes('admin') &&
+                !userRoles.includes(`${currentRole}.modify`)
+              ) {
+                throw new ForbiddenException(
+                  `Not allowed to modify configurations of ${base.name} ${createConfigurationDto[base.name]}`,
+                );
               }
 
               let validationOk = false;
@@ -561,6 +560,14 @@ export class ConfigurationsService implements OnModuleInit {
           );
         }
 
+        // Secrets it refers to, also through inherited constants, must be
+        // within the prefixes of the credentials that would read them
+        await this.connectionsService.checkSecretReferences(
+          userRoles,
+          allBases,
+          newConfigurationObject,
+        );
+
         const max = await this.configurationModel.findOne(
           queryObject,
           { version: true },
@@ -570,11 +577,10 @@ export class ConfigurationsService implements OnModuleInit {
           },
         );
 
-        if (max) {
-          newConfigurationObject.version = max.version + 1;
-        } else {
-          newConfigurationObject.version = 1;
-        }
+        // Read in the transaction: a save committed meanwhile makes it retry,
+        // and the retry finds the newer version
+        checkBasedOnVersion(basedOnVersion, max?.version ?? 0);
+        newConfigurationObject.version = (max?.version ?? 0) + 1;
 
         newConfigurationObject.createdBy = userId;
         newConfigurationObject.comment = createConfigurationDto.comment;
@@ -587,34 +593,144 @@ export class ConfigurationsService implements OnModuleInit {
 
         newConfigurationObject.effectiveDate = retValue.effectiveDate;
 
-        await this.maxConfiguration.updateOne(
+        // The variables as saved, with the passwords encrypted
+        // Stored as it is, with the passwords encrypted (no decrypting hook)
+        const latest = await this.maxConfiguration.findOneAndUpdate(
           queryObject,
-          { $set: newConfigurationObject },
-          { upsert: true, session: transactionSession },
+          {
+            $set: {
+              ...newConfigurationObject,
+              variables: retValue.toObject().variables,
+            },
+          },
+          {
+            upsert: true,
+            returnDocument: 'after',
+            lean: true,
+            session: transactionSession,
+          },
+        );
+        await updatePasswordIndex(
+          this.maxConfiguration.db.db,
+          'maxConfiguration',
+          latest,
+          transactionSession,
         );
 
         return { saved: retValue, bases: queryObject };
       });
 
-      // Only after the transaction, it can be retried or fail
-      runInBackground(this.logger, () =>
-        this.hooksService.executeHook(
-          'afterCreate',
-          'Configuration',
-          out.saved,
-        ),
-      );
-      runInBackground(this.logger, () =>
-        this.connectionsService.executeSCPHook(userRoles, out.bases, out.saved),
-      );
-      runInBackground(this.logger, () =>
-        this.connectionsService.executeKubernetesHook(out.bases, out.saved),
-      );
+      // Saved: an error after this must not look like a failed save. The
+      // deliveries are recorded and run in the background, in order
+      let started: any[];
+      try {
+        started = await this.executionsService.enqueue(
+          [out.saved],
+          'configuration',
+          userId,
+        );
+      } catch (e) {
+        this.logger.error(
+          `Deliveries could not be started: ${messageForLog(e)}`,
+        );
+      }
 
-      return out.saved;
+      return {
+        ...out.saved.toJSON(),
+        __delivery: started,
+      } as Configuration;
     } finally {
       await session.endSession();
     }
+  }
+
+  /**
+   * Saved configurations and levels of constant variables whose path matches
+   * a query, among those the user can see (see configurationPaths.ts). Only
+   * base values, the version, its date and the number of variables are read.
+   */
+  async findPaths(
+    userRoles: string[],
+    query: unknown,
+    kind: unknown,
+    limit: unknown,
+  ) {
+    if (
+      kind !== undefined &&
+      !['all', 'configuration', 'constants'].includes(`${kind}`)
+    ) {
+      throw new BadRequestException(
+        'kind must be all, configuration or constants',
+      );
+    }
+    const max = Math.min(
+      MAX_RESULTS,
+      Math.max(1, Number(limit) || DEFAULT_RESULTS),
+    );
+
+    const bases: Array<{ name: string }> = await this.baseConfigurationModel
+      .find({}, { name: 1 })
+      .sort({ sequenceNumber: 1 })
+      .lean();
+    const terms = parseQuery(query, bases);
+    if (terms.length === 0) {
+      return { items: [], more: false };
+    }
+
+    const conditions: any[] = termsFilter(terms, bases);
+    if (!userRoles.includes('admin')) {
+      const allRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_VIEW_ROLE,
+      });
+      const hidden = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({ [base]: name }),
+      );
+      if (hidden.length > 0) {
+        conditions.push({ $nor: hidden });
+      }
+    }
+
+    const projection: any = {
+      version: 1,
+      effectiveDate: 1,
+      variables: { $size: { $ifNull: ['$variables', []] } },
+    };
+    for (const base of bases) {
+      projection[base.name] = 1;
+    }
+
+    const models: any[] = await this.configurationModelModel
+      .find({}, { base: 1, name: 1, options: 1, template: 1 })
+      .lean();
+
+    const found: FoundPath[] = [];
+    let truncated = false;
+    const sources: Array<[PathKind, Model<any>]> = [];
+    if (kind !== 'constants') {
+      sources.push(['configuration', this.maxConfiguration]);
+    }
+    if (kind !== 'configuration') {
+      sources.push(['constants', this.maxConstantVariable]);
+    }
+    for (const [pathKind, model] of sources) {
+      const docs = await model.collection
+        .aggregate([
+          { $match: { $and: conditions } },
+          { $limit: CANDIDATES + 1 },
+          { $project: projection },
+        ])
+        .toArray();
+      truncated ||= docs.length > CANDIDATES;
+      for (const doc of docs.slice(0, CANDIDATES)) {
+        const path = pathOf(doc, pathKind, bases, models);
+        if (path) {
+          found.push(path);
+        }
+      }
+    }
+
+    const all = ranked(found, terms);
+    return { items: all.slice(0, max), more: truncated || all.length > max };
   }
 
   /**
@@ -637,7 +753,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (userRoles.includes('admin')) {
       const all = this.configurationModel.find(
         newFilter.where,
-        newFilter.fields as ProjectionType<any>,
+        withCombination(newFilter.fields) as ProjectionType<any>,
         {
           sort: newFilter.order,
           limit: newFilter.limit,
@@ -714,7 +830,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (userRoles.includes('admin')) {
       const all = this.maxConfiguration.findOne(
         newFilter.where,
-        newFilter.fields,
+        withCombination(newFilter.fields),
         {
           sort: newFilter.order,
           limit: newFilter.limit,
@@ -826,6 +942,27 @@ export class ConfigurationsService implements OnModuleInit {
   }
 
   /**
+   * A saved version as a file with the values of its passwords, for export
+   * (docs/import-export-4.0.md); null when the user cannot see it.
+   */
+  async exportFile(userRoles: string[], id: string) {
+    const record = await this.findById(userRoles, id);
+    if (!record) {
+      return null;
+    }
+
+    const bases = await this.baseConfigurationModel
+      .find()
+      .sort({ sequenceNumber: 1 })
+      .exec();
+    return variablesFile(
+      'configuration',
+      record,
+      bases.map((el) => el.name),
+    );
+  }
+
+  /**
    * Retrieves a single document by its identifier if it exists.
    *
    * @param {string[]} userRoles - The roles of the user requesting the data, used for authorization purposes.
@@ -833,6 +970,10 @@ export class ConfigurationsService implements OnModuleInit {
    * @return {Promise<Object|null>} A promise that resolves to the found document object if it exists, or null if not found.
    */
   async findById(userRoles: string[], id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+
     const found = await this.find(userRoles, {
       where: {
         _id: new Types.ObjectId(id),
@@ -1015,54 +1156,185 @@ export class ConfigurationsService implements OnModuleInit {
    * @param {boolean} isRegex - A boolean indicating whether the searchText should be interpreted as a regular expression.
    * @return {Promise<{variables: any[], constantVariables: any[]}>} An object containing two arrays: `variables` with configuration variables and `constantVariables` with constant variables matching the search criteria.
    */
-  async findVariable(
+  /**
+   * Variables of the latest versions of configurations and constant variables
+   * whose name, value or type match (docs/find-variable.md). Values of
+   * passwords are never searched here, and results never carry them.
+   */
+  async findVariable(userRoles: string[], query: VariableQuery) {
+    const { target, match, text } = query;
+    if (!SEARCH_TARGETS.includes(target)) {
+      throw new BadRequestException('Unknown search target');
+    }
+    if (!SEARCH_MATCHES.includes(match)) {
+      throw new BadRequestException('Unknown matching mode');
+    }
+    if (typeof text !== 'string' || text === '') {
+      throw new BadRequestException('Enter what to search for');
+    }
+    if (text.length > MAX_SEARCH_LENGTH) {
+      throw new BadRequestException('The search text is too long');
+    }
+
+    if (target === 'type') {
+      if (!VARIABLE_TYPES.includes(text)) {
+        throw new BadRequestException('Unknown variable type');
+      }
+      return this.searchLatest(userRoles, query.scope, () => ({
+        $eq: ['$$variable.type', text],
+      }));
+    }
+
+    const field = target === 'value' ? 'stringVariable' : 'name';
+    const matches =
+      match === 'exact'
+        ? { $eq: [`$$variable.${field}`, text] }
+        : {
+            $regexMatch: {
+              input: `$$variable.${field}`,
+              regex: userRegExp(match === 'regex' ? text : escapeRegExp(text)),
+              options: 'i',
+            },
+          };
+
+    return this.searchLatest(userRoles, query.scope, () =>
+      target === 'value'
+        ? // Passwords are encrypted: never compared with what was typed
+          { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
+        : matches,
+    );
+  }
+
+  /**
+   * Password variables of the latest versions whose value is exactly this
+   * one, found by their fingerprints in the password index without
+   * decrypting anything (docs/cryptography-4.0.md, section 7.3).
+   */
+  async findPassword(userRoles: string[], password: unknown, scope: unknown) {
+    if (typeof password !== 'string' || password === '') {
+      throw new BadRequestException('Enter the password to find');
+    }
+    const key = passwordSearchKey();
+    let print: string;
+    try {
+      print = fingerprint(key, password);
+    } catch (e) {
+      if (e instanceof InvalidSecretError) {
+        throw new BadRequestException(
+          'The password contains characters that cannot be stored',
+        );
+      }
+      throw e;
+    }
+
+    const db = this.maxConfiguration.db.db;
+    if (!(await passwordSearchAvailable(db, key))) {
+      throw new ServiceUnavailableException(
+        'Passwords cannot be searched until an administrator rebuilds the password index',
+      );
+    }
+
+    const found: Record<IndexSource, string[]> = {
+      maxConfiguration: [],
+      maxConstantVariable: [],
+    };
+    const entries = await db
+      .collection<IndexEntry>(PASSWORD_INDEX)
+      .find({ fingerprint: print, keyId: key.id })
+      .toArray();
+    for (const entry of entries) {
+      // An id has 24 characters: no separator needed
+      found[entry.source]?.push(`${entry.record}${entry.name}`);
+    }
+
+    return this.searchLatest(userRoles, scope, (source) => ({
+      $and: [
+        { $eq: ['$$variable.type', 'password'] },
+        {
+          $in: [
+            { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
+            found[source],
+          ],
+        },
+      ],
+    }));
+  }
+
+  /**
+   * The values of a search scope: bases of the path, each with a value or
+   * null for an empty one. Bases that do not apply to the path (templates)
+   * are left out by the page.
+   */
+  private scopeOf(scope: unknown, allBases: BaseConfiguration[]) {
+    if (scope === undefined || scope === null || scope === '') {
+      return {};
+    }
+    let parsed = scope;
+    if (typeof scope === 'string') {
+      try {
+        parsed = JSON.parse(scope);
+      } catch {
+        throw new BadRequestException('Invalid search scope');
+      }
+    }
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      throw new BadRequestException('Invalid search scope');
+    }
+    const names = new Set(allBases.map((el) => el.name));
+    const result: Record<string, string | null> = {};
+    for (const [base, value] of Object.entries(parsed)) {
+      if (
+        !names.has(base) ||
+        (value !== null && (typeof value !== 'string' || value === ''))
+      ) {
+        throw new BadRequestException('Invalid search scope');
+      }
+      result[base] = value;
+    }
+    return result;
+  }
+
+  /**
+   * Latest versions of configurations and of constant variables, in the
+   * scope and visible to the user, each with its variables that match.
+   */
+  private async searchLatest(
     userRoles: string[],
-    searchText: string,
-    valueOrName: boolean,
-    isRegex: boolean,
+    scope: unknown,
+    condOf: (source: IndexSource) => object,
   ) {
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
+    // Definitions at the path or below it: a constant of a level above has
+    // no value where the path has one
+    const inScope = this.scopeOf(scope, allBases);
 
-    const valOrName = valueOrName === true ? 'stringVariable' : 'name';
-    const cond =
-      isRegex === true
-        ? {
-            $regexMatch: {
-              input: `$$variable.${valOrName}`,
-              regex: userRegExp(searchText),
-              options: 'i',
-            },
-          }
-        : { $eq: [`$$variable.${valOrName}`, `${searchText}`] };
-
-    const groupId = {};
     const addFields = {};
-
     for (const base of allBases) {
-      groupId[base.name] = `$${base.name}`;
-      addFields[base.name] = `$_id.${base.name}`;
+      addFields[base.name] = `$__metadata.${base.name}`;
     }
 
-    let matchRole = {
-      $nor: [],
-    };
-
+    let hidden: any[] = [];
     if (!userRoles.includes('admin')) {
       const allRoles: Array<Role> = await this.rolesModel.find({
         name: MODEL_VIEW_ROLE,
       });
-
-      const rolesNin: any[] = getHiddenModels(allRoles, userRoles).map(
-        ({ base, name }) => ({ [base]: name }),
-      );
-
-      matchRole = {
-        $nor: rolesNin,
-      };
+      hidden = getHiddenModels(allRoles, userRoles).map(({ base, name }) => ({
+        [base]: name,
+      }));
     }
 
-    const filter: any[] = [
+    const pipelineOf = (source: IndexSource): any[] => [
+      {
+        $match: {
+          ...inScope,
+          ...(hidden.length > 0 ? { $nor: hidden } : {}),
+        },
+      },
       {
         $addFields: {
           variables: {
@@ -1070,41 +1342,58 @@ export class ConfigurationsService implements OnModuleInit {
               input: '$variables',
               as: 'variable',
               in: {
-                $cond: {
-                  if: {
-                    $ne: ['$$variable.type', 'list'],
-                  },
-                  then: {
-                    $mergeObjects: [
-                      '$$variable',
-                      {
-                        stringVariable: {
+                $mergeObjects: [
+                  '$$variable',
+                  {
+                    stringVariable: {
+                      $cond: {
+                        if: { $isArray: '$$variable.value' },
+                        // Items separated by commas, as the page shows them
+                        then: {
+                          $reduce: {
+                            input: '$$variable.value',
+                            initialValue: null,
+                            in: {
+                              $cond: {
+                                if: { $eq: ['$$value', null] },
+                                then: {
+                                  $convert: {
+                                    input: '$$this',
+                                    to: 'string',
+                                    onError: '',
+                                    onNull: '',
+                                  },
+                                },
+                                else: {
+                                  $concat: [
+                                    '$$value',
+                                    ',',
+                                    {
+                                      $convert: {
+                                        input: '$$this',
+                                        to: 'string',
+                                        onError: '',
+                                        onNull: '',
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                        else: {
                           $convert: {
                             input: '$$variable.value',
                             to: 'string',
                             onError: '',
+                            onNull: '',
                           },
                         },
                       },
-                    ],
+                    },
                   },
-                  else: {
-                    $mergeObjects: [
-                      '$$variable',
-                      {
-                        stringVariable: {
-                          $reduce: {
-                            input: '$$variable.value',
-                            initialValue: '',
-                            in: {
-                              $concat: ['$$value', ',', '$$this'],
-                            },
-                          },
-                        },
-                      },
-                    ],
-                  },
-                },
+                ],
               },
             },
           },
@@ -1117,37 +1406,25 @@ export class ConfigurationsService implements OnModuleInit {
             $filter: {
               input: '$variables',
               as: 'variable',
-              cond: cond,
+              cond: condOf(source),
             },
           },
         },
       },
-      {
-        $match: {
-          $expr: {
-            $gt: [{ $size: '$variables' }, 0],
-          },
-        },
-      },
-      {
-        $addFields: addFields,
-      },
+      { $match: { $expr: { $gt: [{ $size: '$variables' }, 0] } } },
+      { $addFields: addFields },
     ];
 
-    if (matchRole.$nor.length > 0) {
-      // Has to be first, next stages remove fields with names of the models
-      filter.unshift({ $match: matchRole });
-    }
-
-    const configurationOut = await this.maxConfiguration
-      .aggregate(filter)
-      .exec();
-
-    const constantOut = await this.maxConstantVariable.aggregate(filter);
+    const [configurations, constants] = await Promise.all([
+      this.maxConfiguration.aggregate(pipelineOf('maxConfiguration')).exec(),
+      this.maxConstantVariable
+        .aggregate(pipelineOf('maxConstantVariable'))
+        .exec(),
+    ]);
 
     return {
-      variables: configurationOut,
-      constantVariables: constantOut,
+      variables: configurations.map(withoutSearchFields),
+      constantVariables: constants.map(withoutSearchFields),
     };
   }
 }

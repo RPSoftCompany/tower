@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
-import { getRounds, hash } from 'bcrypt';
+import { hashPassword } from '../../crypto/passwords';
 import { memberType } from './dto/create-member.dto';
 
 export type MemberDocument = HydratedDocument<Member>;
@@ -60,13 +60,14 @@ export class Member {
 const MemberSchema = SchemaFactory.createForClass(Member);
 
 MemberSchema.pre('save', async function () {
-  if (this.type !== 'ldap') {
-    try {
-      // Validate if hash was set already
-      getRounds(this.password);
-    } catch (e) {
-      this.password = await hash(this.password, 10);
-    }
+  // A password is hashed when it is set, whatever it looks like: a value
+  // that looks like a hash is a password too
+  if (
+    this.type !== 'ldap' &&
+    this.isModified('password') &&
+    typeof this.password === 'string'
+  ) {
+    this.password = await hashPassword(this.password);
   }
 
   // Prevent admin user from any modifications

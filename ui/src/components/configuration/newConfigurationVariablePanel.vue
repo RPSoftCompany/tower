@@ -17,15 +17,21 @@
   -->
 
 <template>
-	<q-card
-		class="tw-bg-darkPage tw-text-secondary tw-pb-1 tw-pt-1 tw-rounded"
-		flat
+	<div
+		class="tw:p-3 tw:mb-2 tw:rounded-lg tw:border tw:border-line tw:bg-subtle"
+		role="group"
+		aria-label="New variable"
+		@keyup.esc="emit('close')"
 	>
-		<div class="tw-w-full tw-grid tw-grid-cols-3 tw-gap-3 tw-content-center">
+		<div
+			class="tw:w-full tw:grid tw:grid-cols-[minmax(0,2fr)_9rem_minmax(0,3fr)] tw:gap-3 tw:items-start"
+		>
 			<!-- Name -->
 			<q-input
+				aria-required="true"
 				ref="nameRef"
 				v-model="name"
+				@keyup.enter="addIfValid"
 				:rules="[
 					(val) =>
 						!existingVariableNames?.includes(val) ||
@@ -43,12 +49,13 @@
 				:withLabel="true"
 			></type-select>
 			<!-- value -->
-			<div class="tw-flex">
-				<div class="tw-flex-grow items-center tw-mx-2">
+			<div class="tw:flex tw:items-start tw:gap-2">
+				<div class="tw:grow tw:min-w-0">
 					<!-- String -->
 					<template v-if="type?.value === ConfigurationVariableType.STRING">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							color="secondary"
 							dense
 							:autofocus="false"
@@ -59,6 +66,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.PASSWORD">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							:type="passwordVisible ? 'text' : 'password'"
 							color="secondary"
 							dense
@@ -67,7 +75,12 @@
 						>
 							<template #append>
 								<q-btn
-									:icon="passwordVisible ? 'sym_o_lock' : 'sym_o_lock_open'"
+									:aria-label="passwordVisible ? 'Hide value' : 'Show value'"
+									:icon="
+										passwordVisible
+											? 'sym_o_visibility_off'
+											: 'sym_o_visibility'
+									"
 									flat
 									padding="sm"
 									@click="passwordVisible = !passwordVisible"
@@ -79,6 +92,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.NUMBER">
 						<q-input
 							v-model="value as number"
+							@keyup.enter="addIfValid"
 							color="secondary"
 							:autofocus="false"
 							dense
@@ -94,9 +108,8 @@
 								{ label: 'True', value: true },
 								{ label: 'False', value: false },
 							]"
-							class="tw-mt-1.5"
+							class="tower-boolean tw:mt-[1.375rem]"
 							dense
-							spread
 							toggle-text-color="primary"
 							toggle-color="secondary"
 						/>
@@ -131,6 +144,7 @@
 					<template v-if="type?.value === ConfigurationVariableType.VAULT">
 						<q-input
 							v-model="value as string"
+							@keyup.enter="addIfValid"
 							color="secondary"
 							:autofocus="false"
 							dense
@@ -139,19 +153,20 @@
 					</template>
 					<!-- AWS -->
 					<template v-if="type?.value === ConfigurationVariableType.AWS">
-						<div class="flex tw-gap-1">
+						<div class="flex tw:gap-1">
 							<q-input
 								v-model="value as string"
+								@keyup.enter="addIfValid"
 								color="secondary"
 								:autofocus="false"
-								class="tw-flex-grow"
+								class="tw:grow"
 								dense
 								label="New variable secret name"
 							/>
 							<q-input
 								v-model="valueKey"
 								:autofocus="false"
-								class="tw-flex-grow"
+								class="tw:grow"
 								color="secondary"
 								dense
 								label="New variable key"
@@ -160,34 +175,46 @@
 					</template>
 					<!-- Azure -->
 					<template v-if="type?.value === ConfigurationVariableType.AZURE">
-						<div class="flex tw-gap-1">
+						<div class="flex tw:gap-1">
 							<q-input
 								v-model="value as string"
+								@keyup.enter="addIfValid"
 								color="secondary"
 								:autofocus="false"
-								class="tw-flex-grow"
+								class="tw:grow"
 								dense
 								label="New variable secret name"
 							/>
 						</div>
 					</template>
 				</div>
-				<!-- delete variable -->
-				<q-separator inset vertical />
+				<!-- add variable -->
 				<q-btn
 					:disable="!name || nameRef?.hasError"
 					flat
 					icon="sym_o_add"
-					padding="sm"
-					@click="addNewVariable"
+					class="tower-btn-secondary tw:mt-[1.375rem] tw:flex-none"
+					label="Add"
+					@click="addIfValid"
 				>
 					<q-tooltip v-if="name && !nameRef?.hasError"
 						>Add new configuration variable
 					</q-tooltip>
 				</q-btn>
+				<q-btn
+					v-if="closable"
+					aria-label="Close"
+					class="tw:mt-[1.375rem] tw:flex-none"
+					flat
+					icon="sym_o_close"
+					padding="xs"
+					@click="emit('close')"
+				>
+					<q-tooltip :delay="500">Close</q-tooltip>
+				</q-btn>
 			</div>
 		</div>
-	</q-card>
+	</div>
 </template>
 
 <script lang="ts" setup>
@@ -206,8 +233,10 @@ import { QInput } from 'quasar';
 withDefaults(
 	defineProps<{
 		existingVariableNames?: Array<string>;
+		closable?: boolean;
 	}>(),
 	{
+		closable: true,
 		existingVariableNames: () => [],
 	},
 );
@@ -250,7 +279,7 @@ const nameRef: Ref<QInput | null> = ref(null);
 //====================================================
 // Emits
 //====================================================
-const emit = defineEmits(['addNewVariable']);
+const emit = defineEmits(['addNewVariable', 'close']);
 
 //====================================================
 // Methods
@@ -273,6 +302,27 @@ const addNewVariable = () => {
 	value.value = '';
 	valueKey.value = '';
 };
+
+/**
+ * Adds the variable when its name is filled in and valid (Enter key)
+ */
+const addIfValid = () => {
+	if (name.value && !nameRef.value?.hasError) {
+		addNewVariable();
+		nameRef.value?.focus();
+	}
+};
+
+/**
+ * Moves the focus to the name field
+ */
+const focus = () => {
+	nameRef.value?.focus();
+};
+
+defineExpose({
+	focus,
+});
 
 //====================================================
 // Watch

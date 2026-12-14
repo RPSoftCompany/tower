@@ -30,6 +30,7 @@
 		:rules="rules"
 		:stack-label="!!displayAsEmpty"
 		clear-icon="sym_o_close"
+		dropdown-icon="sym_o_keyboard_arrow_down"
 		color="secondary"
 		dense
 		input-debounce="0"
@@ -38,11 +39,20 @@
 	>
 		<template v-if="displayAsEmpty" v-slot:selected>
 			<template v-if="!modelValue"
-				><span class="tw-text-gray-500">{{ displayAsEmpty }}</span></template
+				><span class="tw:text-muted">{{ displayAsEmpty }}</span></template
 			>
 			<template v-else>{{ modelValue }}</template>
 		</template>
-		<template v-for="(_, slot) of $slots" v-slot:[slot]="scope">
+		<!--
+			Buttons next to the field act on the text typed in it. Pressing one must
+			not take the focus away: the field clears that text when it loses it.
+		-->
+		<template v-if="$slots.after" #after>
+			<div class="tw:flex tw:items-center" @mousedown.prevent>
+				<slot name="after" />
+			</div>
+		</template>
+		<template v-for="slot of otherSlots()" v-slot:[slot]="scope" :key="slot">
 			<template v-if="scope">
 				<slot :name="slot" v-bind="scope" />
 			</template>
@@ -54,7 +64,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, Ref, ref } from 'vue';
+import { computed, Ref, ref, useSlots } from 'vue';
 import { QSelect } from 'quasar';
 
 interface towerSelectProps {
@@ -155,8 +165,7 @@ const currentFilter = computed({
  * - If `props.optionLabel` is provided, the filtering is applied to the property matching the specified label in each option object.
  * - If `props.optionLabel` is not provided, the filtering is applied to the string representation of each option.
  */
-// eslint-disable-next-line @typescript-eslint/ban-types
-const filterFn = (val: string, update: Function) => {
+const filterFn = (val: string, update: (callback: () => void) => void) => {
 	currentFilter.value = val;
 
 	if (!val) {
@@ -202,6 +211,10 @@ const validate = () => {
 defineExpose({
 	validate,
 });
+
+// The `after` slot is wrapped above, the others are passed through
+const slots = useSlots();
+const otherSlots = () => Object.keys(slots).filter((name) => name !== 'after');
 </script>
 
 <style scoped></style>

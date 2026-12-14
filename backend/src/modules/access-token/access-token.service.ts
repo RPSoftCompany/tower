@@ -2,10 +2,26 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { AccessToken, AccessTokenDocument } from './access-token.schema';
-import { sign, verify } from 'jsonwebtoken';
+import { decode, sign, verify } from 'jsonwebtoken';
+import { jwtSigningKey, jwtVerificationKey } from '../../crypto/keys';
 import { Statement } from '../../helpers/clauses';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { Cron } from '@nestjs/schedule';
+import { errorForLog } from '../../helpers/errorForLog';
+
+// Every token Tower signs names it as its issuer
+const ISSUER = 'Tower';
+
+/**
+ * A token signed with the active JWT key of the keyring, which it names.
+ */
+const signWithKeyring = (payload: object) => {
+  const { id, key } = jwtSigningKey();
+  return sign({ ...payload, iss: ISSUER }, key, {
+    algorithm: 'HS256',
+    keyid: id,
+  });
+};
 
 @Injectable()
 export class AccessTokenService {
@@ -55,7 +71,7 @@ export class AccessTokenService {
       try {
         await this.accessTokenModel.findByIdAndDelete(el._id);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
       }
     }
 
@@ -80,14 +96,10 @@ export class AccessTokenService {
     if (ttl === -1) {
       return this.signTechnicalAccessToken(newToken.id);
     } else {
-      return sign(
-        {
-          iss: 'Tower',
-          nonce: newToken.id,
-          exp: Math.floor(Date.now() / 1000) + ttl,
-        },
-        process.env.SECRET,
-      );
+      return signWithKeyring({
+        nonce: newToken.id,
+        exp: Math.floor(Date.now() / 1000) + ttl,
+      });
     }
   }
 
@@ -98,12 +110,7 @@ export class AccessTokenService {
    * @return {Promise<string>} A promise that resolves to the signed token as a string.
    */
   async signTechnicalAccessToken(tokenId: string) {
-    return sign(
-      {
-        nonce: tokenId,
-      },
-      process.env.SECRET,
-    );
+    return signWithKeyring({ nonce: tokenId });
   }
 
   /**
@@ -120,6 +127,7 @@ export class AccessTokenService {
       {
         $project: {
           userId: true,
+          ttl: true,
           expirationDate: {
             $dateAdd: {
               startDate: '$created',
@@ -130,16 +138,10 @@ export class AccessTokenService {
         },
       },
       {
+        // Valid until it expires; technical tokens (ttl -1) never expire
         $match: {
           $expr: {
-            $or: [
-              {
-                $lte: ['expirationDate', '$$NOW'],
-              },
-              {
-                ttl: -1,
-              },
-            ],
+            $or: [{ $eq: ['$ttl', -1] }, { $gt: ['$expirationDate', '$$NOW'] }],
           },
         },
       },
@@ -160,7 +162,13 @@ export class AccessTokenService {
    */
   verifyJWTToken(token: string) {
     try {
-      return verify(token, process.env.SECRET);
+      // The key named by the token, only of the keyring and only HS256
+      const header = decode(token, { complete: true })?.header;
+      const key = jwtVerificationKey(header?.kid);
+      if (!key || header?.alg !== 'HS256') {
+        return false;
+      }
+      return verify(token, key, { algorithms: ['HS256'], issuer: ISSUER });
     } catch (e) {
       return false;
     }

@@ -29,6 +29,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
+import { errorForLog } from '../../helpers/errorForLog';
 
 @ApiTags('Roles')
 @Controller('roles')
@@ -77,7 +78,7 @@ export class RolesController {
       try {
         jFilter = JSON.parse(filter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
 
@@ -96,7 +97,7 @@ export class RolesController {
         const jFilter = JSON.parse(where);
         return await this.rolesService.count({ where: jFilter });
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
     } else {
@@ -113,7 +114,7 @@ export class RolesController {
       try {
         jFilter = JSON.parse(filter);
       } catch (e) {
-        this.logger.error(e);
+        this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
 

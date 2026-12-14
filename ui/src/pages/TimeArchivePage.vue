@@ -17,31 +17,45 @@
   -->
 
 <template>
-	<div>
+	<div class="tw:h-full tw:max-h-full tw:flex tw:flex-col tw:overflow-auto">
 		<q-dialog v-model="dateDialog" no-backdrop-dismiss>
-			<q-card class="tw-min-w-[20rem] tw-max-w-full">
-				<q-card-section class="tw-bg-dark">
+			<q-card class="tw:min-w-[20rem] tw:max-w-full">
+				<q-card-section>
 					<div class="text-h6">Choose configuration date</div>
 				</q-card-section>
 
-				<q-card-section class="tw-bg-darkPage tw-grid tw-grid-cols-2 tw-gap-3">
-					<q-date
-						v-model="dateToChoose"
-						mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
-						flat
-						color="secondary"
-						text-color="primary"
-						class="tw-border tw-border-gray-700"
-					/>
-					<q-time
-						v-model="dateToChoose"
-						class="tw-border tw-border-gray-700"
-						mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
-						color="secondary"
-						text-color="primary"
-						with-seconds
-						flat
-					/>
+				<q-card-section class="tw:grid tw:grid-cols-2 tw:gap-3">
+					<div class="tw:flex tw:flex-col tw:gap-1.5">
+						<span id="tower-archive-date" class="tower-search__label"
+							>Date</span
+						>
+						<q-date
+							v-model="dateToChoose"
+							aria-labelledby="tower-archive-date"
+							role="group"
+							mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
+							flat
+							color="secondary"
+							text-color="primary"
+							class="tw:border tw:border-line"
+						/>
+					</div>
+					<div class="tw:flex tw:flex-col tw:gap-1.5">
+						<span id="tower-archive-time" class="tower-search__label"
+							>Time</span
+						>
+						<q-time
+							v-model="dateToChoose"
+							aria-labelledby="tower-archive-time"
+							role="group"
+							class="tw:border tw:border-line"
+							mask="YYYY-MM-DDTHH:mm:ss.SSSZ"
+							color="secondary"
+							text-color="primary"
+							with-seconds
+							flat
+						/>
+					</div>
 				</q-card-section>
 
 				<q-card-actions align="right">
@@ -56,42 +70,28 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<div class="tw-flex tw-items-center">
-			<base-toolbar
-				class="tw-flex-grow"
-				@update:baseModels="onBaseModelChange"
-			/>
-			<div>
-				<q-btn
-					:disable="
-						basesCount !== Object.keys(baseModelComputed).length ||
-						archiveConfigs.length > 3
-					"
-					flat
-					icon="sym_o_add"
-					@click="addArchiveConfig()"
-				></q-btn>
-			</div>
-		</div>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
+		<h1>Time archive</h1>
+		<p class="tower-page-description tw:flex-none">
+			Compare up to four configurations as they were at a moment in time.
+		</p>
+		<comparison-navigator
+			:count="archiveConfigs.length"
+			class="tw:flex-none"
+			@add="addArchiveConfig($event)"
+		/>
+		<section aria-label="Comparison" class="tower-data-card">
 			<search-toolbar
 				v-if="archiveConfigs.length > 0"
 				v-model:filter="filter"
 				v-model:showDiff="showDiff"
 				:export-enabled="false"
 				:import-enabled="false"
-				class="tw-mt-3"
-				title="Archive"
+				:show-title="false"
+				class="tower-data-card__header"
+				filter-label="Filter variables"
+				title="Time archive"
 			></search-toolbar>
-		</transition>
-		<transition
-			enter-active-class="animated fadeIn"
-			leave-active-class="animated fadeOut"
-		>
-			<div v-if="archiveConfigs.length > 0" class="tw-mt-3">
+			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
 				<compare-table
 					:configs="archiveConfigs"
 					:filter="filter"
@@ -102,42 +102,51 @@
 				>
 					<template v-slot:header="config">
 						<div
-							class="tw-flex-grow tw-flex tw-justify-center tw-items-center tw-min-h-[3.5rem]"
+							class="tw:grow tw:flex tw:justify-center tw:items-center tw:min-h-14"
 						>
 							<div>
 								<div>
 									{{ config.path }}
 								</div>
 								<div
-									class="tw-text-accent tw-cursor-pointer tw-font-light tw-underline tw-text-xs"
+									class="tw:text-accent tw:cursor-pointer tw:underline tw:text-xs"
+									role="button"
+									tabindex="0"
 									@click="showDateDialog(config)"
+									@keyup.enter="showDateDialog(config)"
 								>
 									{{ config.effectiveDate?.toLocaleString() }}
 								</div>
 							</div>
-							<div class="tw-self-center tw-flex tw-ml-3">
-								<q-separator inset size="md" vertical />
-								<q-btn flat padding="0.25rem">
-									<q-icon
-										name="sym_o_close"
-										size="sm"
-										@click="removeConfiguration(config.id)"
-									></q-icon>
-								</q-btn>
+							<div class="tw:self-center tw:flex tw:ml-3">
+								<q-btn
+									aria-label="Remove from comparison"
+									flat
+									icon="sym_o_close"
+									padding="xs"
+									@click="removeConfiguration(config.id)"
+								/>
 							</div>
 						</div>
 					</template>
 				</compare-table>
 			</div>
-		</transition>
+			<empty-state
+				v-else
+				icon="sym_o_compare_arrows"
+				text="Select configurations to compare them as they were at a date and time you choose: up to four."
+				title="No configurations selected"
+			/>
+		</section>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import BaseToolbar from 'components/bases/baseToolbar.vue';
-import { ConfigurationModel } from 'components/configurationModel/configurationModel';
+import ComparisonNavigator, {
+	ComparisonPath,
+} from 'components/navigator/comparisonNavigator.vue';
+import EmptyState from 'components/basic/emptyState.vue';
 import { computed, Ref, ref } from 'vue';
-import { basesStore } from 'stores/bases';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
 import CompareTable from 'components/basic/compareTable.vue';
@@ -147,14 +156,11 @@ import { date, useQuasar } from 'quasar';
 //====================================================
 // Const
 //====================================================
-const baseSt = basesStore();
 const $q = useQuasar();
 
 //====================================================
 // Data
 //====================================================
-const currentBaseModels: Ref<Array<ConfigurationModel>> = ref([]);
-
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
 
 const filter = ref('');
@@ -162,111 +168,107 @@ const showDiff = ref(true);
 
 const dateDialog = ref(false);
 const dateToChoose = ref('');
-const configId = ref(0.1);
+const configId = ref('');
 
 //====================================================
 // Methods
 //====================================================
-/**
- * onBaseModelChange
- * @param value
- */
-const onBaseModelChange = (value: Array<ConfigurationModel>) => {
-	const tempValue: Array<ConfigurationModel> = [];
-	for (const model of value) {
-		if (typeof model === 'object') {
-			tempValue.push(model);
-		}
-	}
-	currentBaseModels.value = tempValue;
-};
-
-/**
- * addArchiveConfig
- */
-const addArchiveConfig = async (date?: Date, place?: number) => {
-	if (basesCount.value !== Object.keys(baseModelComputed.value).length) {
-		return;
-	}
-
-	const filter: any = {
-		where: {},
-	};
-
-	allBases.value.forEach((el) => {
-		filter.where[el.name] = { $eq: null };
-	});
-
-	let pathArray: Array<string> = [];
-
-	currentBaseModels.value.forEach((el) => {
-		if (el && el.name !== '__NONE__') {
-			filter.where[el.base] = el.name;
-			pathArray.push(el.name);
-		}
-	});
-
+const addArchiveConfig = async (
+	selected: ComparisonPath | null,
+	date?: Date,
+	place?: number,
+) => {
+	// The column is followed by its id: the index can change while it loads.
+	// A column keeps which configuration it is, whatever is selected later
+	let id: string;
+	let where: Record<string, unknown>;
 	if (place === undefined) {
+		if (!selected) {
+			return;
+		}
+		id = Math.random().toString();
+		where = selected.where;
 		archiveConfigs.value.push({
-			id: Math.random().toString(),
+			id,
 			loading: true,
-			path: pathArray.join(' / '),
+			path: selected.text,
+			where,
 		});
 	} else {
-		archiveConfigs.value[place].loading = true;
+		const existing = archiveConfigs.value[place];
+		if (!existing?.where) {
+			return;
+		}
+		id = existing.id;
+		where = existing.where;
+		existing.loading = true;
 	}
 
-	place = place ? place : archiveConfigs.value.length - 1;
+	const column = () => archiveConfigs.value.find((el) => el.id === id);
+	const removeColumn = () => {
+		const index = archiveConfigs.value.findIndex((el) => el.id === id);
+		if (index >= 0) {
+			archiveConfigs.value.splice(index, 1);
+		}
+	};
 
 	date = date ? date : new Date();
 
 	try {
 		const response = await towerAxios.get(
 			`configurations/findByDate?filter=${JSON.stringify(
-				filter.where,
+				where,
 				null,
 				'',
 			)}&date=${date.toISOString()}`,
 		);
 
-		if (response.status === 200 && response.data?.effectiveDate) {
-			archiveConfigs.value[place].configuration = [response.data];
-			archiveConfigs.value[place].version = 0;
-			archiveConfigs.value[place].effectiveDate = date;
+		const current = column();
+		if (!current) {
+			return;
+		}
 
-			archiveConfigs.value[place].loading = false;
+		if (response.status === 200 && response.data?.effectiveDate) {
+			current.configuration = [response.data];
+			current.version = 0;
+			current.effectiveDate = date;
+			current.loading = false;
 		} else {
 			$q.notify({
 				color: 'negative',
 				position: 'top',
-				textColor: 'secondary',
 				icon: 'sym_o_error',
 				message: "Configuration didn't exist at that time",
 			});
 
-			if (!archiveConfigs.value[place]?.effectiveDate) {
-				archiveConfigs.value.splice(place, 1);
+			// A new column goes; one that was already shown keeps its date
+			if (!current.effectiveDate) {
+				removeColumn();
 			} else {
-				archiveConfigs.value[place].loading = false;
+				current.loading = false;
 			}
 		}
 	} catch (e) {
 		$q.notify({
 			color: 'negative',
 			position: 'top',
-			textColor: 'secondary',
 			icon: 'sym_o_error',
 			message: 'Error collecting configuration data',
 		});
 
-		archiveConfigs.value.splice(place, 1);
+		const current = column();
+		if (current?.effectiveDate) {
+			current.loading = false;
+		} else {
+			removeColumn();
+		}
 	}
 };
 
 /**
  * removeConfiguration
  */
-const removeConfiguration = (configId: number) => {
+const removeConfiguration = (configId: string) => {
 	archiveConfigs.value = archiveConfigs.value.filter((el) => {
 		return el.id !== configId;
 	});
@@ -317,58 +319,13 @@ const updateDate = () => {
 	});
 
 	if (index >= 0) {
-		addArchiveConfig(new Date(dateToChoose.value), index);
+		addArchiveConfig(null, new Date(dateToChoose.value), index);
 	}
 };
 
 //====================================================
 // Computed
 //====================================================
-/**
- * baseModelComputed
- */
-const baseModelComputed = computed(() => {
-	if (!currentBaseModels.value) {
-		return {};
-	}
-
-	const baseModel: any = {};
-
-	currentBaseModels.value.forEach((el) => {
-		if (el?.base) {
-			baseModel[el.base] = el.name;
-		}
-	});
-
-	return baseModel;
-});
-
-/**
- * basesCount
- */
-const basesCount = computed(() => {
-	if (currentBaseModels.value[0]) {
-		const baseModel = currentBaseModels.value[0] as ConfigurationModel;
-		if (baseModel.options.templateEnabled) {
-			const all: Array<Base> = [];
-			for (let i = 0; i < baseSt.getBases.length; i++) {
-				if (baseModel.template && baseModel.template[i]) {
-					all.push(baseSt.getBases[i]);
-				}
-			}
-
-			return all.length;
-		}
-	}
-
-	return baseSt.getBases.length;
-});
-
-/**
- * allBases
- */
-const allBases = computed(() => baseSt.getBases);
-
 /**
  * currentVariables
  */

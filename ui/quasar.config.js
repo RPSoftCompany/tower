@@ -1,5 +1,3 @@
-/* eslint-env node */
-
 /*
  * This file runs in a Node context (it's NOT transpiled by Babel), so use only
  * the ES6 features that are supported by your Node version. https://node.green/
@@ -31,7 +29,15 @@ export default defineConfig(async (ctx) => {
 		boot: ['axios'],
 
 		// https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
-		css: ['app.scss'],
+		css: [
+			'~@fontsource-variable/inter',
+			'~@fontsource/ibm-plex-mono/400.css',
+			'~@fontsource/ibm-plex-mono/500.css',
+			'~@fontsource/ibm-plex-mono/600.css',
+			'tokens.css',
+			'app.scss',
+			'tailwind.css',
+		],
 
 		// https://github.com/quasarframework/quasar/tree/dev/extras
 		extras: [
@@ -43,7 +49,6 @@ export default defineConfig(async (ctx) => {
 			// 'line-awesome',
 			// 'roboto-font-latin-ext', // this or either 'roboto-font', NEVER both!
 
-			'roboto-font', // optional, you are not bound to it
 			'material-symbols-outlined',
 			'mdi-v7',
 			// 'material-icons', // optional, you are not bound to it
@@ -53,17 +58,13 @@ export default defineConfig(async (ctx) => {
 		// Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#build
 		build: {
 			target: {
-				browser: ['es2019', 'edge88', 'firefox78', 'chrome87', 'safari13.1'],
+				browser: ['es2022', 'edge111', 'firefox128', 'chrome111', 'safari16.4'],
 				node: 'node26',
 			},
 
 			typescript: {
 				strict: true, // (recommended) enables strict settings for TypeScript
 				vueShim: true, // required when using ESLint with type-checked rules, will generate a shim file for `*.vue` files
-				extendTsConfig(tsConfig) {
-					// You can use this hook to extend tsConfig dynamically
-					// For basic use cases, you can still update the usual tsconfig.json file to override some settings
-				},
 			},
 
 			// @quasar/app-vite v3 no longer provides these aliases by default
@@ -77,7 +78,8 @@ export default defineConfig(async (ctx) => {
 			vueRouterMode: 'history', // available values: 'hash', 'history'
 			// vueRouterBase,
 			// vueDevtools,
-			// vueOptionsAPI: false,
+			// The Liquid editors (vue3-ace-editor) start in mounted(), an Options API hook
+			vueOptionsAPI: true,
 
 			// rebuildCache: true, // rebuilds Vite/linter/etc cache on startup
 
@@ -93,9 +95,7 @@ export default defineConfig(async (ctx) => {
 			// extendViteConf (viteConf) {},
 			// viteVuePluginOptions: {},
 
-			vitePlugins: [
-				[tailwindcss, { config: './tailwind.config.js' }],
-			],
+			vitePlugins: [[tailwindcss, {}]],
 		},
 
 		// Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#devServer
@@ -108,6 +108,7 @@ export default defineConfig(async (ctx) => {
 		framework: {
 			config: {
 				dark: false,
+				ripple: false,
 			},
 
 			iconSet: 'svg-material-symbols-outlined', // Quasar icon set

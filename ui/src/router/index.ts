@@ -72,13 +72,12 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		if (navigationSt && !navigationSt.initialized) {
 			await navigationSt.getInitialization(towerAxios);
 			if (!navigationSt.initialized) {
-				return { name: 'Initialization' };
+				return { name: 'Initialization', query: { redirect: to.fullPath } };
 			}
 		}
 
 		if (navigationSt && !navigationSt.getCanNavigate) {
-			navigationSt.setDestination(to.path);
-			navigationSt.showNavigationDialog();
+			navigationSt.guardRoute(to.fullPath);
 			return false;
 		}
 
@@ -96,7 +95,8 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		}
 
 		if (to.meta.requiresAuth && !store.isLoggedIn) {
-			navigationSt.setDestination(to.path);
+			// With its query, such as ?variable=
+			navigationSt.setDestination(to.fullPath);
 			return { name: 'Login' };
 		}
 

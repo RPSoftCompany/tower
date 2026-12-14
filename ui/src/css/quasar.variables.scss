@@ -12,27 +12,28 @@
 // to match your app's branding.
 // Tip: Use the "Theme Builder" on Quasar's documentation website.
 
-$primary: #1A1E21;
-$secondary: #E5E1DE;
-$accent: #F2A52A;
+// The colors are in tokens.css, these are replaced at run time
+$primary: #ffffff;
+$secondary: #20211f;
+$accent: #395a9f;
 
-$dark: #272E32;
-$dark-page: #1A1E21;
+$dark: #353735;
+$dark-page: #191a1a;
 
-$positive: #21BA45;
-$negative: #ba2222;
-$info: #31CCEC;
-$warning: #F2C037;
-$disabled: #6B7280;
+$positive: #28764f;
+$negative: #b83d3d;
+$info: #395a9f;
+$warning: #8f601a;
 
 // Quasar variables
 $input-font-size: 13px;
-$body-font-size: 13px;
-$body-line-height: 16px;
+$body-font-size: 14px;
+$body-line-height: 1.5;
 
 $breakpoint-xs: 640px;
 $breakpoint-sm: 768px;
 $breakpoint-md: 1024px;
 $breakpoint-lg: 1535px;
 
-$typography-font-family: 'Atkinson Hyperlegible', 'Roboto', '-apple-system', 'Helvetica Neue', Helvetica, Arial, sans-serif !default
+$typography-font-family:
+	'Inter Variable', Inter, system-ui, sans-serif !default;
