@@ -74,17 +74,20 @@ test('no field has a placeholder, and every field has a name', async ({
 	expect(problems).toEqual([]);
 });
 
-test('the login fields are required and say so', async ({ page }) => {
+test('the sign-in fields are required, without a marker on each', async ({
+	page,
+}) => {
 	await page.goto('/login');
-	const username = page.getByLabel('Username');
-	await expect(username).toHaveAttribute('aria-required', 'true');
-	// The marker is drawn, but not part of the name
-	await expect(username).toHaveAccessibleName('Username');
-	const marker = await page
-		.locator('.q-field', { has: username })
-		.locator('.q-field__label')
-		.evaluate((el) => getComputedStyle(el, '::after').content);
-	expect(marker).toContain('Required');
+	for (const name of ['Username', 'Password']) {
+		const field = page.getByLabel(name, { exact: true });
+		await expect(field).toHaveAttribute('aria-required', 'true');
+		await expect(field).toHaveAccessibleName(name);
+		const marker = await page
+			.locator('.q-field', { has: field })
+			.locator('.q-field__label')
+			.evaluate((el) => getComputedStyle(el, '::after').content);
+		expect(marker).not.toContain('Required');
+	}
 });
 
 test('examples are help text linked to the field', async ({ page }) => {

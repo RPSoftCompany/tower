@@ -145,7 +145,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   saved version.
 - **Rules** read as sentences (`.tower-rule`, `.tower-rule__line`): fixed
   words in secondary text on the left, choices and fields after them.
-- **Pre-login pages** use `components/basic/authPanel.vue`.
+- **Pre-login pages** use `components/basic/authPanel.vue` (see Sign in).
 - **Icons.** Material Symbols Outlined at weight 300. Base icons are stored
   in the database as `sym_o_*` names, so the icon set must stay.
 
@@ -186,7 +186,8 @@ Visually minimal, structurally explicit, accessible by design.
   `credential-field` to the input). The label then shows a muted "Required"
   drawn from that attribute in CSS, left out of the accessible name, so the
   two cannot disagree. Optional fields among required ones say "(optional)" in
-  the label. A sign-in form is all required, and is marked the same way.
+  the label. The sign-in form is the exception: both fields are required,
+  so it has `aria-required` without the marker after each label.
 - **Search and filter fields** use `components/basic/searchField.vue`: a
   `<label for>` above the field, or before it with `inline` in a toolbar,
   where the field moves under its label when there is no room. The search
@@ -219,6 +220,48 @@ Visually minimal, structurally explicit, accessible by design.
 - Tests: `test/e2e/form-labels.spec.js` visits every page and fails on a
   placeholder, a field without a name or a description pointing to nothing,
   and checks the required marker, help text and search labels.
+
+## Sign in
+
+`pages/LoginPage.vue` in `components/basic/authPanel.vue`, which the password
+and initialization pages share.
+
+- **Layout**: one column, at most 408 px wide, centered by margins (so a short
+  window scrolls instead of clipping): the logo (42 px) with "Tower" and
+  "Configuration server", a container (`--tower-surface-workspace`, 1 px
+  border, 10 px radius, 28 px by 24 px padding) with the heading "Sign in"
+  (22 px) and "Sign in to your Tower account.", then Appearance. No sidebar.
+- **Fields**: Username and Password with labels above, 40 px high,
+  `autocomplete="username"` and `current-password`, `name` set, so password
+  managers fill them; nothing is trimmed. Empty fields are said at the field
+  when signing in ("Enter your username"), and focused.
+- **Show password**: an icon button in the field (`sym_o_visibility` /
+  `sym_o_visibility_off`) named "Show password" or "Hide password". It is not
+  a submit button and keeps the focus in the field when clicked.
+- **Sign in**: the full-width primary button, 40 px. While waiting it reads
+  "Signing in…" with a spinner, the same size, and a second submit is
+  ignored. Providers follow a divider "or" only when there are any: "Sign in
+  with SSO / Google / GitHub", secondary buttons. Local sign-in cannot be
+  turned off, so there is no SSO-only layout.
+- **Messages** sit at the top of the container until the next attempt: errors
+  as `role="alert"` (border and soft background of the error color, an icon,
+  a title and a sentence), information as `role="status"`. Sign-in failed
+  (401, and 400 for what cannot be a password: never which part was wrong,
+  nor that an account is blocked), Too many sign-in attempts (429; Tower
+  gives no retry time, so none is shown), Tower cannot be reached (no
+  answer), Tower is unavailable (5xx), Single sign-on failed or Sign-in was
+  cancelled (`?ssoError=`), Your session has expired (`?reason=expired`).
+  The server's text is never shown. After a failed sign-in the username
+  stays, the password is cleared and focused.
+- **Session expiry**: a request refused with 401 while signed in opens
+  `/login?reason=expired`, once for requests refused together, and the page
+  returns there after signing in. Pages opened without a session return
+  too, with their query. Return paths are kept in memory only and must be
+  paths of Tower (`internalPath` in `stores/navigation.ts`). Signing out
+  clears it and says nothing.
+- **Appearance**: Light, Dark and System (`segmentedControl`), the setting of
+  the whole application (`components/basic/appearance.ts`, local storage
+  `theme`); System follows the operating system as it changes.
 
 ## Find variable
 

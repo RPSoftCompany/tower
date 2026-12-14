@@ -5,7 +5,7 @@ test.beforeEach(() => setProviders({}));
 
 const loginWith = async (page, provider) => {
 	await page.goto('/login');
-	await page.getByRole('button', { name: `Login with ${provider}` }).click();
+	await page.getByRole('button', { name: `Sign in with ${provider}` }).click();
 };
 
 for (const [provider, username, denied] of [
@@ -27,7 +27,7 @@ for (const [provider, username, denied] of [
 			token,
 		);
 
-		await page.getByText('Back to login').click();
+		await page.getByText('Back to sign in').click();
 		await loginWith(page, provider);
 		await expect(page).toHaveURL('/configuration');
 
@@ -41,7 +41,7 @@ for (const [provider, username, denied] of [
 		await setProviders(denied);
 		await loginWith(page, provider);
 		await expect(
-			page.getByText('This account is not allowed to log in to Tower'),
+			page.getByText('This account is not allowed to sign in to Tower.'),
 		).toBeVisible();
 		await expect(page).toHaveURL('/login');
 		expect(await context.cookies()).toEqual([]);
@@ -50,6 +50,6 @@ for (const [provider, username, denied] of [
 	test(`${provider}: can be cancelled`, async ({ page }) => {
 		await setProviders({ cancel: true });
 		await loginWith(page, provider);
-		await expect(page.getByText('Login was cancelled')).toBeVisible();
+		await expect(page.getByText('Sign-in was cancelled')).toBeVisible();
 	});
 }

@@ -6692,3 +6692,195 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	align-items: center;
 	color: var(--tower-text-secondary);
 }
+
+/**
+	Pages before signing in (components/basic/authPanel.vue): the identity,
+	a container with the page, and the appearance, in one centered column.
+	Margins center it while there is room; the page scrolls when there is not.
+ */
+.tower-auth {
+	display: flex;
+	flex-direction: column;
+	padding: 1.5rem 1rem;
+	background-color: var(--tower-surface-app);
+}
+
+.tower-auth__workspace {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+	width: 100%;
+	max-width: 25.5rem;
+	margin: auto;
+}
+
+.tower-auth__identity {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+}
+
+.tower-auth__logo {
+	flex: none;
+	width: 2.625rem;
+	height: 2.625rem;
+}
+
+.tower-auth__product {
+	line-height: 1.25;
+}
+
+.tower-auth__name {
+	color: var(--tower-text);
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+}
+
+.tower-auth__tagline {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-auth__card {
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+	padding: 1.75rem 1.5rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-bar);
+	background-color: var(--tower-surface-workspace);
+
+	@media (max-width: 480px) {
+		padding: 1.5rem 1rem;
+	}
+}
+
+h1.tower-auth__title {
+	margin: 0;
+	font-size: 1.375rem;
+	font-weight: 600;
+	line-height: 1.75rem;
+}
+
+.tower-auth__description {
+	margin: -0.875rem 0 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-control);
+}
+
+.tower-auth__form {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+
+	// 40 px fields, as the buttons of these pages
+	.q-field__control {
+		min-height: var(--tower-control-height-large) !important;
+	}
+
+	.q-field__native {
+		font-size: var(--tower-text-body);
+	}
+
+	.q-field__label {
+		font-size: var(--tower-text-control);
+	}
+
+	// Every field is required: said by aria-required, not after each label
+	.q-field .q-field__label::after {
+		content: none !important;
+	}
+
+	// Errors take room only when there is one
+	.q-field__bottom {
+		position: static;
+		min-height: 0;
+		padding: 0.25rem 0 0;
+	}
+
+	.q-field--with-bottom {
+		padding-bottom: 0;
+	}
+}
+
+.q-btn.tower-auth__reveal {
+	color: var(--tower-text-secondary);
+}
+
+.q-btn.tower-auth__submit {
+	width: 100%;
+	margin-top: 0.25rem;
+}
+
+.tower-auth__message {
+	display: flex;
+	gap: 0.625rem;
+	align-items: flex-start;
+	padding: 0.75rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+	font-size: var(--tower-text-control);
+	line-height: 1.25rem;
+
+	.q-icon {
+		flex: none;
+		margin-top: 0.125rem;
+	}
+
+	&--error {
+		border-color: var(--tower-error-border);
+		background-color: var(--tower-error-soft);
+
+		.q-icon {
+			color: var(--tower-error);
+		}
+	}
+
+	&--info {
+		background-color: var(--tower-surface-subtle);
+
+		.q-icon {
+			color: var(--tower-info);
+		}
+	}
+}
+
+.tower-auth__message-title {
+	font-weight: 600;
+}
+
+.tower-auth__divider {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	color: var(--tower-text-muted);
+	font-size: var(--tower-text-label);
+
+	&::before,
+	&::after {
+		flex: 1;
+		height: 1px;
+		background-color: var(--tower-border);
+		content: '';
+	}
+}
+
+.tower-auth__providers {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.tower-auth__appearance {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+	justify-content: center;
+}
+
+.tower-auth__appearance-label {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}

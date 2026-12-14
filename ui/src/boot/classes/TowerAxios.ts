@@ -20,12 +20,17 @@ import { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 import { Router } from 'vue-router';
 import { QVueGlobals } from 'quasar';
 import { markPasswordSources } from 'components/configuration/passwords';
+import { userStore } from 'stores/user';
+import { navigationStore } from 'stores/navigation';
 
 export class TowerAxios {
 	axios: AxiosInstance;
 	$q: QVueGlobals;
 
 	router: Router;
+
+	// Going to the sign-in page after a refused request
+	redirecting = false;
 
 	constructor(axiosInstance: AxiosInstance, router: Router, q: QVueGlobals) {
 		this.axios = axiosInstance;
@@ -48,8 +53,29 @@ export class TowerAxios {
 	}
 
 	async onError(error: AxiosError) {
-		if (error.response?.status === 401) {
-			await this.router.push('/login');
+		const current = this.router.currentRoute.value;
+		// Requests refused together go to the sign-in page once
+		if (
+			error.response?.status === 401 &&
+			current.name !== 'Login' &&
+			!this.redirecting
+		) {
+			this.redirecting = true;
+			try {
+				if (userStore().isLoggedIn) {
+					// The session ended: said on the sign-in page (which signs the
+					// user out), and it returns here
+					navigationStore().setDestination(current.fullPath);
+					await this.router.push({
+						name: 'Login',
+						query: { reason: 'expired' },
+					});
+				} else {
+					await this.router.push('/login');
+				}
+			} finally {
+				this.redirecting = false;
+			}
 		}
 
 		return Promise.reject(error);

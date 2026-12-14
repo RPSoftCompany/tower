@@ -1,6 +1,18 @@
 import { defineStore } from 'pinia';
 import { TowerAxios } from 'boot/classes/TowerAxios';
 
+/**
+ * A page of Tower to return to after signing in: a path of this site, never
+ * another site (//host, /\\host), nor the sign-in page itself
+ */
+export const internalPath = (path: unknown): string | null =>
+	typeof path === 'string' &&
+	/^\/(?![/\\])/.test(path) &&
+	!/[\u0000-\u001f\u007f]/.test(path) &&
+	!/^\/(login|ssoLogin)(?![\w-])/i.test(path)
+		? path
+		: null;
+
 export const navigationStore = defineStore('tower_navigation', {
 	state: () => ({
 		canNavigate: true,

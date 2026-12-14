@@ -42,6 +42,7 @@ import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import { computed, onBeforeMount } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
+import { applyAppearance } from 'components/basic/appearance';
 
 // Initialize the navigation store
 const navigationSt = navigationStore();
@@ -50,9 +51,7 @@ const router = useRouter();
 const $q = useQuasar();
 
 // Dark, unless the user has chosen otherwise
-onBeforeMount(() => {
-	$q.dark.set($q.localStorage.getItem('theme') !== 'light');
-});
+onBeforeMount(() => applyAppearance($q));
 
 /**
  * Computed property to control the visibility of the "Unsaved changes" dialog.

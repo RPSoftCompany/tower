@@ -46,8 +46,8 @@ export const setProviders = (state) =>
 export const login = async (page, username, password) => {
 	await page.goto('/login');
 	await page.getByLabel('Username').fill(username);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Login', exact: true }).click();
+	await page.getByLabel('Password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 };
 
 export const loginAsAdmin = async (page) => {

@@ -25,7 +25,7 @@
 				<h1 class="tw:text-xl! tw:mb-2">You have no access yet</h1>
 				<p class="tw:text-sm tw:text-secondary">
 					You have logged in, but an administrator of Tower has to give you
-					access. Contact them and log in again afterwards.
+					access. Contact them and sign in again afterwards.
 				</p>
 			</template>
 			<template v-else>
@@ -37,7 +37,7 @@
 			</template>
 
 			<q-btn
-				:label="noAccess ? 'Back to login' : 'Go to Tower'"
+				:label="noAccess ? 'Back to sign in' : 'Go to Tower'"
 				class="tw:bg-action tw:mt-6"
 				flat
 				to="/login"

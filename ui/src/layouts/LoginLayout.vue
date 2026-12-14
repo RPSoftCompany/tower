@@ -27,14 +27,9 @@
 <script setup lang="ts">
 import { onBeforeMount } from 'vue';
 import { useQuasar } from 'quasar';
+import { applyAppearance } from 'components/basic/appearance';
 
 const $q = useQuasar();
 
-onBeforeMount(() => {
-	if ($q.localStorage.has('theme')) {
-		$q.dark.set($q.localStorage.getItem('theme') === 'dark');
-	} else {
-		$q.dark.set(true);
-	}
-});
+onBeforeMount(() => applyAppearance($q));
 </script>

@@ -16,36 +16,70 @@
   - along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
   -->
 
-<!-- Frame of the pages shown before the login: login, password, initialization -->
+<!-- Frame of the pages shown before signing in (sign in, password,
+     initialization): the identity, a container with the page, and the
+     appearance, centered while there is room and scrolling when not -->
 <template>
-	<q-page class="tw:flex tw:items-center tw:justify-center tw:p-6">
-		<div class="tw:w-full tw:max-w-90">
-			<div class="tw:flex tw:items-center tw:gap-3 tw:mb-8">
+	<q-page class="tower-auth">
+		<div class="tower-auth__workspace">
+			<div class="tower-auth__identity">
 				<img
 					alt=""
-					class="tw:size-10 tw:flex-none"
+					class="tower-auth__logo"
 					height="384"
 					src="../../assets/tower.png"
 					width="384"
 				/>
-				<div class="tw:leading-tight">
-					<div class="tw:font-semibold">Tower</div>
-					<div class="tw:text-xs tw:text-secondary">Configuration server</div>
+				<div class="tower-auth__product">
+					<div class="tower-auth__name">Tower</div>
+					<div class="tower-auth__tagline">Configuration server</div>
 				</div>
 			</div>
-			<h1 class="tw:text-xl! tw:mb-1">{{ title }}</h1>
-			<p v-if="description" class="tw:text-sm tw:text-secondary tw:mb-6">
-				{{ description }}
-			</p>
-			<div v-else class="tw:mb-6"></div>
-			<slot />
+			<section :aria-labelledby="headingId" class="tower-auth__card">
+				<h1 :id="headingId" class="tower-auth__title">{{ title }}</h1>
+				<p v-if="description" class="tower-auth__description">
+					{{ description }}
+				</p>
+				<slot />
+			</section>
+			<div class="tower-auth__appearance">
+				<span aria-hidden="true" class="tower-auth__appearance-label"
+					>Appearance</span
+				>
+				<segmented-control
+					:model-value="appearance"
+					:options="APPEARANCES"
+					label="Appearance"
+					@update:model-value="choose"
+				/>
+			</div>
 		</div>
 	</q-page>
 </template>
 
 <script lang="ts" setup>
+import { ref, useId } from 'vue';
+import { useQuasar } from 'quasar';
+import SegmentedControl from 'components/basic/segmentedControl.vue';
+import {
+	Appearance,
+	APPEARANCES,
+	appearanceOf,
+	setAppearance,
+} from 'components/basic/appearance';
+
 defineProps<{
 	title: string;
 	description?: string;
 }>();
+
+const $q = useQuasar();
+const headingId = useId();
+
+// The same setting as in the application; nothing else on the page changes
+const appearance = ref<Appearance>(appearanceOf($q));
+const choose = (value: string) => {
+	appearance.value = value as Appearance;
+	setAppearance($q, appearance.value);
+};
 </script>

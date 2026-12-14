@@ -95,7 +95,8 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		}
 
 		if (to.meta.requiresAuth && !store.isLoggedIn) {
-			navigationSt.setDestination(to.path);
+			// With its query, such as ?variable=
+			navigationSt.setDestination(to.fullPath);
 			return { name: 'Login' };
 		}
 

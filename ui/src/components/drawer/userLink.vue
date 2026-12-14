@@ -48,7 +48,7 @@
 					<q-item-section avatar>
 						<q-icon name="sym_o_logout" />
 					</q-item-section>
-					<q-item-section>Logout</q-item-section>
+					<q-item-section>Sign out</q-item-section>
 				</q-item>
 			</q-list>
 		</q-menu>
@@ -62,6 +62,8 @@
 
 <script lang="ts" setup>
 import { userStore } from 'stores/user';
+import { setAppearance } from 'components/basic/appearance';
+import { navigationStore } from 'stores/navigation';
 import { useRouter } from 'vue-router';
 import { basesStore } from 'stores/bases';
 import { configurationModelsStore } from 'stores/configurationModels';
@@ -71,6 +73,7 @@ import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 
 const userSt = userStore();
+const navigationSt = navigationStore();
 const router = useRouter();
 const baseSt = basesStore();
 const modelsSt = configurationModelsStore();
@@ -100,6 +103,8 @@ const logout = async () => {
 	}
 
 	userSt.logout();
+	// Signed out on purpose: nothing to return to
+	navigationSt.setDestination('');
 	baseSt.reset();
 	// Another user can see other models
 	modelsSt.reset();
@@ -117,15 +122,8 @@ const changePassword = () => {
 /**
  * changeTheme
  */
-const changeTheme = () => {
-	if (!$q.dark.isActive) {
-		$q.dark.set(true);
-		$q.localStorage.set('theme', 'dark');
-	} else {
-		$q.dark.set(false);
-		$q.localStorage.set('theme', 'light');
-	}
-};
+const changeTheme = () =>
+	setAppearance($q, $q.dark.isActive ? 'light' : 'dark');
 </script>
 
 <style scoped></style>
