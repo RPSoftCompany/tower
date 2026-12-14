@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { ConfigModule } from '@nestjs/config';
 import { MembersModule } from './modules/members/members.module';
 import { AuthModule } from './auth/auth.module';
 import { AccessTokenModule } from './modules/access-token/access-token.module';
@@ -26,9 +25,6 @@ import { PathPreferencesModule } from './modules/path-preferences/path-preferenc
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-    }),
     MongooseModule.forRoot(process.env.DATABASE_URL),
     CryptoModule,
     ScheduleModule.forRoot(),

@@ -1,5 +1,7 @@
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import mongoose from 'mongoose';
 import { join } from 'path';
 
@@ -14,13 +16,16 @@ const urlOf = (name: string) => {
   return url.href;
 };
 
-const start = (env: Record<string, string | undefined>) =>
+const start = (
+  env: Record<string, string | undefined>,
+  cwd = join(__dirname, '..'),
+) =>
   new Promise<{ code: number; output: string }>((resolve) => {
     const child = spawn(
       process.execPath,
       [join(__dirname, '..', 'dist', 'main.js')],
       {
-        cwd: join(__dirname, '..'),
+        cwd,
         env: {
           PATH: process.env.PATH,
           NODE_ENV: 'production',
@@ -127,4 +132,32 @@ describe('Startup', () => {
     expect(await connection.db.collection('keyring').countDocuments()).toBe(0);
     await connection.close();
   }, 80000);
+
+  it('reads the master key from .env', async () => {
+    const url = database();
+    const connection = await mongoose.createConnection(url).asPromise();
+    await connection.db
+      .collection('keyringState')
+      .insertOne({ _id: 'keyring' as any, format: 1, mkId: 'mk_x', mkCheck: '' });
+    await connection.close();
+
+    // Read from the file, not "TOWER_MASTER_KEY is not set"
+    const folder = mkdtempSync(join(tmpdir(), 'tower-env-'));
+    try {
+      const key = randomBytes(32).toString('base64');
+      writeFileSync(
+        join(folder, '.env'),
+        `DATABASE_URL=${url}\nTOWER_MASTER_KEY=${key}\n`,
+      );
+      const { code, output } = await start(
+        { DATABASE_URL: undefined, TOWER_MASTER_KEY: undefined },
+        folder,
+      );
+      expect(code).not.toBe(0);
+      expect(output).toContain('TOWER_MASTER_KEY does not match this database');
+      expect(output).not.toContain(key);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 40000);
 });

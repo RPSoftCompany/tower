@@ -50,10 +50,10 @@ keyring (database, each key wrapped by KEK)
 
 - Strict standard Base64: `^[A-Za-z0-9+/]{43}=$`, decoded length exactly 32,
   and re-encoding the bytes gives the same text (no non-canonical encodings).
-- Read once at startup into a `Buffer`, then removed from the in-process
-  configuration object that exposes environment values (not from
-  `process.env` itself, which other libraries may read; **[Open D-1]** whether
-  to `delete process.env.TOWER_MASTER_KEY` after reading).
+- Read once at startup into a `Buffer`, then deleted from `process.env`
+  (D-1). A `.env` file is loaded with `process.loadEnvFile` before anything
+  else, which keeps no copy of it; no configuration object (such as the
+  `ConfigModule` of NestJS) holds environment values.
 - Never logged, never included in errors, never returned by an API.
 - Generation documented as `openssl rand -base64 32`.
 - `SECRET` is no longer read. If it is set, Tower logs a warning that it is

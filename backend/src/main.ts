@@ -3,6 +3,8 @@
  * Handles SSL, Swagger, OIDC, static file serving, and CORS configurations.
  */
 
+// First: the modules below read the environment when they are imported
+import './loadEnv';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
