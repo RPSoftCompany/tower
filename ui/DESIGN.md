@@ -1,7 +1,10 @@
 # Tower design system
 
-Tower's interface is calm and dense: warm neutral surfaces, one cobalt accent,
-monochrome primary buttons and monospaced technical values. This file explains
+Tower's design system is **Architectural Monochrome**: calm, dense, warm
+neutral surfaces, graphite and off-white interaction, monospaced technical
+values. Color is for meaning, not decoration: green for success, amber for
+warnings and unsaved changes, red for errors. Everything else, including
+selection, focus, links, switches and progress, is neutral. This file explains
 where the system lives and how to use it.
 
 ## Where it lives
@@ -16,6 +19,67 @@ where the system lives and how to use it.
 Themes are switched by Quasar (`body.body--light` / `body.body--dark`). Dark is
 the default; the user's choice is kept in local storage.
 
+## Color
+
+Each interaction token has one purpose. Some have the same value today; they
+stay separate so one can change without the others. There is no general
+accent token, and no accent color picker.
+
+| Token                                          | Purpose                                                          | Light                | Dark                 |
+| ---------------------------------------------- | ---------------------------------------------------------------- | -------------------- | -------------------- |
+| `--tower-text`                                 | primary text                                                     | `#242624`            | `#f2f1ed`            |
+| `--tower-text-secondary`                       | secondary text, read methods                                     | `#62655f`            | `#a9aba4`            |
+| `--tower-text-muted`                           | hints, placeholders                                              | `#646761`            | `#a3a59e`            |
+| `--tower-surface-selected`                     | selected rows and items (never alone, see below)                 | `#e5e5e1`            | `#363835`            |
+| `--tower-selection`                            | the 2 px edge of a selected row, current path segment, drop line | `#343734`            | `#dadbd6`            |
+| `--tower-focus`                                | keyboard focus ring                                              | `#242624`            | `#f2f1ed`            |
+| `--tower-control-on`                           | switch track, checkbox and radio when on                         | `#343734`            | `#dadbd6`            |
+| `--tower-control-thumb`                        | switch thumb, checkbox tick                                      | `#ffffff`            | `#202220`            |
+| `--tower-switch-off`                           | switch track when off                                            | `#7d807a`            | `#858882`            |
+| `--tower-border-control`                       | edges of inputs, checkboxes and radios                           | `#7d807a`            | `#858882`            |
+| `--tower-border`, `-strong`                    | separators and containers (decorative)                           | `#e6e5e1`, `#dadbd6` | `#353735`, `#41433f` |
+| `--tower-link`                                 | links (always underlined as well)                                | `#242624`            | `#f2f1ed`            |
+| `--tower-progress`                             | running, sending and pending states, progress bars               | `#343734`            | `#dadbd6`            |
+| `--tower-modified`                             | modified variables and unsaved changes                           | `#855816`            | `#ddb672`            |
+| `--tower-success`                              | something that succeeded                                         | `#2f6e4c`            | `#84c69f`            |
+| `--tower-warning`                              | warnings                                                         | `#855816`            | `#ddb672`            |
+| `--tower-error`                                | errors, failed outcomes, destructive actions                     | `#aa3b3b`            | `#f0a0a0`            |
+| `--tower-info`                                 | ordinary information (neutral)                                   | `#62655f`            | `#a9aba4`            |
+| `--tower-syntax-key`, `--tower-syntax-literal` | JSON keys; numbers and literals                                  | `#255e73`, `#7a3e87` | `#8cc4d6`, `#d7a8e2` |
+
+Intentional chromatic exceptions: the semantic colors above (with their
+`-soft` backgrounds), the save bar's warning and error colors, syntax
+highlighting in technical content (JSON in the audit log; Ace editors for
+JSON, YAML and Liquid use their own theme) and the Tower logo. Audit HTTP
+methods are neutral text: methods that write are in the primary text, reads
+in the secondary text, and only the recorded outcome has a semantic color.
+
+Rules:
+
+- A selected item has the selected surface **and** the 2 px selection edge
+  (plus `aria-selected`, `aria-current` or `aria-pressed`), never the
+  background alone. Selection is never red or green, also for PROD.
+- Focus is a 2 px outline in `--tower-focus` with a 2 px offset, so the
+  surface shows between the ring and the control: it is independent from the
+  selection edge and stays visible on selected rows, primary and secondary
+  buttons, inputs and status surfaces. Inside the graphite save bar the ring
+  uses the bar's text color. Containers that scroll or clip (the
+  `$tower-clipping` list in `app.scss`) would cut off a ring outside their
+  content, so inside them, and on list items, the ring is drawn inside the
+  edge: 2 px in, or 4 px in on buttons so it stays apart from their border,
+  in the button's text color on a primary button. Add a new scrolling
+  container to that list. Options moved to with the arrow keys
+  (`role="option"`, `tabindex="-1"`) keep their ring; only elements the page
+  focuses itself, such as headings, have none.
+- An enabled switch is graphite (off-white in dark), not green. A disabled
+  control is drawn at 45 % opacity with an unchanged shape, so disabled stays
+  distinct from off.
+- Modified is amber, with a word or a structural mark as well: the dot before
+  a modified value (with a hidden "Modified"), "N unsaved changes", the amber
+  edge of a changed permission or hook, "new" on an added group. Added,
+  modified and removed keep their own words and marks (`.tower-diff-added`,
+  `.tower-diff-removed`, "added / modified / removed" counts), not only color.
+
 ## Tailwind
 
 Tailwind 4 with the `tw` prefix written as a variant: `tw:flex`,
@@ -23,15 +87,15 @@ Tailwind 4 with the `tw` prefix written as a variant: `tw:flex`,
 so they win over Quasar's styles. Use the semantic colors, not Tailwind's
 palette:
 
-| Class part                                          | Use                                     |
-| --------------------------------------------------- | --------------------------------------- |
-| `app`, `workspace`, `sidebar`, `subtle`, `elevated` | surfaces                                |
-| `hover`, `selected`, `nav-active`                   | states of rows and items                |
-| `ink`, `secondary`, `muted`                         | text, from strongest to weakest         |
-| `line`, `line-strong`                               | borders                                 |
-| `accent`                                            | links, selection, focus, modified marks |
-| `action`, `action-ink`                              | primary button background and text      |
-| `positive`, `warning`, `negative`, `negative-soft`  | status                                  |
+| Class part                                                         | Use                                |
+| ------------------------------------------------------------------ | ---------------------------------- |
+| `app`, `workspace`, `sidebar`, `subtle`, `elevated`                | surfaces                           |
+| `hover`, `selected`, `nav-active`                                  | states of rows and items           |
+| `ink`, `secondary`, `muted`                                        | text, from strongest to weakest    |
+| `line`, `line-strong`                                              | borders                            |
+| `selection`, `focus`, `link`, `modified`                           | interaction marks, by purpose      |
+| `action`, `action-ink`                                             | primary button background and text |
+| `positive`, `warning`, `warning-soft`, `negative`, `negative-soft` | status                             |
 
 Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 `app.scss` defines `.tw-grid-cols-1` ... `.tw-grid-cols-24` for them.
@@ -51,7 +115,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   pre-login pages); table rows 36 px; navigation items 34 px.
 - Radii: 3 px labels, 6 px buttons and inputs, 8 px menus, 10 px the save bar,
   12 px dialogs.
-- Sidebar: 240 px wide from 1024 px up; icons only (with tooltips) below.
+- Sidebar: 240 px wide from 1280 px up; icons only (with tooltips) below.
 
 ## Components
 
@@ -61,7 +125,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   primary one; a `color="negative"` last action becomes a destructive button.
 - **Tables of variables.** `.tower-table-header` for the header row,
   `.tower-row` for rows. Inputs inside rows look like text until hovered or
-  focused. Modified rows get `.tower-modified` (a cobalt dot, with a hidden
+  focused. Modified rows get `.tower-modified` (an amber dot, with a hidden
   "Modified" text for screen readers); errors `.tower-row--error`.
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
@@ -118,7 +182,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 - **Long tables** scroll inside their container; the context, toolbar, count
   and column headings stay in place.
 - **The configuration being edited** is the last segment of the path
-  (`.tower-path-segment--current`: accent border, value in 600 weight,
+  (`.tower-path-segment--current`: selection border, value in 600 weight,
   `aria-current`), and the footer flashes briefly when the combination
   changes (not with reduced motion).
 - **Empty, no results and error states** use `components/basic/emptyState.vue`:
@@ -156,9 +220,13 @@ Ripple is off. Everything is disabled under `prefers-reduced-motion`.
 
 ## Accessibility (WCAG 2.2 AA)
 
-- Text colors meet 4.5:1 on every surface in both themes; control borders
-  3:1. Check new colors against all four surfaces.
-- Visible focus ring (2 px accent outline) on every interactive element.
+- Text colors, including the semantic ones, meet 4.5:1 on every surface in
+  both themes, the selected and pressed surfaces included; control borders,
+  the switch track, the selection edge and the focus ring meet 3:1. Check
+  new colors against all surfaces. Decorative separators are not raised to
+  3:1.
+- Visible focus ring (2 px `--tower-focus` outline) on every interactive
+  element.
 - Zoom is allowed (`index.html` has no `maximum-scale`).
 - Toggle buttons use `aria-pressed`; expanding navigation uses
   `aria-expanded`; the current page link has `aria-current="page"`.
@@ -181,6 +249,11 @@ Visually minimal, structurally explicit, accessible by design.
   marked "Example:" and set in `<code>`. Quasar's `hint` is not used: it is
   hidden by an error and not linked to the field. Quasar links the error
   message itself (`aria-invalid`, `aria-describedby`, `role="alert"`).
+  `field-help` wraps the field and its help in a column, and that column is
+  what the row or grid places: layout classes (`tw:flex-1`, a page's width
+  class) go on `<field-help>`, not on the field, which only fills the
+  column's width. The field has `hide-bottom-space`, so no empty space for an
+  error separates it from its help; an error appears between them.
 - **Required fields** carry `aria-required="true"` on the control (attributes
   pass through `q-input`, `q-select`, `tower-select`, `secret-input` and
   `credential-field` to the input). The label then shows a muted "Required"
@@ -393,7 +466,7 @@ Tailwind 4 needs Chrome or Edge 111, Firefox 128 or Safari 16.4.
 ## Configuration delivery
 
 - **Outcomes** read as a word with a dot (`.tower-outcome--<outcome>`), never
-  colour alone: Waiting, Sending (accent), Delivered (success), Failed and
+  colour alone: Waiting, Sending (progress), Delivered (success), Failed and
   Refused (error, also the word), Unknown (warning), Skipped (muted). Each has
   a tooltip saying what it means; Delivered says the destination may have
   changed since, Unknown that it may or may not have it.
@@ -463,13 +536,13 @@ and constant variables), Archive and Time archive:
   Archive and Time archive select them (`openLabelOf`, `confirmationOf`, and
   a Find path target).
 
-| | Configuration page | Archive, Time archive |
-|---|---|---|
-| Levels of constant variables | Opened | Steps of a selection, not added |
-| A value of the path | Opens its level | Nothing to open |
-| Browse hierarchy | Open configuration / Open constants | Apply selection |
-| Find path, pinned and recent | Configurations and constants, opened | Configurations only, selected |
-| Recent paths | Each path shown | Each configuration added |
+|                              | Configuration page                   | Archive, Time archive           |
+| ---------------------------- | ------------------------------------ | ------------------------------- |
+| Levels of constant variables | Opened                               | Steps of a selection, not added |
+| A value of the path          | Opens its level                      | Nothing to open                 |
+| Browse hierarchy             | Open configuration / Open constants  | Apply selection                 |
+| Find path, pinned and recent | Configurations and constants, opened | Configurations only, selected   |
+| Recent paths                 | Each path shown                      | Each configuration added        |
 
 **Authorization**: the browser only shows; the backend decides. Value lists
 come from `/configurationModels`, which leaves out models the user may not
@@ -534,7 +607,7 @@ models.
 - **Pinned and recent paths** (`stores/pathPreferences.ts`, kept per user by
   `/pathPreferences`): a star button before Browse hierarchy, only while a
   path is shown, named "Pin this path" or "Unpin this path", `aria-pressed`,
-  filled and in the accent colour when pinned (`pinPathButton.vue`). Each
+  filled and in the text colour when pinned (`pinPathButton.vue`). Each
   path shown is recorded as recent. Find path lists them, before anything is
   typed, in two labelled groups of the same list, Pinned then Recent (a
   pinned path is not repeated), following its All / Configurations /
@@ -596,11 +669,12 @@ state "No configurations selected".
   2 px underline). A category with several sections lists them in
   `components/settings/settingsContextNav.vue`, a 12 rem vertical list with
   icons and `aria-current="page"`. A category with one section (Audit) has no
-  list. Under 900 px the list wraps into a row above the content.
+  list. Under 1440 px it is a row above the content, so that a list and its
+  details keep their width next to each other.
 - **Master-detail** (Users, Groups): `.tower-master-detail` with a 22 rem
   `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
   search, `.tower-entity-item` rows with icon, name, type and a status label)
-  and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px accent edge.
+  and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px selection edge.
   Up and down move between rows. Under 1100 px the list and the details take
   turns, with "All users" to go back.
 - **Shared pieces**: `settingsEntityList.vue` (header, count, search, loading,
@@ -621,7 +695,7 @@ state "No configurations selected".
   (`.tower-pending`, "Will be blocked when you save.") with Undo, and the save
   bar counts them and offers Discard (`savePanel.vue` `discardable`). Switching
   to another user with unsaved changes asks first.
-- **Groups**: neutral chips; a group added and not saved yet has an accent
+- **Groups**: neutral chips; a group added and not saved yet has an amber
   border and the word "new".
 
 Deviations from the Users specification:
@@ -654,7 +728,7 @@ Groups:
   still has after the permission itself was deleted are listed too.
 - Rows: a native checkbox (`.tower-checkbox`; the reset removes the native
   look, `appearance: auto` restores it), the label, the identifier in mono,
-  what it allows. An unsaved change has an accent edge and "Will be granted" /
+  what it allows. An unsaved change has an amber edge and "Will be granted" /
   "Will be revoked". Category headers (`.tower-permission-category`) toggle
   the category and show "n of m granted", and "n unsaved" when closed. While
   filtering every matching category is open.
@@ -724,7 +798,7 @@ a note on what the order means.
   changed with the icon button (picker with a filter, keyboard accessible). The
   naming rule is the existing one (letters and spaces); a name already in the
   list is reported before saving, since the backend rejects it.
-- Reordering: drag the handle (the row is the drag image; a 2 px accent line
+- Reordering: drag the handle (the row is the drag image; a 2 px selection line
   shows where it goes, before or after the row under the pointer; ending
   without a drop changes nothing), or Move up / Move down, which keep the focus
   on the arrow and announce the new level. "Moved from level n" marks only the
@@ -1260,7 +1334,7 @@ parameters and errors are not searched, and paths of records saved before
 redaction existed are not searched where they may contain credentials.
 
 **Table** (`auditTable.vue`). Five sortable columns: Timestamp (local time with
-milliseconds, date below), User, Method (text, colour only adds), Resource
+milliseconds, date below), User, Method (neutral text, weight only), Resource
 (entity name and path), Outcome (icon and text; the HTTP code and its reason;
 a status that disagrees with the code shows both; `-1` is "Unknown status
 code"). Headers are buttons with `aria-sort`; the caption names the time zone.
@@ -1271,7 +1345,7 @@ requests are discarded.
 
 **Inspector** (`auditInspector.vue`, `auditPayload.vue`). A click on a row or
 its Details button opens the event: selected row with the selection tint and a
-2 px accent edge, `aria-pressed` on the button, focus moved to the inspector's
+2 px selection edge, `aria-pressed` on the button, focus moved to the inspector's
 heading and back to the button on close (× or Escape). 30 rem beside the
 table when the workspace is at least 76 rem wide; otherwise a dialog from the
 right, full screen on phones (the table would be unreadable beside it at

@@ -441,7 +441,6 @@
 										<q-radio
 											v-model="hook.payload"
 											class="tower-token-mode__option"
-											color="accent"
 											val="nonSensitive"
 										>
 											<span class="tower-token-mode__label"
@@ -455,7 +454,6 @@
 										<q-radio
 											v-model="hook.payload"
 											class="tower-token-mode__option"
-											color="accent"
 											val="all"
 										>
 											<span class="tower-token-mode__label">All variables</span>

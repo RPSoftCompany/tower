@@ -102,7 +102,6 @@
 						v-model="mode"
 						:val="option.value"
 						class="tower-token-mode__option"
-						color="accent"
 					>
 						<span class="tower-token-mode__label">{{ option.label }}</span>
 						<span class="tower-token-mode__text">{{ option.text }}</span>
@@ -232,6 +231,7 @@
 										:error-message="duplicate"
 										:loading="loadingValues"
 										:options="valueNames"
+										hide-bottom-space
 										label="Value"
 										outlined
 									/>

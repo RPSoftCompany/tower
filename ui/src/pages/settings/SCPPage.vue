@@ -207,18 +207,8 @@
 						class="tower-scp__methods"
 						role="radiogroup"
 					>
-						<q-radio
-							v-model="draft.authType"
-							color="accent"
-							label="SSH key"
-							val="key"
-						/>
-						<q-radio
-							v-model="draft.authType"
-							color="accent"
-							label="Password"
-							val="userpass"
-						/>
+						<q-radio v-model="draft.authType" label="SSH key" val="key" />
+						<q-radio v-model="draft.authType" label="Password" val="userpass" />
 					</div>
 					<credential-field
 						aria-required="true"
@@ -277,12 +267,12 @@
 							Verify the identity of the remote SSH server.
 						</div>
 						<div class="tower-scp__identity">
-							<field-help>
+							<field-help class="tw:flex-1 tw:min-w-0">
 								<template #default="{ describedBy }">
 									<q-input
 										:aria-describedby="describedBy"
 										v-model="draft.hostKey"
-										class="tower-mono-input tw:flex-1 tw:min-w-0"
+										class="tower-mono-input"
 										hide-bottom-space
 										label="Server key fingerprint (optional)"
 										outlined

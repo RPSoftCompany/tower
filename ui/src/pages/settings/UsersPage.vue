@@ -247,6 +247,7 @@
 								<template #default="{ describedBy }">
 									<q-select
 										:aria-describedby="describedBy"
+										hide-bottom-space
 										label="Groups"
 										v-model="currentUserClone.groups"
 										:options="groupOptions"

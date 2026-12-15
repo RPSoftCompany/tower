@@ -348,14 +348,12 @@
 							>
 								<q-radio
 									:model-value="rule.item.__mode__"
-									color="accent"
 									label="All variables"
 									val="Full"
 									@update:model-value="rule.item.__mode__ = $event"
 								/>
 								<q-radio
 									:model-value="rule.item.__mode__"
-									color="accent"
 									label="One key from a template"
 									val="Variable"
 									@update:model-value="rule.item.__mode__ = $event"

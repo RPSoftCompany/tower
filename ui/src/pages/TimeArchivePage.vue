@@ -109,7 +109,7 @@
 									{{ config.path }}
 								</div>
 								<div
-									class="tw:text-accent tw:cursor-pointer tw:underline tw:text-xs"
+									class="tw:text-link tw:cursor-pointer tw:underline tw:text-xs"
 									role="button"
 									tabindex="0"
 									@click="showDateDialog(config)"

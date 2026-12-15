@@ -55,12 +55,33 @@ h1 {
 
 // Keyboard focus
 :focus-visible {
-	outline: 2px solid var(--tower-accent) !important;
+	outline: 2px solid var(--tower-focus) !important;
 	outline-offset: 2px;
 }
 
+// Containers that scroll or clip cut off a ring drawn outside their content,
+// so inside them, and on list items, the ring is drawn inside the edge. On a
+// primary button it is then in the button's text color, to stay visible
+$tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-auto, .tower-history__list, .tower-history__comparison, .tower-value-menu__list, .tower-browser, .tower-finder__results, .tower-data-card, .tower-entity-list__items, .tower-detail, .tower-template, .tower-reference__content, .tower-connection, .tower-deliveries__body, .tower-audit, .tower-audit-inspector__body, .tower-find__pane, .tower-find__flat';
+
+.q-item:focus-visible,
+:is(#{$tower-clipping}) :focus-visible {
+	outline-offset: -2px;
+}
+
+// Buttons: inside their border, apart from it
+:is(#{$tower-clipping}) .q-btn:focus-visible {
+	outline-offset: -4px;
+}
+
+:is(#{$tower-clipping}) .q-btn.tw\:bg-action:focus-visible {
+	outline-color: var(--tower-action-text) !important;
+}
+
+// Fields show focus with their border. Elements focused by the page (headings)
+// have no ring, but options moved to with the arrow keys keep theirs
 .q-field :focus-visible,
-[tabindex='-1']:focus-visible {
+[tabindex='-1']:not([role='option']):focus-visible {
 	outline: none !important;
 }
 
@@ -281,7 +302,7 @@ h1 {
 		&:after {
 			inset: 0;
 			height: auto;
-			border: 2px solid var(--tower-accent);
+			border: 2px solid var(--tower-focus);
 			border-radius: inherit;
 			background: none !important;
 			transform: none !important;
@@ -447,7 +468,7 @@ h1 {
 			width: 100%;
 			height: 100%;
 			border-radius: 50%;
-			background: var(--tower-surface-workspace) !important;
+			background: var(--tower-control-thumb) !important;
 			box-shadow: none !important;
 		}
 
@@ -458,7 +479,7 @@ h1 {
 	}
 
 	&--truthy {
-		color: var(--tower-accent) !important;
+		color: var(--tower-control-on) !important;
 
 		.q-toggle__thumb {
 			left: 1.25rem !important;
@@ -492,13 +513,22 @@ h1 {
 
 	&--truthy .q-checkbox__bg,
 	&--indet .q-checkbox__bg {
-		border-color: var(--tower-accent);
-		background: var(--tower-accent);
+		border-color: var(--tower-control-on);
+		background: var(--tower-control-on);
 	}
 
 	.q-checkbox__svg {
-		color: var(--tower-surface-workspace);
+		color: var(--tower-control-thumb);
 	}
+}
+
+// Radio buttons: an outline at 3:1 when off, the neutral control color when on
+.q-radio .q-radio__inner {
+	color: var(--tower-border-control);
+}
+
+.q-radio .q-radio__inner--truthy {
+	color: var(--tower-control-on);
 }
 
 /**
@@ -636,6 +666,11 @@ h1 {
 
 	&.q-tab--active {
 		color: var(--tower-text) !important;
+	}
+
+	// Quasar fades inactive tabs, which takes secondary text under 4.5:1
+	&.q-tab--inactive {
+		opacity: 1;
 	}
 }
 
@@ -779,7 +814,7 @@ h1 {
 
 	// Focus stays visible on an invalid field, next to its error
 	.q-field--error.q-field--focused .q-field__control {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 2px;
 	}
 
@@ -840,7 +875,7 @@ h1 {
 	width: 0.4375rem;
 	height: 0.4375rem;
 	border-radius: 50%;
-	background-color: var(--tower-accent);
+	background-color: var(--tower-modified);
 }
 
 .tower-diff-removed {
@@ -931,7 +966,7 @@ textarea:-webkit-autofill {
 .tower-nav-group {
 	margin: 0.125rem 0 0.5rem;
 
-	@media (min-width: 64rem) {
+	@media (min-width: 80rem) {
 		margin-left: 1.1875rem;
 		padding-left: 0.5rem;
 		border-left: 1px solid var(--tower-border-strong);
@@ -972,12 +1007,12 @@ textarea:-webkit-autofill {
 		}
 	}
 
-	@media (min-width: 64rem) {
+	@media (min-width: 80rem) {
 		justify-content: flex-start;
 	}
 
 	// Only icons
-	@media (max-width: 63.99rem) {
+	@media (max-width: 79.99rem) {
 		gap: 0;
 		padding: 0;
 	}
@@ -999,6 +1034,8 @@ textarea:-webkit-autofill {
 	color: var(--tower-bar-text);
 	font-size: var(--tower-text-control);
 	box-shadow: var(--tower-shadow-medium);
+	// The bar is graphite in both themes: focus is drawn in its text color
+	--tower-focus: var(--tower-bar-text);
 }
 
 .tower-save-bar--animated {
@@ -1184,7 +1221,7 @@ textarea:-webkit-autofill {
 	.q-tree__node--selected {
 		background-color: var(--tower-surface-selected);
 		color: var(--tower-text) !important;
-		box-shadow: inset 2px 0 0 var(--tower-accent);
+		box-shadow: inset 2px 0 0 var(--tower-selection);
 	}
 
 	.q-tree__arrow {
@@ -1265,7 +1302,7 @@ textarea:-webkit-autofill {
 
 	.tower-value-list__item--active.q-item {
 		background-color: var(--tower-surface-selected);
-		box-shadow: inset 2px 0 0 var(--tower-accent);
+		box-shadow: inset 2px 0 0 var(--tower-selection);
 		font-weight: 500;
 	}
 }
@@ -1300,7 +1337,7 @@ textarea:-webkit-autofill {
 
 .tower-constant-label--forced {
 	background-color: var(--tower-surface-selected);
-	color: var(--tower-accent);
+	color: var(--tower-text);
 }
 
 /**
@@ -1329,7 +1366,7 @@ textarea:-webkit-autofill {
 
 	&:hover,
 	&:focus-visible {
-		background-color: var(--tower-accent);
+		background-color: var(--tower-selection);
 		opacity: 0.4;
 	}
 }
@@ -1391,7 +1428,7 @@ textarea:-webkit-autofill {
 
 .tower-history__version--active.q-item {
 	background-color: var(--tower-surface-selected);
-	box-shadow: inset 2px 0 0 var(--tower-accent);
+	box-shadow: inset 2px 0 0 var(--tower-selection);
 }
 
 .tower-history__tag {
@@ -1548,7 +1585,7 @@ textarea:-webkit-autofill {
 // A variable found from the history
 .tower-row-highlight .tower-row {
 	background-color: var(--tower-surface-selected);
-	box-shadow: inset 2px 0 0 var(--tower-accent);
+	box-shadow: inset 2px 0 0 var(--tower-selection);
 	transition: background-color 0.6s;
 }
 
@@ -1588,7 +1625,7 @@ textarea:-webkit-autofill {
 
 .q-btn.tower-btn-secondary--on {
 	background-color: var(--tower-surface-selected);
-	color: var(--tower-accent);
+	color: var(--tower-text);
 }
 
 // Name: flexible, but not so wide that it drifts away from its value on
@@ -1753,7 +1790,7 @@ textarea:-webkit-autofill {
 }
 
 .tower-path-segment--current {
-	border-color: var(--tower-accent);
+	border-color: var(--tower-selection);
 
 	.tower-path-segment__value {
 		font-weight: 600;
@@ -1886,7 +1923,7 @@ button.tower-path-segment__open {
 
 .tower-value-menu__option--selected {
 	background-color: var(--tower-surface-selected);
-	color: var(--tower-accent);
+	color: var(--tower-text);
 	font-weight: 600;
 }
 
@@ -2039,7 +2076,7 @@ button.tower-path-segment__open {
 
 .tower-browser__option--selected {
 	background-color: var(--tower-surface-selected);
-	color: var(--tower-accent);
+	color: var(--tower-text);
 	font-weight: 600;
 }
 
@@ -2123,14 +2160,14 @@ button.tower-path-segment__open {
 	gap: 0.5rem;
 }
 
-// Pin this path: a star, filled and in the accent colour when pinned
+// Pin this path: a star, filled and in the text color when pinned
 .q-btn.tower-pin {
 	min-width: var(--tower-control-height);
 	padding: 0 0.375rem;
 }
 
 .q-btn.tower-pin--on {
-	color: var(--tower-accent) !important;
+	color: var(--tower-text) !important;
 }
 
 // Find path: a button with its shortcut, and the dialog
@@ -2372,7 +2409,7 @@ button.tower-path-segment__open {
 .q-btn.tower-link-btn {
 	min-height: 1.5rem;
 	padding: 0 0.375rem;
-	color: var(--tower-accent);
+	color: var(--tower-link);
 	font-size: var(--tower-text-label);
 	font-weight: 500;
 }
@@ -2631,8 +2668,9 @@ button.tower-path-segment__open {
 	min-height: 0;
 }
 
-// On narrow screens the sections go above the content
-@media (max-width: 899px) {
+// Below 1440 px the sections go above the content, so that lists and details
+// keep the width
+@media (max-width: 1439px) {
 	.tower-settings-body {
 		flex-direction: column;
 		gap: 1rem;
@@ -2875,7 +2913,7 @@ button.tower-path-segment__open {
 .tower-entity-item--active,
 .tower-entity-item--active:hover {
 	background-color: var(--tower-surface-selected);
-	box-shadow: inset 2px 0 0 var(--tower-accent);
+	box-shadow: inset 2px 0 0 var(--tower-selection);
 }
 
 .tower-entity-item__icon {
@@ -3074,7 +3112,7 @@ button.tower-path-segment__open {
 	align-items: center;
 	gap: 0.375rem;
 	margin-top: 0.375rem;
-	color: var(--tower-accent);
+	color: var(--tower-modified);
 	font-size: var(--tower-text-label);
 	font-weight: 500;
 
@@ -3117,12 +3155,12 @@ button.tower-path-segment__open {
 }
 
 .q-chip.tower-group-chip--added {
-	border-color: var(--tower-accent);
+	border-color: var(--tower-modified);
 }
 
 .tower-group-chip__new {
 	margin-left: 0.375rem;
-	color: var(--tower-accent);
+	color: var(--tower-modified);
 	font-size: var(--tower-text-overline);
 	font-weight: 600;
 	text-transform: uppercase;
@@ -3144,7 +3182,7 @@ button.tower-path-segment__open {
 	width: 1rem;
 	height: 1rem;
 	margin: 0;
-	accent-color: var(--tower-accent);
+	accent-color: var(--tower-control-on);
 	cursor: pointer;
 
 	&:disabled {
@@ -3153,7 +3191,7 @@ button.tower-path-segment__open {
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 2px;
 	}
 }
@@ -3226,7 +3264,7 @@ button.tower-path-segment__open {
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: -2px;
 	}
 }
@@ -3272,9 +3310,9 @@ button.tower-path-segment__open {
 	}
 }
 
-// Changed and not saved: an accent edge as well as the words
+// Changed and not saved: an amber edge as well as the words
 .tower-permission--changed {
-	box-shadow: inset 2px 0 0 var(--tower-accent);
+	box-shadow: inset 2px 0 0 var(--tower-modified);
 }
 
 .tower-permission__main {
@@ -3356,7 +3394,7 @@ button.tower-path-segment__open {
 	}
 
 	&:has(input:focus-visible) {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 1px;
 	}
 }
@@ -3553,7 +3591,7 @@ button.tower-path-segment__open {
 
 .tower-hierarchy-row--dragging {
 	opacity: 0.55;
-	outline: 1px dashed var(--tower-accent);
+	outline: 1px dashed var(--tower-selection);
 	outline-offset: -1px;
 }
 
@@ -3566,7 +3604,7 @@ button.tower-path-segment__open {
 	right: 0;
 	z-index: 1;
 	height: 2px;
-	background-color: var(--tower-accent);
+	background-color: var(--tower-selection);
 	pointer-events: none;
 }
 
@@ -3704,7 +3742,7 @@ button.tower-path-segment__open {
 }
 
 .tower-hierarchy-compare--changed {
-	color: var(--tower-accent);
+	color: var(--tower-modified);
 	font-weight: 500;
 }
 
@@ -3754,14 +3792,14 @@ button.tower-path-segment__open {
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 	}
 }
 
 .tower-icon-choice--active,
 .tower-icon-choice--active:hover {
 	background-color: var(--tower-surface-selected);
-	box-shadow: inset 0 0 0 1px var(--tower-accent);
+	box-shadow: inset 0 0 0 1px var(--tower-selection);
 }
 
 @media (max-width: 699px) {
@@ -4031,6 +4069,7 @@ button.tower-path-segment__open {
 
 .tower-hook--changed > .tower-hook__head {
 	background-color: var(--tower-surface-selected);
+	box-shadow: inset 2px 0 0 var(--tower-modified);
 }
 
 .tower-hook__toggle {
@@ -4046,7 +4085,7 @@ button.tower-path-segment__open {
 	cursor: pointer;
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 	}
 }
 
@@ -4216,12 +4255,12 @@ button.tower-path-segment__open {
 	summary {
 		width: fit-content;
 		border-radius: 0.25rem;
-		color: var(--tower-accent);
+		color: var(--tower-link);
 		font-weight: 500;
 		cursor: pointer;
 
 		&:focus-visible {
-			outline: 2px solid var(--tower-accent);
+			outline: 2px solid var(--tower-focus);
 		}
 	}
 
@@ -4252,11 +4291,11 @@ button.tower-path-segment__open {
 	}
 
 	a {
-		color: var(--tower-accent);
+		color: var(--tower-link);
 		text-decoration: underline;
 
 		&:focus-visible {
-			outline: 2px solid var(--tower-accent);
+			outline: 2px solid var(--tower-focus);
 		}
 	}
 
@@ -4400,10 +4439,11 @@ button.tower-path-segment__open {
 	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 0.75rem;
+}
 
-	.tower-mono-input {
-		flex-basis: 20rem;
-	}
+.tower-endpoint__url {
+	flex: 1 1 20rem;
+	min-width: 0;
 }
 
 .tower-endpoint__type {
@@ -4456,7 +4496,7 @@ button.tower-path-segment__open {
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 1px;
 	}
 
@@ -4532,7 +4572,7 @@ button.tower-path-segment__open {
 	}
 
 	.q-btn.tower-btn-secondary--on {
-		color: var(--tower-accent);
+		color: var(--tower-text);
 	}
 }
 
@@ -4555,7 +4595,7 @@ button.tower-path-segment__open {
 
 	.ace_scroller.ace_keyboard-focus:focus,
 	.ace_gutter.ace_keyboard-focus:focus {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: -2px;
 	}
 }
@@ -4664,11 +4704,11 @@ button.tower-path-segment__open {
 	}
 
 	a {
-		color: var(--tower-accent);
+		color: var(--tower-link);
 		text-decoration: underline;
 
 		&:focus-visible {
-			outline: 2px solid var(--tower-accent);
+			outline: 2px solid var(--tower-focus);
 			outline-offset: 1px;
 		}
 	}
@@ -4751,7 +4791,7 @@ button.tower-path-segment__open {
 }
 
 .tower-connection-state--pending {
-	color: var(--tower-accent);
+	color: var(--tower-modified);
 	font-weight: 500;
 }
 
@@ -5272,7 +5312,7 @@ button.tower-path-segment__open {
 }
 
 .tower-link {
-	color: var(--tower-accent);
+	color: var(--tower-link);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
@@ -5389,7 +5429,7 @@ button.tower-path-segment__open {
 
 .tower-outcome--pending::before,
 .tower-outcome--running::before {
-	background-color: var(--tower-accent);
+	background-color: var(--tower-progress);
 }
 
 .tower-outcome--skipped,
@@ -5673,6 +5713,13 @@ button.tower-path-segment__open {
 	flex-direction: column;
 	gap: 0.25rem;
 	min-width: 0;
+
+	// The group is what the row or grid places: layout classes go on
+	// <field-help>. The field only fills the group's width, also when a class
+	// meant for the row was put on it (in this column it would set the height)
+	> .q-field {
+		flex: none;
+	}
 }
 
 .tower-field-help {
@@ -5955,7 +6002,7 @@ button.tower-path-segment__open {
 	}
 
 	h3:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 2px;
 	}
 }
@@ -6140,12 +6187,12 @@ button.tower-path-segment__open {
 }
 
 .tower-json--key {
-	color: var(--tower-accent);
+	color: var(--tower-syntax-key);
 }
 
 .tower-json--number,
 .tower-json--literal {
-	color: var(--tower-info);
+	color: var(--tower-syntax-literal);
 }
 
 .tower-json--redacted {
@@ -6172,7 +6219,7 @@ button.tower-path-segment__open {
 	top: 2.75rem;
 	right: 0;
 	left: 0;
-	color: var(--tower-accent);
+	color: var(--tower-progress);
 }
 
 .tower-audit__scroll {
@@ -6242,7 +6289,7 @@ button.tower-path-segment__open {
 	background-color: var(--tower-surface-selected);
 
 	&:first-child {
-		box-shadow: inset 2px 0 0 var(--tower-accent);
+		box-shadow: inset 2px 0 0 var(--tower-selection);
 	}
 }
 
@@ -6322,7 +6369,8 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	overflow-wrap: anywhere;
 }
 
-// Readable without color: the method is its text
+// The method is its text: neutral, as it says nothing about the outcome.
+// Methods that change data are in the primary text, reads are secondary
 .tower-method {
 	font-family: var(--tower-font-mono);
 	font-size: 0.75rem;
@@ -6331,14 +6379,12 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 
 	&--read {
 		color: var(--tower-text-secondary);
+		font-weight: 500;
 	}
 
-	&--write {
-		color: var(--tower-accent);
-	}
-
+	&--write,
 	&--delete {
-		color: var(--tower-error);
+		color: var(--tower-text);
 	}
 }
 
@@ -6660,7 +6706,7 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	cursor: pointer;
 
 	&:focus-visible {
-		outline: 2px solid var(--tower-accent);
+		outline: 2px solid var(--tower-focus);
 		outline-offset: 2px;
 	}
 }

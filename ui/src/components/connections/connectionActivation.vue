@@ -24,7 +24,6 @@
 				:aria-label="title"
 				:model-value="modelValue"
 				class="tower-connection-switch"
-				color="accent"
 				@update:model-value="emit('update:modelValue', $event)"
 			/>
 		</template>

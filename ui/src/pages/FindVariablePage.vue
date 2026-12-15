@@ -66,6 +66,7 @@
 							aria-required="true"
 							dense
 							emit-value
+							hide-bottom-space
 							label="Variable type"
 							map-options
 							option-label="label"
@@ -86,6 +87,7 @@
 							autocorrect="off"
 							class="tower-mono-input"
 							dense
+							hide-bottom-space
 							label="Password to find"
 							outlined
 							spellcheck="false"
@@ -115,6 +117,7 @@
 							:class="{ 'tower-mono-input': match === 'regex' }"
 							:error="!!queryError"
 							:error-message="queryError"
+							hide-bottom-space
 							:label="target === 'name' ? 'Variable name' : 'Variable value'"
 							aria-required="true"
 							autocomplete="off"
@@ -140,14 +143,12 @@
 				<div class="tower-find__scope-options">
 					<q-radio
 						v-model="scopeMode"
-						color="accent"
 						dense
 						label="All accessible contexts"
 						val="all"
 					/>
 					<q-radio
 						v-model="scopeMode"
-						color="accent"
 						dense
 						label="Specific configuration hierarchy"
 						val="path"

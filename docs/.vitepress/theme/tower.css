@@ -1,22 +1,24 @@
 /*
- * The colors of Tower (ui/src/css/tokens.css) for the default theme of
- * VitePress: warm neutrals in light mode, graphite in dark mode, graphite
- * buttons and cobalt links. Only what differs from the default theme.
+ * Architectural Monochrome, the colors of Tower (ui/src/css/tokens.css), for
+ * the default theme of VitePress: warm neutrals in light mode, graphite in
+ * dark mode, neutral branding, links and states. Color is for meaning only:
+ * warnings and dangers keep theirs, and code keeps its highlighting. Only
+ * what differs from the default theme.
  */
 
 :root {
-  --vp-c-bg: #f8f7f5;
-  --vp-c-bg-alt: #f3f2ef;
+  --vp-c-bg: #f5f4f2;
+  --vp-c-bg-alt: #f0efec;
   --vp-c-bg-elv: #ffffff;
-  --vp-c-bg-soft: #efefec;
+  --vp-c-bg-soft: #efeeeb;
 
-  --vp-c-text-1: #20211f;
-  --vp-c-text-2: #626560;
-  --vp-c-text-3: #696d67;
+  --vp-c-text-1: #242624;
+  --vp-c-text-2: #62655f;
+  --vp-c-text-3: #646761;
 
-  --vp-c-border: #d4d4d0;
-  --vp-c-divider: #e7e6e2;
-  --vp-c-gutter: #e7e6e2;
+  --vp-c-border: #dadbd6;
+  --vp-c-divider: #e6e5e1;
+  --vp-c-gutter: #e6e5e1;
 
   /* Warm neutrals for secondary buttons and soft surfaces */
   --vp-c-gray-1: #d4d4d0;
@@ -24,20 +26,24 @@
   --vp-c-gray-3: #ebeae6;
   --vp-c-gray-soft: rgba(32, 33, 31, 0.08);
 
-  --vp-c-brand-1: #395a9f;
-  --vp-c-brand-2: #2f4c87;
-  --vp-c-brand-3: #395a9f;
-  --vp-c-brand-soft: rgba(57, 90, 159, 0.1);
+  /* No brand hue: links and active items are in the text color, and say what
+     they are with an underline, a weight or an edge */
+  --vp-c-brand-1: #242624;
+  --vp-c-brand-2: #343734;
+  --vp-c-brand-3: #343734;
+  --vp-c-brand-soft: rgba(36, 38, 36, 0.08);
+
+  --tower-focus: #242624;
 
   --vp-button-brand-border: transparent;
   --vp-button-brand-text: #ffffff;
-  --vp-button-brand-bg: #252724;
+  --vp-button-brand-bg: #343734;
   --vp-button-brand-hover-border: transparent;
   --vp-button-brand-hover-text: #ffffff;
-  --vp-button-brand-hover-bg: #3a3c38;
+  --vp-button-brand-hover-bg: #242624;
   --vp-button-brand-active-border: transparent;
   --vp-button-brand-active-text: #ffffff;
-  --vp-button-brand-active-bg: #3a3c38;
+  --vp-button-brand-active-bg: #242624;
 
   /* No gradient in the name of the home page */
   --vp-home-hero-name-color: var(--vp-c-text-1);
@@ -46,48 +52,84 @@
   --vp-custom-block-tip-bg: var(--vp-c-bg-soft);
   --vp-custom-block-info-bg: var(--vp-c-bg-soft);
 
+  /* Tower's warning color: 4.5:1 also for code in warning blocks */
+  --vp-c-warning-1: #855816;
+
   /* Light enough for comments of code to keep 4.5:1 */
   --vp-code-block-bg: #f5f4f1;
 }
 
 .dark {
-  --vp-c-bg: #191a1a;
-  --vp-c-bg-alt: #161717;
-  --vp-c-bg-elv: #242525;
-  --vp-c-bg-soft: #1d1e1e;
+  --vp-c-bg: #202220;
+  --vp-c-bg-alt: #1b1c1b;
+  --vp-c-bg-elv: #262826;
+  --vp-c-bg-soft: #242624;
 
-  --vp-c-text-1: #ededeb;
-  --vp-c-text-2: #b5b8b2;
-  --vp-c-text-3: #a3a6a1;
+  --vp-c-text-1: #f2f1ed;
+  --vp-c-text-2: #a9aba4;
+  --vp-c-text-3: #a3a59e;
 
-  --vp-c-border: #3c3e3b;
+  --vp-c-border: #41433f;
   --vp-c-divider: #353735;
-  --vp-c-gutter: #131414;
+  --vp-c-gutter: #171817;
 
   --vp-c-gray-1: #515351;
   --vp-c-gray-2: #3a3c3a;
   --vp-c-gray-3: #2c2e2c;
   --vp-c-gray-soft: rgba(237, 237, 235, 0.08);
 
-  --vp-c-brand-1: #8ca9e8;
-  --vp-c-brand-2: #a6bdef;
-  --vp-c-brand-3: #8ca9e8;
-  --vp-c-brand-soft: rgba(140, 169, 232, 0.14);
+  --vp-c-brand-1: #f2f1ed;
+  --vp-c-brand-2: #dadbd6;
+  --vp-c-brand-3: #dadbd6;
+  --vp-c-brand-soft: rgba(242, 241, 237, 0.1);
 
-  --vp-button-brand-text: #191a1a;
-  --vp-button-brand-bg: #ededeb;
-  --vp-button-brand-hover-text: #191a1a;
-  --vp-button-brand-hover-bg: #d8d8d5;
-  --vp-button-brand-active-text: #191a1a;
-  --vp-button-brand-active-bg: #d8d8d5;
+  --tower-focus: #f2f1ed;
+
+  --vp-button-brand-text: #202220;
+  --vp-button-brand-bg: #f2f1ed;
+  --vp-button-brand-hover-text: #202220;
+  --vp-button-brand-hover-bg: #dadbd6;
+  --vp-button-brand-active-text: #202220;
+  --vp-button-brand-active-bg: #dadbd6;
+
+  --vp-c-warning-1: var(--vp-c-yellow-1);
 
   --vp-code-block-bg: var(--vp-c-bg-alt);
 }
 
 /* A visible focus for the keyboard, on every element */
 :focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
+  outline: 2px solid var(--tower-focus);
   outline-offset: 2px;
+}
+
+/* Links in text are underlined, also in custom blocks, so that they do not
+   depend on color; a thicker line on hover */
+.vp-doc a,
+.custom-block a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vp-doc a:hover,
+.custom-block a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The current page: in the sidebar a weight and an edge, in the navigation
+   bar an underline, in the outline a weight next to its marker */
+.VPSidebarItem.is-active > .item .link > .text {
+  font-weight: 600;
+}
+.VPSidebarItem.level-1.is-active > .item > .indicator {
+  background-color: var(--vp-c-brand-1);
+}
+.VPNavBarMenuLink.active {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.VPDocAsideOutline .outline-link.active {
+  font-weight: 600;
 }
 
 /* The logo of the home page, at the size of a mark, not of an illustration */
