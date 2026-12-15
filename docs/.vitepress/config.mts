@@ -54,6 +54,7 @@ const config = defineConfig({
     nav: [
       { text: 'Getting started', link: '/getting-started/quick-start' },
       { text: 'Introduction', link: '/introduction/what-is-tower' },
+      { text: 'User guide', link: '/user-guide/finding-configurations' },
       { text: 'Installation', link: '/operations/installation' },
       {
         text: released ? `Tower ${version}` : `Tower ${version} (development)`,
@@ -92,6 +93,33 @@ const config = defineConfig({
             text: 'Your first application integration',
             link: '/getting-started/first-integration',
           },
+        ],
+      },
+      {
+        text: 'User guide',
+        items: [
+          { text: 'Signing in and your account', link: '/user-guide/signing-in' },
+          {
+            text: 'Finding a configuration',
+            link: '/user-guide/finding-configurations',
+          },
+          {
+            text: 'Editing a configuration',
+            link: '/user-guide/editing-configurations',
+          },
+          {
+            text: 'Passwords and secrets',
+            link: '/user-guide/passwords-and-secrets',
+          },
+          { text: 'Constant variables', link: '/user-guide/constant-variables' },
+          { text: 'Versions and history', link: '/user-guide/history' },
+          { text: 'Comparing configurations', link: '/user-guide/comparing' },
+          { text: 'Finding variables', link: '/user-guide/finding-variables' },
+          {
+            text: 'Importing and exporting variables',
+            link: '/user-guide/importing-and-exporting',
+          },
+          { text: 'Deliveries', link: '/user-guide/deliveries' },
         ],
       },
       {

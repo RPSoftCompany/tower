@@ -1,0 +1,40 @@
+# Passwords and secrets
+
+There are two ways to keep a secret in a configuration:
+
+- A **Password** variable keeps the value in Tower, encrypted.
+- A **Vault**, **AWS SM** or **Azure Key Vault** variable keeps only the name of a secret stored in that system. Tower reads the secret when an application reads the configuration, or when it is delivered. Its value is never shown in Tower.
+
+## Password variables
+
+The value of a password is hidden, shown as `••••••••`. Tower does not send it to your browser when it shows the configuration.
+
+- **Show it:** select **Show value**, the eye. Tower sends the value, only for that variable, and records that you revealed it. **Hide value** hides it again.
+- **Replace it:** select **Replace**, and enter the new value. **Keep the saved value** cancels and keeps the saved one.
+- **Keep it:** do nothing. Saving other changes keeps the password as it is.
+
+Passwords inherited from constant variables can be shown the same way.
+
+Anyone who can see a configuration can show its passwords: give the permission to view configurations accordingly.
+
+### A password that cannot be decrypted
+
+If Tower cannot decrypt a saved password, for example because the keys of the installation were replaced without it, the variable says **Cannot be decrypted**. Tower then refuses to save the configuration until you replace that password, or remove it: **1 password cannot be decrypted: replace or remove**.
+
+### Passwords elsewhere in Tower
+
+- **History** and **Archive** say whether a password differs between versions or configurations, with **Modified**, **Same value** or **Different value**, never with the values.
+- **Find variable** can find a password by its exact value, without showing it: see [Finding variables](finding-variables.md).
+- Files exported **without passwords** leave them out; **Export with passwords…** writes them in plain text, after a confirmation. See [Importing and exporting variables](importing-and-exporting.md).
+
+## Secrets of other systems
+
+A **Vault**, **AWS SM** or **Azure Key Vault** variable holds a reference:
+
+| Type | Value |
+|---|---|
+| Vault | The path of the secret, then the name of the value: `secret/billing/db/password` |
+| AWS SM | The name of the secret, and in **key**, the field of the secret's JSON to use |
+| Azure Key Vault | The name of the secret |
+
+Tower reads the secret through a connection that an administrator has set up, and only the secrets that connection allows for the configuration's values. If the reference is wrong, the application reading the configuration gets an error, or an empty value; Tower does not check the reference when you save.

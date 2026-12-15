@@ -178,3 +178,4 @@ The diagram shows the configuration and the constants of `PROD` being read throu
 
 - [Your first application integration](first-integration.md): read the configuration from an application, in the format it needs.
 - [Configuration resolution](../introduction/resolution.md): what happens at each read, in detail.
+- [User guide](../user-guide/finding-configurations.md): everything else you can do with configurations in the interface.

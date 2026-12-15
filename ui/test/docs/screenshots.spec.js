@@ -41,7 +41,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 /*
- * Each screenshot: the page, what shows that it is ready, and its file name in
+ * Each screenshot: the page, what to do on it first, if anything, what shows
+ * that it is ready, and its file name in
  * docs/images, written once for the light and once for the dark theme
  * (<name>-light.png, <name>-dark.png).
  */
@@ -50,6 +51,69 @@ const SCREENSHOTS = [
 		name: 'configuration',
 		path: BILLING_PROD_PATH,
 		ready: (page) => page.getByLabel('Value of db.url'),
+	},
+	{
+		name: 'constants',
+		path: '/configuration/PROD',
+		ready: (page) => page.getByText('metrics.enabled', { exact: true }),
+	},
+	{
+		name: 'history',
+		path: BILLING_PROD_PATH,
+		prepare: async (page) => {
+			await page.getByRole('button', { name: 'History' }).click();
+			await page
+				.getByRole('complementary', { name: 'History' })
+				.getByRole('option', { name: /Version #2/ })
+				.click();
+		},
+		ready: (page) =>
+			page
+				.getByRole('complementary', { name: 'History' })
+				.getByText('Selected: Version #2'),
+	},
+	{
+		name: 'archive',
+		path: '/archive',
+		prepare: async (page) => {
+			const choose = async (base, value, how) => {
+				const name = {
+					first: `Select ${base}`,
+					next: `Add ${base} to the path`,
+					change: `Change ${base} value`,
+				}[how];
+				await page.getByRole('button', { name }).click();
+				await page
+					.getByRole('listbox', { name: `Values of ${base}` })
+					.getByRole('option', { name: value, exact: true })
+					.click();
+			};
+			const add = page.getByRole('button', { name: 'Add to comparison' });
+			await choose('Environment', 'PROD', 'first');
+			await choose('Region', 'eu-west', 'next');
+			await choose('Application', 'billing-api', 'next');
+			await add.click();
+			await choose('Region', 'us-east', 'change');
+			await add.click();
+			await choose('Environment', 'TEST', 'change');
+			await choose('Region', 'eu-west', 'change');
+			await add.click();
+		},
+		ready: (page) => page.getByText('3 of 4'),
+	},
+	{
+		name: 'find-variable',
+		path: '/findVariable',
+		prepare: async (page) => {
+			await page.getByLabel('Variable name').fill('db.pool');
+			await page.getByRole('button', { name: 'Search', exact: true }).click();
+			await page.getByText('Table', { exact: true }).click();
+		},
+		ready: (page) =>
+			page
+				.getByRole('table', { name: 'Matching variables' })
+				.getByRole('row')
+				.nth(3),
 	},
 ];
 
@@ -62,6 +126,7 @@ for (const shot of SCREENSHOTS) {
 				theme,
 			);
 			await page.goto(shot.path);
+			await shot.prepare?.(page);
 			await expect(shot.ready(page)).toBeVisible();
 			// Away from anything that reacts to the pointer
 			await page.mouse.move(0, 859);

@@ -134,4 +134,45 @@ export const seed = async (token) => {
 			token,
 		);
 	}
+
+	// The same application elsewhere, to compare and to search
+	for (const [path, variables] of OTHER_BILLING) {
+		await api(
+			'POST',
+			'/configurations',
+			{ ...path, basedOnVersion: 0, variables },
+			token,
+		);
+	}
 };
+
+const OTHER_BILLING = [
+	[
+		{ Environment: 'TEST', Region: 'eu-west', Application: 'billing-api' },
+		change(
+			change(
+				change(
+					billingVariables,
+					'db.url',
+					'postgres://billing-db.test.example.com:5432/billing',
+				),
+				'db.password',
+				'Fictional-Test-Secret',
+			),
+			'db.pool.size',
+			5,
+		),
+	],
+	[
+		{ Environment: 'PROD', Region: 'us-east', Application: 'billing-api' },
+		change(
+			change(
+				billingVariables,
+				'db.url',
+				'postgres://billing-db.us-east.example.com:5432/billing',
+			),
+			'db.pool.size',
+			30,
+		),
+	],
+];

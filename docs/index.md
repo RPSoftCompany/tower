@@ -29,6 +29,9 @@ features:
     details: Run Tower with Docker, create your first configuration and read it from an application.
     link: /getting-started/quick-start
     linkText: Start Tower
+  - title: User guide
+    details: Find, edit, compare and restore configurations, and work with constant variables and passwords.
+    link: /user-guide/finding-configurations
   - title: Installation and operations
     details: Install Tower with Docker or on Kubernetes, and manage its keys with tower-keys.
     link: /operations/installation
