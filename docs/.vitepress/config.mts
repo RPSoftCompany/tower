@@ -96,6 +96,34 @@ const config = defineConfig({
         ],
       },
       {
+        text: 'Guides and patterns',
+        items: [
+          { text: 'Overview', link: '/guides/' },
+          {
+            text: 'Designing the hierarchy',
+            link: '/guides/designing-the-hierarchy',
+          },
+          {
+            text: 'Shared defaults with constant variables',
+            link: '/guides/shared-defaults',
+          },
+          {
+            text: 'Promoting from test to production',
+            link: '/guides/promoting',
+          },
+          { text: 'Keeping secrets', link: '/guides/keeping-secrets' },
+          {
+            text: 'Access per team and application',
+            link: '/guides/access-per-team',
+          },
+          {
+            text: 'Approving changes with a Hook',
+            link: '/guides/approving-changes',
+          },
+          { text: 'Rotating a leaked secret', link: '/guides/rotating-a-secret' },
+        ],
+      },
+      {
         text: 'User guide',
         items: [
           { text: 'Signing in and your account', link: '/user-guide/signing-in' },

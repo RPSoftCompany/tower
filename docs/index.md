@@ -29,15 +29,22 @@ features:
     details: Run Tower with Docker, create your first configuration and read it from an application.
     link: /getting-started/quick-start
     linkText: Start Tower
+  - title: Guides and patterns
+    details: Design the hierarchy, share defaults, promote to production, keep secrets and separate teams.
+    link: /guides/
+    linkText: Read the guides
   - title: User guide
     details: Find, edit, compare and restore configurations, and work with constant variables and passwords.
     link: /user-guide/finding-configurations
+    linkText: Read the user guide
   - title: Administration
     details: Bases and values, users and permissions, sign-in, endpoints, promotions and the audit log.
     link: /administration/bases-and-values
+    linkText: Administer Tower
   - title: Connecting applications
     details: Read secrets from Vault, AWS and Azure, and deliver configurations to Kubernetes and servers.
     link: /integrations/
+    linkText: Connect applications
   - title: Installation and operations
     details: Install Tower with Docker or on Kubernetes, and manage its keys with tower-keys.
     link: /operations/installation
