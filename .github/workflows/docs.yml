@@ -13,6 +13,8 @@ on:
       - backend/.env_template
       - backend/src/**
       - README.md
+      - SECURITY.md
+      - CONTRIBUTING.md
       - ui/public/**
       - package.json
       - .github/workflows/docs.yml
@@ -24,6 +26,8 @@ on:
       - backend/.env_template
       - backend/src/**
       - README.md
+      - SECURITY.md
+      - CONTRIBUTING.md
       - ui/public/**
       - package.json
       - .github/workflows/docs.yml

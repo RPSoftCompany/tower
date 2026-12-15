@@ -102,6 +102,17 @@ Say in the page how an example was checked:
 | `examples/read-configuration.mjs` | The tutorials test: the output, before and after a new version, and the error without a valid token |
 | `examples/read-configuration-version.sh` | The tutorials test: the earlier version is returned |
 
+## Accessibility
+
+The site aims at WCAG 2.2 AA, in light and dark mode:
+
+- Give each screenshot an `alt` text that says what it shows, not "screenshot".
+- Keep headings in order, one `#` per page, without skipping a level.
+- Write link texts that make sense alone, not "here".
+- Change colors in `.vitepress/theme/tower.css` only with a contrast of at least 4.5:1 for text, also for code and diagrams. The code uses the high-contrast themes of GitHub for this reason.
+
+To check, run [axe-core](https://github.com/dequelabs/axe-core) on the built pages, such as with its browser extension. It reports one known finding on every page: the search button of VitePress is named "Search", without the keyboard shortcut it shows.
+
 ## Publishing
 
 Pull requests that change the documentation build the site and check its links and examples (`.github/workflows/docs.yml`). The tutorials are followed by the browser tests of every pull request (`.github/workflows/node.js.yml`), so that a change of the interface that breaks a tutorial is noticed. The site is published from `master` by running the workflow by hand. It says which version of Tower it describes, and marks it as a development version when that version is not published on Docker Hub yet.

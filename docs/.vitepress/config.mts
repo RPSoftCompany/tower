@@ -42,7 +42,12 @@ const config = defineConfig({
     ],
   ],
   markdown: {
-    theme: { light: 'github-light', dark: 'github-dark' },
+    // The high-contrast variants: the default ones are below 4.5:1 on our
+    // backgrounds (comments, keywords and strings)
+    theme: {
+      light: 'github-light-high-contrast',
+      dark: 'github-dark-high-contrast',
+    },
     config: (md) => {
       // Documents of the repository's root, such as SECURITY.md, are included
       // in pages as they are: their links to docs/... become links to pages
@@ -236,6 +241,7 @@ const config = defineConfig({
       {
         text: 'Contributing',
         items: [
+          { text: 'Contributing to Tower', link: '/contributing/' },
           { text: 'Writing documentation', link: '/contributing/documentation' },
         ],
       },

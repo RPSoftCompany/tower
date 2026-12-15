@@ -45,6 +45,9 @@
 
   --vp-custom-block-tip-bg: var(--vp-c-bg-soft);
   --vp-custom-block-info-bg: var(--vp-c-bg-soft);
+
+  /* Light enough for comments of code to keep 4.5:1 */
+  --vp-code-block-bg: #f5f4f1;
 }
 
 .dark {
@@ -77,6 +80,8 @@
   --vp-button-brand-hover-bg: #d8d8d5;
   --vp-button-brand-active-text: #191a1a;
   --vp-button-brand-active-bg: #d8d8d5;
+
+  --vp-code-block-bg: var(--vp-c-bg-alt);
 }
 
 /* A visible focus for the keyboard, on every element */
@@ -122,4 +127,9 @@
 .vp-doc .mermaid :is(p, span, div) {
   margin: 0;
   line-height: 1.5;
+}
+
+/* Labels of arrows in dark diagrams: Mermaid's grey text is below 4.5:1 */
+.dark .vp-doc .mermaid .edgeLabel :is(p, span) {
+  color: var(--vp-c-text-1);
 }
