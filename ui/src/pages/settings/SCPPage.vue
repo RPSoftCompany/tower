@@ -207,18 +207,8 @@
 						class="tower-scp__methods"
 						role="radiogroup"
 					>
-						<q-radio
-							v-model="draft.authType"
-							color="accent"
-							label="SSH key"
-							val="key"
-						/>
-						<q-radio
-							v-model="draft.authType"
-							color="accent"
-							label="Password"
-							val="userpass"
-						/>
+						<q-radio v-model="draft.authType" label="SSH key" val="key" />
+						<q-radio v-model="draft.authType" label="Password" val="userpass" />
 					</div>
 					<credential-field
 						aria-required="true"

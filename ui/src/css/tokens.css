@@ -52,99 +52,132 @@
 	--tower-motion-bar: 200ms ease-out;
 }
 
+/*
+ * Architectural Monochrome (ui/DESIGN.md): neutral surfaces, and color only
+ * where it means something. Each interaction token has one purpose, also
+ * where two of them have the same value today.
+ */
 body.body--light {
-	--tower-surface-app: #f8f7f5;
+	--tower-surface-app: #f5f4f2;
 	--tower-surface-workspace: #ffffff;
-	--tower-surface-sidebar: #f3f2ef;
+	--tower-surface-sidebar: #f0efec;
 	--tower-surface-subtle: #fafaf9;
 	--tower-surface-elevated: #ffffff;
-	--tower-surface-hover: #efefec;
-	--tower-surface-selected: #ebeff6;
-	--tower-surface-nav-active: #e7e6e2;
+	--tower-surface-hover: #efeeeb;
+	--tower-surface-pressed: #e8e7e3;
+	--tower-surface-selected: #e5e5e1;
+	--tower-surface-nav-active: #e5e5e1;
 
-	--tower-text: #20211f;
-	--tower-text-secondary: #626560;
-	/* Darker than the specified #71756f, to be readable on every surface */
-	--tower-text-muted: #696d67;
+	--tower-text: #242624;
+	/* Darker than the proposed #686b65: 4.5:1 also on the selected surface */
+	--tower-text-secondary: #62655f;
+	--tower-text-muted: #646761;
 
-	--tower-border: #e7e6e2;
-	--tower-border-strong: #d4d4d0;
-	/* Edges of controls that have no other indication, at least 3:1 */
-	--tower-border-control: #8b8e88;
+	/* Separators and containers: decorative, not raised to 3:1 */
+	--tower-border: #e6e5e1;
+	--tower-border-strong: #dadbd6;
+	/* Edges of controls that have no other indication, 3:1 on every surface */
+	--tower-border-control: #7d807a;
 
-	--tower-accent: #395a9f;
-	--tower-action: #252724;
-	--tower-action-hover: #3a3c38;
+	/* Interaction: neutral, one token per purpose */
+	--tower-selection: #343734;
+	--tower-focus: #242624;
+	--tower-control-on: #343734;
+	--tower-control-thumb: #ffffff;
+	--tower-link: #242624;
+	--tower-progress: #343734;
+	/* Technical content, the one place for hues without a state: keys and
+	   numbers or literals of JSON stay apart from strings */
+	--tower-syntax-key: #255e73;
+	--tower-syntax-literal: #7a3e87;
+
+	--tower-action: #343734;
+	--tower-action-hover: #242624;
 	--tower-action-text: #ffffff;
 
-	--tower-success: #28764f;
-	--tower-warning: #8f601a;
-	--tower-error: #b83d3d;
-	--tower-info: #395a9f;
-	--tower-success-soft: #e9f3ed;
-	--tower-error-soft: #fbeeee;
-	--tower-error-border: #b83d3d;
-	--tower-invalid-row: #fdf4f4;
-	--tower-error-summary: #fdf0f0;
+	/* Meaning: success, warning and modified, error, information */
+	--tower-success: #2f6e4c;
+	--tower-warning: #855816;
+	--tower-modified: #855816;
+	--tower-error: #aa3b3b;
+	--tower-info: #62655f;
+	--tower-success-soft: #e7f0e9;
+	--tower-warning-soft: #f5ecdd;
+	--tower-error-soft: #f5e5e5;
+	--tower-error-border: #aa3b3b;
+	--tower-invalid-row: #fcf3f3;
+	--tower-error-summary: #f9eded;
 
-	--tower-switch-off: #82857f;
+	--tower-switch-off: #7d807a;
 
-	--tower-bar: #252724;
-	--tower-bar-border: #252724;
-	--tower-bar-text: #ededeb;
+	--tower-bar: #343734;
+	--tower-bar-border: #343734;
+	--tower-bar-text: #f2f1ed;
 	--tower-bar-warning: #e0b25c;
 	--tower-bar-error: #f0a3a3;
 	--tower-bar-action: #ffffff;
-	--tower-bar-action-text: #20211f;
+	--tower-bar-action-text: #242624;
 
-	--tower-backdrop: rgba(32, 33, 31, 0.32);
+	--tower-backdrop: rgba(36, 38, 36, 0.32);
 	--tower-shadow-small: 0 2px 6px rgba(0, 0, 0, 0.06);
 	--tower-shadow-medium: 0 8px 24px rgba(0, 0, 0, 0.1);
 	--tower-shadow-large: 0 16px 48px rgba(0, 0, 0, 0.14);
 }
 
 body.body--dark {
-	--tower-surface-app: #131414;
-	--tower-surface-workspace: #191a1a;
-	--tower-surface-sidebar: #161717;
-	--tower-surface-subtle: #1d1e1e;
-	--tower-surface-elevated: #242525;
-	--tower-surface-hover: #252726;
-	--tower-surface-selected: #222c3a;
-	--tower-surface-nav-active: #252726;
+	--tower-surface-app: #171817;
+	--tower-surface-workspace: #202220;
+	--tower-surface-sidebar: #1b1c1b;
+	--tower-surface-subtle: #242624;
+	--tower-surface-elevated: #262826;
+	--tower-surface-hover: #2c2e2b;
+	--tower-surface-pressed: #323431;
+	--tower-surface-selected: #363835;
+	--tower-surface-nav-active: #2c2e2b;
 
-	--tower-text: #ededeb;
-	--tower-text-secondary: #b5b8b2;
-	--tower-text-muted: #a3a6a1;
+	--tower-text: #f2f1ed;
+	--tower-text-secondary: #a9aba4;
+	--tower-text-muted: #a3a59e;
 
 	--tower-border: #353735;
-	--tower-border-strong: #3c3e3b;
-	--tower-border-control: #7b7e79;
+	--tower-border-strong: #41433f;
+	--tower-border-control: #858882;
 
-	--tower-accent: #8ca9e8;
-	--tower-action: #ededeb;
-	--tower-action-hover: #d8d8d5;
-	--tower-action-text: #191a1a;
+	--tower-selection: #dadbd6;
+	--tower-focus: #f2f1ed;
+	--tower-control-on: #dadbd6;
+	--tower-control-thumb: #202220;
+	--tower-link: #f2f1ed;
+	--tower-progress: #dadbd6;
+	--tower-syntax-key: #8cc4d6;
+	--tower-syntax-literal: #d7a8e2;
 
-	--tower-success: #78bd96;
-	--tower-warning: #d4ad67;
-	--tower-error: #eb9090;
-	--tower-info: #8ca9e8;
-	--tower-success-soft: #1d2a23;
-	--tower-error-soft: #322121;
+	--tower-action: #f2f1ed;
+	--tower-action-hover: #dadbd6;
+	--tower-action-text: #202220;
+
+	/* Lighter than in light mode: readable on graphite */
+	--tower-success: #84c69f;
+	--tower-warning: #ddb672;
+	--tower-modified: #ddb672;
+	--tower-error: #f0a0a0;
+	--tower-info: #a9aba4;
+	--tower-success-soft: #1f2b23;
+	--tower-warning-soft: #2f2819;
+	--tower-error-soft: #362220;
 	--tower-error-border: #c96a6a;
-	--tower-invalid-row: #291f20;
-	--tower-error-summary: #352426;
+	--tower-invalid-row: #2b2120;
+	--tower-error-summary: #352423;
 
-	--tower-switch-off: #858883;
+	--tower-switch-off: #858882;
 
-	--tower-bar: #242525;
-	--tower-bar-border: #3c3e3b;
-	--tower-bar-text: #ededeb;
-	--tower-bar-warning: #d4ad67;
-	--tower-bar-error: #eb9090;
-	--tower-bar-action: #ededeb;
-	--tower-bar-action-text: #191a1a;
+	--tower-bar: #262826;
+	--tower-bar-border: #41433f;
+	--tower-bar-text: #f2f1ed;
+	--tower-bar-warning: #ddb672;
+	--tower-bar-error: #f0a0a0;
+	--tower-bar-action: #f2f1ed;
+	--tower-bar-action-text: #202220;
 
 	--tower-backdrop: rgba(0, 0, 0, 0.56);
 	--tower-shadow-small: none;
@@ -157,7 +190,8 @@ body.body--light,
 body.body--dark {
 	--q-primary: var(--tower-action-text);
 	--q-secondary: var(--tower-text);
-	--q-accent: var(--tower-accent);
+	/* No general accent: components that would use it get the neutral one */
+	--q-accent: var(--tower-control-on);
 	--q-dark: var(--tower-border);
 	--q-dark-page: var(--tower-surface-workspace);
 	--q-positive: var(--tower-success);

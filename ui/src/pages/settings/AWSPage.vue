@@ -187,7 +187,6 @@
 							v-model="draft.authType"
 							:label="method.label"
 							:val="method.value"
-							color="accent"
 						/>
 					</div>
 

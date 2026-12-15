@@ -36,7 +36,6 @@
 				<q-btn v-close-popup color="secondary" flat label="Cancel" />
 				<q-btn
 					v-close-popup
-					color="positive"
 					flat
 					label="Save"
 					@click="saveConfiguration"
@@ -126,7 +125,6 @@
 				<q-btn v-close-popup color="secondary" flat label="Cancel" />
 				<q-btn
 					v-close-popup
-					color="positive"
 					flat
 					label="Promote"
 					@click="promote"

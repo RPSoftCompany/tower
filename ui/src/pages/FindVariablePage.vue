@@ -140,14 +140,12 @@
 				<div class="tower-find__scope-options">
 					<q-radio
 						v-model="scopeMode"
-						color="accent"
 						dense
 						label="All accessible contexts"
 						val="all"
 					/>
 					<q-radio
 						v-model="scopeMode"
-						color="accent"
 						dense
 						label="Specific configuration hierarchy"
 						val="path"

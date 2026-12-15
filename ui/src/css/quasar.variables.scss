@@ -14,16 +14,17 @@
 
 // The colors are in tokens.css, these are replaced at run time
 $primary: #ffffff;
-$secondary: #20211f;
-$accent: #395a9f;
+$secondary: #242624;
+// Architectural Monochrome has no chromatic accent
+$accent: #343734;
 
 $dark: #353735;
-$dark-page: #191a1a;
+$dark-page: #202220;
 
-$positive: #28764f;
-$negative: #b83d3d;
-$info: #395a9f;
-$warning: #8f601a;
+$positive: #2f6e4c;
+$negative: #aa3b3b;
+$info: #62655f;
+$warning: #855816;
 
 // Quasar variables
 $input-font-size: 13px;

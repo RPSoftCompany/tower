@@ -41,12 +41,16 @@
 	--color-line: var(--tower-border);
 	--color-line-strong: var(--tower-border-strong);
 
-	--color-accent: var(--tower-accent);
+	--color-selection: var(--tower-selection);
+	--color-focus: var(--tower-focus);
+	--color-link: var(--tower-link);
+	--color-modified: var(--tower-modified);
 	--color-action: var(--tower-action);
 	--color-action-ink: var(--tower-action-text);
 
 	--color-positive: var(--tower-success);
 	--color-warning: var(--tower-warning);
+	--color-warning-soft: var(--tower-warning-soft);
 	--color-negative: var(--tower-error);
 	--color-negative-soft: var(--tower-error-soft);
 

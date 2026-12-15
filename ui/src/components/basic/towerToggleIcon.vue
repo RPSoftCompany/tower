@@ -19,7 +19,7 @@
 <template>
 	<q-btn
 		:aria-pressed="localToggle"
-		:class="{ 'tw:bg-selected tw:text-accent': localToggle }"
+		:class="{ 'tw:bg-selected tw:text-ink': localToggle }"
 		flat
 		padding="0.375rem"
 		@click="localToggle = !localToggle"
