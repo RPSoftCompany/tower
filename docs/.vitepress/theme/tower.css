@@ -1,0 +1,135 @@
+/*
+ * The colors of Tower (ui/src/css/tokens.css) for the default theme of
+ * VitePress: warm neutrals in light mode, graphite in dark mode, graphite
+ * buttons and cobalt links. Only what differs from the default theme.
+ */
+
+:root {
+  --vp-c-bg: #f8f7f5;
+  --vp-c-bg-alt: #f3f2ef;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #efefec;
+
+  --vp-c-text-1: #20211f;
+  --vp-c-text-2: #626560;
+  --vp-c-text-3: #696d67;
+
+  --vp-c-border: #d4d4d0;
+  --vp-c-divider: #e7e6e2;
+  --vp-c-gutter: #e7e6e2;
+
+  /* Warm neutrals for secondary buttons and soft surfaces */
+  --vp-c-gray-1: #d4d4d0;
+  --vp-c-gray-2: #e2e1dd;
+  --vp-c-gray-3: #ebeae6;
+  --vp-c-gray-soft: rgba(32, 33, 31, 0.08);
+
+  --vp-c-brand-1: #395a9f;
+  --vp-c-brand-2: #2f4c87;
+  --vp-c-brand-3: #395a9f;
+  --vp-c-brand-soft: rgba(57, 90, 159, 0.1);
+
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-bg: #252724;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-hover-bg: #3a3c38;
+  --vp-button-brand-active-border: transparent;
+  --vp-button-brand-active-text: #ffffff;
+  --vp-button-brand-active-bg: #3a3c38;
+
+  /* No gradient in the name of the home page */
+  --vp-home-hero-name-color: var(--vp-c-text-1);
+  --vp-home-hero-image-background-image: none;
+
+  --vp-custom-block-tip-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-info-bg: var(--vp-c-bg-soft);
+
+  /* Light enough for comments of code to keep 4.5:1 */
+  --vp-code-block-bg: #f5f4f1;
+}
+
+.dark {
+  --vp-c-bg: #191a1a;
+  --vp-c-bg-alt: #161717;
+  --vp-c-bg-elv: #242525;
+  --vp-c-bg-soft: #1d1e1e;
+
+  --vp-c-text-1: #ededeb;
+  --vp-c-text-2: #b5b8b2;
+  --vp-c-text-3: #a3a6a1;
+
+  --vp-c-border: #3c3e3b;
+  --vp-c-divider: #353735;
+  --vp-c-gutter: #131414;
+
+  --vp-c-gray-1: #515351;
+  --vp-c-gray-2: #3a3c3a;
+  --vp-c-gray-3: #2c2e2c;
+  --vp-c-gray-soft: rgba(237, 237, 235, 0.08);
+
+  --vp-c-brand-1: #8ca9e8;
+  --vp-c-brand-2: #a6bdef;
+  --vp-c-brand-3: #8ca9e8;
+  --vp-c-brand-soft: rgba(140, 169, 232, 0.14);
+
+  --vp-button-brand-text: #191a1a;
+  --vp-button-brand-bg: #ededeb;
+  --vp-button-brand-hover-text: #191a1a;
+  --vp-button-brand-hover-bg: #d8d8d5;
+  --vp-button-brand-active-text: #191a1a;
+  --vp-button-brand-active-bg: #d8d8d5;
+
+  --vp-code-block-bg: var(--vp-c-bg-alt);
+}
+
+/* A visible focus for the keyboard, on every element */
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+/* The logo of the home page, at the size of a mark, not of an illustration */
+.VPHero .image-src {
+  max-width: 160px;
+  max-height: 160px;
+}
+
+/* Screenshots: a border, so that they stand apart from the page */
+.vp-doc img.screenshot {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+/* Light and dark screenshots: the one of the current theme */
+.vp-doc .only-dark {
+  display: none;
+}
+.dark .vp-doc .only-dark {
+  display: block;
+}
+.dark .vp-doc .only-light {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Labels of diagrams: as Mermaid measured them, not as paragraphs of a page */
+.vp-doc .mermaid :is(p, span, div) {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Labels of arrows in dark diagrams: Mermaid's grey text is below 4.5:1 */
+.dark .vp-doc .mermaid .edgeLabel :is(p, span) {
+  color: var(--vp-c-text-1);
+}

@@ -1,0 +1,5 @@
+node_modules/
+.vitepress/cache/
+.vitepress/dist/
+# Copied from ui/public when the site is built (.vitepress/config.mts)
+public/brand/

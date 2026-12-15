@@ -1,0 +1,25 @@
+{
+  "name": "tower-docs",
+  "private": true,
+  "description": "Documentation website of Tower",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "check-links": "node scripts/check-links.mjs",
+    "check-links:external": "node scripts/check-links.mjs --external",
+    "verify-examples": "bash scripts/verify-examples.sh",
+    "env-reference": "node scripts/env-reference.mjs",
+    "api-reference": "node scripts/api-reference.mjs"
+  },
+  "devDependencies": {
+    "mermaid": "11.17.2",
+    "vitepress": "1.6.4",
+    "vitepress-plugin-mermaid": "2.0.17"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

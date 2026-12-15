@@ -47,6 +47,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Check the API reference of the documentation against the backend
+        run: node ../docs/scripts/api-reference.mjs --check-export
       - name: Generate a master key
         # New for every run, never stored or shown
         run: echo "TOWER_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
@@ -82,6 +84,12 @@ jobs:
       - run: npm run test:ui
         env:
           # The tests create a new database and remove it at the end
+          MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
+      - name: Follow the tutorials of the documentation
+        # On the build made by test:ui, on a new database of their own
+        run: npx playwright test -c playwright.tutorials.config.js
+        working-directory: ui
+        env:
           MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
       - name: Save screenshots of failed tests
         if: failure()

@@ -111,7 +111,6 @@ backend/client
 dist/tower-*
 
 .idea/
-.github
 
 # GSD planning docs (local only)
 .planning/

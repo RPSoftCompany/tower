@@ -1,0 +1,6299 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/v1/{path}": {
+      "get": {
+        "operationId": "V1Controller_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "V1"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/initialized": {
+      "get": {
+        "operationId": "ConfigurationsController_initialized",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/configurations/findVariable": {
+      "get": {
+        "description": "Variables of the latest versions of configurations and constant variables. `target`: name, value or type; `match`: contains (ignores case), exact or regex (ignores case); `text`: what to find (for type, a variable type); `scope`: JSON of the first bases of a path, null for an empty value. A search in values never looks at passwords: use POST /configurations/findPassword. The 3.x parameters `searchText`, `valueOrName` and `isRegex` still work.",
+        "operationId": "ConfigurationsController_findVariable",
+        "parameters": [
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "text",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "match",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "target",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/findPassword": {
+      "post": {
+        "description": "Where a password is the value of a variable of a latest version, among configurations and constant variables the user can see: `{ \"password\": \"...\", \"scope\": {...} }`. Exact and case-sensitive; history is not searched. Results do not hold values. 503 when the password index has to be rebuilt.",
+        "operationId": "ConfigurationsController_findPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations": {
+      "post": {
+        "description": "Saves a new version of a configuration. `basedOnVersion` is required: the latest version the change is based on, 0 for a new configuration. If another version was saved since, the answer is 409 with `currentVersion`, and nothing is saved or delivered. Where `configurationModel.<base>.<name>.modify` roles exist, the user needs them for every model of the configuration.",
+        "operationId": "ConfigurationsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view",
+          "configuration.modify"
+        ]
+      },
+      "get": {
+        "operationId": "ConfigurationsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Configuration"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/count": {
+      "get": {
+        "operationId": "ConfigurationsController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/findByDate": {
+      "get": {
+        "operationId": "ConfigurationsController_findByDate",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/paths": {
+      "get": {
+        "operationId": "ConfigurationsController_findPaths",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "all",
+                "configuration",
+                "constants"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/{id}": {
+      "get": {
+        "operationId": "ConfigurationsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/{id}/exists": {
+      "get": {
+        "operationId": "ConfigurationsController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/promotionCandidates": {
+      "post": {
+        "operationId": "ConfigurationsController_findPromotionCandidates",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseModelStatementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/{id}/promote": {
+      "post": {
+        "operationId": "ConfigurationsController_promoteConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view",
+          "configuration.modify"
+        ]
+      }
+    },
+    "/configurations/{id}/export": {
+      "post": {
+        "description": "A saved version of configuration as a file with the values of its passwords, body `{ \"passwords\": \"included\" }`, for a user who can see it: the same permission as reveal. Recorded in the audit log with the number of passwords included. A password that cannot be decrypted is omitted as unreadable. 404 when the version cannot be found or seen.",
+        "operationId": "ConfigurationsController_export",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportVariablesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/configurations/{id}/reveal": {
+      "post": {
+        "description": "The value of one password of a saved version, `{ \"name\": \"...\" }`, for a user who can see the configuration. Reads never return values of passwords. 404 when the version cannot be found or seen, 409 when the value cannot be decrypted.",
+        "operationId": "ConfigurationsController_reveal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevealPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/hooks": {
+      "get": {
+        "operationId": "HooksController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/hooks/count": {
+      "get": {
+        "operationId": "HooksController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/hooks/{id}": {
+      "get": {
+        "operationId": "HooksController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/hooks/{id}/hookObject": {
+      "put": {
+        "operationId": "HooksController_replaceHookObject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "HooksController_addHookObject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddHookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/hooks/{id}/hookObject/{fk}": {
+      "delete": {
+        "operationId": "HooksController_removeHookObject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fk",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Hooks"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/connections": {
+      "patch": {
+        "description": "Credentials (bindCredentials, globalToken, the token of each Vault token, password, key, secretAccessKey, clientSecret, token) are write-only. Leave one out to keep the saved one, send a new value to replace it, or null to remove it where the connection works without it. An empty string is refused. The response has <field>Configured instead of each credential.",
+        "operationId": "ConnectionsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateLDAPConnectionDto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateSCPConnectionDto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateVaultConnectionDto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateAWSConnectionDto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateAzureConnectionDto"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateKubernetesConnectionDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Creates or changes a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "Each credential is replaced with <field>Configured, true when one is saved and can be decrypted. Vault tokens have tokenConfigured.",
+        "operationId": "ConnectionsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connections, without their credentials",
+        "tags": [
+          "Connections"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/connections/{id}": {
+      "get": {
+        "operationId": "ConnectionsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Connections"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "ConnectionsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Connections"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/connections/testConnection": {
+      "post": {
+        "description": "With the _id of a saved connection of the same type, credentials left out are the saved ones. Nothing is saved, and credentials are never in the answer.",
+        "operationId": "ConnectionsController_testConnection",
+        "parameters": [
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LDAP"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Vault"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SCP"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Tests a connection without saving it",
+        "tags": [
+          "Connections"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/constantVariables": {
+      "post": {
+        "description": "Saves a new version of the constant variables of these bases. `basedOnVersion` is required: the latest version the change is based on, 0 when there is none. If another version was saved since, the answer is 409 with `currentVersion`. Refused with 403 when the constants apply to configurations the user is not allowed to see.",
+        "operationId": "ConstantVariablesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConstantVariableDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view",
+          "constantVariable.modify"
+        ]
+      },
+      "get": {
+        "operationId": "ConstantVariablesController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConstantVariable"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/count": {
+      "get": {
+        "operationId": "ConstantVariablesController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/findByDate": {
+      "get": {
+        "operationId": "ConstantVariablesController_findByDate",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConstantVariable"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/findLatest": {
+      "get": {
+        "operationId": "ConstantVariablesController_findLatest",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConstantVariable"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/{id}": {
+      "get": {
+        "operationId": "ConstantVariablesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstantVariable"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/{id}/exists": {
+      "get": {
+        "operationId": "ConstantVariablesController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/{id}/export": {
+      "post": {
+        "description": "A saved version of constant variables as a file with the values of its passwords, body `{ \"passwords\": \"included\" }`, for a user who can see it: the same permission as reveal. Recorded in the audit log with the number of passwords included. A password that cannot be decrypted is omitted as unreadable. 404 when the version cannot be found or seen.",
+        "operationId": "ConstantVariablesController_export",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportVariablesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/constantVariables/{id}/reveal": {
+      "post": {
+        "description": "The value of one password of a saved version of constant variables, `{ \"name\": \"...\" }`, for a user who can see them. Reads never return values of passwords. 404 when the version cannot be found or seen, 409 when the value cannot be decrypted.",
+        "operationId": "ConstantVariablesController_reveal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevealPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "Constant Variables"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/executions": {
+      "get": {
+        "description": "Each delivery of a configuration to an SCP or Kubernetes destination, the newest first. Records never contain values of variables or credentials. `filter` is a filter as for other lists; `limit` is at most 1000.",
+        "operationId": "ExecutionsController_find",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deliveries of configurations the user may see",
+        "tags": [
+          "Executions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/executions/count": {
+      "get": {
+        "operationId": "ExecutionsController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Executions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/executions/destinations": {
+      "get": {
+        "description": "`bases` is a JSON object of the base values of the configuration. Answers the latest version, and each destination its definitions match now, with the latest delivery and the latest that succeeded.",
+        "operationId": "ExecutionsController_destinations",
+        "parameters": [
+          {
+            "name": "bases",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Destinations of a configuration",
+        "tags": [
+          "Executions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/executions/redeliver": {
+      "post": {
+        "description": "Delivers the latest version of the configuration of `bases` again, to the destination of `destinationKey`, or to all its destinations without it. No version is created. Answers the deliveries started.",
+        "operationId": "ExecutionsController_redeliver",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delivers a configuration again",
+        "tags": [
+          "Executions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view",
+          "configuration.modify"
+        ]
+      }
+    },
+    "/members": {
+      "patch": {
+        "operationId": "MembersController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "MembersController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "MembersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/members/{id}": {
+      "patch": {
+        "operationId": "MembersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "MembersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "MembersController_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/members/getTechnicalUserToken": {
+      "get": {
+        "operationId": "MembersController_getTechnicalUserToken",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/members/getUserRoles": {
+      "get": {
+        "operationId": "MembersController_getUserRoles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/members/getUserData": {
+      "get": {
+        "operationId": "MembersController_getUserData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/members/{id}/exists": {
+      "get": {
+        "operationId": "MembersController_checkIfExists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/members/changeUserPassword": {
+      "post": {
+        "operationId": "MembersController_changeUserPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/members/login": {
+      "post": {
+        "operationId": "MembersController_login",
+        "parameters": [
+          {
+            "name": "include",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/members/logout": {
+      "post": {
+        "operationId": "MembersController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Logout successful"
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/members/setAsTechnicalUser": {
+      "post": {
+        "operationId": "MembersController_setAsTechnicalUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isTechUser",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/baseConfigurations": {
+      "patch": {
+        "operationId": "BaseConfigurationsController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartialBaseConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "BaseConfigurationsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBaseConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "BaseConfigurationsController_createOrReplace",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFullBaseConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "BaseConfigurationsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/baseConfigurations/count": {
+      "get": {
+        "operationId": "BaseConfigurationsController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/baseConfigurations/{id}": {
+      "get": {
+        "operationId": "BaseConfigurationsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      },
+      "patch": {
+        "operationId": "BaseConfigurationsController_upsertWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartialBaseConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "BaseConfigurationsController_updateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFullBaseConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "BaseConfigurationsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/baseConfigurations/{id}/exists": {
+      "get": {
+        "operationId": "BaseConfigurationsController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Base Configurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": []
+      }
+    },
+    "/audits/events": {
+      "get": {
+        "description": "Returns { items, total }: a page of events, without what the requests contained, and how many match. `q` matches paths, entities and user names, ignoring case. `from` and `to` are ISO 8601 times with a time zone. `user` is a user's id, or none for requests without one. `method` and `notMethod` are HTTP methods. `outcome` is success or failure, as recorded. `statusCode` is a code (404), a family (4xx) or unknown. `sort` is date, user, method, entity or outcome; `order` asc or desc. `limit` is at most 100.",
+        "operationId": "AuditsController_events",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "date",
+                "user",
+                "method",
+                "entity",
+                "outcome"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "statusCode",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "success",
+                "failure"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "notMethod",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "entity",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "user",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Audit events matching the filters, the newest first",
+        "tags": [
+          "Audits"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/audits/facets": {
+      "get": {
+        "operationId": "AuditsController_facets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Entities, methods, status codes and users recorded",
+        "tags": [
+          "Audits"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/audits/events/{id}": {
+      "get": {
+        "description": "Query parameters, body and error are returned without credentials or protected values. What cannot be checked is withheld.",
+        "operationId": "AuditsController_event",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An audit event with what the request contained",
+        "tags": [
+          "Audits"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/audits": {
+      "get": {
+        "operationId": "AuditsController_find",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "A filter as for other lists. `where` and `order` accept only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; `limit` is at most 1000. Request bodies, query parameters and errors are returned without credentials and cannot be matched.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Audits"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/audits/count": {
+      "get": {
+        "operationId": "AuditsController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "A filter as for other lists. `where` and `order` accept only `_id`, `entity`, `url`, `method`, `status`, `statusCode`, `date`, `user` and `userId`, with `like`, `ilike` and simple comparison operators; `limit` is at most 1000. Request bodies, query parameters and errors are returned without credentials and cannot be matched.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Audits"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/configurationModels": {
+      "post": {
+        "operationId": "ConfigurationModelsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConfigurationModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      },
+      "patch": {
+        "operationId": "ConfigurationModelsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartialUpdateConfigurationModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      },
+      "put": {
+        "operationId": "ConfigurationModelsController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConfigurationModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      },
+      "get": {
+        "operationId": "ConfigurationModelsController_find",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigurationModel"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view"
+        ]
+      }
+    },
+    "/configurationModels/count": {
+      "get": {
+        "operationId": "ConfigurationModelsController_count",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view"
+        ]
+      }
+    },
+    "/configurationModels/{id}": {
+      "get": {
+        "operationId": "ConfigurationModelsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationModel"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view"
+        ]
+      },
+      "patch": {
+        "operationId": "ConfigurationModelsController_updateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConfigurationModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      },
+      "put": {
+        "operationId": "ConfigurationModelsController_replaceWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceConfigurationModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      },
+      "delete": {
+        "operationId": "ConfigurationModelsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view",
+          "configurationModel.modify"
+        ]
+      }
+    },
+    "/configurationModels/{id}/exists": {
+      "get": {
+        "operationId": "ConfigurationModelsController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Configuration Models"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configurationModel.view"
+        ]
+      }
+    },
+    "/groups": {
+      "get": {
+        "operationId": "GroupsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "GroupsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/groups/findOne": {
+      "get": {
+        "operationId": "GroupsController_findOne",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/groups/count": {
+      "get": {
+        "operationId": "GroupsController_count",
+        "parameters": [
+          {
+            "name": "where",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/groups/{id}": {
+      "get": {
+        "operationId": "GroupsController_findById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "GroupsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/groups/{id}/role": {
+      "post": {
+        "operationId": "GroupsController_addNewRole",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "GroupsController_removeRoleFromGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Groups"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/roles": {
+      "patch": {
+        "operationId": "RolesController_updateOrCreate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "RolesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "RolesController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "RolesController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Role"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/roles/count": {
+      "get": {
+        "operationId": "RolesController_count",
+        "parameters": [
+          {
+            "name": "where",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/roles/findOne": {
+      "get": {
+        "operationId": "RolesController_findOneWithFilter",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/roles/{id}": {
+      "get": {
+        "operationId": "RolesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "RolesController_updateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "RolesController_upsertWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "RolesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/roles/{id}/exists": {
+      "get": {
+        "operationId": "RolesController_checkIfExists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Roles"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/promotions": {
+      "post": {
+        "operationId": "PromotionsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePromotionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "PromotionsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Promotion"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "PromotionsController_partialUpdate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartialUpdatePromotionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "PromotionsController_fullUpdate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullUpdatePromotionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/promotions/count": {
+      "get": {
+        "operationId": "PromotionsController_count",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/promotions/{id}": {
+      "get": {
+        "operationId": "PromotionsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Promotion"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "PromotionsController_partialUpdateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartialUpdatePromotionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "PromotionsController_updateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullUpdatePromotionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "PromotionsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/promotions/{id}/exists": {
+      "get": {
+        "operationId": "PromotionsController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Promotions"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/restConfigurations": {
+      "post": {
+        "operationId": "RestConfigurationsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "RestConfigurationsController_findAll",
+        "parameters": [
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RestConfiguration"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "RestConfigurationsController_partialUpdate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartialUpdateRestConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "RestConfigurationsController_fullUpdate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullUpdateRestConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/restConfigurations/{id}": {
+      "get": {
+        "operationId": "RestConfigurationsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "RestConfigurationsController_updateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartialUpdateRestConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "RestConfigurationsController_fullUpdateWithId",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullUpdateRestConfigurationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "RestConfigurationsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/restConfigurations/{id}/exists": {
+      "get": {
+        "operationId": "RestConfigurationsController_exists",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "RestConfigurations"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/sso/login": {
+      "get": {
+        "operationId": "SsoController_ssoLogin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/available": {
+      "get": {
+        "operationId": "SsoController_isSsoAvailable",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/providers": {
+      "get": {
+        "operationId": "SsoController_getProviders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/callback": {
+      "post": {
+        "operationId": "SsoController_callback",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/pathPreferences": {
+      "get": {
+        "operationId": "PathPreferencesController_find",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "configuration",
+                "constants"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Path preferences"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/pathPreferences/pinned": {
+      "post": {
+        "operationId": "PathPreferencesController_pin",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Path preferences"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      },
+      "delete": {
+        "operationId": "PathPreferencesController_unpin",
+        "parameters": [
+          {
+            "name": "path",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Path preferences"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/pathPreferences/recent": {
+      "post": {
+        "operationId": "PathPreferencesController_visit",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Path preferences"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    },
+    "/pathPreferences/cleanup": {
+      "post": {
+        "operationId": "PathPreferencesController_cleanup",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Path preferences"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "configuration.view"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Tower",
+    "description": "The HTTP API of Tower",
+    "version": "4.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "basic": {
+        "type": "http",
+        "scheme": "basic"
+      },
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "in": "header"
+      }
+    },
+    "schemas": {
+      "FindPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "The exact password to find"
+          },
+          "scope": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The first bases of a path, `{ \"Region\": \"EU\", \"Environment\": null }`, null for an empty value: only definitions at the path or below it"
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "ConfigurationVariable": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "type"
+        ]
+      },
+      "CreateConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationVariable"
+            }
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "variables"
+        ]
+      },
+      "Configuration": {
+        "type": "object",
+        "properties": {}
+      },
+      "BaseModelStatementDto": {
+        "type": "object",
+        "properties": {
+          "string": {
+            "type": "string"
+          }
+        }
+      },
+      "ExportVariablesDto": {
+        "type": "object",
+        "properties": {
+          "passwords": {
+            "enum": [
+              "included"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwords"
+        ]
+      },
+      "RevealPasswordDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "HookObjectHeader": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "sensitive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateHookDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HookObjectHeader"
+            }
+          },
+          "payload": {
+            "type": "string",
+            "enum": [
+              "nonSensitive",
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "_id",
+          "url",
+          "template",
+          "method",
+          "headers"
+        ]
+      },
+      "AddHookDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HookObjectHeader"
+            }
+          },
+          "payload": {
+            "type": "string",
+            "enum": [
+              "nonSensitive",
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "_id",
+          "url",
+          "template",
+          "method",
+          "headers"
+        ]
+      },
+      "CreateLDAPConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "bindCredentials": {
+            "type": "string"
+          },
+          "bindDN": {
+            "type": "string"
+          },
+          "displayAttribute": {
+            "type": "string"
+          },
+          "searchBase": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "usernameAttribute": {
+            "type": "string"
+          },
+          "defaultGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "system",
+          "enabled",
+          "bindCredentials",
+          "bindDN",
+          "displayAttribute",
+          "searchBase",
+          "url",
+          "usernameAttribute",
+          "defaultGroups"
+        ]
+      },
+      "SCPConnectionItemDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "template"
+        ]
+      },
+      "CreateSCPConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "authType": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "hostKey": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SCPConnectionItemDto"
+            }
+          }
+        },
+        "required": [
+          "system",
+          "enabled",
+          "authType",
+          "username",
+          "host",
+          "tokens"
+        ]
+      },
+      "VaultConnectionToken": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateVaultConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "useGlobalToken": {
+            "type": "boolean"
+          },
+          "globalToken": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultConnectionToken"
+            }
+          }
+        },
+        "required": [
+          "_id",
+          "system",
+          "enabled",
+          "useGlobalToken",
+          "url",
+          "tokens"
+        ]
+      },
+      "AzureConnectionItemDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateAzureConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string"
+          },
+          "vaultName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureConnectionItemDto"
+            }
+          }
+        },
+        "required": [
+          "system",
+          "enabled",
+          "tenantId",
+          "clientId",
+          "clientSecret",
+          "vaultName",
+          "url",
+          "connections"
+        ]
+      },
+      "AWSConnectionItemDto": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string"
+          },
+          "authType": {
+            "type": "string"
+          },
+          "secretAccessKey": {
+            "type": "string"
+          },
+          "accessKeyId": {
+            "type": "string"
+          },
+          "roleArn": {
+            "type": "string"
+          },
+          "webIdentityTokenFile": {
+            "type": "string"
+          },
+          "roleSessionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "region",
+          "secretAccessKey",
+          "accessKeyId"
+        ]
+      },
+      "CreateAWSConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AWSConnectionItemDto"
+            }
+          }
+        },
+        "required": [
+          "system",
+          "enabled",
+          "connections"
+        ]
+      },
+      "KubernetesConnectionItemDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateKubernetesConnectionDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KubernetesConnectionItemDto"
+            }
+          }
+        },
+        "required": [
+          "_id",
+          "system",
+          "enabled",
+          "token",
+          "url",
+          "namespace",
+          "tokens"
+        ]
+      },
+      "LDAP": {
+        "type": "object",
+        "properties": {}
+      },
+      "Vault": {
+        "type": "object",
+        "properties": {}
+      },
+      "SCP": {
+        "type": "object",
+        "properties": {}
+      },
+      "ConstantVariableObject": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "addIfAbsent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "type",
+          "forced",
+          "addIfAbsent"
+        ]
+      },
+      "CreateConstantVariableDto": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstantVariableObject"
+            }
+          }
+        },
+        "required": [
+          "variables"
+        ]
+      },
+      "ConstantVariable": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpsertMemberDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "newUser": {
+            "type": "boolean"
+          },
+          "technicalUser": {
+            "type": "boolean"
+          },
+          "display": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "local",
+              "ldap",
+              "openId"
+            ],
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "ssoSubject": {
+            "type": "string"
+          }
+        }
+      },
+      "Member": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateMemberDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "newUser": {
+            "type": "boolean"
+          },
+          "technicalUser": {
+            "type": "boolean"
+          },
+          "display": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "local",
+              "ldap",
+              "openId"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "ssoSubject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "newUser",
+          "technicalUser",
+          "display"
+        ]
+      },
+      "UpdateMemberDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "newUser": {
+            "type": "boolean"
+          },
+          "technicalUser": {
+            "type": "boolean"
+          },
+          "display": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "local",
+              "ldap",
+              "openId"
+            ],
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "ssoSubject": {
+            "type": "string"
+          },
+          "_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "newUser",
+          "technicalUser",
+          "display",
+          "_id"
+        ]
+      },
+      "NewPasswordDto": {
+        "type": "object",
+        "properties": {
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "newPassword"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "UpdatePartialBaseConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          },
+          "icon": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateBaseConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          },
+          "icon": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sequenceNumber"
+        ]
+      },
+      "UpdateFullBaseConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          },
+          "icon": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sequenceNumber"
+        ]
+      },
+      "ConfigurationModelRule": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "targetValue": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetRegEx": {
+            "type": "boolean"
+          },
+          "conditionValue": {
+            "type": "string"
+          },
+          "conditionType": {
+            "type": "string"
+          },
+          "conditionRegEx": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_id",
+          "targetValue",
+          "targetType",
+          "targetRegEx",
+          "conditionValue",
+          "conditionType",
+          "conditionRegEx",
+          "error"
+        ]
+      },
+      "CreateConfigurationModelDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationModelRule"
+            }
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "base": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "hasRestrictions": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "hasRestrictions"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "rules",
+          "restrictions",
+          "base",
+          "options"
+        ]
+      },
+      "PartialUpdateConfigurationModelDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationModelRule"
+            }
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "base": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "hasRestrictions": {
+                "type": "boolean"
+              }
+            },
+            "required": []
+          }
+        }
+      },
+      "UpdateConfigurationModelDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationModelRule"
+            }
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "base": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "hasRestrictions": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "hasRestrictions"
+            ]
+          },
+          "_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfigurationModel": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReplaceConfigurationModelDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationModelRule"
+            }
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "base": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "hasRestrictions": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "hasRestrictions"
+            ]
+          },
+          "_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "rules",
+          "restrictions",
+          "base",
+          "options",
+          "_id"
+        ]
+      },
+      "Group": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "roles"
+        ]
+      },
+      "UpdateRoleDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Role": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateRoleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreatePromotionDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "fromModel": {
+            "type": "string"
+          },
+          "toModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "base",
+          "fromModel",
+          "toModels"
+        ]
+      },
+      "Promotion": {
+        "type": "object",
+        "properties": {}
+      },
+      "PartialUpdatePromotionDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "fromModel": {
+            "type": "string"
+          },
+          "toModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FullUpdatePromotionDto": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "fromModel": {
+            "type": "string"
+          },
+          "toModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base",
+          "fromModel",
+          "toModels"
+        ]
+      },
+      "CreateRestConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "returnType": {
+            "type": "string",
+            "enum": [
+              "json",
+              "xml",
+              "plain text"
+            ]
+          },
+          "template": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "returnType",
+          "template",
+          "sequenceNumber"
+        ]
+      },
+      "RestConfiguration": {
+        "type": "object",
+        "properties": {}
+      },
+      "PartialUpdateRestConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "returnType": {
+            "enum": [
+              "json",
+              "xml",
+              "plain text"
+            ],
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          },
+          "_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FullUpdateRestConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "returnType": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "sequenceNumber": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "returnType",
+          "template",
+          "sequenceNumber"
+        ]
+      }
+    }
+  }
+}
