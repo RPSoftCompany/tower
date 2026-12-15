@@ -42,7 +42,7 @@ Without parameters, the latest version of the configuration is served. With `?ve
 
 ## 3. Matching endpoints
 
-Tower takes the endpoints in their order, as shown under **Settings → Endpoints and templates**, and keeps those whose URL pattern matches the whole path after `/v1/`. In a pattern, each `{Base}` stands for one path segment, which may be empty.
+Tower takes the endpoints in their order, as shown under **Settings → API → Endpoints and templates**, and keeps those whose URL pattern matches the whole path after `/v1/`. In a pattern, each `{Base}` stands for one path segment, which may be empty.
 
 With no endpoints at all, the answer is `404`.
 
@@ -127,7 +127,7 @@ The request is recorded in the audit log.
 
 ## Per-value permissions
 
-A value can have permissions of its own, enabled under **Settings → Custom permissions**. When the permission to view a value exists, only users whose groups have it can see configurations and constant variables of that value; for everyone else, they do not exist. Administrators see everything.
+A value can have permissions of its own, enabled under **Settings → Users and permissions → Custom permissions**. When the permission to view a value exists, only users whose groups have it can see configurations and constant variables of that value; for everyone else, they do not exist. Administrators see everything.
 
 ## Deliveries
 

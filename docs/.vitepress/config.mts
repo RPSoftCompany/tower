@@ -52,12 +52,12 @@ const config = defineConfig({
     siteTitle: 'Tower',
     search: { provider: 'local' },
     nav: [
-      { text: 'Getting started', link: '/getting-started/quick-start' },
-      { text: 'Introduction', link: '/introduction/what-is-tower' },
       { text: 'User guide', link: '/user-guide/finding-configurations' },
+      { text: 'Administration', link: '/administration/bases-and-values' },
+      { text: 'Integrations', link: '/integrations/' },
       { text: 'Installation', link: '/operations/installation' },
       {
-        text: released ? `Tower ${version}` : `Tower ${version} (development)`,
+        text: released ? `${version}` : `${version} (development)`,
         items: [
           {
             text: 'Changelog',
@@ -120,6 +120,41 @@ const config = defineConfig({
             link: '/user-guide/importing-and-exporting',
           },
           { text: 'Deliveries', link: '/user-guide/deliveries' },
+        ],
+      },
+      {
+        text: 'Administration',
+        items: [
+          {
+            text: 'Bases and their values',
+            link: '/administration/bases-and-values',
+          },
+          {
+            text: 'Users, groups and permissions',
+            link: '/administration/users-and-groups',
+          },
+          { text: 'Sign-in methods', link: '/administration/sign-in' },
+          {
+            text: 'Endpoints and templates',
+            link: '/administration/endpoints-and-templates',
+          },
+          { text: 'Promotions', link: '/administration/promotions' },
+          { text: 'Audit log', link: '/administration/audit-log' },
+        ],
+      },
+      {
+        text: 'Connecting applications',
+        items: [
+          { text: 'Overview', link: '/integrations/' },
+          { text: 'HashiCorp Vault', link: '/integrations/vault' },
+          {
+            text: 'AWS Secrets Manager',
+            link: '/integrations/aws-secrets-manager',
+          },
+          { text: 'Azure Key Vault', link: '/integrations/azure-key-vault' },
+          { text: 'Kubernetes Secrets', link: '/integrations/kubernetes' },
+          { text: 'SCP uploads', link: '/integrations/scp' },
+          { text: 'Hooks', link: '/integrations/hooks' },
         ],
       },
       {

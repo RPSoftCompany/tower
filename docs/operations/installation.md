@@ -83,7 +83,7 @@ When Tower starts on an empty database, it:
 2. Creates the user `admin`, an administrator, with the password of `ADMIN_PASSWORD`, or a random one written once to the log: `Tower created the user "admin" with the password: …`.
 3. Starts listening.
 
-At the first sign-in, `admin` must choose a new password. As long as there are no bases, Tower opens **Settings → Base models** after signing in; [Your first configuration](../getting-started/first-configuration.md) continues from there.
+At the first sign-in, `admin` must choose a new password. As long as there are no bases, Tower opens **Settings → Configuration → Base models** after signing in; [Your first configuration](../getting-started/first-configuration.md) continues from there.
 
 ## Checking that Tower runs
 

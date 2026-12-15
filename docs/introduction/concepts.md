@@ -14,7 +14,7 @@ Environment → Region → Application
 
 The organization chooses the bases and their order; Tower has none of its own. Another organization might use `Environment → Application`, or seven bases. The order matters: it is the order of a configuration's path, and the order in which constant variables are applied (see [Constant variables](#constant-variables)).
 
-In the interface, bases are managed under **Settings → Base models**. In the API they are *base configurations* (`/baseConfigurations`).
+In the interface, bases are managed under **Settings → Configuration → Base models**. In the API they are *base configurations* (`/baseConfigurations`).
 
 ### Values
 
@@ -94,7 +94,7 @@ Applications read their effective configuration over HTTP, at an **endpoint**. A
 - A **template**, in the [Liquid](https://shopify.github.io/liquid/) language, that writes the configuration in the format the application expects: a properties file, JSON, YAML or anything else.
 - A **response type**: JSON, plain text or XML, which sets the `Content-Type` of the answer.
 
-Endpoints are tried in their order, and the first one whose pattern matches, and that finds a configuration, answers. They are managed under **Settings → Endpoints and templates**; in the API, they are *REST configurations* (`/restConfigurations`).
+Endpoints are tried in their order, and the first one whose pattern matches, and that finds a configuration, answers. They are managed under **Settings → API → Endpoints and templates**; in the API, they are *REST configurations* (`/restConfigurations`).
 
 ## Passwords and secrets
 

@@ -33,8 +33,8 @@ A **Vault**, **AWS SM** or **Azure Key Vault** variable holds a reference:
 
 | Type | Value |
 |---|---|
-| Vault | The path of the secret, then the name of the value: `secret/billing/db/password` |
+| Vault | The API path of the secret, then the name of the value in it. For the value `password` of the secret `billing/db` in the KV version 2 engine mounted at `secret`: `secret/data/billing/db/password` |
 | AWS SM | The name of the secret, and in **key**, the field of the secret's JSON to use |
 | Azure Key Vault | The name of the secret |
 
-Tower reads the secret through a connection that an administrator has set up, and only the secrets that connection allows for the configuration's values. If the reference is wrong, the application reading the configuration gets an error, or an empty value; Tower does not check the reference when you save.
+Tower reads the secret through a connection that an administrator has set up for the configuration's values, which may allow only some secrets, such as those whose path starts with `secret/data/billing/`. When you save, Tower refuses a reference outside the secrets allowed, naming the variable. It does not check that the secret exists: if it does not, the application reading the configuration gets an error, or an empty value.

@@ -27,7 +27,7 @@ Open `http://localhost:3000` and sign in as `admin`, with the password from the 
 
 Tower asks you to choose a new password, because the first one was printed in a log. Enter a new password twice, select **Change password**, then sign in again with the new password.
 
-**Result:** Tower opens **Settings → Base models**, because there is no hierarchy yet.
+**Result:** Tower opens **Settings → Configuration → Base models**, because there is no hierarchy yet.
 
 ## 2. Create the hierarchy
 
@@ -84,7 +84,7 @@ Acme Logistics wants every production application to log at the `warn` level, wh
 
 Applications read configurations at endpoints. Add one that writes the configuration as a properties file.
 
-1. Open **Settings → Endpoints and templates** and select **Add endpoint**.
+1. Open **Settings → API → Endpoints and templates** and select **Add endpoint**.
 2. The URL pattern is already `{Environment}/{Region}/{Application}`: keep it. The configuration of `PROD / eu-west / billing-api` will be at `/v1/PROD/eu-west/billing-api`.
 3. Set **Response type** to **Plain text**.
 4. Replace the template with this one, by pasting it:
@@ -108,7 +108,7 @@ The `billing-api` application gets a **technical user**, with an access token th
 
 First, make access to each application's configurations a permission of its own:
 
-1. Open **Settings → Custom permissions** and select **Application**.
+1. Open **Settings → Users and permissions → Custom permissions** and select **Application**.
 2. Select `billing-api`, `checkout-web` and `inventory-sync`.
 3. Select **Save changes**, and confirm with **Save changes**.
 
@@ -120,14 +120,14 @@ A value is restricted only when its permission exists. If only `billing-api` had
 
 Then create a group with only the permissions the application needs:
 
-1. Open **Settings → Groups** and select **Add group**.
+1. Open **Settings → Users and permissions → Groups** and select **Add group**.
 2. Enter the group name `billing-api-readers`.
 3. Select **View configurations** (`configuration.view`) and **View billing-api** (`configurationModel.Application.billing-api.view`).
 4. Select **Save changes**.
 
 Finally, create the technical user:
 
-1. Open **Settings → Users** and select **Add user**.
+1. Open **Settings → Users and permissions → Users** and select **Add user**.
 2. Enter the username `billing-api` and select **Save changes**. Tower shows a temporary password: the application does not need it.
 3. In **Groups**, type `billing` and choose `billing-api-readers`.
 4. Select **Set as technical user**, and confirm with **Set as technical user**.

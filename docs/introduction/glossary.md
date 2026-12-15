@@ -4,7 +4,7 @@ Some parts of Tower have one name in the interface and another in the API. This 
 
 | Term | In the API | Meaning |
 |---|---|---|
-| Base | Base configuration, `/baseConfigurations` | A dimension of the configuration hierarchy, such as `Environment`. Managed under Settings → Base models. |
+| Base | Base configuration, `/baseConfigurations` | A dimension of the configuration hierarchy, such as `Environment`. Managed under Settings → Configuration → Base models. |
 | Base model | Base configuration | The settings page's name for a base. |
 | Value | Configuration model, `/configurationModels` | A value of a base, such as `PROD`. Managed in the Bases section. |
 | Path | The base fields of a configuration | A list of values in the order of the bases, such as `PROD / eu-west / billing-api`. |

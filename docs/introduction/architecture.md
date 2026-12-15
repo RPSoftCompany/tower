@@ -41,12 +41,12 @@ Passwords in configurations, credentials of connections and the keys that sign a
 
 | System | What Tower does with it | Set up in |
 |---|---|---|
-| LDAP | Signs users in with their directory account | Settings → LDAP |
+| LDAP | Signs users in with their directory account | Settings → Connections → LDAP |
 | OpenID Connect, Google, GitHub | Signs users in through the provider | Settings of the server |
-| HashiCorp Vault, AWS Secrets Manager, Azure Key Vault | Reads the secrets that variables refer to, when a configuration is served or delivered | Settings → Vault, Secrets Manager, Key Vault |
-| Kubernetes | Writes configurations to Secrets after they are saved | Settings → Kubernetes |
-| SCP servers | Uploads configurations, rendered with a template, as files after they are saved | Settings → SCP |
-| Hook receivers | Sends an HTTP request before or after changes; one sent before can stop the change | Settings → Hooks |
+| HashiCorp Vault, AWS Secrets Manager, Azure Key Vault | Reads the secrets that variables refer to, when a configuration is served or delivered | Settings → Connections → Vault, Secrets Manager, Key Vault |
+| Kubernetes | Writes configurations to Secrets after they are saved | Settings → Connections → Kubernetes |
+| SCP servers | Uploads configurations, rendered with a template, as files after they are saved | Settings → Connections → SCP |
+| Hook receivers | Sends an HTTP request before or after changes; one sent before can stop the change | Settings → API → Hooks |
 
 Tower connects to these systems; none of them connects to Tower, except the sign-in providers, which return users to Tower after they sign in.
 

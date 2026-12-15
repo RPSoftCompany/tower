@@ -22,7 +22,7 @@ Tower does not notify applications of changes. An application that should use a 
 
 ## 1. Add a JSON endpoint
 
-1. Open **Settings → Endpoints and templates** and select **Add endpoint**.
+1. Open **Settings → API → Endpoints and templates** and select **Add endpoint**.
 2. Set the URL pattern to `json/{Environment}/{Region}/{Application}`.
 3. Set **Response type** to **JSON**.
 4. Paste this template:
