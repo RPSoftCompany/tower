@@ -109,7 +109,9 @@ The site aims at WCAG 2.2 AA, in light and dark mode:
 - Give each screenshot an `alt` text that says what it shows, not "screenshot".
 - Keep headings in order, one `#` per page, without skipping a level.
 - Write link texts that make sense alone, not "here".
-- Change colors in `.vitepress/theme/tower.css` only with a contrast of at least 4.5:1 for text, also for code and diagrams. The code uses the high-contrast themes of GitHub for this reason.
+- The site follows Tower's design system, Architectural Monochrome (`ui/DESIGN.md`): neutral branding, navigation, links, buttons and focus, and color only for meaning. Warning and danger blocks keep their colors, and code keeps its highlighting.
+- Links in text are underlined and the current page is marked by weight, an edge or an underline, never by color alone.
+- Change colors in `.vitepress/theme/tower.css` only with a contrast of at least 4.5:1 for text, also for code and diagrams, and 3:1 for the focus ring. The code uses the high-contrast themes of GitHub for this reason.
 
 To check, run [axe-core](https://github.com/dequelabs/axe-core) on the built pages, such as with its browser extension. It reports one known finding on every page: the search button of VitePress is named "Search", without the keyboard shortcut it shows.
 
