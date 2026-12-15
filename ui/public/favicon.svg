@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 448">
+  <!-- On a white background, so that it shows on light and dark tabs -->
+  <rect width="448" height="448" rx="96" fill="#FFFFFF"/>
+  <g fill="#242624" transform="translate(48 48) scale(0.88)">
+    <path d="M48 0H352V36H48Z"/>
+    <path d="M0 54H400V90H220V382L200 400L180 382V90H0Z"/>
+    <path d="M32 111H142V352L106 320V147H32Z"/>
+    <path d="M368 111H258V352L294 320V147H368Z"/>
+  </g>
+</svg>

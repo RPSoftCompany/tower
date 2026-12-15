@@ -23,13 +23,7 @@
 	<q-page class="tower-auth">
 		<div class="tower-auth__workspace">
 			<div class="tower-auth__identity">
-				<img
-					alt=""
-					class="tower-auth__logo"
-					height="384"
-					src="../../assets/tower.png"
-					width="384"
-				/>
+				<tower-logo class="tower-auth__logo" />
 				<div class="tower-auth__product">
 					<div class="tower-auth__name">Tower</div>
 					<div class="tower-auth__tagline">Configuration server</div>
@@ -61,6 +55,7 @@
 import { ref, useId } from 'vue';
 import { useQuasar } from 'quasar';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
+import TowerLogo from 'components/basic/towerLogo.vue';
 import {
 	Appearance,
 	APPEARANCES,
