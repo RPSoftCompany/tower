@@ -297,7 +297,5 @@ test('lists the variables the request body of the event can use', async ({
 		'href',
 		'https://liquidjs.com/tutorials/intro-to-liquid.html',
 	);
-	await expect(
-		help.getByText('{{ description }}', { exact: true }),
-	).toHaveCount(0);
+	await expect(help.getByText('{{ comment }}', { exact: true })).toHaveCount(0);
 });

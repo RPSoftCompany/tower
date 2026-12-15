@@ -522,6 +522,7 @@
 													enableSnippets: true,
 													enableLiveAutocompletion: true,
 													showPrintMargin: false,
+													behavioursEnabled: false,
 												}"
 												:theme="$q.dark.isActive ? 'monokai' : 'tomorrow'"
 												class="tower-editor"

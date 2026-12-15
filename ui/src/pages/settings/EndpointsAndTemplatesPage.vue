@@ -663,6 +663,8 @@ const EDITOR_OPTIONS = {
 	enableSnippets: true,
 	enableLiveAutocompletion: true,
 	showPrintMargin: false,
+	// No automatic closing: it turns {{ into {{} and leaves stray braces
+	behavioursEnabled: false,
 	fontSize: '13px',
 	// Tab moves on once Esc has left the editor
 	enableKeyboardAccessibility: true,

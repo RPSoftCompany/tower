@@ -43,7 +43,7 @@ This page does not repeat them: it lists what to set up, with links to the detai
 
 ### Records
 
-- Set `AUDIT_TTL` to the retention your organization requires: the Docker image keeps audit records **one day**. See [Audit log](../administration/audit-log.md#how-long-records-are-kept).
+- Set `AUDIT_TTL` to the retention your organization requires: without it, audit records are kept indefinitely. See [Audit log](../administration/audit-log.md#how-long-records-are-kept).
 - Review the audit log for revealed passwords and exports with passwords.
 
 ## Reporting a vulnerability

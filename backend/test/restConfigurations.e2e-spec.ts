@@ -214,6 +214,62 @@ describe('RestConfigurations (e2e)', () => {
     expect(response.data.template).toBe('string 123');
   });
 
+  it('refuses templates that cannot be parsed, whichever way they are saved', async () => {
+    const broken = '{% for var in variables %}{{ var.name }}';
+    const headers = { Authorization: `Bearer ${token}` };
+    const attempts = [
+      () =>
+        axios.post(
+          `${axiosHost}/restConfigurations`,
+          {
+            url: 'http://broken',
+            returnType: 'json',
+            template: broken,
+            sequenceNumber: 1,
+          },
+          { headers },
+        ),
+      () =>
+        axios.patch(
+          `${axiosHost}/restConfigurations`,
+          { _id: newRestConfigId, template: broken },
+          { headers },
+        ),
+      () =>
+        axios.patch(
+          `${axiosHost}/restConfigurations/${newRestConfigId}`,
+          { template: broken },
+          { headers },
+        ),
+      () =>
+        axios.put(
+          `${axiosHost}/restConfigurations/${newRestConfigId}`,
+          {
+            url: 'http://string',
+            returnType: 'xml',
+            template: broken,
+            sequenceNumber: 0,
+          },
+          { headers },
+        ),
+    ];
+
+    for (const attempt of attempts) {
+      const error = await attempt().catch((e) => e);
+      expect(error.response?.status).toBe(400);
+      expect(error.response.data.message).toMatch(
+        /^The template cannot be parsed: tag {% for var in variables %} not closed/,
+      );
+    }
+
+    // Nothing was saved
+    const response = await axios.get(`${axiosHost}/restConfigurations`, {
+      headers,
+    });
+    expect(response.data.length).toBe(1);
+    expect(response.data[0].template).toBe('string 123');
+  });
+
   it('/restConfigurations/:id/exists (GET)', async () => {
     const response = await axios.get(
       `${axiosHost}/restConfigurations/${newRestConfigId}/exists`,

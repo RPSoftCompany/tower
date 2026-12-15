@@ -182,13 +182,14 @@ export const templateVariables = (
 				name: 'variables',
 				text: 'List of variables, each with name, type and value',
 			},
+			{ name: 'comment', text: 'Comment given when saving, if any' },
 			...(after
 				? [
 						...saved,
 						{ name: 'promoted', text: 'Whether it is marked for promotion' },
 						{ name: 'draft', text: 'Whether it is a draft' },
 					]
-				: [{ name: 'description', text: 'Comment given when saving' }]),
+				: []),
 		];
 	}
 

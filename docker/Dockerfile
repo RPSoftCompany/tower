@@ -30,7 +30,7 @@ RUN yarn install --frozen-lockfile --production
 
 FROM node:26-alpine
 
-ARG VERSION=4.0.0
+ARG VERSION=4.0.1
 LABEL TOWER_VERSION=${VERSION}
 
 RUN addgroup -S tower && adduser -D -G tower tower

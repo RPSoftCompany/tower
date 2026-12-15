@@ -8,6 +8,7 @@ import { setSessionCookie } from '../../auth/sessionCookie';
 import { getBaseUrl, getUiUrl } from './sso.urls';
 import { SsoService } from './sso.service';
 import { messageForLog } from '../../helpers/errorForLog';
+import { tokenTtl } from '../../helpers/settings';
 
 const logger = new Logger('SSO');
 
@@ -267,7 +268,7 @@ export const setupOAuth = (app: INestApplication) => {
         const { token, ttl, userId } = await ssoService.createSession(
           account.subject,
           account.username,
-          +process.env.TTL,
+          tokenTtl(),
         );
         await ssoService.audit(name, { userId, username: account.username });
 

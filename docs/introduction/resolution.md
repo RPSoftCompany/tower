@@ -19,7 +19,7 @@ flowchart TD
   D --> E{"Next endpoint"}
   E -- none left --> R404["404"]
   E --> F{"Every value in the path exists?"}
-  F -- no --> R404
+  F -- no --> E
   F -- yes --> G{"A configuration of these values<br/>that the user may see?"}
   G -- no --> E
   G -- yes --> H["Apply constant variables"]
@@ -50,7 +50,7 @@ With no endpoints at all, the answer is `404`.
 
 For each matching endpoint in order, Tower reads the values of the bases from the path. For the pattern `{Environment}/{Region}/{Application}` and the path `PROD/eu-west/billing-api`, these are `Environment: PROD`, `Region: eu-west` and `Application: billing-api`. A base that is not in the pattern, or whose segment is empty, has no value: the configuration must not have one either.
 
-- If the path names a value that does not exist, the answer is `404`, and later endpoints are not tried.
+- If the path names a value that does not exist, the next matching endpoint is tried.
 - Otherwise Tower looks for the configuration of exactly these values: the latest version, or the version asked for. Configurations of values the user may not see (see [Per-value permissions](#per-value-permissions)) are not found.
 - If there is no such configuration, the next matching endpoint is tried. If none is left, the answer is `404`.
 
@@ -102,7 +102,7 @@ Secret values read this way are not stored in Tower.
 
 The endpoint's template is rendered with [LiquidJS](https://liquidjs.com/). The template sees the effective configuration: `variables`, the list of its variables, each with `name`, `type` and `value`, and a field for each base, such as `Environment`.
 
-When the response type is JSON, double quotes in the values of string and password variables, and in the items of lists, are escaped, so that the values can be written between quotes in the template.
+When the response type is JSON, every value of text is escaped as the inside of a JSON string, double quotes, backslashes and line breaks included: the values of every type except numbers and booleans, and each item of a list. The values can then be written between quotes in the template. If the template cannot be rendered, the answer is `500`, with the reason.
 
 Besides the standard Liquid filters, Tower adds:
 

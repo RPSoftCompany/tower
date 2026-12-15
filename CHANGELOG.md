@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.0.1
+
+### Before you update
+
+- **Audit records are kept indefinitely unless `AUDIT_TTL` is set.** The Docker image no longer sets `AUDIT_TTL=1`, which kept them one day: an installation that relied on it now keeps them, and its expiry index is removed at start. Set `AUDIT_TTL` to the number of days to keep. An `AUDIT_TTL` that is not a positive number of days stops Tower at start; unset, it no longer does.
+- **JSON endpoints escape every value of text.** Values of every type except numbers and booleans are escaped as the inside of a JSON string, backslashes and line breaks included, not only double quotes; text and secrets of Vault, AWS and Azure too. A template that writes a text value without quotes, to insert JSON stored in it, must now parse it instead.
+
+### Changed
+
+- Saving an endpoint whose template cannot be parsed is refused with 400 and the reason; a saved template that cannot be rendered answers `GET /v1` with 500 and the reason. The template editors no longer close braces and quotes as you type.
+- A `GET /v1` path that names a value that does not exist tries the next matching endpoint, as one without a configuration does, instead of answering 404.
+- `TTL` defaults to 86400 seconds and `TOKEN_HEADERS` to none besides `Authorization`, as `backend/.env_template` describes; without them, sign-in tokens had no valid expiry and header authentication failed. Invalid values stop Tower at start.
+
+### Fixed
+
+- Mongoose no longer warns about duplicate indexes at start.
+- The Archive shows dates in your language and time zone, as History does.
+- The help of Hooks names the comment of a saved configuration `comment`, not `description`, also for after Hooks.
+- The comments of `backend/.env_template` describe `HOST`, which listens on `::1` when not set.
+
 ## 4.0.0
 
 ### Before you update

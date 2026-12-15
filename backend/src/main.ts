@@ -19,6 +19,8 @@ import { securityHeaders } from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
 import { loadKeyring, startupErrorOf } from './crypto/startup';
 import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
+import { errorForLog } from './helpers/errorForLog';
+import { auditTtlDays, tokenHeaders, tokenTtl } from './helpers/settings';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -28,6 +30,16 @@ async function bootstrap() {
   const logLevel = process.env.LOG_LEVEL
     ? JSON.parse(process.env.LOG_LEVEL)
     : ['log', 'error'];
+
+  // Invalid settings stop Tower here, not at the first request that reads them
+  try {
+    tokenTtl();
+    tokenHeaders();
+    auditTtlDays();
+  } catch (e) {
+    logger.error((e as Error).message);
+    process.exit(1);
+  }
 
   // Keys first: without them nothing starts (docs/cryptography-4.0.md)
   try {
@@ -140,10 +152,10 @@ async function bootstrap() {
 
 // Last resort, by default an unhandled rejection stops the process
 process.on('unhandledRejection', (reason) => {
-  new Logger('Tower').error('Unhandled rejection', reason);
+  new Logger('Tower').error(`Unhandled rejection: ${errorForLog(reason)}`);
 });
 
 bootstrap().catch((e) => {
-  new Logger('Tower').error(e);
+  new Logger('Tower').error(errorForLog(e));
   process.exit(1);
 });
