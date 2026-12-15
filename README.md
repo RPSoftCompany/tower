@@ -16,7 +16,7 @@ A flexible, secure and customizable configuration server.
 [![Docker image](https://img.shields.io/docker/v/rpsofttower/tower?sort=semver&label=docker)](https://hub.docker.com/r/rpsofttower/tower)
 [![License: GPL v3](https://img.shields.io/github/license/RPSoftCompany/tower)](LICENSE)
 
-[Getting started](#getting-started) · [Documentation](#documentation) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Getting started](#getting-started) · [Documentation](https://rpsoftcompany.github.io/tower/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 </div>
 
@@ -159,18 +159,18 @@ For anything beyond evaluation, secure MongoDB, keep the master key in a secret 
 
 ## Documentation
 
+The documentation website, **<https://rpsoftcompany.github.io/tower/>**, has guides for users, administrators and operators, and the reference. Its sources are in [`docs/`](docs/). Among its pages:
+
+- [Quick start](https://rpsoftcompany.github.io/tower/getting-started/quick-start) and [concepts](https://rpsoftcompany.github.io/tower/introduction/concepts)
+- [Guides and patterns](https://rpsoftcompany.github.io/tower/guides/): designing the hierarchy, promoting, keeping secrets, access per team
+- [Installing Tower](https://rpsoftcompany.github.io/tower/operations/installation), [running it on Kubernetes](https://rpsoftcompany.github.io/tower/kubernetes) and [backups](https://rpsoftcompany.github.io/tower/operations/backups)
+- [Environment settings](https://rpsoftcompany.github.io/tower/reference/environment) and the [HTTP API](https://rpsoftcompany.github.io/tower/reference/api)
+- [Security](https://rpsoftcompany.github.io/tower/security/), [cryptography of Tower 4.0](https://rpsoftcompany.github.io/tower/cryptography-4.0) and [key management with `tower-keys`](https://rpsoftcompany.github.io/tower/tower-keys)
 - [Changelog and notes for updating](CHANGELOG.md)
-- [Settings](backend/.env_template): every environment variable, with its default
-- [Running Tower on Kubernetes](docs/kubernetes.md): health endpoints and an example deployment
-- [Cryptography of Tower 4.0](docs/cryptography-4.0.md): keys, encryption and threat model
-- [Key management with `tower-keys`](docs/tower-keys.md): verification, rotation and recovery
-- [Import and export of variables](docs/import-export-4.0.md)
-- [Security](SECURITY.md): protections, audit log and reporting vulnerabilities
-- API reference: Swagger UI at `/explorer` of a running Tower, enabled in production with `ENABLE_SWAGGER=true`
 
 ## Contributing
 
-Contributions, bug reports and feature proposals are welcome. Please use [GitHub Issues](https://github.com/RPSoftCompany/tower/issues) to report a problem or propose a change before starting larger work.
+Contributions, bug reports and feature proposals are welcome. Please use [GitHub Issues](https://github.com/RPSoftCompany/tower/issues) to report a problem or propose a change before starting larger work. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Tower from the source and test a change.
 
 ## Reporting a vulnerability
 
