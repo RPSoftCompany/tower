@@ -27,7 +27,7 @@ Hooks of an event are called one after another, in the order of the list.
 
 ## The request body
 
-The template sees the data of the event: the value of each base, such as <span v-pre>`{{ Environment }}`</span>, the `variables`, and for after events, `version`, `effectiveDate` and `createdBy`. For example, a message for a chat channel:
+The template sees the data of the event: the value of each base, such as <span v-pre>`{{ Environment }}`</span>, the `variables`, for configurations the `comment` given when saving, and for after events, `version`, `effectiveDate` and `createdBy`. For example, a message for a chat channel:
 
 ```liquid
 {"text": "{{ Environment }} / {{ Application }}: version {{ version }} saved"}

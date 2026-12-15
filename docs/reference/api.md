@@ -539,7 +539,7 @@ Lists endpoints. `filter` is a JSON filter: see [Filters](filters.md).
 
 ### <span v-pre>POST /restConfigurations</span>
 
-Creates a endpoint. An endpoint has a URL pattern (`url`), a response type (`returnType`: `json`, `xml` or `plain text`), a Liquid template and a `sequenceNumber`, the order in which requests are matched: see [Endpoints and templates](../administration/endpoints-and-templates.md).
+Creates an endpoint. An endpoint has a URL pattern (`url`), a response type (`returnType`: `json`, `xml` or `plain text`), a Liquid template and a `sequenceNumber`, the order in which requests are matched. A template that cannot be parsed is refused with 400, here and in changes. See [Endpoints and templates](../administration/endpoints-and-templates.md).
 
 **Roles:** `admin`
 
@@ -573,7 +573,7 @@ One endpoint, by its id.
 
 ### <span v-pre>PUT /restConfigurations/{id}</span>
 
-Replaces a endpoint.
+Replaces an endpoint.
 
 **Roles:** `admin`
 
@@ -585,7 +585,7 @@ Replaces a endpoint.
 
 ### <span v-pre>PATCH /restConfigurations/{id}</span>
 
-Changes the fields given of a endpoint.
+Changes the fields given of an endpoint.
 
 **Roles:** `admin`
 
@@ -597,7 +597,7 @@ Changes the fields given of a endpoint.
 
 ### <span v-pre>DELETE /restConfigurations/{id}</span>
 
-Deletes a endpoint.
+Deletes an endpoint.
 
 **Roles:** `admin`
 
@@ -607,7 +607,7 @@ Deletes a endpoint.
 
 ### <span v-pre>GET /restConfigurations/{id}/exists</span>
 
-`{ "exists": true }` when a endpoint with this id exists, otherwise `false`.
+`{ "exists": true }` when an endpoint with this id exists, otherwise `false`.
 
 **Roles:** `admin`
 

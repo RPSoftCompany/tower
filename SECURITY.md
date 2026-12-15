@@ -72,8 +72,10 @@ These are deliberate, not defects:
   Tower before 3.7, and values that appeared in error messages before 4.0,
   may have been readable through the audit API of those versions, and stay in
   their databases and backups. Review them and rotate those that matter.
-- **Server logs.** Failed requests are logged by the server with their full
-  error, which may repeat request values. Protect the logs like the database.
+- **Server logs.** Failed requests are logged by the server with the message
+  of their error. Credentials are removed by the rules of the audit log, which
+  recognize their usual forms only: a message may still repeat other values
+  of the request. Protect the logs like the database.
 
 ### Retention
 

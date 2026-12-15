@@ -4,6 +4,8 @@ import {
   HttpException,
   Inject,
   Injectable,
+  InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -53,6 +55,8 @@ export const copyOfConfiguration = (configuration: any): Configuration => {
     })),
   };
 };
+
+const renderLogger = new Logger('Templates');
 
 @Injectable()
 export class V1Service {
@@ -185,12 +189,26 @@ export class V1Service {
       contentType = 'text/xml';
     }
 
-    return {
-      template: await this.renderTemplate(
+    let rendered: string;
+    try {
+      rendered = await this.renderTemplate(
         template.template,
         contentType,
         configuration,
-      ),
+      );
+    } catch (e) {
+      // Saving refuses templates that cannot be parsed, but older ones, or
+      // errors while rendering, still say why: the first line of Liquid's
+      // message names the place in the template, not values
+      const reason = `${(e as Error)?.message}`.split('\n')[0];
+      renderLogger.warn(`A template cannot be rendered: ${reason}`);
+      throw new InternalServerErrorException(
+        `The template of the endpoint cannot be rendered: ${reason}`,
+      );
+    }
+
+    return {
+      template: rendered,
       contentType: contentType,
     };
   }
@@ -302,8 +320,10 @@ export class V1Service {
         $or: findArray,
       });
 
+      // A value that does not exist: the URL is not for this endpoint, but
+      // may be for a later one, as when it has no configuration
       if (count !== findArray.length) {
-        throw new NotFoundException();
+        continue;
       }
 
       let configuration: Configuration;
@@ -368,9 +388,14 @@ export class V1Service {
             return el;
           }
 
+          // Every value of text, as the inside of a JSON string: quotes,
+          // backslashes and line breaks included. Numbers and booleans are
+          // not text, and lists are escaped element by element
           if (
-            (el.type === 'string' || el.type === 'password') &&
-            `${el.value}`.includes('"')
+            typeof el.value === 'string' &&
+            el.type !== 'number' &&
+            el.type !== 'boolean' &&
+            el.type !== 'list'
           ) {
             return { ...el, value: JSON.stringify(el.value).slice(1, -1) };
           } else if (el.type === 'list' && Array.isArray(el.value)) {

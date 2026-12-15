@@ -80,11 +80,13 @@
 									Version #{{ config.version ? config.version + 1 : 1 }},
 									created
 									{{
-										config.configuration
-											? config?.configuration[
-													config?.version ? config?.version : 0
-												]?.effectiveDate
-											: Date.now()
+										createdAt(
+											config.configuration
+												? config?.configuration[
+														config?.version ? config?.version : 0
+													]?.effectiveDate
+												: undefined,
+										)
 									}}
 									<template
 										v-if="
@@ -319,6 +321,10 @@ interface CompareTable {
 // Props
 //====================================================
 const props = defineProps<CompareTable>();
+
+// As History shows dates: in the user's language and time zone
+const createdAt = (value?: string | Date) =>
+	new Date(value ?? Date.now()).toLocaleString();
 
 //====================================================
 // Data

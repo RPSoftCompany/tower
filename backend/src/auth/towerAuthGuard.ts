@@ -25,6 +25,7 @@ import { getSessionToken } from './sessionCookie';
 import { saveAudit } from '../helpers/auditHelper';
 import { JwtPayload } from 'jsonwebtoken';
 import { errorForLog, messageForLog } from '../helpers/errorForLog';
+import { tokenHeaders } from '../helpers/settings';
 
 @Injectable({ scope: Scope.REQUEST })
 export class TowerAuthGuard implements CanActivate {
@@ -154,11 +155,7 @@ export class TowerAuthGuard implements CanActivate {
       let user = null;
 
       if (req.headers) {
-        let neededHeaders = JSON.parse(
-          process.env.TOKEN_HEADERS,
-        ) as Array<string>;
-
-        neededHeaders = ['Authorization', ...neededHeaders];
+        const neededHeaders = ['Authorization', ...tokenHeaders()];
 
         for (const header of neededHeaders) {
           const index = req.rawHeaders.findIndex((el) => {

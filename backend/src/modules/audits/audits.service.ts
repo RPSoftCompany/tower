@@ -28,6 +28,7 @@ import {
   sortOf,
 } from './auditQuery';
 import { escapeRegExp } from '../../helpers/regexHelper';
+import { auditTtlDays } from '../../helpers/settings';
 
 /** Who made a request, as far as the record tells */
 export type AuditUser =
@@ -109,10 +110,15 @@ export class AuditsService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when the module initialization is completed.
    */
   async onModuleInit() {
-    this.auditModel.schema.index(
-      { date: 1 },
-      { expires: `${process.env.AUDIT_TTL}d` },
-    );
+    // Without AUDIT_TTL there is no expiry index, and syncIndexes removes the
+    // one an earlier setting created: records are kept indefinitely
+    const days = auditTtlDays();
+    if (days !== undefined) {
+      this.auditModel.schema.index(
+        { date: 1 },
+        { expireAfterSeconds: Math.round(days * 86400) },
+      );
+    }
     await this.auditModel.syncIndexes();
 
     this.logger.debug('Audit ttl check finished');

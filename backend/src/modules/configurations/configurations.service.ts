@@ -79,6 +79,33 @@ import {
   withoutSearchFields,
 } from './variableSearch';
 
+/**
+ * Adds an index to a schema unless it has one on the same keys already:
+ * createIndexes runs at every start and at every change of the bases, and
+ * Mongoose warns about each duplicate definition.
+ */
+export const addIndex = (
+  schema: {
+    indexes(): Array<[any, any]>;
+    index(fields: any, options?: any): any;
+  },
+  fields: Record<string, unknown>,
+  options?: Record<string, unknown>,
+) => {
+  // Mongoose stores 'ascending' as 1 and 'descending' as -1
+  const direction = (value: unknown) =>
+    ({ asc: 1, ascending: 1, desc: -1, descending: -1 })[`${value}`] ?? value;
+  const keyOf = (spec: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(spec).map(([name, value]) => [name, direction(value)]),
+    );
+
+  const key = keyOf(fields);
+  if (!schema.indexes().some(([existing]) => keyOf(existing) === key)) {
+    schema.index(fields, options);
+  }
+};
+
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
   private readonly logger = new Logger(ConfigurationsService.name);
@@ -298,20 +325,21 @@ export class ConfigurationsService implements OnModuleInit {
 
     for (const base of allBases) {
       const index: any = {};
-      index[`__metadata.${base.name}`] = 'ascending';
+      index[`__metadata.${base.name}`] = 1;
       fullIndex[base.name] = 1;
-      this.configurationModel.schema.index(index);
-      this.maxConstantVariable.schema.index(index);
+      addIndex(this.configurationModel.schema, index);
+      addIndex(this.maxConstantVariable.schema, index);
       await this.maxConstantVariable.ensureIndexes(index);
-      this.maxConfiguration.schema.index(index);
+      addIndex(this.maxConfiguration.schema, index);
       await this.maxConfiguration.ensureIndexes(index);
     }
 
     if (allBases.length > 0) {
-      this.configurationModel.schema.index(fullIndex);
+      addIndex(this.configurationModel.schema, fullIndex);
     }
 
-    this.configurationModel.schema.index(
+    addIndex(
+      this.configurationModel.schema,
       {
         __metadata: 1,
         version: 1,

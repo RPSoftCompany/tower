@@ -16,7 +16,7 @@ Each placeholder takes its value from the same place in the request's path. With
 
 Requests are compared with the endpoints in their order: the first endpoint whose pattern matches the path, and that finds a configuration, answers. **Reorder endpoints** changes the order: drag the handles, or use the arrows, then **Finish reordering** and save. Put the most specific patterns first.
 
-A path naming a value that does not exist is answered with 404 by the first endpoint that matches it; the endpoints after it are not tried.
+A path naming a value that does not exist is not for that endpoint either: the next one is tried, and the answer is 404 only when none is left.
 
 ## The template
 
@@ -45,10 +45,10 @@ A new endpoint starts with a template that writes every variable as a JSON prope
 }
 ```
 
-Write and paste templates whole: the editor adds the closing brace when you type an opening one, which can leave a template that cannot be read.
+A template that cannot be read, such as one with a tag that is not closed, is refused when you save, with the reason and its place in the template.
 
 ::: warning Escaping
-For JSON, Tower escapes double quotes in string, password and list values; it escapes nothing else, such as line breaks or backslashes. For XML and plain text, values are written exactly as stored. Check that the answer stays valid for values your configurations can hold.
+For JSON, Tower escapes every value of text as the inside of a JSON string: double quotes, backslashes and line breaks included, for every type except numbers and booleans, and for each item of a list. Write such values between quotes, as the template above does. For XML and plain text, values are written exactly as stored: check that the answer stays valid for values your configurations can hold.
 :::
 
 ## Checking an endpoint
@@ -66,6 +66,6 @@ curl -fsS -H "Authorization: Bearer $TOWER_TOKEN" \
 | 401 / 403 | Token missing, expired or blocked; or without View configurations |
 | 404 | No endpoint matches; a value does not exist; or no configuration at the path that the user may see |
 | 400 | `version` is not a number, or a secret is outside the allowed paths |
-| 500 | The template cannot be rendered |
+| 500 | The template cannot be rendered: the answer says why |
 
 Deleting an endpoint changes nothing in configurations: requests to its paths are no longer answered by it.

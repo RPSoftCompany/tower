@@ -55,13 +55,13 @@ Tower is configured with environment variables. These matter for every installat
 | `TRUST_PROXY` | not set | Set it when Tower is behind a reverse proxy, so that Tower sees the addresses of the clients: the number of proxies, or their addresses. |
 | `SSL_KEY_PATH`, `SSL_CERT_PATH` | not set | Files of a private key and certificate, to serve HTTPS directly. |
 | `TTL` | `86400` | How long, in seconds, the access tokens of signed-in users are valid. Tokens of technical users do not expire. |
-| `AUDIT_TTL` | `1` in the Docker image | How many days audit records are kept. |
+| `AUDIT_TTL` | Not set: kept indefinitely | How many days audit records are kept. |
 | `LOG_LEVEL` | `["log","error"]` | What Tower writes to its log: any of `log`, `error`, `warn`, `debug`, `verbose`. |
 
 `backend/.env_template` in the repository lists every setting, with a description. The Docker image contains this file as its `.env`, so its values are the defaults; variables of the container take precedence.
 
-::: warning Audit retention
-The Docker image keeps audit records for **one day**, because its `.env` sets `AUDIT_TTL=1`. Set `AUDIT_TTL` to the number of days your organization must keep them.
+::: tip Audit retention
+Audit records are kept indefinitely. Set `AUDIT_TTL` to the number of days your organization must keep them, if it limits them.
 :::
 
 ## The master key

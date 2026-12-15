@@ -27,10 +27,10 @@ Times are shown in your time zone, which the page names.
 
 ## How long records are kept
 
-`AUDIT_TTL` sets the number of days records are kept; without it, they are kept indefinitely. Records are deleted by MongoDB once they are older.
+Records are kept indefinitely, unless `AUDIT_TTL` sets a number of days: MongoDB then deletes records once they are older. Removing `AUDIT_TTL` later stops the deletion; setting it deletes the records already older.
 
-::: warning The Docker image keeps one day
-The Docker image sets `AUDIT_TTL=1`: records are kept one day unless you set a longer time. See [Installing Tower](../operations/installation.md).
+::: warning Updating from Tower 4.0.0
+The Docker image of Tower 4.0.0 sets `AUDIT_TTL=1`: records are kept one day. From 4.0.1 it sets nothing, and records are kept: set `AUDIT_TTL` if your organization requires a limit. See the [changelog](https://github.com/RPSoftCompany/tower/blob/master/CHANGELOG.md#401).
 :::
 
 Records of deliveries are separate, and kept `EXECUTION_TTL` days, 30 by default: see [Deliveries](../user-guide/deliveries.md).

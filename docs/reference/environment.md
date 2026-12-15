@@ -13,7 +13,7 @@ For each setting: its value in the template, so in the Docker image, and what To
 | Setting | In the template | When not set |
 |---|---|---|
 | `PORT`<br>Tower port. Port on which tower will be exposed | `3000` | `3000` |
-| `HOST`<br>Tower host. Host on which tower will be exposed | `0.0.0.0` | `::1`: only this computer. The template, so the Docker image, sets `0.0.0.0`: every network interface. |
+| `HOST`<br>Tower host. Host on which tower will be exposed. 0.0.0.0 listens on every network interface, which a container needs | `0.0.0.0` | `::1`: only this computer. The template, so the Docker image, sets `0.0.0.0`: every network interface. |
 | `SSL_KEY_PATH`<br>SSL key path path to the ssl key | Not set | HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`. |
 | `SSL_CERT_PATH`<br>SSL cert path path to the ssl certificate | Not set | HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`. |
 | `TRUST_PROXY`<br>Trust proxy. Set it if Tower is behind a reverse proxy, otherwise all clients have the IP address of the proxy. Number of proxies in front of Tower or their IP addresses, see https://expressjs.com/en/guide/behind-proxies.html | Not set | No proxy is trusted. A number of proxies, `true`, or addresses. |
@@ -35,8 +35,8 @@ For each setting: its value in the template, so in the Docker image, and what To
 
 | Setting | In the template | When not set |
 |---|---|---|
-| `TTL`<br>Time to live. Number of seconds all access tokens are valid | `86400` | **Keep it set**: there is no default, and tokens of users would have no valid expiry. Tokens of technical users never expire. |
-| `TOKEN_HEADERS`<br>Token headers array. Array of HTTP headers, where Tower will search for authorization tokens | `["Authorization"]` | **Keep it set**: without it, authentication by header fails, `Authorization` included. `Authorization` is always read, besides the headers listed. |
+| `TTL`<br>Time to live. Number of seconds all access tokens are valid | `86400` | `86400`, one day. Tokens of technical users never expire. Tower does not start if it is not a whole number of seconds. |
+| `TOKEN_HEADERS`<br>Token headers array. Array of HTTP headers, where Tower will search for authorization tokens, besides Authorization, which it always searches | `["Authorization"]` | Only `Authorization`, which is always read, besides the headers listed. Tower does not start if it is not a JSON array of names. |
 | `ALLOW_QUERY_TOKEN`<br>Allow tokens in URLs (?access_token=...). They are often saved in logs | `false` | `false` |
 
 ## Failed sign-ins
@@ -52,7 +52,7 @@ For each setting: its value in the template, so in the Docker image, and what To
 
 | Setting | In the template | When not set |
 |---|---|---|
-| `AUDIT_TTL`<br>Audit time to live. Indicates the number of days Tower will store audit data. If not set, audit data is kept indefinitely | `1` | **Keep it set**: the template's comment says records are then kept indefinitely, which is not verified. The Docker image sets `1`, one day. |
+| `AUDIT_TTL`<br>Audit time to live. Indicates the number of days Tower will store audit data. If not set, audit data is kept indefinitely | Not set | Records are kept indefinitely. Removing it from an installation also removes the expiry of the records kept. Tower does not start if it is not a positive number. |
 | `EXECUTION_TTL`<br>Delivery records time to live. Indicates the number of days Tower keeps records of deliveries of configurations to SCP and Kubernetes | `30` | `30` days |
 
 ## Hooks

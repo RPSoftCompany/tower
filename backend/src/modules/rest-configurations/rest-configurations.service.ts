@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { CreateRestConfigurationDto } from './dto/create-rest-configuration.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
@@ -11,6 +11,15 @@ import { Statement } from '../../helpers/clauses';
 import { Member } from '../members/member.schema';
 import { filterTranslator } from '../../helpers/filterTranslator';
 import { FullUpdateRestConfigurationDto } from './dto/full-update-rest-configuration.dto';
+import { templateProblem } from '../../helpers/templates';
+
+// An endpoint is saved only with a template that can be rendered
+const assertTemplate = (template: unknown) => {
+  const problem = templateProblem(template);
+  if (problem) {
+    throw new BadRequestException(`The template cannot be parsed: ${problem}`);
+  }
+};
 
 @Injectable()
 export class RestConfigurationsService {
@@ -26,6 +35,7 @@ export class RestConfigurationsService {
    * @return {Promise<Object>} A promise that resolves to the newly created rest configuration object.
    */
   create(createRestConfigurationDto: CreateRestConfigurationDto) {
+    assertTemplate(createRestConfigurationDto.template);
     return this.restConfigurationModel.create(createRestConfigurationDto);
   }
 
@@ -70,6 +80,10 @@ export class RestConfigurationsService {
     id: string,
     partialUpdateRestConfigurationDto: PartialUpdateRestConfigurationDto,
   ) {
+    if (partialUpdateRestConfigurationDto.template !== undefined) {
+      assertTemplate(partialUpdateRestConfigurationDto.template);
+    }
+
     const existingMember = await this.restConfigurationModel.findById(id);
     if (existingMember) {
       for (const key in partialUpdateRestConfigurationDto) {
@@ -95,6 +109,7 @@ export class RestConfigurationsService {
     id: string,
     fullUpdateRestConfigurationDto: FullUpdateRestConfigurationDto,
   ) {
+    assertTemplate(fullUpdateRestConfigurationDto.template);
     return this.restConfigurationModel.findByIdAndUpdate(
       id,
       fullUpdateRestConfigurationDto,

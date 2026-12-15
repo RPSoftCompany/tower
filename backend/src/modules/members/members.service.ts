@@ -33,6 +33,7 @@ import { Connection } from '../connections/connections.schema';
 import { ConnectionsModule } from '../connections/connections.module';
 import process from 'process';
 import { errorForLog, messageForLog } from '../../helpers/errorForLog';
+import { tokenTtl } from '../../helpers/settings';
 
 const INVALID_PASSWORD =
   'The password must be at most 1024 bytes of valid text';
@@ -590,12 +591,12 @@ export class MembersService implements OnModuleInit {
       }
 
       const token = await this.accessTokenService.createAccessToken(
-        +process.env.TTL,
+        tokenTtl(),
         member.id,
       );
 
       const output: any = {
-        ttl: +process.env.TTL,
+        ttl: tokenTtl(),
         userId: member.id,
         id: token,
       };
