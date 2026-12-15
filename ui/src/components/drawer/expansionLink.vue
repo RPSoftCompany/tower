@@ -26,7 +26,7 @@
 		@click="opened = !opened"
 	>
 		<q-icon :name="icon" size="1.125rem" />
-		<div class="tw:hidden tw:lg:block tw:grow">{{ label }}</div>
+		<div class="tw:hidden tw:xl:block tw:grow">{{ label }}</div>
 		<q-icon
 			:class="{ 'rotate-90': opened }"
 			class="tw:transition-transform tw:duration-150 tw:text-secondary"

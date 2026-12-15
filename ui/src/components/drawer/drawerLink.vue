@@ -29,7 +29,7 @@
 			{{ title }}
 		</q-tooltip>
 		<q-icon v-if="icon" :name="icon" size="1.125rem" />
-		<div class="tw:hidden tw:lg:block tw:truncate">{{ title }}</div>
+		<div class="tw:hidden tw:xl:block tw:truncate">{{ title }}</div>
 	</q-item>
 </template>
 
@@ -65,6 +65,6 @@ const props = withDefaults(defineProps<LinkProps>(), {
  */
 const active = computed(() => props.checkRegEx.test(route.path));
 
-// The same width as in the classes of Tailwind (lg)
-const collapsed = computed(() => $q.screen.width < 1024);
+// The same width as in the classes of Tailwind (xl)
+const collapsed = computed(() => $q.screen.width < 1280);
 </script>

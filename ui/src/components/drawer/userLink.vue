@@ -53,7 +53,7 @@
 			</q-list>
 		</q-menu>
 		<q-icon name="sym_o_account_circle" size="1.125rem" />
-		<div class="tw:hidden tw:lg:block tw:grow tw:truncate">
+		<div class="tw:hidden tw:xl:block tw:grow tw:truncate">
 			{{ userSt.name }}
 		</div>
 		<q-icon class="tw:text-secondary" name="sym_o_chevron_right" size="1rem" />

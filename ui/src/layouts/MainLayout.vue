@@ -19,13 +19,13 @@
 <template>
 	<q-layout class="tw:flex tw:flex-row tw:h-full" view="hHh lpR fFf">
 		<aside
-			class="tw:w-16 tw:lg:w-60 tw:flex-none tw:h-screen tw:flex tw:flex-col tw:bg-sidebar tw:border-r tw:border-line"
+			class="tw:w-16 tw:xl:w-60 tw:flex-none tw:h-screen tw:flex tw:flex-col tw:bg-sidebar tw:border-r tw:border-line"
 		>
 			<div
-				class="tw:flex tw:items-center tw:justify-center tw:lg:justify-start tw:gap-3 tw:px-3 tw:lg:px-5 tw:pt-5 tw:pb-6"
+				class="tw:flex tw:items-center tw:justify-center tw:xl:justify-start tw:gap-3 tw:px-3 tw:xl:px-5 tw:pt-5 tw:pb-6"
 			>
 				<tower-logo class="tw:size-8 tw:flex-none" />
-				<div class="tw:hidden tw:lg:block tw:leading-tight">
+				<div class="tw:hidden tw:xl:block tw:leading-tight">
 					<div class="tw:text-sm tw:font-semibold">Tower</div>
 					<div class="tw:text-xs tw:text-secondary">Configuration server</div>
 				</div>
@@ -67,7 +67,7 @@
 		</aside>
 
 		<q-page-container
-			class="tw:flex-1 tw:min-w-0 tw:h-screen tw:bg-app tw:py-6 tw:px-4 tw:lg:px-8 tw:flex tw:flex-col"
+			class="tw:flex-1 tw:min-w-0 tw:h-screen tw:bg-app tw:py-6 tw:px-4 tw:xl:px-8 tw:flex tw:flex-col"
 		>
 			<router-view v-slot="{ Component }">
 				<transition

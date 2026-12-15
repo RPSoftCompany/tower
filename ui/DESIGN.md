@@ -115,7 +115,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   pre-login pages); table rows 36 px; navigation items 34 px.
 - Radii: 3 px labels, 6 px buttons and inputs, 8 px menus, 10 px the save bar,
   12 px dialogs.
-- Sidebar: 240 px wide from 1024 px up; icons only (with tooltips) below.
+- Sidebar: 240 px wide from 1280 px up; icons only (with tooltips) below.
 
 ## Components
 
@@ -669,7 +669,8 @@ state "No configurations selected".
   2 px underline). A category with several sections lists them in
   `components/settings/settingsContextNav.vue`, a 12 rem vertical list with
   icons and `aria-current="page"`. A category with one section (Audit) has no
-  list. Under 900 px the list wraps into a row above the content.
+  list. Under 1440 px it is a row above the content, so that a list and its
+  details keep their width next to each other.
 - **Master-detail** (Users, Groups): `.tower-master-detail` with a 22 rem
   `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
   search, `.tower-entity-item` rows with icon, name, type and a status label)
