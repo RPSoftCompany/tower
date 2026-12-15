@@ -42,7 +42,7 @@ A **configuration** is the list of variables of one path. Each variable has a na
 | Boolean | `true` or `false` |
 | List | A list of texts |
 | Password | Text kept encrypted, and returned only on request (see [Passwords](#passwords-and-secrets)) |
-| Vault, AWS SM, Azure Key Vault | The name of a secret kept in another system, read when the configuration is served |
+| Vault, AWS, Azure | The name of a secret kept in another system, read when the configuration is served |
 
 ### Versions
 
@@ -101,7 +101,7 @@ Endpoints are tried in their order, and the first one whose pattern matches, and
 There are two ways to keep a secret value in a configuration:
 
 - A **Password** variable keeps the value in Tower, encrypted. Reads of configurations in the interface and the API do not return it; a user who can see the configuration can reveal it, and each reveal is recorded. Endpoints write the value, because the application needs it.
-- A **Vault**, **AWS SM** or **Azure Key Vault** variable keeps only the name of a secret stored in that system. Tower reads the secret each time it serves the configuration, through a connection set up under **Settings**. The value is not stored in Tower.
+- A **Vault**, **AWS** or **Azure** variable keeps only the name of a secret stored in that system. Tower reads the secret each time it serves the configuration, through a connection set up under **Settings**. The value is not stored in Tower.
 
 ## Delivery
 

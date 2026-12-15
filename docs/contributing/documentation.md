@@ -19,6 +19,8 @@ npx yarn@1.22.22 install --frozen-lockfile
 | Check internal links and anchors of the built site | `npm run check-links` |
 | Also check links to other sites | `npm run check-links:external` |
 | Run and check the examples | `npm run verify-examples` |
+| Write the environment settings page | `npm run env-reference` |
+| Write the HTTP API page | `npm run api-reference` |
 
 From the main directory, `npm run docs:build` builds the site and checks its links, `npm run docs:screenshots` takes the screenshots, and `npm run docs:tutorials` follows the tutorials in a browser.
 
@@ -33,6 +35,22 @@ The site is served at `/tower/`. To build it for another address, such as a doma
 - Use the terms of the interface, and say once what the API calls them when it differs.
 - Describe only what Tower does today, checked in the code.
 - Draw diagrams in [Mermaid](https://mermaid.js.org/), in a `mermaid` code block, and say in the text that follows what the diagram shows, for readers who cannot see it.
+
+## Generated reference pages
+
+Two pages of the reference are written by scripts: change their sources, not the pages.
+
+| Page | Sources | Script |
+|---|---|---|
+| `reference/environment.md` | `backend/.env_template`, and `scripts/env-notes.json`: what each setting does when it is not set, verified in the code | `npm run env-reference` |
+| `reference/api.md` | `reference/openapi.json`, exported from the backend, and `scripts/api-notes.json`: a reviewed text for each operation | `npm run api-reference` |
+
+When the backend changes:
+
+- **A setting is added or removed:** change `.env_template`, add or remove it in `env-notes.json`, with its group and what happens when it is not set, and run `npm run env-reference`.
+- **An operation is added, removed or changed:** run `npm run build` in `backend/`, then `npm run api-reference -- --export` and `npm run api-reference` in `docs/`. Review the changes of `openapi.json`, and write the text of each new operation in `api-notes.json`; `true` uses the backend's own description, once reviewed.
+
+The continuous integration fails when they drift apart: `env-reference -- --check` when the backend reads a setting the page does not list, or lists one it no longer reads; `api-reference -- --check-export`, in the backend's job, when `openapi.json` differs from the backend; `api-reference -- --check` when an operation has no text, or a page is out of date.
 
 ## Screenshots
 

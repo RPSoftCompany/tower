@@ -4,7 +4,7 @@ Applications need secrets: database passwords, API keys, certificates. Tower can
 
 ## Choosing
 
-| | Password variable | Vault, AWS SM or Azure Key Vault |
+| | Password variable | Vault, AWS or Azure variable |
 |---|---|---|
 | Where the value is | Tower's database, encrypted | The secret store; Tower keeps the reference |
 | Who can read it in Tower | Users who can view the configuration, with **Show value**, recorded in the audit log | Nobody: Tower shows the reference |

@@ -10,7 +10,9 @@
     "preview": "vitepress preview",
     "check-links": "node scripts/check-links.mjs",
     "check-links:external": "node scripts/check-links.mjs --external",
-    "verify-examples": "bash scripts/verify-examples.sh"
+    "verify-examples": "bash scripts/verify-examples.sh",
+    "env-reference": "node scripts/env-reference.mjs",
+    "api-reference": "node scripts/api-reference.mjs"
   },
   "devDependencies": {
     "mermaid": "11.17.2",

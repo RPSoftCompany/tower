@@ -50,9 +50,13 @@ features:
     link: /operations/installation
     linkText: Run Tower on Kubernetes
   - title: Security
-    details: How Tower encrypts stored secrets, hashes passwords and manages its keys.
-    link: /cryptography-4.0
-    linkText: Read the cryptographic architecture
+    details: The security policy, a checklist for installations, and how Tower encrypts stored secrets and manages its keys.
+    link: /security/
+    linkText: Secure an installation
+  - title: Reference
+    details: Environment settings, the HTTP API, roles, variable types, filters and files of variables.
+    link: /reference/environment
+    linkText: Read the reference
 ---
 
 ::: warning Tower 4.0 needs a new database

@@ -1,6 +1,6 @@
 # Azure Key Vault
 
-Configurations can hold **Azure Key Vault** variables: references to secrets of an Azure Key Vault. Tower reads the secret each time the configuration is read or delivered; the value is never stored in Tower.
+Configurations can hold **Azure** variables: references to secrets of an Azure Key Vault. Tower reads the secret each time the configuration is read or delivered; the value is never stored in Tower.
 
 ## Before you start
 
@@ -20,7 +20,7 @@ A connection without rules is not used.
 
 ## The variables
 
-An Azure Key Vault variable has the name of the secret, such as `billing-db-password`. Tower reads its current version.
+An **Azure** variable has the name of the secret, such as `billing-db-password`. Tower reads its current version.
 
 ## Permissions
 
@@ -32,7 +32,7 @@ Give the application only reading secrets, on this Key Vault:
 ## How it behaves
 
 - Tower uses the first connection, in the list's order, with a rule that matches the configuration, and does not try the others.
-- Azure Key Vault variables are read at the same time, after Vault variables.
+- **Azure** variables are read at the same time, after Vault variables.
 
 ## When it fails
 

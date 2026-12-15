@@ -42,7 +42,7 @@ path "secret/data/prod/*" {
 ## How it behaves
 
 - With per-base-value tokens, Tower tries the tokens of the configuration's values one after another, and uses the first that returns the value.
-- Vault variables are read one after another, before AWS Secrets Manager and Azure Key Vault variables.
+- Vault variables are read one after another, before **AWS** and **Azure** variables.
 
 ## When it fails
 

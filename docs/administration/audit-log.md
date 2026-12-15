@@ -8,7 +8,7 @@ Each event holds the time, the user, the HTTP method and path, the query and bod
 
 Before a record is saved, Tower removes what must not be kept, and again whenever it is read:
 
-- the values of password, AWS SM and Azure Key Vault variables;
+- the values of **Password**, **AWS** and **Azure** variables;
 - fields whose name says they hold a credential, such as `password`, `token`, `secret` or `authorization`, the headers of Hooks, and the texts searched with Find variable;
 - text that looks like a token or a key.
 

@@ -1,0 +1,128 @@
+{
+  "_comment": "What each setting does when it is not set, and other behaviour verified in backend/src. env-reference.mjs adds it to the settings of backend/.env_template. A key must name a setting of the template, or be listed in extra.",
+  "groups": [
+    {
+      "title": "Server",
+      "names": [
+        "PORT",
+        "HOST",
+        "SSL_KEY_PATH",
+        "SSL_CERT_PATH",
+        "TRUST_PROXY",
+        "CORS",
+        "ENABLE_SWAGGER",
+        "LOG_LEVEL",
+        "NODE_ENV"
+      ]
+    },
+    {
+      "title": "Database and keys",
+      "names": [
+        "DATABASE_URL",
+        "TOWER_MASTER_KEY",
+        "ADMIN_PASSWORD",
+        "SECRET"
+      ]
+    },
+    {
+      "title": "Tokens",
+      "names": [
+        "TTL",
+        "TOKEN_HEADERS",
+        "ALLOW_QUERY_TOKEN"
+      ]
+    },
+    {
+      "title": "Failed sign-ins",
+      "names": [
+        "BLOCK_USER_AFTER_INVALID_PASS",
+        "BLOCK_USER_AFTER_INVALID_PASS_ATTEMPTS_COUNT",
+        "BLOCK_USER_AFTER_INVALID_PASS_TIMEOUT_SECONDS",
+        "LOGIN_FAILURES_LIMIT"
+      ]
+    },
+    {
+      "title": "Records",
+      "names": [
+        "AUDIT_TTL",
+        "EXECUTION_TTL"
+      ]
+    },
+    {
+      "title": "Hooks",
+      "names": [
+        "HOOKS_ALLOWED_HOSTS",
+        "HOOKS_ALLOW_LINK_LOCAL"
+      ]
+    },
+    {
+      "title": "Single sign-on",
+      "names": [
+        "OIDC_ISSUER_BASE_URL",
+        "OIDC_CLIENT_ID",
+        "OIDC_SECRET_PRIVATE_KEY",
+        "OIDC_SECRET",
+        "OIDC_CALLBACK_HOST",
+        "OIDC_CALLBACK_HOST_OVERWRITE",
+        "OIDC_USERNAME_SOURCE_FIELD",
+        "SSO_GOOGLE_CLIENT_ID",
+        "SSO_GOOGLE_CLIENT_SECRET",
+        "SSO_GOOGLE_ALLOWED_DOMAINS",
+        "SSO_GITHUB_CLIENT_ID",
+        "SSO_GITHUB_CLIENT_SECRET",
+        "SSO_GITHUB_ALLOWED_ORGANIZATIONS"
+      ]
+    },
+    {
+      "title": "Set by the environment",
+      "names": [
+        "HOSTNAME"
+      ]
+    }
+  ],
+  "extra": {
+    "NODE_ENV": "Not in the template. `production` serves the web interface from `client/` and hides `/explorer` unless `ENABLE_SWAGGER` is `true`; `development` turns on CORS for the interface's development server. The Docker image sets `production`.",
+    "SECRET": "Not in the template. The setting of Tower 3.x: Tower 4.0 ignores it, warns at start, and removes it from its environment.",
+    "HOSTNAME": "Not in the template. Set by the operating system or the container: recorded with the instances that use the keys, to tell them apart."
+  },
+  "unset": {
+    "DATABASE_URL": "**Required.** Tower does not start. MongoDB must be a replica set.",
+    "PORT": "`3000`",
+    "HOST": "`::1`: only this computer. The template, so the Docker image, sets `0.0.0.0`: every network interface.",
+    "LOG_LEVEL": "`[\"log\",\"error\"]`",
+    "TOWER_MASTER_KEY": "**Required.** Tower does not start. Exactly 32 bytes in standard Base64: 44 characters, ending with `=`.",
+    "TTL": "**Keep it set**: there is no default, and tokens of users would have no valid expiry. Tokens of technical users never expire.",
+    "AUDIT_TTL": "**Keep it set**: the template's comment says records are then kept indefinitely, which is not verified. The Docker image sets `1`, one day.",
+    "EXECUTION_TTL": "`30` days",
+    "TOKEN_HEADERS": "**Keep it set**: without it, authentication by header fails, `Authorization` included. `Authorization` is always read, besides the headers listed.",
+    "BLOCK_USER_AFTER_INVALID_PASS": "`true`: on. Only `true` turns it on.",
+    "BLOCK_USER_AFTER_INVALID_PASS_ATTEMPTS_COUNT": "`3`",
+    "BLOCK_USER_AFTER_INVALID_PASS_TIMEOUT_SECONDS": "`900`",
+    "LOGIN_FAILURES_LIMIT": "`50`. `0` turns the limit off.",
+    "TRUST_PROXY": "No proxy is trusted. A number of proxies, `true`, or addresses.",
+    "ADMIN_PASSWORD": "A random password, written once to the log. Used only when the database is new.",
+    "ALLOW_QUERY_TOKEN": "`false`",
+    "ENABLE_SWAGGER": "`false`. `/explorer` is also available whenever `NODE_ENV` is not `production`.",
+    "HOOKS_ALLOWED_HOSTS": "Any host",
+    "HOOKS_ALLOW_LINK_LOCAL": "`false`",
+    "SSL_KEY_PATH": "HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`.",
+    "SSL_CERT_PATH": "HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`.",
+    "CORS": "Off, unless `NODE_ENV` is `development`. Only `true` turns it on.",
+    "OIDC_SECRET_PRIVATE_KEY": "OpenID Connect is off. The client secret (signing HS256), or a PEM public key or the path of one (RS256).",
+    "OIDC_SECRET": "OpenID Connect is off.",
+    "OIDC_ISSUER_BASE_URL": "OpenID Connect is off.",
+    "OIDC_CLIENT_ID": "OpenID Connect is off.",
+    "OIDC_CALLBACK_HOST": "Single sign-on is off, unless `OIDC_CALLBACK_HOST_OVERWRITE` is set. `https` is used when `SSL_KEY_PATH` and `SSL_CERT_PATH` are set.",
+    "OIDC_CALLBACK_HOST_OVERWRITE": "The URL is made from `OIDC_CALLBACK_HOST`.",
+    "OIDC_USERNAME_SOURCE_FIELD": "**Required for OpenID Connect**: signing in fails with `SSO username is missing`. With `email`, unverified addresses are refused.",
+    "SSO_GOOGLE_CLIENT_ID": "Signing in with Google is off.",
+    "SSO_GOOGLE_CLIENT_SECRET": "Signing in with Google is off.",
+    "SSO_GOOGLE_ALLOWED_DOMAINS": "Signing in with Google is off.",
+    "SSO_GITHUB_CLIENT_ID": "Signing in with GitHub is off.",
+    "SSO_GITHUB_CLIENT_SECRET": "Signing in with GitHub is off.",
+    "SSO_GITHUB_ALLOWED_ORGANIZATIONS": "Signing in with GitHub is off.",
+    "NODE_ENV": "`/explorer` is available, and the web interface is not served.",
+    "SECRET": "Nothing",
+    "HOSTNAME": "Recorded empty"
+  }
+}

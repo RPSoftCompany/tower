@@ -35,7 +35,7 @@ The template sees the data of the event: the value of each base, such as <span v
 
 <span v-pre>`{{ variables | json }}`</span> writes the variables as JSON.
 
-Variables of type password, Vault, AWS SM and Azure Key Vault are left out of the data, unless the Hook has **All variables**: passwords are then sent decrypted, and the others as the reference they hold. After saving a configuration, the variables include the constant variables that apply; secrets of Vault, AWS and Azure are never read for Hooks.
+Variables of type **Password**, **Vault**, **AWS** and **Azure** are left out of the data, unless the Hook has **All variables**: passwords are then sent decrypted, and the others as the reference they hold. After saving a configuration, the variables include the constant variables that apply; secrets of Vault, AWS and Azure are never read for Hooks.
 
 ## How it behaves
 

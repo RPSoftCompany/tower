@@ -17,8 +17,8 @@ Each variable has a name, a type and a value:
 | List | Several texts; add an item, or remove one with its button |
 | Password | Text kept encrypted; see [Passwords and secrets](passwords-and-secrets.md) |
 | Vault | The path of a secret in HashiCorp Vault |
-| AWS SM | The name of a secret in AWS Secrets Manager, and the key of the value in it |
-| Azure Key Vault | The name of a secret in Azure Key Vault |
+| AWS | The name of a secret in AWS Secrets Manager, and the key of the value in it |
+| Azure | The name of a secret in Azure Key Vault |
 
 The variables also include the **constant variables** that apply to the path, marked **Constant** or **Forced constant**, with the level they come from, such as `Environment: PROD`. A forced constant cannot be changed in the configuration; it shows a lock. See [Constant variables](constant-variables.md).
 

@@ -47,6 +47,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Check the API reference of the documentation against the backend
+        run: node ../docs/scripts/api-reference.mjs --check-export
       - name: Generate a master key
         # New for every run, never stored or shown
         run: echo "TOWER_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"

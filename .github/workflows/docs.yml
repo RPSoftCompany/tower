@@ -10,6 +10,8 @@ on:
       - master
     paths:
       - docs/**
+      - backend/.env_template
+      - backend/src/**
       - README.md
       - ui/public/**
       - package.json
@@ -19,6 +21,8 @@ on:
       - master
     paths:
       - docs/**
+      - backend/.env_template
+      - backend/src/**
       - README.md
       - ui/public/**
       - package.json
@@ -61,6 +65,10 @@ jobs:
         env:
           TOWER_DOCS_RELEASED: ${{ steps.version.outputs.released }}
         run: npm run build
+      - name: Check the environment settings against the backend
+        run: npm run env-reference -- --check
+      - name: Check that the API reference is complete and up to date
+        run: npm run api-reference -- --check
       - name: Check internal links and anchors
         run: npm run check-links
       - name: Check links to other sites

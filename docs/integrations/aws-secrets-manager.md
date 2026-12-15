@@ -1,6 +1,6 @@
 # AWS Secrets Manager
 
-Configurations can hold **AWS SM** variables: references to values of secrets in AWS Secrets Manager. Tower reads the secret each time the configuration is read or delivered; the value is never stored in Tower.
+Configurations can hold **AWS** variables: references to values of secrets in AWS Secrets Manager. Tower reads the secret each time the configuration is read or delivered; the value is never stored in Tower.
 
 ## Before you start
 
@@ -24,7 +24,7 @@ A connection without rules is not used.
 
 ## The variables
 
-An AWS SM variable has the name or ARN of the secret, such as `prod/billing/db`, and in **key**, the key of the JSON to use, such as `password`.
+An **AWS** variable has the name or ARN of the secret, such as `prod/billing/db`, and in **key**, the key of the JSON to use, such as `password`.
 
 ## Permissions
 
@@ -48,7 +48,7 @@ Secrets encrypted with a customer managed KMS key also need `kms:Decrypt` on tha
 ## How it behaves
 
 - Tower uses the first connection, in the list's order, with a rule that matches the configuration, and does not try the others.
-- AWS SM variables are read at the same time, with the version `AWSCURRENT`.
+- **AWS** variables are read at the same time, with the version `AWSCURRENT`.
 
 ## When it fails
 

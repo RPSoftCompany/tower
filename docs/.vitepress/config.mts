@@ -1,4 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
 import { withMermaid } from 'vitepress-plugin-mermaid';
@@ -42,6 +43,24 @@ const config = defineConfig({
   ],
   markdown: {
     theme: { light: 'github-light', dark: 'github-dark' },
+    config: (md) => {
+      // Documents of the repository's root, such as SECURITY.md, are included
+      // in pages as they are: their links to docs/... become links to pages
+      md.core.ruler.push('tower-root-links', (state) => {
+        const page = state.env.relativePath ?? '';
+        for (const token of state.tokens) {
+          for (const child of token.children ?? []) {
+            const href = child.type === 'link_open' && child.attrGet('href');
+            if (href && href.startsWith('docs/')) {
+              child.attrSet(
+                'href',
+                posix.relative(posix.dirname(page), href.slice('docs/'.length)),
+              );
+            }
+          }
+        }
+      });
+    },
   },
   themeConfig: {
     logo: {
@@ -191,17 +210,26 @@ const config = defineConfig({
           { text: 'Installing Tower', link: '/operations/installation' },
           { text: 'Running Tower on Kubernetes', link: '/kubernetes' },
           { text: 'Managing keys with tower-keys', link: '/tower-keys' },
+          { text: 'Backups and restore', link: '/operations/backups' },
+          { text: 'Troubleshooting', link: '/operations/troubleshooting' },
         ],
       },
       {
         text: 'Security',
         items: [
+          { text: 'Overview and checklist', link: '/security/' },
+          { text: 'Security policy', link: '/security/policy' },
           { text: 'Cryptography of Tower 4.0', link: '/cryptography-4.0' },
         ],
       },
       {
         text: 'Reference',
         items: [
+          { text: 'Environment settings', link: '/reference/environment' },
+          { text: 'HTTP API', link: '/reference/api' },
+          { text: 'Roles', link: '/reference/roles' },
+          { text: 'Variable types', link: '/reference/variable-types' },
+          { text: 'Filters', link: '/reference/filters' },
           { text: 'Files of variables', link: '/import-export-4.0' },
         ],
       },

@@ -91,8 +91,8 @@ If a password variable cannot be decrypted with the keys Tower has, the request 
 Variables that refer to secrets kept in other systems are replaced with the secrets' values, in this order:
 
 1. **Vault** variables, one after another, through the HashiCorp Vault connection.
-2. **AWS SM** variables, through the AWS Secrets Manager connections whose rules match the configuration's values. The variable's key selects a field of the secret, which is JSON.
-3. **Azure Key Vault** variables, through the Azure Key Vault connections whose rules match the configuration's values.
+2. **AWS** variables, through the AWS Secrets Manager connections whose rules match the configuration's values. The variable's key selects a field of the secret, which is JSON.
+3. **Azure** variables, through the Azure Key Vault connections whose rules match the configuration's values.
 
 A connection can limit which secrets the configurations of a value may refer to. A reference outside those secrets fails the request with `400`. If no connection applies, a Vault variable becomes empty, and an AWS SM or Azure Key Vault variable keeps the secret's name.
 
