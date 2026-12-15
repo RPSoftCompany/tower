@@ -158,7 +158,7 @@
 							spellcheck="false"
 							@blur="touch('vaultName')"
 						/>
-						<field-help>
+						<field-help class="tower-kv__url">
 							<template #default="{ describedBy }">
 								<q-input
 									:aria-describedby="describedBy"
@@ -167,7 +167,8 @@
 									:error="!!errorOf('url')"
 									:error-message="errorOf('url')"
 									autocomplete="off"
-									class="tower-mono-input tower-kv__url"
+									class="tower-mono-input"
+									hide-bottom-space
 									label="Key Vault URL"
 									outlined
 									spellcheck="false"

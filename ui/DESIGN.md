@@ -249,6 +249,11 @@ Visually minimal, structurally explicit, accessible by design.
   marked "Example:" and set in `<code>`. Quasar's `hint` is not used: it is
   hidden by an error and not linked to the field. Quasar links the error
   message itself (`aria-invalid`, `aria-describedby`, `role="alert"`).
+  `field-help` wraps the field and its help in a column, and that column is
+  what the row or grid places: layout classes (`tw:flex-1`, a page's width
+  class) go on `<field-help>`, not on the field, which only fills the
+  column's width. The field has `hide-bottom-space`, so no empty space for an
+  error separates it from its help; an error appears between them.
 - **Required fields** carry `aria-required="true"` on the control (attributes
   pass through `q-input`, `q-select`, `tower-select`, `secret-input` and
   `credential-field` to the input). The label then shows a muted "Required"

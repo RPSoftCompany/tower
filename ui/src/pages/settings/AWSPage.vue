@@ -257,6 +257,7 @@
 									v-model="draft.webIdentityTokenFile"
 									autocomplete="off"
 									class="tower-mono-input"
+									hide-bottom-space
 									label="Web identity token file (optional)"
 									outlined
 									spellcheck="false"
@@ -277,6 +278,7 @@
 									v-model="draft.roleSessionName"
 									autocomplete="off"
 									class="tower-mono-input"
+									hide-bottom-space
 									label="Role session name (optional)"
 									outlined
 									spellcheck="false"

@@ -303,7 +303,7 @@
 						Endpoint definition
 					</h3>
 					<div class="tower-endpoint__fields">
-						<field-help>
+						<field-help class="tower-endpoint__url">
 							<template #default="{ describedBy }">
 								<q-input
 									:aria-describedby="describedBy"
@@ -313,7 +313,7 @@
 									:error="currentProblems.length > 0"
 									:error-message="currentProblems.join('. ')"
 									:model-value="current.url"
-									class="tower-mono-input tw:flex-1 tw:min-w-0"
+									class="tower-mono-input"
 									data-url
 									hide-bottom-space
 									label="Endpoint URL pattern"

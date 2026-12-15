@@ -231,6 +231,7 @@
 										:error-message="duplicate"
 										:loading="loadingValues"
 										:options="valueNames"
+										hide-bottom-space
 										label="Value"
 										outlined
 									/>

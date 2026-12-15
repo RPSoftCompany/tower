@@ -170,6 +170,7 @@
 								:aria-describedby="describedBy"
 								v-model="draft.defaultGroups"
 								:options="allGroups"
+								hide-bottom-space
 								label="Default LDAP user groups (optional)"
 								multiple
 								outlined
