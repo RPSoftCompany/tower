@@ -10,3 +10,10 @@ updates:
       # A new major of Node.js is a change of its own (engines, .nvmrc, CI)
       - dependency-name: node
         update-types: ['version-update:semver-major']
+
+  # Actions are pinned by commit, with the release in a comment: both are
+  # updated together
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
