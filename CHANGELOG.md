@@ -8,6 +8,8 @@
 - Tower follows a redirect of Vault only to the same secret, as between the servers of a cluster. Before, it sent the Vault token to wherever the redirect pointed.
 - An AWS secret that is not JSON is no longer quoted in errors, which showed the beginning of it, or all of it, in the server log and in the records of deliveries.
 
+- In development, Tower warns at start when other users of the computer can read its `.env` file. The documentation creates files with the master key readable only by their owner from the start.
+
 ### Before you update
 
 - **Allowed secret paths of Vault compare whole parts of the path.** `secret/data/dev` allows `secret/data/dev/db/password`, and no longer `secret/data/development/...`. If you used the beginning of a name, such as `secret/data/billing-`, list the paths it stood for.

@@ -1,4 +1,5 @@
 import { existsSync } from 'fs';
+import { settingsFileWarning } from './helpers/settingsFile';
 
 /**
  * Loads .env before anything else is imported. Variables already set take
@@ -8,4 +9,9 @@ import { existsSync } from 'fs';
  */
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
+
+  const warning = settingsFileWarning('.env');
+  if (warning) {
+    console.warn(`WARNING: ${warning}`);
+  }
 }

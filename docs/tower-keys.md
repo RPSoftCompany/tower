@@ -11,6 +11,9 @@ node dist/cli/keys.js <command> [options]
 docker run --rm -it --env-file tower.env --entrypoint node <image> dist/cli/keys.js status
 ```
 
+Files with the master key, such as `tower.env` above, must be readable only by
+you: create them with `umask 077`, and remove them when they are not needed.
+
 It reads `DATABASE_URL` and `TOWER_MASTER_KEY` like Tower: from the
 environment, or from `.env` in the working directory (variables already set
 take precedence). Its output has counts, key ids and record ids, never key
@@ -59,7 +62,7 @@ Erased keys leave the database, but not its older backups.
 ## Rotating the master key
 
 ```sh
-openssl rand -base64 32 > new.key && chmod 600 new.key
+(umask 077 && openssl rand -base64 32 > new.key)
 node dist/cli/keys.js rotate-master-key --new-master-key-file new.key
 ```
 

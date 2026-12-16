@@ -106,6 +106,10 @@ ui/playwright-report
 
 backend/src/certs
 backend/.env
+# Master keys, as the documentation names their files
+tower-master-key
+tower.env
+new.key
 backend/client
 
 dist/tower-*

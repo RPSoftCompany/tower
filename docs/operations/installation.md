@@ -70,6 +70,7 @@ The master key protects the keys that encrypt passwords in configurations and cr
 
 - **Keep the key with the backups of the database.** A backup cannot be read without the key it was made with.
 - **Keep it out of version control, images and logs.** Give it to Tower from a secret store, such as a Kubernetes Secret or the secrets of your deployment tool.
+- **A file that holds it is readable only by its owner**, such as `tower-master-key` above or a `.env` file: create it after `umask 077`, or run `chmod 600` on one that exists.
 - **All instances use the same key.**
 - **Tower does not start** if the key is missing, is not 32 bytes in Base64, or is not the key of the database.
 
