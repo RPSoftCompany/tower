@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.0.2
+
+### Changed
+
+- The Docker image no longer includes npm, which Tower does not use, nor the vulnerabilities reported for the packages of npm. It has Alpine and Node.js only, and its base images are pinned by digest. Images built from Tower's that run `npm` must install it.
+- The UI and the documentation website are neutral: selection, focus, links and switches are graphite or off-white, and color is kept for meaning (green for success, amber for warnings and unsaved changes, red for errors). HTTP methods in the audit log are neutral text.
+- The sidebar shows only icons in windows narrower than 1280 px, and the section menu of Settings is above the content in windows narrower than 1440 px, so that lists and details keep their width.
+
+### Fixed
+
+- The focus of the keyboard is visible in menus of values, and is no longer cut off in lists and tables that scroll.
+- Fields with a help text take their width in the row: the URL of an endpoint was narrow and left a large empty space above the template.
+
 ## 4.0.1
 
 ### Before you update
