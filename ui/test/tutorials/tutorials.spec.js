@@ -88,7 +88,11 @@ test('3. add the values', async () => {
 	for (const [base, names] of Object.entries(values)) {
 		await page.goto(`/bases/${base}`);
 		for (const name of names) {
-			await page.getByRole('button', { name: 'New value' }).click();
+			// The list's button: an empty base also has one in its empty state
+			await page
+				.getByRole('complementary', { name: `Values of ${base}` })
+				.getByRole('button', { name: 'New value' })
+				.click();
 			await page.getByLabel('Name', { exact: true }).fill(name);
 			await page.getByLabel('Name', { exact: true }).press('Enter');
 			await expect(

@@ -5,7 +5,10 @@ test('creates a value, gives it a rule and enforces it', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/bases/Environment');
 
-	await page.getByRole('button', { name: 'New value' }).click();
+	await page
+		.getByRole('complementary', { name: 'Values of Environment' })
+		.getByRole('button', { name: 'New value' })
+		.click();
 	await page.getByLabel('Name').fill('PROD');
 	await expect(
 		page.getByText('Environment already has a value called PROD'),
