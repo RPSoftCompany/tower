@@ -1380,6 +1380,7 @@ export class ConnectionsService implements OnModuleInit {
     }
 
     let vaultResponse = null;
+    let refused: string | undefined;
     try {
       vaultResponse = await axios({
         url,
@@ -1390,12 +1391,18 @@ export class ConnectionsService implements OnModuleInit {
         maxRedirects: 3,
         beforeRedirect: (options: Record<string, any>) => {
           if (!isSameVaultSecret(url, options.href, secret)) {
-            throw new Error('Vault redirects to another secret');
+            refused = `${options.protocol}//${options.host}`;
+            throw new Error('Vault redirects to another secret or server');
           }
         },
       });
-    } catch (e) {
-      // Ignore
+    } catch {
+      // Addresses only: the path can be confidential, the token is
+      if (refused) {
+        this.logger.warn(
+          `Vault at ${new URL(url).origin} redirected to ${refused}, another secret or server: not followed, and the token was not sent`,
+        );
+      }
     }
 
     const data =

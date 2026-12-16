@@ -297,17 +297,28 @@ describe('References to secrets', () => {
     }
   });
 
-  it('are followed only to the same secret', () => {
+  it('are followed only to the same secret on the same server', () => {
     const secret = parseSecretReference('Vault', 'a/b/k') as VaultReference;
     const from = 'https://p/vault/v1/a/b';
-    const same = (to: string) => isSameVaultSecret(from, to, secret);
+    const same = (to: string, start = from) =>
+      isSameVaultSecret(start, to, secret);
 
-    // The active server of a cluster
-    expect(same('https://active:8200/v1/a/b')).toBe(true);
-    expect(same('https://active/vault/v1/a/b')).toBe(true);
-    expect(same('https://active:8200/v1/a/c')).toBe(false);
-    expect(same('https://active:8200/v1/a/b?x=1')).toBe(false);
-    expect(same('http://active:8200/v1/a/b')).toBe(false);
+    expect(same('https://p/vault/v1/a/b')).toBe(true);
+    expect(same('https://p/v1/a/b')).toBe(true);
+    expect(same('https://p:443/v1/a/b')).toBe(true);
+    expect(same('https://p/v1/a/c')).toBe(false);
+    expect(same('https://p/v1/a/b?x=1')).toBe(false);
+    expect(same('http://p/v1/a/b')).toBe(false);
+    // Another server gets nothing, also for the same secret: not even the
+    // active server of a cluster
+    expect(same('https://active:8200/v1/a/b')).toBe(false);
+    expect(same('https://active/vault/v1/a/b')).toBe(false);
+    expect(same('https://p:8200/v1/a/b')).toBe(false);
+    expect(same('https://P.evil/v1/a/b')).toBe(false);
+    // From http to https on the same host only
+    expect(same('https://p:8200/v1/a/b', 'http://p:8200/v1/a/b')).toBe(true);
+    expect(same('https://p/v1/a/b', 'http://p:8200/v1/a/b')).toBe(true);
+    expect(same('https://q/v1/a/b', 'http://p:8200/v1/a/b')).toBe(false);
   });
 });
 
@@ -320,6 +331,7 @@ describe('Secrets a configuration refers to', () => {
     service.connectionModel = { findOne: async () => vault };
     service.getAWSConnections = async () => aws;
     service.getAzureConnections = async () => azure;
+    service.logger = { warn: jest.fn(), error: jest.fn(), log: jest.fn() };
     return service;
   };
 
@@ -471,10 +483,28 @@ describe('Secrets a configuration refers to', () => {
       '/v1/dev/a%20b': { data: { data: { db: 'spaced' } } },
       '/v1/prod': { data: { data: { db: 'PROD-SECRET' } } },
     };
+    // Another server, which answers for any secret
+    const other = http.createServer((req, res) => {
+      requests.push({
+        url: `other ${req.url}`,
+        token: req.headers['x-vault-token'],
+      });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ data: { data: { db: 'from another' } } }));
+    });
+    await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
+    const otherPort = (other.address() as AddressInfo).port;
+
     const server = http.createServer((req, res) => {
       requests.push({ url: req.url, token: req.headers['x-vault-token'] });
       if (req.url === '/v1/dev/moved') {
         res.writeHead(307, { location: '/v1/prod' });
+        return res.end();
+      }
+      if (req.url === '/v1/dev/away') {
+        res.writeHead(307, {
+          location: `http://localhost:${otherPort}/v1/dev/away`,
+        });
         return res.end();
       }
       res.setHeader('Content-Type', 'application/json');
@@ -514,10 +544,19 @@ describe('Secrets a configuration refers to', () => {
       await expect(read('dev/moved/db')).resolves.toBe('');
       expect(requests.map((el) => el.url)).toEqual(['/v1/dev/moved']);
 
+      // Nor one to another server, for the same secret: it gets no token
+      requests.length = 0;
+      await expect(read('dev/away/db')).resolves.toBe('');
+      expect(requests).toEqual([{ url: '/v1/dev/away', token: 't1' }]);
+      const warned = service.logger.warn.mock.calls.flat().join('\n');
+      expect(warned).toContain(`redirected to http://localhost:${otherPort}`);
+      expect(warned).not.toMatch(/t1|dev\/away/);
+
       // Not a value of the secret
       await expect(read('dev/constructor')).resolves.toBe('');
     } finally {
       await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => other.close(resolve));
     }
   });
 

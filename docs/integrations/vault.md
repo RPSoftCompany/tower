@@ -56,7 +56,7 @@ The variable gets an **empty value**, without an error, when:
 
 A reference outside the allowed paths is refused: saving the configuration answers 400 and names the variable, and reading it answers 400. So is a reference that is not valid. Nothing is requested from Vault then, for any variable of the configuration.
 
-Tower follows a redirect only to the same secret, as a standby server of a cluster sends to the active one.
+Tower follows a redirect only to the same secret on the same server, or from `http` to `https` on the same host. A standby server of a cluster that redirects to the active one is not followed: use the address of a load balancer or of the active server, or Vault's request forwarding.
 
 ## Troubleshooting
 

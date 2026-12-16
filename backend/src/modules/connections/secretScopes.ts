@@ -287,10 +287,10 @@ export const vaultSecretUrl = (
 };
 
 /**
- * Whether a redirect of Vault still asks for the same secret. A standby
- * server sends clients to the active one, with the same path; any other
- * redirect would read something that was not authorized, or send the token
- * without encryption.
+ * Whether a redirect of Vault may be followed, with the token: to the same
+ * secret on the same server, or from http to https on the same host. A
+ * redirect to another server would give it the token, even for the same
+ * path; another path would read something that was not authorized.
  */
 export const isSameVaultSecret = (
   from: string,
@@ -306,8 +306,14 @@ export const isSameVaultSecret = (
     return false;
   }
 
+  const sameServer =
+    target.origin === source.origin ||
+    (source.protocol === 'http:' &&
+      target.protocol === 'https:' &&
+      target.hostname === source.hostname);
+
   return (
-    (target.protocol === 'https:' || target.protocol === source.protocol) &&
+    sameServer &&
     !target.search &&
     !target.hash &&
     [source.pathname, `/v1/${secret.encodedPath}`].includes(target.pathname)
