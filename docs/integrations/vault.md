@@ -70,5 +70,5 @@ Tower follows a redirect only to the same secret, as a standby server of a clust
 ## Security
 
 - Prefer **per-base-value tokens**: a token for `PROD` cannot be used by `TEST` configurations.
-- **Allowed secret paths** limit what variables can refer to, separated by commas, such as `secret/data/prod/`. They compare whole parts of the path: `secret/data/prod` allows everything below it, but not `secret/data/production`; `*` is not a pattern. Without them, a user who can change a configuration can refer to any secret the token can read, and read it through Tower.
+- **Allowed secret paths** limit what variables can refer to, separated by commas, such as `secret/data/prod/`. They compare whole parts of the path: `secret/data/prod` allows everything below it, but not `secret/data/production`; `*` is not a pattern. Until 4.0.2 they compared text, so `secret/data/prod` did allow `secret/data/production`: before updating, see [Updating from 4.0.0–4.0.2](https://github.com/RPSoftCompany/tower/blob/master/SECURITY.md#updating-from-400402). Without them, a user who can change a configuration can refer to any secret the token can read, and read it through Tower.
 - Tokens are encrypted in Tower's database, and never shown again.

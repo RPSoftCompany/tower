@@ -29,16 +29,72 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 
 - **What is authorized is what is requested.** A reference of a Vault, AWS or Azure variable is parsed strictly, compared with the allowed prefixes of the credential, and requested from its parsed form. One that can be read in more than one way is refused when saved, and before anything is requested when read, also in versions saved earlier.
 - **Without allowed prefixes there is no limit** other than the credential's own permissions: a user who can save a configuration that uses a credential can read through Tower any secret the credential can read. Use separate credentials, with the least permissions, as well as prefixes.
-- **After updating from 4.0.0–4.0.2**, look for variables that bypassed the allowed paths of Vault. In the database of Tower, this finds them in saved versions (`constantVariable` has the same fields):
+### Updating from 4.0.0–4.0.2
 
-  ```js
-  db.configuration.find(
-    { variables: { $elemMatch: { type: 'Vault', value: /(^|\/)\.{1,2}(\/|$)|[%\\?#\x00-\x1f]|\/\/|^\/|\/$/ } } },
-    { __metadata: 1, version: 1, createdBy: 1, effectiveDate: 1 },
-  )
-  ```
+Until 4.0.2, an allowed secret path of Vault was compared as text: `secret/data/dev` also allowed `secret/data/development/db` and `secret/data/dev/../prod/db`. Since 4.0.3 it is compared by whole parts, after the reference is checked:
 
-  Rotate the secrets they point to: the audit log of Vault shows which were read with Tower's token.
+| Allowed secret path | `secret/data/dev/db/password` | `secret/data/development/db/password` |
+|---|---|---|
+| `secret/data/dev` | Allowed | Was allowed, now refused |
+| `secret/data/dev/` | Allowed | Refused, as before |
+| `secret/data/dev*` | Was refused, and is | Was refused, and is |
+
+Nothing saved is changed by the update. A configuration with a reference that is refused is no longer served or delivered, and answers 400 with the name of the variable and the reason, before anything is requested from Vault. Other configurations are not affected.
+
+1. **Before updating**, list the references that will be refused. This only reads the database of Tower, with `mongosh`:
+
+   ```js
+   const bad = /(^|\/)(\.{1,2}|\s[^/]*|[^/]*\s)?(\/|$)|[%\\?#\x00-\x1f]/;
+   const vault = db.connection.findOne({ system: 'Vault' }) ?? {};
+   const bases = db.baseConfiguration.distinct('name');
+   const allows = (scope, value) => {
+     const parts = scope.replace(/\/$/, '').split('/');
+     const found = value.split('/');
+     return (
+       !scope.includes('*') &&
+       !bad.test(scope.replace(/\/$/, '')) &&
+       found.length >= parts.length + (scope.endsWith('/') ? 1 : 0) &&
+       parts.every((el, i) => el === found[i])
+     );
+   };
+   for (const name of ['configuration', 'constantVariable']) {
+     db[name].find({ 'variables.type': 'Vault' }).forEach((doc) => {
+       const own = Object.fromEntries(bases.map((el) => [el, doc[el] ?? null]));
+       // Constant variables are also used by configurations with other bases
+       const uses = (el) =>
+         own[el.base] === el.name ||
+         (name === 'constantVariable' && own[el.base] === null);
+       const tokens = vault.useGlobalToken
+         ? [{ prefixes: vault.globalTokenPrefixes }]
+         : (vault.tokens ?? []).filter(uses);
+       for (const { type, name: variable, value } of doc.variables) {
+         if (type !== 'Vault') continue;
+         const reason =
+           typeof value !== 'string' || !value.includes('/') || bad.test(value)
+             ? 'not valid'
+             : tokens.length > 0 &&
+                 !tokens.some(
+                   ({ prefixes }) =>
+                     !prefixes?.length || prefixes.some((el) => allows(el, value)),
+                 )
+               ? 'outside the allowed paths'
+               : undefined;
+         if (reason) {
+           const latest = !db[name].findOne({
+             __metadata: doc.__metadata,
+             version: { $gt: doc.version },
+           });
+           print(EJSON.stringify({ in: name, ...own, version: doc.version, latest, variable, value, reason, createdBy: doc.createdBy, saved: doc.effectiveDate }));
+         }
+       }
+     });
+   }
+   ```
+
+2. **For each one with `"latest": true`**, decide whether it was meant. If it was, after updating add its path to the allowed secret paths of the token (`secret/data/development`), or save a new version with the path as it is in Vault (a space, not `%20`; no `.`, `..` or `//`). Older versions stay as they are, and are refused if they are read by date.
+3. **A reference with `..`, `%2e` or `%2f`, in any version, may have been an attempt to read another secret.** `createdBy` is who saved it. Rotate the secrets it points to: the audit log of Vault shows which were read with Tower's token.
+
+In AWS, a prefix of names no longer allows ARNs, and both AWS and Azure references may have only the characters of their names. Prefixes there are still the beginning of the text: end them with a separator.
 
 ## Filters of requests
 
