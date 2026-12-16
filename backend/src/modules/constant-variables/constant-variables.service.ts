@@ -31,7 +31,8 @@ import {
 import { BaseModelStatement, Statement } from '../../helpers/clauses';
 import { Configuration } from '../configurations/configuration.schema';
 import {
-  checkOperators,
+  checkBaseValues,
+  constantVariableContract,
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
@@ -261,6 +262,10 @@ export class ConstantVariablesService implements OnModuleInit {
 
     for (const base of allBases) {
       if (createConstantVariableDto[base.name]) {
+        // The same value for the permissions and for the record
+        if (typeof createConstantVariableDto[base.name] !== 'string') {
+          throw new BadRequestException('Values of bases must be strings');
+        }
         __metadata[base.name] = `${createConstantVariableDto[base.name]}`;
 
         const modelExists: ConfigurationModel =
@@ -458,7 +463,7 @@ export class ConstantVariablesService implements OnModuleInit {
     userRoles: string[],
     filter?: Statement,
   ): Promise<Array<ConstantVariable>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, await this.contract());
 
     if (userRoles.includes('admin')) {
       return this.constantVariableModel
@@ -560,13 +565,15 @@ export class ConstantVariablesService implements OnModuleInit {
     date: Date,
     latest?: boolean,
   ) {
-    checkOperators(filter);
-
     latest = latest !== undefined;
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find({}, undefined, {
         sort: { sequenceNumber: 1 },
       });
+    checkBaseValues(
+      filter,
+      allBases.map((el) => el.name),
+    );
 
     let queryFilter = [];
 
@@ -735,6 +742,12 @@ export class ConstantVariablesService implements OnModuleInit {
     return allContVariables;
   }
 
+  // What a filter of constant variables may name: the bases are fields too
+  private async contract() {
+    const bases = await this.baseConfigurationModel.find({}, { name: 1 });
+    return constantVariableContract(bases.map((el) => el.name));
+  }
+
   /**
    * Generates a query condition based on the roles provided by the user.
    *
@@ -839,7 +852,7 @@ export class ConstantVariablesService implements OnModuleInit {
    * @return {Promise<Array>} A promise that resolves to an array of records, populated with the 'createdBy' field.
    */
   async findLatest(userRoles: string[], filter?: Statement) {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, await this.contract());
 
     if (userRoles.includes('admin')) {
       return this.maxConstantVariable

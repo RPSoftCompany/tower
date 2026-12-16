@@ -9,7 +9,7 @@ import {
 import { PartialUpdateRestConfigurationDto } from './dto/partial-update-rest-configuration.dto';
 import { Statement } from '../../helpers/clauses';
 import { Member } from '../members/member.schema';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { FullUpdateRestConfigurationDto } from './dto/full-update-rest-configuration.dto';
 import { templateProblem } from '../../helpers/templates';
 
@@ -46,7 +46,7 @@ export class RestConfigurationsService {
    * @return {Promise<Array<RestConfiguration>>} A promise that resolves to an array of RestConfiguration objects matching the filter criteria.
    */
   find(filter?: Statement): Promise<Array<RestConfiguration>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.restConfiguration);
 
     return this.restConfigurationModel.find(
       newFilter.where,

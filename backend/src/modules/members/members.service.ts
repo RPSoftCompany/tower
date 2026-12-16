@@ -26,7 +26,7 @@ import { AccessTokenService } from '../access-token/access-token.service';
 import { LDAP } from '../connections/ldapConnection.schema';
 import { authenticate } from 'ldap-authentication';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { Statement } from '../../helpers/clauses';
 import { UpsertMemberDto } from './dto/upsert-member.dto';
 import { Connection } from '../connections/connections.schema';
@@ -234,7 +234,7 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<Array<Member>>} A promise that resolves to an array of members matching the filter criteria.
    */
   find(filter?: Statement): Promise<Array<Member>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.member);
 
     return this.memberModel.find(
       newFilter.where,

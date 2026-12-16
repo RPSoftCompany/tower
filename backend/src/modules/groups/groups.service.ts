@@ -4,7 +4,11 @@ import { Statement } from '../../helpers/clauses';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType } from 'mongoose';
 import { Group, GroupDocument } from './groups.schema';
-import { filterTranslator, MongoFilter } from '../../helpers/filterTranslator';
+import {
+  CONTRACTS,
+  filterTranslator,
+  MongoFilter,
+} from '../../helpers/filterTranslator';
 import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 
 @Injectable()
@@ -41,7 +45,7 @@ export class GroupsService {
    * @return {Promise<number>} - A promise that resolves to the number of matching documents.
    */
   count(filter?: Statement): Promise<number> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.group);
 
     return this.groupModel.countDocuments(newFilter.where);
   }
@@ -53,7 +57,7 @@ export class GroupsService {
    * @return {Promise<Array<Group>>} A promise that resolves to an array of groups matching the specified criteria.
    */
   find(filter?: Statement): Promise<Array<Group>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.group);
 
     return this.groupModel.find(
       newFilter.where,
@@ -91,7 +95,7 @@ export class GroupsService {
    * @return {Promise<Group>} A promise that resolves to a single group matching the filter, or null if no group is found.
    */
   findOne(filter?: Statement): Promise<Group> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.group);
 
     return this.groupModel.findOne(
       newFilter.where,

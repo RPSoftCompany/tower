@@ -378,6 +378,7 @@ export const PERMITTED_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   // Thrown by Tower
   'A Vault token needs a base and a name',
   'A header needs a name',
+  'A record with these values already exists',
   'At least one base model has to be used',
   'Audit event not found',
   "Can't delete this connection",
@@ -438,6 +439,9 @@ export const PERMITTED_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   // Parameters of the audit log
   'Directions of order must be 1 or -1',
   'The filter is nested too deeply',
+  'The value of $elemMatch is not valid',
+  'The value of $not is not valid',
+  'The value of $options is not valid',
   'entity must be at most 100 characters',
   'fields must be an object',
   'from must not be after to',

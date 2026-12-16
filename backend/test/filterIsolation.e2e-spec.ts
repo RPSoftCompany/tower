@@ -3,6 +3,7 @@ import { getConnectionToken } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
 import { MembersService } from '../src/modules/members/members.service';
 import { GroupsService } from '../src/modules/groups/groups.service';
+import { prepareAggregateArray } from '../src/helpers/filterTranslator';
 import { beforeAllHelper } from './helpers/beforeAllHelper';
 
 // A user who may not see a configuration learns nothing about it: neither its
@@ -52,11 +53,18 @@ describe('Filters and hidden configurations (e2e)', () => {
       name: 'FltEnvironment',
     });
     await db.collection('promotion').deleteMany({ base: 'FltEnvironment' });
+    await db.collection('configurationModel').deleteMany({
+      base: 'FltEnvironment',
+    });
+    await db.collection('execution').deleteMany({ correlationId: 'flt' });
     await db.collection('Role').deleteMany({ name: ROLE });
   };
 
   beforeAll(async () => {
-    const all = await beforeAllHelper([], ['configuration.view']);
+    const all = await beforeAllHelper(
+      [],
+      ['configuration.view', 'configurationModel.view'],
+    );
     membersService = all.membersService;
     groupsService = all.groupsService;
     userId = all.userId;
@@ -97,6 +105,27 @@ describe('Filters and hidden configurations (e2e)', () => {
           .collection(name)
           .insertOne({ ...record, _id: new Types.ObjectId() });
       }
+      await db.collection('configurationModel').insertOne({
+        base: 'FltEnvironment',
+        name: FltEnvironment,
+        rules: [],
+        restrictions: [],
+        options: {},
+      });
+      await db.collection('execution').insertOne({
+        correlationId: 'flt',
+        trigger: 'configuration',
+        integration: 'Hook',
+        connectionId: 'c',
+        definition: 1,
+        destination: `to ${value}`,
+        configurationId: 'c',
+        version: 1,
+        outcome: 'succeeded',
+        createdAt: new Date(),
+        instance: 'secret-instance',
+        bases: { FltEnvironment },
+      });
     }
 
     token = (
@@ -190,6 +219,128 @@ describe('Filters and hidden configurations (e2e)', () => {
     }
   });
 
+  // Whatever condition gets through the contract, now or later
+  it('evaluates no condition of a user on a hidden record', async () => {
+    const hidden = { $nor: [{ FltEnvironment: 'prod' }] };
+    const run = (stages: any[]) =>
+      db
+        .collection('configuration')
+        .aggregate(stages)
+        .toArray()
+        .then(
+          (el) => el.length,
+          (e) => e.codeName,
+        );
+    const where = {
+      $or: [{ $and: [{ version: 1 }, failsWhen('Z')] }, { version: 9 }],
+    };
+
+    // It would be, with conditions that only follow each other
+    expect(await run([{ $match: hidden }, { $match: where }])).toBe(
+      'ConversionFailure',
+    );
+    for (const filter of [
+      { where },
+      { where, order: { version: -1 }, limit: 1 },
+      { where: { version: 1, ...where }, skip: 0 },
+    ]) {
+      expect(await run(prepareAggregateArray(hidden, filter))).toBe(1);
+    }
+  });
+
+  it('counts and pages only records the user may see', async () => {
+    const all = { FltEnvironment: { $in: ['dev', 'prod'] } };
+    for (const path of ['/configurations', '/constantVariables']) {
+      expect(+(await filtered(`${path}/count`, all)).data).toBe(1);
+      const page = async (skip: number) =>
+        JSON.parse(
+          (
+            await request(
+              'get',
+              `${path}?filter=${encodeURIComponent(
+                JSON.stringify({
+                  where: all,
+                  order: 'FltEnvironment DESC',
+                  skip,
+                  limit: 1,
+                }),
+              )}`,
+            )
+          ).data,
+        ).map((el: any) => el.FltEnvironment);
+      // prod would be the first
+      expect(await page(0)).toEqual(['dev']);
+      expect(await page(1)).toEqual([]);
+    }
+  });
+
+  it('hides deliveries of hidden configurations', async () => {
+    const list = await filtered('/executions', { correlationId: 'flt' });
+    expect(list.status).toBe(200);
+    expect(JSON.parse(list.data).map((el: any) => el.destination)).toEqual([
+      'to open',
+    ]);
+    expect(list.data).not.toContain('secret-instance');
+    const count = await filtered('/executions/count', {
+      correlationId: 'flt',
+      destination: { ilike: 'z|open' },
+    });
+    expect(JSON.parse(count.data)).toEqual({ count: 1 });
+    // Times and ids are given as texts
+    for (const [from, found] of [
+      ['2000-01-01T00:00:00Z', 1],
+      ['2999-01-01T00:00:00Z', 0],
+    ]) {
+      const since = await filtered('/executions/count', {
+        correlationId: 'flt',
+        createdAt: { $gte: from },
+      });
+      expect(JSON.parse(since.data)).toEqual({ count: found });
+    }
+    for (const where of [{ instance: 'secret-instance' }, script]) {
+      expect((await filtered('/executions', where)).status).toBe(400);
+    }
+  });
+
+  it('does not take roles from a filter', async () => {
+    const base = { base: 'FltEnvironment' };
+    const count = (filter: any) =>
+      request(
+        'get',
+        `/configurationModels/count?filter=${encodeURIComponent(JSON.stringify(filter))}`,
+      );
+    expect((await count(['admin'])).status).toBe(400);
+    expect(+(await count({ where: base })).data).toBe(1);
+  });
+
+  it.each([
+    ['/configurations', { 'variables.value': 'x' }],
+    ['/configurations', { variables: { $elemMatch: { value: 'x' } } }],
+    ['/constantVariables', { 'variables.value': { $regex: '^tv3' } }],
+    ['/configurationModels', { 'restrictions.FltEnvironment': 'prod' }],
+  ])('GET %s refuses the condition %j', async (path, where) => {
+    const response = await filtered(path, where);
+    expect(response.status).toBe(400);
+    expect(response.data).toContain('not allowed in filters');
+  });
+
+  it('refuses filters of bases too', async () => {
+    const response = await filtered('/baseConfigurations', script);
+    expect(response.status).toBe(400);
+  });
+
+  it('says nothing of the database when a query fails', async () => {
+    // Valid here, not in MongoDB
+    const response = await filtered('/configurations', {
+      FltEnvironment: { $regex: '[^]' },
+    });
+    expect(response.status).toBe(500);
+    expect(JSON.parse(response.data)).toEqual({
+      statusCode: 500,
+      message: 'Internal Server Error',
+    });
+  });
+
   it('marks a version for promotion only with modify permissions', async () => {
     const MODIFY = 'configurationModel.FltEnvironment.dev.modify';
     const version: any = await db
@@ -223,7 +374,7 @@ describe('Filters and hidden configurations (e2e)', () => {
       expect((await mark()).status).toBe(200);
       expect(await promoted()).toBe(true);
     } finally {
-      await setRoles(['configuration.view']);
+      await setRoles(['configuration.view', 'configurationModel.view']);
       await db.collection('Role').deleteMany({ name: MODIFY });
     }
   });
@@ -246,6 +397,8 @@ describe('Filters and hidden configurations (e2e)', () => {
       { $or: [failsWhen('Z'), { version: 9 }] },
       script,
       { $where: 'true' },
+      { unknown: 'a' },
+      { FltEnvironment: { $ne: null } },
     ]) {
       expect((await candidates(more)).status).toBe(400);
     }

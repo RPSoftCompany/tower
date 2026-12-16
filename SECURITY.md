@@ -42,9 +42,15 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 
 ## Filters of requests
 
-Conditions given by a user (`filter`, and the body of promotion candidates) may use only an allowlist of query operators (`backend/src/helpers/filterTranslator.ts`). MongoDB chooses the order in which it evaluates conditions, so a condition of a user may be evaluated on records they may not see, before these are left out. Nothing it accepts can therefore fail depending on a value, as expressions (`$expr`) can, or run code. New queries with conditions from a request must use `filterTranslator` or `checkOperators`.
+A condition given by a user never reaches a record they may not see, and never runs code (`backend/src/helpers/filterTranslator.ts`). Three things make it so, each on its own:
 
-Remaining risk: how long a query takes can, in principle, depend on records the user may not see, as with a regular expression. No such difference was measured.
+- **A contract for each kind of record** lists the fields a filter may name, in conditions, in `order` and in `fields`, and the operators it may use with their values. It is checked at every depth, and anything else is refused with 400. Values of variables and credentials are not in any contract.
+- **The restriction is evaluated first.** MongoDB merges and reorders conditions that follow each other, so a stage that does nothing but that MongoDB does not move conditions over (`$limit`) separates the restriction of the server from the conditions of the user. Only equality of fields that identify a record (its bases, version and id) is evaluated together with the restriction, to use the indexes. This holds for any operator, also one accepted by mistake. Counts and pages are made after it.
+- **Errors of the database are not answered.** They are a 500 without details, or a fixed message.
+
+New queries with conditions from a request must use `filterTranslator` with a contract, and `prepareAggregateArray` where some records are hidden. Requests that take values of bases only (promotion candidates, constant variables by date) use `checkBaseValues`. The audit log, for administrators only, has its own parser with the same rules (`auditQuery.ts`).
+
+Remaining limitation: **timing**. The content of hidden records has no effect on how long a query takes, as no condition on it is evaluated. Their number can have one: leaving out many records takes longer than leaving out few. With enough measurements, a user could estimate how many hidden configurations there are for a value whose name they already know. This is not prevented. Users who can filter can also make slow queries over the records they do see, as with a costly regular expression, whose length is limited to 1,000 characters; MongoDB limits its backtracking, and no further limit of time is set.
 
 ## Browser protections
 

@@ -17,7 +17,7 @@ import {
   CreateVaultConnectionDto,
 } from './dto/create-connection.dto';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Connection, ConnectionDocument } from './connections.schema';
@@ -359,7 +359,7 @@ export class ConnectionsService implements OnModuleInit {
    * Connections without their credentials.
    */
   async find(filter?: Statement): Promise<Array<any>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.connection);
     const projected = Object.keys(newFilter.fields ?? {}).length > 0;
 
     const connections = await this.connectionModel.find(

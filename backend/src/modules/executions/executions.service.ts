@@ -33,7 +33,11 @@ import {
   MODEL_VIEW_ROLE,
   modelAccessError,
 } from '../../helpers/modelRestrictions';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import {
+  executionContract,
+  filterTranslator,
+  prepareAggregateArray,
+} from '../../helpers/filterTranslator';
 import { Statement } from '../../helpers/clauses';
 import { messageForLog } from '../../helpers/errorForLog';
 
@@ -81,7 +85,10 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
    * that match it, then its afterCreate Hooks.
    */
   private async planOf(configuration: any, allBases: any[]) {
-    const plan = await this.connectionsService.planDelivery(configuration, allBases);
+    const plan = await this.connectionsService.planDelivery(
+      configuration,
+      allBases,
+    );
     const hooks = this.hooksService
       ? await this.hooksService.planHooks('Configuration', 'afterCreate')
       : [];
@@ -578,8 +585,22 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  // Only records of configurations the user may see
-  private async visibleTo(userRoles: string[]) {
+  // Ids and times given as texts, which an aggregation compares as texts
+  private castOf(where?: any) {
+    try {
+      return where && this.executionModel.find(where).cast(this.executionModel);
+    } catch {
+      throw new BadRequestException('Invalid filter');
+    }
+  }
+
+  private async contract() {
+    return executionContract((await this.allBases()).map((el) => el.name));
+  }
+
+  // A condition that leaves out records of configurations the user may not
+  // see, or undefined when they may see all
+  private async hiddenFrom(userRoles: string[]) {
     const viewRoles = (
       await this.db
         .collection('Role')
@@ -589,7 +610,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     const hidden = getHiddenModels(viewRoles, userRoles).map(
       ({ base, name }) => ({ [`bases.${base}`]: name }),
     );
-    return hidden.length > 0 ? { $nor: hidden } : {};
+    return hidden.length > 0 ? { $nor: hidden } : undefined;
   }
 
   private async usernames(records: any[]) {
@@ -615,28 +636,35 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
    * ordered otherwise.
    */
   async find(userRoles: string[], filter?: Statement) {
-    const translated = filterTranslator(filter);
-    const where = {
-      $and: [translated.where ?? {}, await this.visibleTo(userRoles)],
-    };
-    const limit = Math.min(Number(translated.limit) || 100, MAX_LIMIT);
+    const translated = filterTranslator(filter, await this.contract());
+    const pipeline = prepareAggregateArray(await this.hiddenFrom(userRoles), {
+      lookup: translated.lookup,
+      where: this.castOf(translated.where),
+      order: translated.order ?? { createdAt: -1, sequence: -1 },
+      skip: translated.skip,
+      limit: Math.min(translated.limit ?? 100, MAX_LIMIT),
+    });
 
     const records = await this.executionModel
-      .find(where, PUBLIC)
-      .sort(translated.order ?? { createdAt: -1, sequence: -1 })
-      .skip(Number(translated.skip) || 0)
-      .limit(limit)
-      .lean();
+      .aggregate([...pipeline, { $project: PUBLIC }])
+      .exec();
 
     const users = await this.usernames(records);
     return records.map((el) => this.publicOf(el, users));
   }
 
   async count(userRoles: string[], filter?: Statement) {
-    const translated = filterTranslator(filter);
-    return this.executionModel.countDocuments({
-      $and: [translated.where ?? {}, await this.visibleTo(userRoles)],
-    });
+    const { where, lookup } = filterTranslator(filter, await this.contract());
+    const [result] = await this.executionModel
+      .aggregate([
+        ...prepareAggregateArray(await this.hiddenFrom(userRoles), {
+          lookup,
+          where: this.castOf(where),
+        }),
+        { $count: 'count' },
+      ])
+      .exec();
+    return result?.count ?? 0;
   }
 
   // The latest version of the configuration of these base values

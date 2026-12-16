@@ -8,8 +8,11 @@ export const CRUDExceptionWrapper = async (fn: () => Promise<any>) => {
     return await fn();
   } catch (e) {
     if (e.code === 11000) {
-      // Duplicate unique key
-      throw new BadRequestException(e.message);
+      // Duplicate unique key. The message of the database names collections,
+      // indexes and values
+      throw new BadRequestException(
+        'A record with these values already exists',
+      );
     } else if (e.message && e.message.startsWith('Cast to ObjectId failed')) {
       throw new BadRequestException(e.message);
     } else if (e.name === 'ValidationError') {

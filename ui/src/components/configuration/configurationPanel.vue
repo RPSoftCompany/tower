@@ -1006,7 +1006,7 @@ const getConfiguration = async () => {
 	loading.value = true;
 
 	const rulesFilter: any = {
-		where: { or: [], rules: { $gt: { $size: 0 } } },
+		where: { or: [], rules: { $ne: [] } },
 	};
 
 	const filter: any = {
@@ -1858,7 +1858,7 @@ const versionChanged = async (current: number) => {
 		historyError.value = false;
 
 		const rulesFilter: any = {
-			where: { or: [], rules: { $gt: { $size: 0 } } },
+			where: { or: [], rules: { $ne: [] } },
 		};
 
 		const filter: any = {

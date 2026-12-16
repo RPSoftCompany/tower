@@ -9,7 +9,7 @@ import {
 import { UpdatePartialBaseConfigurationDto } from './dto/update-partial-base-configuration.dto';
 import { UpdateFullBaseConfigurationDto } from './dto/update-full-base-configuration.dto';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigurationsService } from '../configurations/configurations.service';
 
@@ -51,7 +51,7 @@ export class BaseConfigurationsService {
    *                                                matching the provided filter criteria.
    */
   find(filter?: Statement): Promise<Array<BaseConfiguration>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.baseConfiguration);
 
     return this.baseConfigurationModel.find(
       newFilter.where,
@@ -71,7 +71,7 @@ export class BaseConfigurationsService {
    * @return {Promise<number>} A promise that resolves to the number of matching documents.
    */
   count(filter?: Statement): Promise<number> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.baseConfiguration);
 
     return this.baseConfigurationModel.countDocuments(newFilter.where);
   }

@@ -143,7 +143,12 @@ export class ConfigurationModelsController {
     if (filter) {
       try {
         const jFilter = JSON.parse(filter);
-        return (await this.configurationModelsService.find(jFilter)).length;
+        return (
+          await this.configurationModelsService.find(
+            (this.request as any).__userData?.__roles,
+            jFilter,
+          )
+        ).length;
       } catch (e) {
         this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });

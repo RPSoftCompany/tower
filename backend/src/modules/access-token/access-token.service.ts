@@ -5,7 +5,7 @@ import { AccessToken, AccessTokenDocument } from './access-token.schema';
 import { decode, sign, verify } from 'jsonwebtoken';
 import { jwtSigningKey, jwtVerificationKey } from '../../crypto/keys';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { Cron } from '@nestjs/schedule';
 import { errorForLog } from '../../helpers/errorForLog';
 
@@ -181,7 +181,7 @@ export class AccessTokenService {
    * @return {Promise<Array<AccessToken>>} A promise that resolves to an array of access tokens matching the filter criteria.
    */
   async find(filter?: Statement): Promise<Array<AccessToken>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.accessToken);
 
     return this.accessTokenModel.find(
       newFilter.where,
