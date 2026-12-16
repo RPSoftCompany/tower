@@ -40,6 +40,16 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 
   Rotate the secrets they point to: the audit log of Vault shows which were read with Tower's token.
 
+## Browser protections
+
+Every answer has a Content Security Policy, enforced, the same whatever `NODE_ENV` is (`backend/src/helpers/securityHeaders.ts`):
+
+- **The interface** loads and contacts only its own origin: `default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src` and `form-action` are `'self'`; `worker-src`, `frame-src`, `object-src`, `base-uri` and `frame-ancestors` are `'none'`. There are no exceptions: no inline scripts or styles, no `eval`, no `data:` or `blob:` URLs, no other origins.
+- **The API, and configurations served by endpoints**, are data: `default-src 'none'`. One opened in a browser, such as XML, runs and loads nothing. Their content and content type are not affected, and applications ignore the policy.
+- **The API explorer** (`/explorer`, off in production unless `ENABLE_SWAGGER` is set) also allows inline styles and `data:` images, which Swagger UI needs; inline scripts are not allowed there either.
+
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` are sent too. A reverse proxy that adds scripts to pages, or opens Tower in a frame, does not work with this policy. The development server of the interface (port 9000) sends no policy: it is for development only.
+
 ## Audit log
 
 ### Confirmed protections

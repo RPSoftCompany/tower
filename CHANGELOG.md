@@ -8,6 +8,7 @@
 - Tower follows a redirect of Vault only to the same secret, as between the servers of a cluster. Before, it sent the Vault token to wherever the redirect pointed.
 - An AWS secret that is not JSON is no longer quoted in errors, which showed the beginning of it, or all of it, in the server log and in the records of deliveries.
 
+- Tower sends a strict Content Security Policy: the interface loads and contacts only its own origin, without inline scripts or styles, and answers of the API run nothing when opened in a browser. See [SECURITY.md](SECURITY.md#browser-protections). A reverse proxy that adds scripts to Tower's pages no longer works.
 - In development, Tower warns at start when other users of the computer can read its `.env` file. The documentation creates files with the master key readable only by their owner from the start.
 
 ### Before you update
