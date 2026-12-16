@@ -66,13 +66,35 @@ const httpsAgent = new https.Agent({ lookup } as any);
  * Calls a URL of a hook, which is provided by a user.
  */
 export const hookRequest = async (config: AxiosRequestConfig) => {
-  checkHost(new URL(config.url).hostname);
+  const { origin, hostname } = new URL(config.url);
+  checkHost(hostname);
+  const own = Object.keys(config.headers ?? {}).map((el) => el.toLowerCase());
 
   return axios({
     ...config,
     httpAgent,
     httpsAgent,
     timeout: TIMEOUT_MS,
-    beforeRedirect: (options) => checkHost(options.hostname),
+    beforeRedirect: (options) => {
+      checkHost(options.hostname);
+
+      // Headers of a Hook often hold credentials, which are for its server
+      // only: axios removes Authorization, but no other
+      const to = new URL(options.href);
+      const upgraded =
+        to.hostname === hostname &&
+        origin.startsWith('http:') &&
+        to.protocol === 'https:';
+      if (to.origin !== origin && !upgraded) {
+        for (const name of Object.keys(options.headers)) {
+          if (
+            own.includes(name.toLowerCase()) &&
+            !/^(content-type|accept)$/i.test(name)
+          ) {
+            delete options.headers[name];
+          }
+        }
+      }
+    },
   });
 };

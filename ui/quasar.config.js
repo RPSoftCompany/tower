@@ -92,7 +92,11 @@ export default defineConfig(async (ctx) => {
 			// polyfillModulePreload: true,
 			// distDir
 
-			// extendViteConf (viteConf) {},
+			// Every asset is a file: the Content Security Policy of Tower does not
+			// allow data: URLs
+			extendViteConf(viteConf) {
+				viteConf.build.assetsInlineLimit = 0;
+			},
 			// viteVuePluginOptions: {},
 
 			vitePlugins: [[tailwindcss, {}]],

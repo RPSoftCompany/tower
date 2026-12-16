@@ -628,13 +628,8 @@ import {
 import { moveItem, movedKeys } from 'pages/settings/types/hierarchy';
 import { towerAxios } from 'boot/axios';
 import { VAceEditor } from 'vue3-ace-editor';
-import modeLiquidUrl from 'ace-builds/src-noconflict/mode-liquid?url';
-import themeMonokaiUrl from 'ace-builds/src-noconflict/theme-monokai?url';
-import themeTomorrowUrl from 'ace-builds/src-noconflict/theme-tomorrow?url';
-import snippetsLiquidUrl from 'ace-builds/src-noconflict/snippets/html?url';
-import searchboxUrl from 'ace-builds/src-noconflict/ext-searchbox?url';
-import 'ace-builds/src-noconflict/ext-language_tools';
-import ace, { Ace } from 'ace-builds';
+import type { Ace } from 'ace-builds';
+import ace, { ACE_OPTIONS } from 'components/settings/aceEditor';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
@@ -650,21 +645,8 @@ const $q = useQuasar();
 const basesSt = basesStore();
 const navigationSt = navigationStore();
 
-ace.config.setModuleUrl('ace/mode/liquid', modeLiquidUrl);
-ace.config.setModuleUrl('ace/theme/monokai', themeMonokaiUrl);
-ace.config.setModuleUrl('ace/theme/tomorrow', themeTomorrowUrl);
-ace.config.setModuleUrl('ace/snippets/liquid', snippetsLiquidUrl);
-ace.config.setModuleUrl('ace/ext/searchbox', searchboxUrl);
-ace.require('ace/ext/language_tools');
-
 const EDITOR_OPTIONS = {
-	useWorker: true,
-	enableBasicAutocompletion: true,
-	enableSnippets: true,
-	enableLiveAutocompletion: true,
-	showPrintMargin: false,
-	// No automatic closing: it turns {{ into {{} and leaves stray braces
-	behavioursEnabled: false,
+	...ACE_OPTIONS,
 	fontSize: '13px',
 	// Tab moves on once Esc has left the editor
 	enableKeyboardAccessibility: true,

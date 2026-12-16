@@ -446,8 +446,8 @@
 						<span>
 							For a configuration, Tower tries the tokens of its base values one
 							after another and uses the first one that returns the requested
-							variable. A token with allowed secret paths reads only secrets
-							whose path starts with one of them.
+							variable. A token with allowed secret paths reads only secrets at
+							or below one of them.
 						</span>
 					</div>
 				</div>
@@ -552,7 +552,7 @@ const MODES = [
 ] as const;
 
 const PREFIXES_HINT =
-	'Separated by commas, such as secret/data/billing/. Variables can refer only to secrets whose path starts with one of these. Empty: any that the token can read.';
+	'Separated by commas, such as secret/data/billing/. Variables can refer only to secrets at or below one of these paths. Empty: any that the token can read.';
 
 const STATE_TEXT: Record<RowState, string> = {
 	saved: '',

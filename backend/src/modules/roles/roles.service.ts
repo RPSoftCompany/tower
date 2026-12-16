@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Role, RoleDocument } from './roles.schema';
@@ -34,7 +34,7 @@ export class RolesService implements OnModuleInit {
    * @return {Promise<number>} A promise that resolves to the count of documents matching the filter.
    */
   async count(filter?: Statement): Promise<number> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.role);
 
     return this.roleModel.countDocuments(newFilter.where);
   }
@@ -90,7 +90,7 @@ export class RolesService implements OnModuleInit {
    * @return {Promise<Array<Role>>} A promise that resolves to an array of Role objects matching the filter criteria.
    */
   async find(filter?: Statement): Promise<Array<Role>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.role);
 
     return this.roleModel.find(
       newFilter.where,
@@ -121,7 +121,7 @@ export class RolesService implements OnModuleInit {
    * @return {Promise<Role>} A promise that resolves to a single role document matching the filter criteria.
    */
   async findOneWithFilter(filter?: Statement): Promise<Role> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.role);
 
     return this.roleModel.findOne(newFilter.where);
   }

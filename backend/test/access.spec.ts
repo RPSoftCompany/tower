@@ -138,11 +138,15 @@ describe('session of the UI', () => {
   });
 
   it.each([
-    [{}, true],
-    [{ blocked: true }, false],
-    [{ temporaryBlocked: true }, false],
-  ])('of a user %p is accepted: %s', async (user, accepted) => {
+    [{}, true, 'cookie'],
+    [{ blocked: true }, false, 'cookie'],
+    [{ temporaryBlocked: true }, false, 'cookie'],
+    [{}, true, 'query'],
+    [{ blocked: true }, false, 'query'],
+    [{ temporaryBlocked: true }, false, 'query'],
+  ])('of a user %p is accepted: %s, by %s', async (user, accepted, by) => {
     useTestKeys();
+    process.env.ALLOW_QUERY_TOKEN = 'true';
     process.env.TOKEN_HEADERS = '[]';
     const guard = new TowerAuthGuard(
       { create: jest.fn() } as any,
@@ -158,8 +162,8 @@ describe('session of the UI', () => {
       { get: () => [] } as any,
     );
     const request: any = {
-      query: {},
-      headers: { ...UI, cookie: 'tower_session=tok' },
+      query: by === 'query' ? { access_token: 'tok' } : {},
+      headers: by === 'query' ? {} : { ...UI, cookie: 'tower_session=tok' },
       rawHeaders: [],
       _parsedUrl: { pathname: '/x' },
     };

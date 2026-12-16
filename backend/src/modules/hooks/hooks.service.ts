@@ -10,7 +10,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Hook, HookDocument, HookObject } from './hooks.schema';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { Liquid } from 'liquidjs';
 import { hookRequest } from './hookRequest';
 import { AddHookDto } from './dto/add-hook.dto';
@@ -107,7 +107,7 @@ export class HooksService implements OnModuleInit {
    * @return {Promise<Array<Hook>>} A promise resolving to an array of hooks matching the filter criteria.
    */
   async find(filter?: Statement): Promise<Array<Hook>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.hook);
 
     const hooks = await this.hookModel.find(
       newFilter.where,
@@ -150,7 +150,7 @@ export class HooksService implements OnModuleInit {
    * @return {Promise<number>} A promise that resolves with the count of matching documents.
    */
   async count(filter?: Statement) {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.hook);
 
     return this.hookModel.countDocuments(newFilter.where);
   }

@@ -4,7 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Promotion, PromotionDocument } from './promotions.schema';
 import { Statement } from '../../helpers/clauses';
-import { filterTranslator } from '../../helpers/filterTranslator';
+import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { PartialUpdatePromotionDto } from './dto/partial-update-promotion.dto';
 import { FullUpdatePromotionDto } from './dto/full-update-promotion.dto';
 
@@ -32,7 +32,7 @@ export class PromotionsService {
    * @return {Promise<Array<Promotion>>} A promise that resolves to an array of promotions matching the filter criteria.
    */
   find(filter?: Statement): Promise<Array<Promotion>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.promotion);
 
     return this.promotionModel.find(
       newFilter.where,

@@ -15,7 +15,12 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
 import * as fs from 'fs';
-import { securityHeaders } from './helpers/securityHeaders';
+import {
+  EXPLORER_POLICY,
+  policy,
+  securityHeaders,
+  UI_POLICY,
+} from './helpers/securityHeaders';
 import { setupSso } from './modules/sso/sso.config';
 import { loadKeyring, startupErrorOf } from './crypto/startup';
 import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
@@ -117,6 +122,7 @@ async function bootstrap() {
       })
       .build();
     const document = SwaggerModule.createDocument(app, config);
+    app.use('/explorer', policy(EXPLORER_POLICY));
     SwaggerModule.setup('explorer', app, document, {
       swaggerOptions: {
         tagsSorter: 'alpha',
@@ -135,7 +141,14 @@ async function bootstrap() {
         htmlAcceptHeaders: ['text/html', 'application/xhtml+xml'],
       }),
     );
-    app.use('/', express.static(join(__dirname, '..', 'client')));
+    app.use(
+      '/',
+      express.static(join(__dirname, '..', 'client'), {
+        // Only the files of the UI: the rest keeps the policy of the API
+        setHeaders: (res) =>
+          res.setHeader('Content-Security-Policy', UI_POLICY),
+      }),
+    );
   }
 
   // Finish current requests before stopping. Without useProcessExit, Tower would

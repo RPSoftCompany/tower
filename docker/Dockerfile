@@ -39,7 +39,7 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 RUN apk upgrade --no-cache && apk add --no-cache libstdc++ libatomic
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 
-ARG VERSION=4.0.2
+ARG VERSION=4.0.3
 LABEL TOWER_VERSION=${VERSION}
 
 # The ids of earlier images, so that mounted files stay readable

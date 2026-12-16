@@ -514,14 +514,7 @@
 										<div class="tw:p-1 tw:bg-subtle tw:rounded tw:mt-2">
 											<v-ace-editor
 												v-model:value="hook.template"
-												:options="{
-													useWorker: true,
-													enableBasicAutocompletion: true,
-													enableSnippets: true,
-													enableLiveAutocompletion: true,
-													showPrintMargin: false,
-													behavioursEnabled: false,
-												}"
+												:options="ACE_OPTIONS"
 												:theme="$q.dark.isActive ? 'monokai' : 'tomorrow'"
 												class="tower-editor"
 												lang="liquid"
@@ -570,12 +563,7 @@ import { basesStore } from 'stores/bases';
 import { towerAxios } from 'boot/axios';
 import { useQuasar } from 'quasar';
 import { VAceEditor } from 'vue3-ace-editor';
-import modeLiquidUrl from 'ace-builds/src-noconflict/mode-liquid?url';
-import themeMonokaiUrl from 'ace-builds/src-noconflict/theme-monokai?url';
-import themeTomorrowUrl from 'ace-builds/src-noconflict/theme-tomorrow?url';
-import snippetsLiquidUrl from 'ace-builds/src-noconflict/snippets/html?url';
-import ace from 'ace-builds';
-import 'ace-builds/src-noconflict/ext-language_tools';
+import { ACE_OPTIONS } from 'components/settings/aceEditor';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
@@ -627,12 +615,6 @@ const detailOpen = ref(false);
 // onMounted
 //====================================================
 onMounted(async () => {
-	ace.config.setModuleUrl('ace/mode/liquid', modeLiquidUrl);
-	ace.config.setModuleUrl('ace/theme/monokai', themeMonokaiUrl);
-	ace.config.setModuleUrl('ace/theme/tomorrow', themeTomorrowUrl);
-	ace.config.setModuleUrl('ace/snippets/liquid', snippetsLiquidUrl);
-	ace.require('ace/ext/language_tools');
-
 	await getAllHooks();
 });
 

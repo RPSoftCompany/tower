@@ -17,6 +17,7 @@ import {
   basedOnVersionOf,
   checkBasedOnVersion,
   getHiddenModels,
+  modelAccessError,
   MODEL_ROLE,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
@@ -24,6 +25,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Configuration, ConfigurationDocument } from './configuration.schema';
 import {
+  checkBaseValues,
+  configurationContract,
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
@@ -447,6 +450,10 @@ export class ConfigurationsService implements OnModuleInit {
 
         for (const base of allBases) {
           if (createConfigurationDto[base.name]) {
+            // The same value for the permissions and for the record
+            if (typeof createConfigurationDto[base.name] !== 'string') {
+              throw new BadRequestException('Values of bases must be strings');
+            }
             const modelExists: ConfigurationModel =
               await this.configurationModelModel.findOne(
                 {
@@ -776,7 +783,7 @@ export class ConfigurationsService implements OnModuleInit {
   ): Promise<Array<Configuration>> {
     populate ??= true;
 
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, await this.contract());
 
     if (userRoles.includes('admin')) {
       const all = this.configurationModel.find(
@@ -853,7 +860,7 @@ export class ConfigurationsService implements OnModuleInit {
   ) {
     populate ??= true;
 
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, await this.contract());
 
     if (userRoles.includes('admin')) {
       const all = this.maxConfiguration.findOne(
@@ -919,6 +926,12 @@ export class ConfigurationsService implements OnModuleInit {
     }
   }
 
+  // What a filter of configurations may name: the bases are fields too
+  private async contract() {
+    const bases = await this.baseConfigurationModel.find({}, { name: 1 });
+    return configurationContract(bases.map((el) => el.name));
+  }
+
   /**
    * Counts the number of documents in the configuration model based on the specified user roles and optional filter criteria.
    * If the user has an "admin" role, the count is unrestricted. Otherwise, permissions are checked against user roles.
@@ -928,7 +941,7 @@ export class ConfigurationsService implements OnModuleInit {
    * @return {Promise<number>} The total count of documents that match the specified criteria and role restrictions.
    */
   async count(userRoles: string[], filter?: Statement): Promise<number> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, await this.contract());
 
     if (userRoles.includes('admin')) {
       return this.configurationModel.countDocuments(newFilter.where, {
@@ -1077,6 +1090,20 @@ export class ConfigurationsService implements OnModuleInit {
   async promoteConfiguration(id: string, userRoles: string[]) {
     const configuration = await this.findById(userRoles, id);
     if (configuration) {
+      // As saving it: modify permissions of every value it belongs to
+      const modelRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_ROLE,
+      });
+      const error = modelAccessError(
+        modelRoles.map((el) => el.name),
+        userRoles,
+        (configuration as any).__metadata,
+        true,
+      );
+      if (error) {
+        throw new ForbiddenException(error);
+      }
+
       await this.configurationModel.updateOne(
         { _id: new Types.ObjectId(id) },
         {
@@ -1099,6 +1126,10 @@ export class ConfigurationsService implements OnModuleInit {
   ) {
     const allBases: Array<BaseConfiguration> =
       await this.baseConfigurationModel.find();
+    checkBaseValues(
+      filter,
+      allBases.map((el) => el.name),
+    );
 
     let whereFilter: any = { $or: [] };
 

@@ -56,6 +56,32 @@ export const copyOfConfiguration = (configuration: any): Configuration => {
   };
 };
 
+/**
+ * A value of an AWS secret, stored as JSON. An error of JSON.parse repeats the
+ * text it was given, which is the secret: it never leaves this function.
+ */
+export const awsValueOf = (
+  secret: string | undefined,
+  key: string,
+  variable: string,
+) => {
+  let parsed: any;
+  try {
+    parsed = JSON.parse(secret);
+  } catch {
+    parsed = undefined;
+  }
+  if (parsed === undefined || parsed === null) {
+    throw new BadRequestException(
+      `The AWS secret of the variable ${variable} is not JSON`,
+    );
+  }
+
+  return Object.prototype.hasOwnProperty.call(parsed, key)
+    ? parsed[key]
+    : undefined;
+};
+
 const renderLogger = new Logger('Templates');
 
 @Injectable()
@@ -227,6 +253,12 @@ export class V1Service {
     );
     // Never served or delivered without a password it has
     assertReadable(configuration.variables);
+    // All of them, before the first secret is requested
+    await this.connectionsService.checkReferences(
+      allBases,
+      configuration,
+      configuration.variables,
+    );
 
     const variables = await this.incorporateVaultVariables(
       allBases,
@@ -527,7 +559,8 @@ export class V1Service {
       if (variable.type === 'Vault') {
         variable.value = await this.connectionsService.getVaultVariable(
           configurationBases,
-          variable.value.toString(),
+          variable.value,
+          variable.name,
         );
       }
     }
@@ -572,8 +605,8 @@ export class V1Service {
           this.connectionsService.getAWSSMVariable(
             connections,
             configurationBases,
-            variable.value.toString(),
-            variable.valueKey,
+            variable.value,
+            variable.name,
           ),
         );
       }
@@ -584,9 +617,12 @@ export class V1Service {
     for (let i = 0; i < all.length; i++) {
       const key = variableIteratorArray[i];
       if (!isNil(all[i])) {
-        const tempJson = JSON.parse(all[i].SecretString);
-        configuration.variables[key].value =
-          tempJson[configuration.variables[key].valueKey];
+        const variable = configuration.variables[key];
+        variable.value = awsValueOf(
+          all[i].SecretString,
+          variable.valueKey,
+          variable.name,
+        );
       }
     }
 
@@ -632,7 +668,8 @@ export class V1Service {
           this.connectionsService.getAzureKeyVaultVariable(
             connections,
             configurationBases,
-            variable.value.toString(),
+            variable.value,
+            variable.name,
           ),
         );
       }

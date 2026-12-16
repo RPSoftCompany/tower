@@ -12,6 +12,7 @@ import {
 } from '../../helpers/modelRestrictions';
 import { Statement } from '../../helpers/clauses';
 import {
+  CONTRACTS,
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
@@ -94,7 +95,7 @@ export class ConfigurationModelsService {
     userRoles: string[],
     filter?: Statement,
   ): Promise<Array<ConfigurationModel>> {
-    const newFilter = filterTranslator(filter);
+    const newFilter = filterTranslator(filter, CONTRACTS.configurationModel);
 
     if (userRoles.includes('admin')) {
       return this.configurationModel.find(

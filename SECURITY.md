@@ -25,6 +25,99 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 - **Keys are rotated offline** with `tower-keys` (`docs/tower-keys.md`), while Tower is stopped: a new master key re-wraps the keyring; a new JWT key retires the old one, which a revocation erases, ending every token it signed; a new data key re-encrypts every stored secret, history included, after which the old one can be erased. A running instance that finds the keyring changed stops.
 - Passwords of the latest versions are found by an exact value through keyed fingerprints (HMAC-SHA-256), never by decrypting them during a search; whoever reads the database sees which of them are equal, not their values. History is not indexed.
 
+## References to external secrets
+
+- **What is authorized is what is requested.** A reference of a Vault, AWS or Azure variable is parsed strictly, compared with the allowed prefixes of the credential, and requested from its parsed form. One that can be read in more than one way is refused when saved, and before anything is requested when read, also in versions saved earlier.
+- **Without allowed prefixes there is no limit** other than the credential's own permissions: a user who can save a configuration that uses a credential can read through Tower any secret the credential can read. Use separate credentials, with the least permissions, as well as prefixes.
+### Updating from 4.0.0–4.0.2
+
+Until 4.0.2, an allowed secret path of Vault was compared as text: `secret/data/dev` also allowed `secret/data/development/db` and `secret/data/dev/../prod/db`. Since 4.0.3 it is compared by whole parts, after the reference is checked:
+
+| Allowed secret path | `secret/data/dev/db/password` | `secret/data/development/db/password` |
+|---|---|---|
+| `secret/data/dev` | Allowed | Was allowed, now refused |
+| `secret/data/dev/` | Allowed | Refused, as before |
+| `secret/data/dev*` | Was refused, and is | Was refused, and is |
+
+Nothing saved is changed by the update. A configuration with a reference that is refused is no longer served or delivered, and answers 400 with the name of the variable and the reason, before anything is requested from Vault. Other configurations are not affected.
+
+1. **Before updating**, list the references that will be refused. This only reads the database of Tower, with `mongosh`:
+
+   ```js
+   const bad = /(^|\/)(\.{1,2}|\s[^/]*|[^/]*\s)?(\/|$)|[%\\?#\x00-\x1f]/;
+   const vault = db.connection.findOne({ system: 'Vault' }) ?? {};
+   const bases = db.baseConfiguration.distinct('name');
+   const allows = (scope, value) => {
+     const parts = scope.replace(/\/$/, '').split('/');
+     const found = value.split('/');
+     return (
+       !scope.includes('*') &&
+       !bad.test(scope.replace(/\/$/, '')) &&
+       found.length >= parts.length + (scope.endsWith('/') ? 1 : 0) &&
+       parts.every((el, i) => el === found[i])
+     );
+   };
+   for (const name of ['configuration', 'constantVariable']) {
+     db[name].find({ 'variables.type': 'Vault' }).forEach((doc) => {
+       const own = Object.fromEntries(bases.map((el) => [el, doc[el] ?? null]));
+       // Constant variables are also used by configurations with other bases
+       const uses = (el) =>
+         own[el.base] === el.name ||
+         (name === 'constantVariable' && own[el.base] === null);
+       const tokens = vault.useGlobalToken
+         ? [{ prefixes: vault.globalTokenPrefixes }]
+         : (vault.tokens ?? []).filter(uses);
+       for (const { type, name: variable, value } of doc.variables) {
+         if (type !== 'Vault') continue;
+         const reason =
+           typeof value !== 'string' || !value.includes('/') || bad.test(value)
+             ? 'not valid'
+             : tokens.length > 0 &&
+                 !tokens.some(
+                   ({ prefixes }) =>
+                     !prefixes?.length || prefixes.some((el) => allows(el, value)),
+                 )
+               ? 'outside the allowed paths'
+               : undefined;
+         if (reason) {
+           const latest = !db[name].findOne({
+             __metadata: doc.__metadata,
+             version: { $gt: doc.version },
+           });
+           print(EJSON.stringify({ in: name, ...own, version: doc.version, latest, variable, value, reason, createdBy: doc.createdBy, saved: doc.effectiveDate }));
+         }
+       }
+     });
+   }
+   ```
+
+2. **For each one with `"latest": true`**, decide whether it was meant. If it was, after updating add its path to the allowed secret paths of the token (`secret/data/development`), or save a new version with the path as it is in Vault (a space, not `%20`; no `.`, `..` or `//`). Older versions stay as they are, and are refused if they are read by date.
+3. **A reference with `..`, `%2e` or `%2f`, in any version, may have been an attempt to read another secret.** `createdBy` is who saved it. Rotate the secrets it points to: the audit log of Vault shows which were read with Tower's token.
+
+In AWS, a prefix of names no longer allows ARNs, and both AWS and Azure references may have only the characters of their names. Prefixes there are still the beginning of the text: end them with a separator.
+
+## Filters of requests
+
+A condition given by a user never reaches a record they may not see, and never runs code (`backend/src/helpers/filterTranslator.ts`). Three things make it so, each on its own:
+
+- **A contract for each kind of record** lists the fields a filter may name, in conditions, in `order` and in `fields`, and the operators it may use with their values. It is checked at every depth, and anything else is refused with 400. Values of variables and credentials are not in any contract.
+- **The restriction is evaluated first.** MongoDB merges and reorders conditions that follow each other, so a stage that does nothing but that MongoDB does not move conditions over (`$limit`) separates the restriction of the server from the conditions of the user. Only equality of fields that identify a record (its bases, version and id) is evaluated together with the restriction, to use the indexes. This holds for any operator, also one accepted by mistake. Counts and pages are made after it.
+- **Errors of the database are not answered.** They are a 500 without details, or a fixed message.
+
+New queries with conditions from a request must use `filterTranslator` with a contract, and `prepareAggregateArray` where some records are hidden. Requests that take values of bases only (promotion candidates, constant variables by date) use `checkBaseValues`. The audit log, for administrators only, has its own parser with the same rules (`auditQuery.ts`).
+
+Remaining limitation: **timing**. The content of hidden records has no effect on how long a query takes, as no condition on it is evaluated. Their number can have one: leaving out many records takes longer than leaving out few. With enough measurements, a user could estimate how many hidden configurations there are for a value whose name they already know. This is not prevented. Users who can filter can also make slow queries over the records they do see, as with a costly regular expression, whose length is limited to 1,000 characters; MongoDB limits its backtracking, and no further limit of time is set.
+
+## Browser protections
+
+Every answer has a Content Security Policy, enforced, the same whatever `NODE_ENV` is (`backend/src/helpers/securityHeaders.ts`):
+
+- **The interface** loads and contacts only its own origin: `default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src` and `form-action` are `'self'`; `worker-src`, `frame-src`, `object-src`, `base-uri` and `frame-ancestors` are `'none'`. There are no exceptions: no inline scripts or styles, no `eval`, no `data:` or `blob:` URLs, no other origins.
+- **The API, and configurations served by endpoints**, are data: `default-src 'none'`. One opened in a browser, such as XML, runs and loads nothing. Their content and content type are not affected, and applications ignore the policy.
+- **The API explorer** (`/explorer`, off in production unless `ENABLE_SWAGGER` is set) also allows inline styles and `data:` images, which Swagger UI needs; inline scripts are not allowed there either.
+
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` are sent too. A reverse proxy that adds scripts to pages, or opens Tower in a frame, does not work with this policy. The development server of the interface (port 9000) sends no policy: it is for development only.
+
 ## Audit log
 
 ### Confirmed protections

@@ -43,7 +43,15 @@ to test a change, and what a pull request needs.
    (cd ui && npx --yes yarn@1.22.22 install --frozen-lockfile)
    ```
 
-3. Copy `backend/.env_template` to `backend/.env`, and in it set
+3. Copy the settings, readable only by you, because the file will hold the
+   master key:
+
+   ```sh
+   install -m 600 backend/.env_template backend/.env
+   ```
+
+   Git ignores the file. In development, Tower warns at start when other users
+   of the computer can read it. In it set
    `DATABASE_URL` to `mongodb://127.0.0.1:27017/tower?replicaSet=rs0` and
    `TOWER_MASTER_KEY` to the output of `openssl rand -base64 32`. Keep the
    other settings: [Environment settings](docs/reference/environment.md)

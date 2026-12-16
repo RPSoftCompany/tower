@@ -2,7 +2,13 @@ import { useTestKeys } from './testKeys';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
 import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
-import { filterTranslator } from '../src/helpers/filterTranslator';
+import {
+  configurationContract,
+  CONTRACTS,
+  filterTranslator,
+  prepareAggregateArray,
+} from '../src/helpers/filterTranslator';
+import { Types } from 'mongoose';
 import { testUserRegExp } from '../src/helpers/regexHelper';
 import { hookRequest } from '../src/modules/hooks/hookRequest';
 import { MembersService } from '../src/modules/members/members.service';
@@ -29,24 +35,172 @@ describe('regular expressions', () => {
     expect(testUserRegExp('^5$', 5)).toBe(true);
     expect(() => testUserRegExp('(', 'a')).toThrow('Invalid');
   });
+});
+
+describe('filters', () => {
+  const contract = configurationContract(['Env', 'App name']);
+  const translate = (filter: any) => filterTranslator(filter, contract);
 
   it.each([
-    { name: { like: '(' } },
-    { name: { ilike: 'a'.repeat(1001) } },
-    { $where: 'while(true){}' },
-    { or: [{ a: 1 }, { $expr: { $function: {} } }] },
-  ])('rejects the filter %p', (where: any) => {
-    expect(() => filterTranslator({ where })).toThrow(
+    [{ Env: { like: '(' } }],
+    [{ Env: { ilike: 'a'.repeat(1001) } }],
+    [{ Env: { $regex: '(' } }],
+    [{ Env: { $regex: 'a'.repeat(1001) } }],
+    // Operators that run code or compute
+    [{ $where: 'while(true){}' }],
+    [{ or: [{ Env: 'a' }, { $expr: { $function: {} } }] }],
+    [{ $expr: { $eq: [{ $toInt: '$Env' }, 1] } }],
+    [{ and: [{ $or: [{ $expr: true }] }] }],
+    [{ $nor: [{ $nor: [{ $expr: true }] }] }],
+    [{ variables: { $elemMatch: { $expr: true } } }],
+    [{ variables: { $elemMatch: { name: { $expr: true } } } }],
+    [{ Env: { $not: { $where: 'true' } } }],
+    [{ Env: { $in: [{ $where: 'true' }] } }],
+    [{ Env: { $eq: { $function: {} } } }],
+    [{ $jsonSchema: {} }],
+    [{ $text: { $search: 'a' } }],
+    [{ $comment: 'a' }],
+    [{ $unknown: 1 }],
+    [{ Env: { $unknown: 1 } }],
+    // Fields that are not of the contract, at any depth
+    [{ unknown: 1 }],
+    [{ 'variables.value': 'a' }],
+    [{ variables: { $elemMatch: { name: 'a', value: 'b' } } }],
+    [{ variables: { $elemMatch: { $or: [{ value: 'b' }] } } }],
+    [{ variables: [{ name: 'a' }] }],
+    [{ variables: { name: 'a' } }],
+    [{ 'variables.0.value': 'a' }],
+    [{ __metadata: { Env: 'a' } }],
+    [{ '__metadata.Other': 'a' }],
+    [{ or: [{ and: [{ 'createdBy.password': 'a' }] }] }],
+    [{ constructor: 'a' }],
+    [{ Env: { toString: 'a' } }],
+    // Not conditions
+    [{ or: [] }],
+    [{ or: { Env: 'a' } }],
+    [{ Env: {} }],
+    [{ Env: [{ $gt: '' }] }],
+    [{ version: { $mod: [0, 0] } }],
+    [{ Env: { $options: 'i' } }],
+    ['Env'],
+    [['Env']],
+  ])('refuse the condition %j', (where: any) => {
+    expect(() => translate({ where })).toThrow(
       expect.objectContaining({ status: 400 }),
     );
   });
 
-  it('keeps regular expressions and operators in filters', () => {
+  it.each([
+    ['admin'],
+    [['admin']],
+    [5],
+    [{ order: 'variables ASC' }],
+    [{ order: 'variables.value DESC' }],
+    [{ order: 'unknown' }],
+    [{ order: { version: { $meta: 'textScore' } } }],
+    [{ order: ['version'] }],
+    [{ fields: { unknown: true } }],
+    [{ fields: { 'createdBy.password': true } }],
+    [{ limit: -1 }],
+    [{ limit: 1.5 }],
+    [{ skip: { $gt: 0 } }],
+  ])('refuse the filter %j', (filter: any) => {
+    expect(() => translate(filter)).toThrow(
+      expect.objectContaining({ status: 400 }),
+    );
+  });
+
+  it('are refused when nested too deeply', () => {
+    let where: any = { Env: 'a' };
+    for (let i = 0; i < 50; i++) {
+      where = { or: [where] };
+    }
+    expect(() => translate({ where })).toThrow('too deeply');
+  });
+
+  it('keep what the contract allows', () => {
+    const id = new Types.ObjectId();
     expect(
-      filterTranslator({
-        where: { name: { like: '^(a|b)\\.' }, or: [{ v: { $gt: 1 } }] },
-      } as any).where,
-    ).toEqual({ name: /^(a|b)\./, $or: [{ v: { $gt: 1 } }] });
+      translate({
+        where: {
+          _id: id,
+          Env: { like: '^(a|b)\\.' },
+          '__metadata.App name': { $eq: null },
+          version: { $gt: 1, $lte: 9 },
+          variables: { $elemMatch: { name: 'a', type: { $in: ['text'] } } },
+          or: [{ promoted: true }],
+          and: [{ 'App name': 'x' }, { $nor: [{ 'variables.name': 'b' }] }],
+        },
+        order: 'App name DESC',
+        limit: '5',
+        skip: 0,
+        fields: { variables: true, version: true, Env: false },
+      }),
+    ).toEqual({
+      lookup: contract.lookup,
+      where: {
+        _id: id,
+        Env: /^(a|b)\./,
+        '__metadata.App name': { $eq: null },
+        version: { $gt: 1, $lte: 9 },
+        variables: { $elemMatch: { name: 'a', type: { $in: ['text'] } } },
+        $and: [
+          { $or: [{ promoted: true }] },
+          {
+            $and: [{ 'App name': 'x' }, { $nor: [{ 'variables.name': 'b' }] }],
+          },
+        ],
+      },
+      order: { 'App name': -1 },
+      limit: 5,
+      skip: undefined,
+      fields: ['variables', 'version'],
+    });
+  });
+
+  it('never name credentials', () => {
+    for (const [name, el] of Object.entries(CONTRACTS)) {
+      const all = [
+        ...el.fields,
+        ...((el as any).items ?? []),
+        ...((el as any).returned ?? []),
+      ];
+      expect([
+        name,
+        all.filter(
+          (field) =>
+            /passw|secret|token$|credential|key$|subject/i.test(field) &&
+            field !== 'hostKey',
+        ),
+      ]).toEqual([name, name === 'connection' ? ['useGlobalToken'] : []]);
+    }
+  });
+
+  it('are evaluated after the restriction of the server', () => {
+    const hidden = { $nor: [{ Env: 'prod' }] };
+    const stages = prepareAggregateArray(hidden, {
+      lookup: contract.lookup,
+      where: {
+        Env: 'prod',
+        comment: 'c',
+        version: { $gt: 1 },
+        $or: [{ Env: 'x' }],
+      },
+      order: { version: -1 },
+      skip: 1,
+      limit: 2,
+    });
+    expect(stages).toEqual([
+      // Only equality of what identifies a record is together with it
+      { $match: { $and: [{ Env: 'prod' }, hidden] } },
+      { $limit: Number.MAX_SAFE_INTEGER },
+      {
+        $match: { comment: 'c', version: { $gt: 1 }, $or: [{ Env: 'x' }] },
+      },
+      { $sort: { version: -1 } },
+      { $skip: 1 },
+      { $limit: 2 },
+    ]);
   });
 });
 
@@ -118,6 +272,47 @@ describe('hooks', () => {
     await expect(hookRequest({ url: `${url}/redirect` })).rejects.toThrow(
       'not allowed',
     );
+  });
+
+  it('sends its headers only to its own server', async () => {
+    const received: any[] = [];
+    const other = createServer((req, res) => {
+      received.push(req.headers);
+      res.end('ok');
+    });
+    await new Promise<void>((resolve) => other.listen(0, resolve));
+    const same = createServer((req, res) => {
+      if (req.url === '/end') {
+        received.push(req.headers);
+        return res.end('ok');
+      }
+      res.writeHead(307, {
+        location:
+          req.url === '/same'
+            ? '/end'
+            : `http://localhost:${(other.address() as AddressInfo).port}/`,
+      });
+      res.end();
+    });
+    await new Promise<void>((resolve) => same.listen(0, resolve));
+    const start = `http://localhost:${(same.address() as AddressInfo).port}`;
+    const headers = { 'X-Token': 'fict', 'Content-Type': 'text/plain' };
+    try {
+      for (const path of ['/same', '/other']) {
+        await hookRequest({
+          url: `${start}${path}`,
+          method: 'POST',
+          data: 'body',
+          headers,
+        });
+      }
+    } finally {
+      other.close();
+      same.close();
+    }
+
+    expect(received.map((el) => el['x-token'])).toEqual(['fict', undefined]);
+    expect(received[1]['content-type']).toBe('text/plain');
   });
 
   it('cannot use a name that resolves to a blocked address', async () => {
