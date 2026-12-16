@@ -1,0 +1,12 @@
+# The base images of the Docker image are pinned by digest: newer ones, with
+# the security fixes of their systems, are proposed as pull requests
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    ignore:
+      # A new major of Node.js is a change of its own (engines, .nvmrc, CI)
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

@@ -1,6 +1,6 @@
 {
 	"name": "tower-ui",
-	"version": "4.0.1",
+	"version": "4.0.2",
 	"description": "Tower configuration server",
 	"productName": "tower",
 	"author": "RPSoft <radekprzewuski@gmail.com>",

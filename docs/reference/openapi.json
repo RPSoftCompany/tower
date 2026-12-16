@@ -5100,7 +5100,7 @@
   "info": {
     "title": "Tower",
     "description": "The HTTP API of Tower",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "contact": {}
   },
   "tags": [],
