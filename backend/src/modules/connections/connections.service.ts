@@ -82,9 +82,13 @@ import {
 } from './delivery';
 import {
   allowsSecret,
+  isSameVaultSecret,
+  isSecretType,
+  parseSecretReference,
   prefixesOf,
-  SECRET_TYPES,
   secretNotAllowed,
+  vaultSecretUrl,
+  VaultReference,
 } from './secretScopes';
 
 // Fields of each connection, other than credentials, that a request changes
@@ -315,15 +319,21 @@ export class ConnectionsService implements OnModuleInit {
   private normalizePrefixes(values: any) {
     if (values.system === Vault.name && 'globalTokenPrefixes' in values) {
       values.globalTokenPrefixes =
-        prefixesOf(values.globalTokenPrefixes, 'globalTokenPrefixes') ?? [];
+        prefixesOf(
+          'Vault',
+          values.globalTokenPrefixes,
+          'globalTokenPrefixes',
+        ) ?? [];
     }
 
     if (
       [AWSConnection.name, AzureConnection.name].includes(values.system) &&
       Array.isArray(values.items)
     ) {
+      const type =
+        values.system === AWSConnection.name ? 'AWS SM' : 'AZURE keyVault';
       values.items = values.items.map((item: any) => {
-        const prefixes = prefixesOf(item?.__prefixes__, '__prefixes__');
+        const prefixes = prefixesOf(type, item?.__prefixes__, '__prefixes__');
         const rest = { ...item };
         delete rest.__prefixes__;
         return prefixes?.length ? { ...rest, __prefixes__: prefixes } : rest;
@@ -640,35 +650,46 @@ export class ConnectionsService implements OnModuleInit {
    * Retrieves a variable from a Vault system based on the provided configuration and variable name.
    *
    * @param {any} configurationBases An object representing configuration bases and their associated values.
-   * @param {string} variableName The name or path of the variable to retrieve from the Vault.
+   * @param {unknown} value The value of the variable: the path of the secret and the name of the value in it.
+   * @param {string} variable The name of the variable, for errors.
    * @return {Promise<string>} A promise that resolves to the value of the requested Vault variable, or an empty string if not found or disabled.
    */
-  async getVaultVariable(configurationBases: any, variableName: string) {
+  async getVaultVariable(
+    configurationBases: any,
+    value: unknown,
+    variable?: string,
+  ) {
     const connection: Vault = await this.connectionModel.findOne({
       system: Vault.name,
     });
 
-    const vaultVariableName = variableName.replace(/.*\//, '');
-    const vaultVariablePath = variableName.replace(/\/[^/]*$/, '');
-
     const credentials = this.vaultCredentials(connection, configurationBases);
+    if (credentials.length === 0) {
+      return '';
+    }
+
+    const secret = parseSecretReference(
+      'Vault',
+      value,
+      variable,
+    ) as VaultReference;
     const allowed = credentials.filter((el) =>
-      allowsSecret(el.prefixes, variableName),
+      allowsSecret(el.prefixes, secret),
     );
-    if (allowed.length < credentials.length && allowed.length === 0) {
-      throw secretNotAllowed(undefined, variableName);
+    if (allowed.length === 0) {
+      throw secretNotAllowed(variable, secret);
     }
 
     for (const credential of allowed) {
-      const value = await this.requestVault(
+      const found = await this.requestVault(
         credential.token(),
-        `${connection.url}/v1/${vaultVariablePath}`,
-        vaultVariableName,
+        connection.url,
+        secret,
       );
 
       // The shared token is the only one: its answer is used, as before
-      if (value || connection.useGlobalToken) {
-        return value;
+      if (found || connection.useGlobalToken) {
+        return found;
       }
     }
 
@@ -754,7 +775,20 @@ export class ConnectionsService implements OnModuleInit {
       copyOfConfiguration(configuration),
     );
 
+    this.checkReferenceFormat(effective.variables);
     await this.checkReferences(allBases, configuration, effective.variables);
+  }
+
+  /**
+   * Refuses references that are not valid, also where no credential would
+   * read them now: one may be added later.
+   */
+  private checkReferenceFormat(variables: Array<any>) {
+    for (const variable of variables ?? []) {
+      if (isSecretType(variable.type)) {
+        parseSecretReference(variable.type, variable.value, variable.name);
+      }
+    }
   }
 
   /**
@@ -766,6 +800,7 @@ export class ConnectionsService implements OnModuleInit {
     constants: Array<any>,
     configurations: Array<any>,
   ) {
+    this.checkReferenceFormat(constants);
     for (const configuration of configurations) {
       const own = new Set(
         (configuration.variables ?? []).map((el: any) => el.name),
@@ -777,14 +812,17 @@ export class ConnectionsService implements OnModuleInit {
     }
   }
 
-  private async checkReferences(
+  /**
+   * Refuses references that a credential would read and that are not valid,
+   * or outside its prefixes. Also called before the secrets of a
+   * configuration are read, so that a refused one stops all of them.
+   */
+  async checkReferences(
     allBases: BaseConfiguration[],
     configuration: any,
     variables: Array<any>,
   ) {
-    const secrets = (variables ?? []).filter((el) =>
-      SECRET_TYPES.includes(el.type),
-    );
+    const secrets = (variables ?? []).filter((el) => isSecretType(el.type));
     if (secrets.length === 0) {
       return;
     }
@@ -798,20 +836,28 @@ export class ConnectionsService implements OnModuleInit {
     const azure = this.secretRuleOf(await this.getAzureConnections(), bases);
 
     for (const variable of secrets) {
-      const reference = `${variable.value ?? ''}`;
-      let allowed = true;
+      let scopes: unknown[];
       if (variable.type === 'Vault') {
-        const credentials = this.vaultCredentials(vault as any, vaultBases);
-        allowed =
-          credentials.length === 0 ||
-          credentials.some((el) => allowsSecret(el.prefixes, reference));
+        scopes = this.vaultCredentials(vault as any, vaultBases).map(
+          (el) => el.prefixes,
+        );
       } else {
         const rule = variable.type === 'AWS SM' ? aws : azure;
-        allowed = !rule || allowsSecret(rule.item.__prefixes__, reference);
+        scopes = rule ? [rule.item.__prefixes__] : [];
       }
 
-      if (!allowed) {
-        throw secretNotAllowed(variable.name, reference);
+      // Nothing would read it: the variable is not resolved
+      if (scopes.length === 0) {
+        continue;
+      }
+
+      const secret = parseSecretReference(
+        variable.type,
+        variable.value,
+        variable.name,
+      );
+      if (!scopes.some((el) => allowsSecret(el, secret))) {
+        throw secretNotAllowed(variable.name, secret);
       }
     }
   }
@@ -832,15 +878,15 @@ export class ConnectionsService implements OnModuleInit {
    *
    * @param {AWSConnection[]} connections - Array of AWS connection configurations, including region, accessKeyId, and secretAccessKey.
    * @param {Object} configurationBases - Key-value pairs used to filter the connections and match specific configuration criteria.
-   * @param {string} variableName - Name of the variable (secret) to retrieve from AWS Secrets Manager.
-   * @param {string} valueKey - Key to specify which value to extract from the retrieved secret.
+   * @param {unknown} value - The value of the variable: the name or the ARN of the secret.
+   * @param {string} variable - The name of the variable, for errors.
    * @return {Promise<any>} Resolves to the secret value retrieved from AWS Secrets Manager, or null if no valid connection is found. Throws an exception in case of an error.
    */
   async getAWSSMVariable(
     connections: AWSConnection[],
     configurationBases: any,
-    variableName: string,
-    _valueKey: string,
+    value: unknown,
+    variable?: string,
   ) {
     for (const connection of connections) {
       // Only an explicit false: connections saved without the flag stay active
@@ -850,8 +896,9 @@ export class ConnectionsService implements OnModuleInit {
 
       for (const item of connection.items) {
         if (matchesDefinition(item, configurationBases)) {
-          if (!allowsSecret(item.__prefixes__, variableName)) {
-            throw secretNotAllowed(undefined, variableName);
+          const secret = parseSecretReference('AWS SM', value, variable);
+          if (!allowsSecret(item.__prefixes__, secret)) {
+            throw secretNotAllowed(variable, secret);
           }
 
           const client = awsClientOf({
@@ -861,7 +908,7 @@ export class ConnectionsService implements OnModuleInit {
 
           try {
             const command = new GetSecretValueCommand({
-              SecretId: variableName,
+              SecretId: secret.reference,
               VersionStage: 'AWSCURRENT',
             });
 
@@ -892,14 +939,16 @@ export class ConnectionsService implements OnModuleInit {
    *
    * @param {AzureConnection[]} connections - An array of AzureConnection objects containing connection details such as tenant ID, client ID, client secret, vault name, and URL.
    * @param {Object} configurationBases - A set of key-value pairs used to validate which connection item matches the desired configuration.
-   * @param {string} variableName - The name of the variable (secret) to retrieve from Azure Key Vault.
+   * @param {unknown} value - The value of the variable: the name of the secret.
+   * @param {string} variable - The name of the variable, for errors.
    * @return {Promise<Secret>} A promise that resolves to the requested secret from Azure Key Vault or null if no valid connection is found or the variable is not retrieved.
    * @throws {BadRequestException} If an error occurs while connecting to Azure Key Vault or retrieving the secret.
    */
   async getAzureKeyVaultVariable(
     connections: AzureConnection[],
     configurationBases: any,
-    variableName: string,
+    value: unknown,
+    variable?: string,
   ) {
     for (const connection of connections) {
       // Only an explicit false: connections saved without the flag stay active
@@ -909,8 +958,13 @@ export class ConnectionsService implements OnModuleInit {
 
       for (const item of connection.items) {
         if (matchesDefinition(item, configurationBases)) {
-          if (!allowsSecret(item.__prefixes__, variableName)) {
-            throw secretNotAllowed(undefined, variableName);
+          const secret = parseSecretReference(
+            'AZURE keyVault',
+            value,
+            variable,
+          );
+          if (!allowsSecret(item.__prefixes__, secret)) {
+            throw secretNotAllowed(variable, secret);
           }
 
           try {
@@ -924,7 +978,7 @@ export class ConnectionsService implements OnModuleInit {
 
             const client = new SecretClient(url, credentials);
 
-            return await client.getSecret(variableName);
+            return await client.getSecret(secret.reference);
           } catch (e) {
             throw new BadRequestException(e.message);
           }
@@ -1310,36 +1364,48 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Sends a request to retrieve data from a specified Vault endpoint and extracts the value of a given variable name.
+   * Reads a value of a secret from Vault. An empty string when Vault cannot
+   * be reached, refuses the token, or does not have it.
    *
-   * @param {string} token - The authentication token required to access the Vault endpoint.
-   * @param {string} url - The URL of the Vault endpoint.
-   * @param {string} variableName - The name of the variable to extract from the Vault response data.
-   * @return {Promise<string>} A promise that resolves to the value of the specified variable if present; an empty string is returned otherwise.
+   * @param secret - Parsed and authorized: the only source of the path.
    */
-  private async requestVault(token: string, url: string, variableName) {
+  private async requestVault(
+    token: string,
+    server: string,
+    secret: VaultReference,
+  ): Promise<any> {
+    const url = vaultSecretUrl(server, secret);
+    if (!url) {
+      return '';
+    }
+
     let vaultResponse = null;
     try {
       vaultResponse = await axios({
-        url: url,
+        url,
         method: 'GET',
         headers: {
           'X-Vault-Token': token,
+        },
+        maxRedirects: 3,
+        beforeRedirect: (options: Record<string, any>) => {
+          if (!isSameVaultSecret(url, options.href, secret)) {
+            throw new Error('Vault redirects to another secret');
+          }
         },
       });
     } catch (e) {
       // Ignore
     }
 
+    const data =
+      vaultResponse?.status === 200 && vaultResponse.data?.data?.data;
     if (
-      vaultResponse &&
-      vaultResponse?.status === 200 &&
-      vaultResponse?.data?.data?.data
+      data &&
+      typeof data === 'object' &&
+      Object.prototype.hasOwnProperty.call(data, secret.key)
     ) {
-      const output = vaultResponse.data.data.data;
-      if (output[variableName]) {
-        return output[variableName];
-      }
+      return data[secret.key] || '';
     }
 
     return '';

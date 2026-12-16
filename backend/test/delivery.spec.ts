@@ -175,6 +175,7 @@ describe('Delivery of configurations', () => {
       findByDate: async () => constants.map((el) => ({ ...el })),
     };
     v1.connectionsService = {
+      checkReferences: async () => undefined,
       getVaultVariable: async (_: any, path: string) => `vault:${path}`,
     };
 

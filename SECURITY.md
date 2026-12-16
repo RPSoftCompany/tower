@@ -25,6 +25,21 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 - **Keys are rotated offline** with `tower-keys` (`docs/tower-keys.md`), while Tower is stopped: a new master key re-wraps the keyring; a new JWT key retires the old one, which a revocation erases, ending every token it signed; a new data key re-encrypts every stored secret, history included, after which the old one can be erased. A running instance that finds the keyring changed stops.
 - Passwords of the latest versions are found by an exact value through keyed fingerprints (HMAC-SHA-256), never by decrypting them during a search; whoever reads the database sees which of them are equal, not their values. History is not indexed.
 
+## References to external secrets
+
+- **What is authorized is what is requested.** A reference of a Vault, AWS or Azure variable is parsed strictly, compared with the allowed prefixes of the credential, and requested from its parsed form. One that can be read in more than one way is refused when saved, and before anything is requested when read, also in versions saved earlier.
+- **Without allowed prefixes there is no limit** other than the credential's own permissions: a user who can save a configuration that uses a credential can read through Tower any secret the credential can read. Use separate credentials, with the least permissions, as well as prefixes.
+- **After updating from 4.0.0–4.0.2**, look for variables that bypassed the allowed paths of Vault. In the database of Tower, this finds them in saved versions (`constantVariable` has the same fields):
+
+  ```js
+  db.configuration.find(
+    { variables: { $elemMatch: { type: 'Vault', value: /(^|\/)\.{1,2}(\/|$)|[%\\?#\x00-\x1f]|\/\/|^\/|\/$/ } } },
+    { __metadata: 1, version: 1, createdBy: 1, effectiveDate: 1 },
+  )
+  ```
+
+  Rotate the secrets they point to: the audit log of Vault shows which were read with Tower's token.
+
 ## Audit log
 
 ### Confirmed protections

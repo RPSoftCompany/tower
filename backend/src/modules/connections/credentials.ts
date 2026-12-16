@@ -198,7 +198,9 @@ export const mergeVaultTokens = (
         name,
         token: previous.token,
         prefixes:
-          prefixesOf(el.prefixes, 'prefixes') ?? previous.prefixes ?? [],
+          prefixesOf('Vault', el.prefixes, 'prefixes') ??
+          previous.prefixes ??
+          [],
       };
     }
 
@@ -210,7 +212,7 @@ export const mergeVaultTokens = (
       base,
       name,
       token: encryptVaultToken(connection, { base, name, token: el.token }),
-      prefixes: prefixesOf(el.prefixes, 'prefixes') ?? [],
+      prefixes: prefixesOf('Vault', el.prefixes, 'prefixes') ?? [],
     };
   });
 };

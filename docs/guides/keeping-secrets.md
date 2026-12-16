@@ -19,7 +19,7 @@ Acme Logistics keeps production secrets in Vault, so that the security team rota
 A user who can change a configuration chooses which secret its variables refer to, and Tower reads it with its own credentials. Without limits, a developer could refer to a production secret from a test configuration, and read it from the test endpoint. Prevent that:
 
 1. **Separate credentials per environment.** In Vault, use **Per-base-value tokens**: a token for `PROD` that only production configurations use. For AWS and Azure, one connection per environment, each with its own credentials, and rules that match only that environment.
-2. **Allowed prefixes.** Give each token or rule the paths or names it may read, such as `secret/data/prod/`. Tower then refuses to save a reference outside them.
+2. **Allowed prefixes.** Give each token or rule the paths or names it may read, such as `secret/data/prod/`. Tower then refuses to save, or read, a reference outside them.
 3. **Least privilege in the store.** Each credential reads only the secrets of its environment: see the permissions of [Vault](../integrations/vault.md#permissions), [AWS Secrets Manager](../integrations/aws-secrets-manager.md#permissions) and [Azure Key Vault](../integrations/azure-key-vault.md#permissions).
 
 ## Password variables, safely

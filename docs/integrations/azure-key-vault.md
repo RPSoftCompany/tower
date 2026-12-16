@@ -20,7 +20,7 @@ A connection without rules is not used.
 
 ## The variables
 
-An **Azure** variable has the name of the secret, such as `billing-db-password`. Tower reads its current version.
+An **Azure** variable has the name of the secret, such as `billing-db-password`. Tower reads its current version. Names have only letters, digits and `-`; anything else is refused with 400.
 
 ## Permissions
 
@@ -52,5 +52,5 @@ Give the application only reading secrets, on this Key Vault:
 ## Security
 
 - Use one Key Vault, or at least one connection with its own application, per environment.
-- Use **Allowed secret prefixes** on each rule: without them, users who can change a configuration can refer to any secret the application can read.
+- Use **Allowed secret prefixes** on each rule: without them, users who can change a configuration can refer to any secret the application can read. A prefix is the beginning of the name, whatever its case, so end it with a separator: `prod` also allows `production-db`.
 - Client secrets expire: replace them in Tower before they do.

@@ -24,7 +24,7 @@ A connection without rules is not used.
 
 ## The variables
 
-An **AWS** variable has the name or ARN of the secret, such as `prod/billing/db`, and in **key**, the key of the JSON to use, such as `password`.
+An **AWS** variable has the name or ARN of the secret, such as `prod/billing/db`, and in **key**, the key of the JSON to use, such as `password`. Anything but a name or an ARN of a secret is refused with 400.
 
 ## Permissions
 
@@ -54,6 +54,7 @@ Secrets encrypted with a customer managed KMS key also need `kms:Decrypt` on tha
 
 - No connection matches the configuration: the variable keeps its value, the **name of the secret**.
 - AWS refuses or cannot be reached: reading the configuration answers 400 with AWS's message, and deliveries fail.
+- The secret is not JSON: reading the configuration answers 400, naming the variable.
 - The key is not in the secret: the variable has no value.
 - A reference outside the allowed prefixes: saving answers 400, naming the variable.
 
@@ -69,5 +70,5 @@ Secrets encrypted with a customer managed KMS key also need `kms:Decrypt` on tha
 ## Security
 
 - Prefer **OIDC web identity** or **Environment credentials** to long-lived access keys.
-- Use **Allowed secret prefixes**, such as `prod/`, on each rule: without them, users who can change a configuration can refer to any secret the credentials can read.
+- Use **Allowed secret prefixes**, such as `prod/`, on each rule: without them, users who can change a configuration can refer to any secret the credentials can read. A prefix is the beginning of the text of the name, so end it with a separator: `prod` also allows `production/db`. Prefixes of names do not allow ARNs; to allow those, use the beginning of the ARN, such as `arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod/`.
 - Use one connection, with its own credentials, per environment.

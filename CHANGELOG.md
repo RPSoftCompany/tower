@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.0.3
+
+### Security
+
+- **Allowed secret paths of Vault could be bypassed.** A Vault variable such as `secret/data/dev/../prod/db` started with an allowed path, but the request sent to Vault was for `secret/data/prod/db`: a user who can save a configuration or constant variables, and read it, could read any secret the Vault token can read. Versions 4.0.0 to 4.0.2 are affected, where allowed secret paths are used. References are now read strictly, and the request is made from what was authorized. Update, then look for variables that were used this way: see [SECURITY.md](SECURITY.md#references-to-external-secrets).
+- Tower follows a redirect of Vault only to the same secret, as between the servers of a cluster. Before, it sent the Vault token to wherever the redirect pointed.
+- An AWS secret that is not JSON is no longer quoted in errors, which showed the beginning of it, or all of it, in the server log and in the records of deliveries.
+
+### Before you update
+
+- **Allowed secret paths of Vault compare whole parts of the path.** `secret/data/dev` allows `secret/data/dev/db/password`, and no longer `secret/data/development/...`. If you used the beginning of a name, such as `secret/data/billing-`, list the paths it stood for.
+- **References that can be read in more than one way are refused with 400**, when saved and when read, also in saved versions, which stay as they are. In Vault: `.` and `..`, empty parts (`//`, or `/` at the start or the end), `%`, `\`, `?`, `#`, control characters, and a reference without both a path and the name of a value. Write the path as it is in Vault: a space as a space, not `%20`. In AWS: anything but a name or an ARN of a secret. In Azure: anything but letters, digits and `-`.
+- **Allowed prefixes are validated.** A prefix that is not valid, such as `secret/data/dev/*`, an empty one or one with `..`, is refused when saved; one saved before allows nothing. In AWS, a prefix of names no longer allows ARNs: list ARNs with a prefix that starts with `arn:`.
+
 ## 4.0.2
 
 ### Changed

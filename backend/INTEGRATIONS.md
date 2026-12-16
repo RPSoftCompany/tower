@@ -25,16 +25,24 @@ or for several deliveries, gives the same result. Steps:
 Allowed secret prefixes: the Vault shared token, each Vault token of a base
 value, and each Secrets Manager and Key Vault rule can list prefixes
 (`globalTokenPrefixes`, `prefixes` of a token, `__prefixes__` of a rule). A
-credential with prefixes reads only secrets whose path, id or name starts with
-one of them; without prefixes it reads any secret it can, as before. The check
-runs twice:
+credential with prefixes reads only secrets within one of them; without
+prefixes it reads any secret it can, as before.
+
+The secret authorized is exactly the secret requested (`secretScopes.ts`): a
+reference is parsed once, strictly, for its provider; only the parsed form can
+be authorized, and requests are made only from it. A reference that can be
+read in more than one way is refused, never corrected. Scopes compare whole
+parts of a Vault path, the beginning of the name or ARN of an AWS secret (names
+and ARNs apart), and the beginning of an Azure name, without its case. A saved
+scope that is not valid allows nothing. The check runs twice:
 
 - when a configuration is saved, for its variables and the constants it
   inherits, and when constant variables are saved, for every configuration
   they apply to: a reference outside the prefixes refuses the save with 400,
   naming the variable and the reference it was given, never the prefixes;
-- when a secret is read: a reference outside the prefixes is refused before
-  anything is requested from Vault, AWS or Azure.
+- when secrets are read: every reference of the configuration is checked
+  before the first one is requested, and each again where it is requested. One
+  that is not valid, or outside the prefixes, refuses the whole configuration.
 
 For Vault, a reference is allowed when at least one token the configuration
 may use allows it; tokens that do not are not tried. For Secrets Manager and

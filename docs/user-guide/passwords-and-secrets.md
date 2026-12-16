@@ -37,4 +37,4 @@ A **Vault**, **AWS** or **Azure** variable holds a reference:
 | AWS | The name of the secret, and in **key**, the field of the secret's JSON to use |
 | Azure | The name of the secret |
 
-Tower reads the secret through a connection that an administrator has set up for the configuration's values, which may allow only some secrets, such as those whose path starts with `secret/data/billing/`. When you save, Tower refuses a reference outside the secrets allowed, naming the variable. It does not check that the secret exists: if it does not, the application reading the configuration gets an error, or an empty value.
+Tower reads the secret through a connection that an administrator has set up for the configuration's values, which may allow only some secrets, such as those below `secret/data/billing/`. When you save, Tower refuses a reference outside the secrets allowed, naming the variable. It does not check that the secret exists: if it does not, the application reading the configuration gets an error, or an empty value.
