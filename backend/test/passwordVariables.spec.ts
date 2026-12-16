@@ -16,6 +16,28 @@ const password = (name: string, value: unknown, more = {}) => ({
 });
 
 describe('withoutPasswordValues', () => {
+  it('leaves out encrypted values read without their type', () => {
+    expect(
+      withoutPasswordValues([
+        {
+          variables: [
+            { name: 'pw', value: 'tv3.key.c2VjcmV0' },
+            { name: 'a', value: 'plain' },
+            { name: 'b', type: 'string', value: 'tv3.is.text' },
+          ],
+        },
+      ]),
+    ).toEqual([
+      {
+        variables: [
+          { name: 'pw' },
+          { name: 'a', value: 'plain' },
+          { name: 'b', type: 'string', value: 'tv3.is.text' },
+        ],
+      },
+    ]);
+  });
+
   it('shows passwords as set, at any depth, and keeps everything else', () => {
     const body = {
       _id: 'c1',

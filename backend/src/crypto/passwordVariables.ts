@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { comparisonTag } from './comparisonTag';
+import { FORMAT } from './envelope';
 import { UNREADABLE } from './secrets';
 
 /**
@@ -62,6 +63,13 @@ const shownPassword = (variable: any) => {
   return shown;
 };
 
+// An encrypted value of a variable read without its type (`fields` of a
+// filter), which therefore was neither decrypted nor recognized as a password
+const isStored = (variable: any, value: unknown) =>
+  variable.type === undefined &&
+  typeof value === 'string' &&
+  value.startsWith(`${FORMAT}.`);
+
 const redact = (value: any): any => {
   if (Array.isArray(value)) {
     return value.map(redact);
@@ -76,7 +84,9 @@ const redact = (value: any): any => {
   }
 
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [key, redact(item)]),
+    Object.entries(value)
+      .filter(([key, item]) => !(key === 'value' && isStored(value, item)))
+      .map(([key, item]) => [key, redact(item)]),
   );
 };
 

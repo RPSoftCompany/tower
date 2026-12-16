@@ -21,4 +21,4 @@ Routes go one way only: `TEST` to `PROD` does not allow `PROD` to `TEST`.
 
 See [Versions and history](../user-guide/history.md#marking-a-version-for-promotion) and [Editing a configuration](../user-guide/editing-configurations.md#promotion-candidates).
 
-Marking needs **Modify configurations**; promoting, the permissions to save the destination configuration, including those of its values. Saving a promoted version is checked like any save: rules, restrictions, conflicts and secrets.
+Marking needs **Modify configurations**, and the Modify permissions of the values of the version; promoting, the permissions to save the destination configuration, including those of its values. Saving a promoted version is checked like any save: rules, restrictions, conflicts and secrets.

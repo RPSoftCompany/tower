@@ -30,10 +30,10 @@ Each field of `where` is a condition on the field of that name; all must hold.
 | `"name": {"ilike": "api$"}` | Matching the regular expression, ignoring case |
 | `"or": [{…}, {…}]` | Any of the conditions |
 | `"and": [{…}, {…}]` | All of the conditions |
-| `"version": {"$gte": 3}` | Other values are MongoDB query operators: `$gt`, `$in`, `$exists` and so on |
+| `"version": {"$gte": 3}` | Other values are MongoDB query operators, of those listed below |
 
 - `like` and `ilike` take at most 1,000 characters, and apply only at the top level of `where`, not inside `or` and `and`.
-- `$where`, `$function` and `$accumulator`, which run code in MongoDB, are refused with 400.
+- The operators accepted are `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$and`, `$or`, `$nor`, `$not`, `$exists`, `$type`, `$all`, `$elemMatch`, `$size`, `$mod`, `$regex` and `$options`. Any other, such as `$expr` or `$where`, is refused with 400: it could run code in MongoDB, or tell values the user may not see.
 
 ## Fields to filter by
 

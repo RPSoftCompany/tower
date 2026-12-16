@@ -11,18 +11,51 @@ export interface MongoFilter {
   skip?: number;
 }
 
-// They run JavaScript in the database
-const rejectScripts = (value: any) => {
+/**
+ * The operators of a condition given by a user. Any other is refused: those
+ * that run JavaScript in the database, and $expr, whose expressions can fail
+ * on a record. MongoDB may evaluate a filter on records the user is not
+ * allowed to see before it leaves them out, so an error that depends on a
+ * value would tell what the value is.
+ */
+const ALLOWED_OPERATORS = new Set([
+  '$eq',
+  '$ne',
+  '$gt',
+  '$gte',
+  '$lt',
+  '$lte',
+  '$in',
+  '$nin',
+  '$and',
+  '$or',
+  '$nor',
+  '$not',
+  '$exists',
+  '$type',
+  '$all',
+  '$elemMatch',
+  '$size',
+  '$mod',
+  '$regex',
+  '$options',
+]);
+
+/**
+ * Refuses a condition given by a user that has other operators, at any depth.
+ * Every condition from a request goes through it before a query.
+ */
+export const checkOperators = (value: any) => {
   if (!value || typeof value !== 'object' || value instanceof Types.ObjectId) {
     return;
   }
 
   for (const key of Object.keys(value)) {
-    if (['$where', '$function', '$accumulator'].includes(key)) {
+    if (key.startsWith('$') && !ALLOWED_OPERATORS.has(key)) {
       throw new BadRequestException(`${key} is not allowed in filters`);
     }
 
-    rejectScripts(value[key]);
+    checkOperators(value[key]);
   }
 };
 
@@ -49,7 +82,7 @@ export const filterTranslator = (filter: Statement) => {
   }
 
   if (filter.where) {
-    rejectScripts(filter.where);
+    checkOperators(filter.where);
     newFilter.where = {};
 
     for (const key in filter.where) {

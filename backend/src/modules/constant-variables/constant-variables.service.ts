@@ -31,6 +31,7 @@ import {
 import { BaseModelStatement, Statement } from '../../helpers/clauses';
 import { Configuration } from '../configurations/configuration.schema';
 import {
+  checkOperators,
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
@@ -559,6 +560,8 @@ export class ConstantVariablesService implements OnModuleInit {
     date: Date,
     latest?: boolean,
   ) {
+    checkOperators(filter);
+
     latest = latest !== undefined;
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find({}, undefined, {

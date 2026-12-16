@@ -35,6 +35,14 @@ describe('regular expressions', () => {
     { name: { ilike: 'a'.repeat(1001) } },
     { $where: 'while(true){}' },
     { or: [{ a: 1 }, { $expr: { $function: {} } }] },
+    // Not scripts, but their errors would tell values of hidden records
+    { $expr: { $eq: [{ $toInt: '$name' }, 1] } },
+    { and: [{ $or: [{ $expr: true }] }] },
+    { $nor: [{ $nor: [{ $expr: true }] }] },
+    { variables: { $elemMatch: { $expr: true } } },
+    { $jsonSchema: {} },
+    { $text: { $search: 'a' } },
+    { $unknown: 1 },
   ])('rejects the filter %p', (where: any) => {
     expect(() => filterTranslator({ where })).toThrow(
       expect.objectContaining({ status: 400 }),
@@ -118,6 +126,47 @@ describe('hooks', () => {
     await expect(hookRequest({ url: `${url}/redirect` })).rejects.toThrow(
       'not allowed',
     );
+  });
+
+  it('sends its headers only to its own server', async () => {
+    const received: any[] = [];
+    const other = createServer((req, res) => {
+      received.push(req.headers);
+      res.end('ok');
+    });
+    await new Promise<void>((resolve) => other.listen(0, resolve));
+    const same = createServer((req, res) => {
+      if (req.url === '/end') {
+        received.push(req.headers);
+        return res.end('ok');
+      }
+      res.writeHead(307, {
+        location:
+          req.url === '/same'
+            ? '/end'
+            : `http://localhost:${(other.address() as AddressInfo).port}/`,
+      });
+      res.end();
+    });
+    await new Promise<void>((resolve) => same.listen(0, resolve));
+    const start = `http://localhost:${(same.address() as AddressInfo).port}`;
+    const headers = { 'X-Token': 'fict', 'Content-Type': 'text/plain' };
+    try {
+      for (const path of ['/same', '/other']) {
+        await hookRequest({
+          url: `${start}${path}`,
+          method: 'POST',
+          data: 'body',
+          headers,
+        });
+      }
+    } finally {
+      other.close();
+      same.close();
+    }
+
+    expect(received.map((el) => el['x-token'])).toEqual(['fict', undefined]);
+    expect(received[1]['content-type']).toBe('text/plain');
   });
 
   it('cannot use a name that resolves to a blocked address', async () => {

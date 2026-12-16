@@ -17,6 +17,7 @@ import {
   basedOnVersionOf,
   checkBasedOnVersion,
   getHiddenModels,
+  modelAccessError,
   MODEL_ROLE,
   MODEL_VIEW_ROLE,
 } from '../../helpers/modelRestrictions';
@@ -24,6 +25,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
 import { Configuration, ConfigurationDocument } from './configuration.schema';
 import {
+  checkOperators,
   filterTranslator,
   prepareAggregateArray,
 } from '../../helpers/filterTranslator';
@@ -1077,6 +1079,20 @@ export class ConfigurationsService implements OnModuleInit {
   async promoteConfiguration(id: string, userRoles: string[]) {
     const configuration = await this.findById(userRoles, id);
     if (configuration) {
+      // As saving it: modify permissions of every value it belongs to
+      const modelRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_ROLE,
+      });
+      const error = modelAccessError(
+        modelRoles.map((el) => el.name),
+        userRoles,
+        (configuration as any).__metadata,
+        true,
+      );
+      if (error) {
+        throw new ForbiddenException(error);
+      }
+
       await this.configurationModel.updateOne(
         { _id: new Types.ObjectId(id) },
         {
@@ -1097,6 +1113,8 @@ export class ConfigurationsService implements OnModuleInit {
     filter: BaseModelStatement,
     userRoles: string[],
   ) {
+    checkOperators(filter);
+
     const allBases: Array<BaseConfiguration> =
       await this.baseConfigurationModel.find();
 

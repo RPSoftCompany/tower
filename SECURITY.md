@@ -40,6 +40,12 @@ Design: [docs/cryptography-4.0.md](docs/cryptography-4.0.md).
 
   Rotate the secrets they point to: the audit log of Vault shows which were read with Tower's token.
 
+## Filters of requests
+
+Conditions given by a user (`filter`, and the body of promotion candidates) may use only an allowlist of query operators (`backend/src/helpers/filterTranslator.ts`). MongoDB chooses the order in which it evaluates conditions, so a condition of a user may be evaluated on records they may not see, before these are left out. Nothing it accepts can therefore fail depending on a value, as expressions (`$expr`) can, or run code. New queries with conditions from a request must use `filterTranslator` or `checkOperators`.
+
+Remaining risk: how long a query takes can, in principle, depend on records the user may not see, as with a regular expression. No such difference was measured.
+
 ## Browser protections
 
 Every answer has a Content Security Policy, enforced, the same whatever `NODE_ENV` is (`backend/src/helpers/securityHeaders.ts`):
