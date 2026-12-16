@@ -6,7 +6,10 @@ test('a value with an incomplete rule lists it and leads to it', async ({
 }) => {
 	await loginAsAdmin(page);
 	await page.goto('/bases/Environment');
-	await page.getByRole('button', { name: 'New value' }).click();
+	await page
+		.getByRole('complementary', { name: 'Values of Environment' })
+		.getByRole('button', { name: 'New value' })
+		.click();
 	await page.getByLabel('Name').fill('RULED');
 	await page.getByLabel('Name').press('Enter');
 	await expect(page.getByRole('heading', { name: 'RULED' })).toBeVisible();
