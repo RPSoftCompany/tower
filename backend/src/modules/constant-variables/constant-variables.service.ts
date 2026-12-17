@@ -833,7 +833,22 @@ export class ConstantVariablesService implements OnModuleInit {
       }
     }
 
-    const all: Configuration[] = await this.maxConfigurationModel.find(bases);
+    const latest: any[] = await this.maxConfigurationModel.find(bases);
+
+    // The saved versions themselves: a record of maxConfiguration can have an
+    // _id of its own, which deliveries would not find
+    const allBases = await this.baseConfigurationModel.find();
+    const all: Configuration[] =
+      latest.length === 0
+        ? []
+        : await this.configurationModel.find({
+            $or: latest.map((el) => ({
+              ...Object.fromEntries(
+                allBases.map(({ name }) => [name, el[name] ?? null]),
+              ),
+              version: el.version,
+            })),
+          });
 
     // Deliveries and afterCreate Hooks of the configurations, recorded and run
     // in order, one save starting them all

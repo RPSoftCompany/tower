@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 4.0.4
 
 ### Changed
 
 - **Requests can be up to 10 MiB**, set with `MAX_REQUEST_SIZE` (in MiB). Before, JSON bodies were limited to 100 KB, so a large configuration, such as an imported file of variables, could not be saved. A larger request is refused with 413. A reverse proxy in front of Tower may have a lower limit of its own.
+
+### Fixed
+
+- Saving constant variables delivers the configurations they apply to. Their deliveries to Kubernetes, SCP and Hooks failed with "The configuration no longer exists", for configurations saved since Tower started on that database; they now run like the deliveries of a saved configuration. Hooks on saved configurations are therefore also called when constant variables change, with the constant variables in their payload, as documented.
 
 ## 4.0.3
 

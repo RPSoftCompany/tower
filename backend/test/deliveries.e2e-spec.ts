@@ -49,7 +49,13 @@ describe('Deliveries of configurations (e2e)', () => {
         { 'bases.Project': { $in: ['shop', 'vault'] } },
       ],
     };
-    for (const name of ['configuration', 'maxConfiguration', 'execution']) {
+    for (const name of [
+      'configuration',
+      'maxConfiguration',
+      'constantVariable',
+      'maxConstantVariable',
+      'execution',
+    ]) {
       await db.collection(name).deleteMany(scope);
     }
     await db.collection('connection').deleteOne({ _id: connectionId });
@@ -81,7 +87,13 @@ describe('Deliveries of configurations (e2e)', () => {
   beforeAll(async () => {
     const all = await beforeAllHelper(
       [BaseConfigurationsModule, ConfigurationModelsModule, RolesModule],
-      ['configurationModel.view', 'configuration.view', 'configuration.modify'],
+      [
+        'configurationModel.view',
+        'configuration.view',
+        'configuration.modify',
+        'constantVariable.view',
+        'constantVariable.modify',
+      ],
     );
     membersService = all.membersService;
     groupsService = all.groupsService;
@@ -323,6 +335,66 @@ describe('Deliveries of configurations (e2e)', () => {
       bases: { Project: 'shop', Environment: null },
     });
     expect(response.status).toBe(404);
+  });
+
+  it('are started for the saved versions when constant variables change', async () => {
+    const latest = await db
+      .collection('maxConfiguration')
+      .findOne({ Project: 'shop', Environment: 'dev' });
+    const saved = await save('shop', latest?.version ?? 0);
+    expect(saved.status).toBe(201);
+    await settled();
+
+    const constants = await db
+      .collection('maxConstantVariable')
+      .findOne({ Project: 'shop' });
+    const response = await request('post', '/constantVariables', {
+      Project: 'shop',
+      basedOnVersion: constants?.version ?? 0,
+      variables: [
+        {
+          name: 'region',
+          value: 'eu',
+          type: 'string',
+          forced: false,
+          addIfAbsent: true,
+        },
+      ],
+    });
+    expect(response.status).toBe(201);
+
+    // Started in the background, after the answer
+    const started = { trigger: 'constantVariables', 'bases.Project': 'shop' };
+    for (let i = 0; i < 100; i++) {
+      if ((await db.collection('execution').countDocuments(started)) > 0) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    // The record of the configuration, not of its latest version's copy
+    const records = await db.collection('execution').find(started).toArray();
+    expect(records.length).toBeGreaterThan(0);
+    for (const record of records) {
+      expect(record.configurationId).toBe(`${saved.data._id}`);
+      expect(record.version).toBe(saved.data.version);
+    }
+
+    await settled();
+    const ended = await db
+      .collection('execution')
+      .find({ trigger: 'constantVariables', 'bases.Project': 'shop' })
+      .toArray();
+    for (const record of ended) {
+      // The cluster cannot be reached: it got as far as trying
+      expect(record.error).not.toBe('The configuration no longer exists');
+      expect(record.error).toMatch(/connect/i);
+    }
+
+    // Inherited by the configurations of the next tests otherwise
+    for (const name of ['constantVariable', 'maxConstantVariable']) {
+      await db.collection(name).deleteMany({ Project: 'shop' });
+    }
   });
 
   it('call afterCreate Hooks of configurations through the queue, with their record', async () => {
