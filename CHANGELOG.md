@@ -12,6 +12,7 @@
 - Marking a version for promotion through the API needs the Modify permissions of its values, as the interface already required.
 - Headers of a Hook are no longer sent to another server its destination redirects to.
 - Encrypted values of passwords are no longer returned when `fields` of a filter leaves out the type of variables, and a temporarily blocked user is refused with `?access_token=` too.
+- **A request of about 100 KB could keep Tower busy for seconds, without signing in.** Tower removes credentials from requests before it records them in the audit log, also requests that are refused. Some of the patterns it used took time in proportion to the square of the length of a text: about 12 seconds for 100 KB, during which Tower answered no other request. Versions 4.0.0 to 4.0.2 are affected. The patterns now take time in proportion to the length, and remove exactly what they removed before.
 
 - Tower sends a strict Content Security Policy: the interface loads and contacts only its own origin, without inline scripts or styles, and answers of the API run nothing when opened in a browser. See [SECURITY.md](SECURITY.md#browser-protections). A reverse proxy that adds scripts to Tower's pages no longer works.
 - In development, Tower warns at start when other users of the computer can read its `.env` file. The documentation creates files with the master key readable only by their owner from the start.
