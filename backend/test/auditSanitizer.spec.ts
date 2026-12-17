@@ -5,6 +5,7 @@ import {
   payloadOf,
   REDACTED,
   sanitizeText,
+  sanitizeValue,
   serializeForAudit,
 } from '../src/helpers/auditSanitizer';
 
@@ -179,5 +180,45 @@ describe('audit sanitizer', () => {
     );
     expectNone(pathOf(`/v1/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.${S.token}`));
     expect(pathOf(undefined)).toBe(REDACTED);
+  });
+
+  // A match tried at every position of a run read the rest of it each time:
+  // 100 KB took seconds, and an unauthenticated request is sanitized
+  it.each([
+    ['letters', 'a'],
+    ['dots', 'a.'],
+    ['dashes', 'a-'],
+    ['tokens', 'eyJa-'],
+    ['schemes', 'a.a+'],
+    ['words', 'password'],
+    ['words and dashes', 'password-'],
+    ['colons', 'a:'],
+    ['addresses', 'a://a:'],
+    ['keys', '-----BEGIN PRIVATE KEY-----'],
+    ['schemes of tokens', 'Bearer '],
+  ])('takes time in proportion to the text: %s', (_, part) => {
+    const text = part.repeat(Math.ceil((2 * 1024 * 1024) / part.length));
+    const start = Date.now();
+    sanitizeText(text);
+    sanitizeValue({ name: text, [text.slice(0, 1000)]: [text] });
+    // 2 MiB: well under a second when linear, hours when not
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
+  // Where a match can start in the middle of a run
+  it.each([
+    ['  +https://-user:pw@', `  +https://${REDACTED}@`],
+    ['-x://user:pw@http', `-x://${REDACTED}@http`],
+    ['a.b-https://u:p@h', `a.b-https://${REDACTED}@h`],
+    // Not before either: no word boundary after _
+    ['_http://u:p@h', '_http://u:p@h'],
+    ['x-eyJh.eyJp.sig', `x-${REDACTED}`],
+    ['x_eyJh.eyJp', 'x_eyJh.eyJp'],
+    ['a=password=v', `a=password=${REDACTED}`],
+    ['my.secret_name: "v"', `my.secret_name: "${REDACTED}"`],
+    ['passwordpassword=v', `passwordpassword=${REDACTED}`],
+    ['nothing=v', 'nothing=v'],
+  ])('redacts %j as before', (text, expected) => {
+    expect(sanitizeText(text).value).toBe(expected);
   });
 });

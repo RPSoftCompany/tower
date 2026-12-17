@@ -35,9 +35,18 @@ const PLAIN_TYPES = [
 ];
 
 const SECRET_WORD =
-  '[\\w.-]*(?:passw(?:or)?d|passphrase|secret|token|credential|api[_-]?key|access[_-]?key|private[_-]?key|session[_-]?id)[\\w.-]*';
+  '(?:passw(?:or)?d|passphrase|secret|token|credential|api[_-]?key|access[_-]?key|private[_-]?key|session[_-]?id)';
 
-// Credentials as they appear in free text, such as an error message
+// Credentials as they appear in free text, such as an error message.
+//
+// Each rule takes time in proportion to the length of the text. A match tried
+// at every position of a long run of characters reads the rest of the run
+// each time: a request of 100 KB, which an unauthenticated client can send,
+// kept the server busy for seconds (test/auditSanitizer.spec.ts). So a rule is
+// tried only where its run starts (the lookbehind): the part of a match in
+// the run always ends where the run ends, so what follows the run decides,
+// and only the first place in the run where a match can start matters. A
+// lookahead finds it, and is not tried again: (?=(...))\1 is not backtracked.
 const TEXT_RULES: Array<[RegExp, string]> = [
   [
     /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
@@ -47,11 +56,19 @@ const TEXT_RULES: Array<[RegExp, string]> = [
     /\b(Bearer|Basic|Token|Negotiate)\s+[A-Za-z0-9._~+/=-]+/gi,
     `$1 ${REDACTED}`,
   ],
-  [/\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*)?/g, REDACTED],
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^/\s@]+@/gi, `$1${REDACTED}@`],
+  [
+    /(?<![A-Za-z0-9_-])(?=([A-Za-z0-9_-]*?)\beyJ)\1eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*)?/g,
+    `$1${REDACTED}`,
+  ],
+  [
+    /(?<![a-z0-9+.-])(?=([a-z0-9+.-]*?)\b[a-z])\1([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^/\s@]+@/gi,
+    `$1$2${REDACTED}@`,
+  ],
+  // A name with one of the words, then = or :, then the value. The lookahead
+  // finds the word once; the name is then the whole run
   [
     new RegExp(
-      `(${SECRET_WORD})(["']?\\s*[:=]\\s*["']?)([^\\s"',;&}\\]]+)`,
+      `(?<![\\w.-])(?=[\\w.-]*?${SECRET_WORD})([\\w.-]+)(["']?\\s*[:=]\\s*["']?)([^\\s"',;&}\\]]+)`,
       'gi',
     ),
     `$1$2${REDACTED}`,
