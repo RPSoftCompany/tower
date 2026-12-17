@@ -35,15 +35,16 @@ RUN yarn install --frozen-lockfile --production
 # whose packages have vulnerabilities of their own
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
+# The ids of earlier images, so that mounted files stay readable. Before the
+# packages: an upgrade of busybox adds the user klogd, which would take 101
+RUN addgroup -S -g 101 tower && adduser -D -u 1001 -G tower tower
+
 # The libraries Node.js needs
 RUN apk upgrade --no-cache && apk add --no-cache libstdc++ libatomic
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 
 ARG VERSION=4.0.3
 LABEL TOWER_VERSION=${VERSION}
-
-# The ids of earlier images, so that mounted files stay readable
-RUN addgroup -S -g 101 tower && adduser -D -u 1001 -G tower tower
 
 WORKDIR /home/tower/backend
 
