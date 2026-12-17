@@ -1,12 +1,14 @@
 import {
   auditTtlDays,
+  DEFAULT_MAX_REQUEST_SIZE,
   DEFAULT_TOKEN_TTL,
+  maxRequestSize,
   tokenHeaders,
   tokenTtl,
 } from '../src/helpers/settings';
 
 describe('settings', () => {
-  const names = ['TTL', 'TOKEN_HEADERS', 'AUDIT_TTL'];
+  const names = ['TTL', 'TOKEN_HEADERS', 'AUDIT_TTL', 'MAX_REQUEST_SIZE'];
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(() => {
@@ -82,6 +84,27 @@ describe('settings', () => {
     it.each(['abc', '0', '-1', '1d'])('refuses %s', (value) => {
       process.env.AUDIT_TTL = value;
       expect(() => auditTtlDays()).toThrow(/^AUDIT_TTL must be/);
+    });
+  });
+
+  describe('MAX_REQUEST_SIZE', () => {
+    it('is 10 MiB when not set or empty', () => {
+      expect(maxRequestSize()).toBe(DEFAULT_MAX_REQUEST_SIZE);
+      expect(DEFAULT_MAX_REQUEST_SIZE).toBe(10);
+      process.env.MAX_REQUEST_SIZE = ' ';
+      expect(maxRequestSize()).toBe(10);
+    });
+
+    it('is the number of MiB set', () => {
+      process.env.MAX_REQUEST_SIZE = '25';
+      expect(maxRequestSize()).toBe(25);
+      process.env.MAX_REQUEST_SIZE = '0.5';
+      expect(maxRequestSize()).toBe(0.5);
+    });
+
+    it.each(['abc', '0', '-1', '10mb', 'Infinity'])('refuses %s', (value) => {
+      process.env.MAX_REQUEST_SIZE = value;
+      expect(() => maxRequestSize()).toThrow(/^MAX_REQUEST_SIZE must be/);
     });
   });
 });

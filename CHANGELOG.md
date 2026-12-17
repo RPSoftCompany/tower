@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Requests can be up to 10 MiB**, set with `MAX_REQUEST_SIZE` (in MiB). Before, JSON bodies were limited to 100 KB, so a large configuration, such as an imported file of variables, could not be saved. A larger request is refused with 413. A reverse proxy in front of Tower may have a lower limit of its own.
+
 ## 4.0.3
 
 ### Security
