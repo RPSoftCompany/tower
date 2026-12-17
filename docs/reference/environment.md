@@ -17,6 +17,7 @@ For each setting: its value in the template, so in the Docker image, and what To
 | `SSL_KEY_PATH`<br>SSL key path path to the ssl key | Not set | HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`. |
 | `SSL_CERT_PATH`<br>SSL cert path path to the ssl certificate | Not set | HTTP. HTTPS needs both `SSL_KEY_PATH` and `SSL_CERT_PATH`. |
 | `TRUST_PROXY`<br>Trust proxy. Set it if Tower is behind a reverse proxy, otherwise all clients have the IP address of the proxy. Number of proxies in front of Tower or their IP addresses, see https://expressjs.com/en/guide/behind-proxies.html | Not set | No proxy is trusted. A number of proxies, `true`, or addresses. |
+| `MAX_REQUEST_SIZE`<br>Largest request. Largest body of a request, in MiB. A reverse proxy in front of Tower has a limit of its own | Not set | `10` MiB, enough to save a file of variables at the limit of an import (5 MiB). A larger request is refused with 413. Tower does not start if it is not a positive number. A configuration is a document of MongoDB, which can hold at most 16 MB. |
 | `CORS`<br>CORS. Enables or disables Cross-origin resource sharing (CORS) | `false` | Off, unless `NODE_ENV` is `development`. Only `true` turns it on. |
 | `ENABLE_SWAGGER`<br>Enable the API documentation (/explorer) in production | `false` | `false`. `/explorer` is also available whenever `NODE_ENV` is not `production`. |
 | `LOG_LEVEL`<br>Log level array. Available levels are log, error, warn, debug, verbose | `["log","error"]` | `["log","error"]` |

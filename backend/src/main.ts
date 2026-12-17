@@ -25,7 +25,12 @@ import { setupSso } from './modules/sso/sso.config';
 import { loadKeyring, startupErrorOf } from './crypto/startup';
 import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
 import { errorForLog } from './helpers/errorForLog';
-import { auditTtlDays, tokenHeaders, tokenTtl } from './helpers/settings';
+import {
+  auditTtlDays,
+  maxRequestSize,
+  tokenHeaders,
+  tokenTtl,
+} from './helpers/settings';
 
 async function bootstrap() {
   // Initialize logger for the application
@@ -41,6 +46,7 @@ async function bootstrap() {
     tokenTtl();
     tokenHeaders();
     auditTtlDays();
+    maxRequestSize();
   } catch (e) {
     logger.error((e as Error).message);
     process.exit(1);
@@ -86,6 +92,11 @@ async function bootstrap() {
   });
 
   app.disable('x-powered-by');
+
+  // Express accepts 100 KiB by default: less than a large configuration
+  const limit = Math.floor(maxRequestSize() * 1024 * 1024);
+  app.useBodyParser('json', { limit });
+  app.useBodyParser('urlencoded', { limit, extended: true });
   app.use(securityHeaders);
 
   // Needed to read the IP address of the client when Tower is behind a proxy

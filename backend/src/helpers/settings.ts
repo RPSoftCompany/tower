@@ -50,6 +50,28 @@ export const tokenHeaders = (): string[] => {
 };
 
 /**
+ * Largest body of a request, in MiB: MAX_REQUEST_SIZE, 10 when not set.
+ * Enough for a file of variables at the limit of an import (5 MiB), saved.
+ */
+export const DEFAULT_MAX_REQUEST_SIZE = 10;
+
+export const maxRequestSize = (): number => {
+  const text = process.env.MAX_REQUEST_SIZE?.trim();
+  if (!text) {
+    return DEFAULT_MAX_REQUEST_SIZE;
+  }
+
+  const mebibytes = Number(text);
+  if (!Number.isFinite(mebibytes) || mebibytes <= 0) {
+    throw new Error(
+      `MAX_REQUEST_SIZE must be a positive number of MiB, not "${text}"`,
+    );
+  }
+
+  return mebibytes;
+};
+
+/**
  * Days audit records are kept: AUDIT_TTL, undefined (kept indefinitely)
  * when not set
  */
