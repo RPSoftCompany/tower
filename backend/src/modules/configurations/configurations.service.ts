@@ -797,9 +797,9 @@ export class ConfigurationsService implements OnModuleInit {
       );
 
       if (populate) {
-        return all.populate('createdBy', ['username', 'type', 'display']);
+        return all.populate('createdBy', ['username', 'type', 'display']).lean();
       } else {
-        return all;
+        return all.lean();
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({

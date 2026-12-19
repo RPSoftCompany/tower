@@ -1,6 +1,6 @@
 # Tower 4.1 performance: Phase 1 investigation and proposal
 
-Status: **for review; no production application changes approved or made**. Branch: `feat/performance-4.1-optimization`, based on `release/4.0.4` (`8b04877`). The earlier mandatory-pagination proposal is not part of this branch. No branch has been pushed.
+Phase 1 was reviewed and Phase 2 was approved. Phase 2 implementation and measurements are recorded below. Branch: `feat/performance-4.1-optimization`, based on `release/4.0.4` (`8b04877`). The earlier mandatory-pagination proposal is not part of this branch. No branch has been pushed.
 
 ## Decisions and compatibility boundary
 
@@ -69,4 +69,48 @@ The standalone stage profiler does **not** isolate authentication/authorization,
 6. **Phase 7, frontend:** Profile large Find variable hierarchy/table and history datasets. Consider shallow immutable result state, incremental tree construction and virtual DOM rendering while preserving every result, selection, keyboard behavior, accessible labels and themes. Review light/dark screenshots. Commit separately.
 7. **Phase 8, permanent benchmarks and docs:** Create disposable synthetic profiles, repeat equivalent before/after workloads, report p50/p95/p99, throughput, TTFB, complete duration, bytes, CPU, memory/GC/event loop, pool waits, query stats, decrypt counts, write effects and mixed `/v1` impact. Run complete backend/browser suites, lint, type checks, builds, audits and documentation checks. Update architecture, API docs only if optional capabilities are added, DESIGN.md for UI changes, and CHANGELOG.md. Commit separately.
 
-Dependencies: response equivalence/security fixtures precede lean/decryption/streaming work; decryption removal precedes judging search read costs; query shapes precede final index design; cursor/streaming decisions depend on actual processing measurements; frontend virtual rendering depends on complete-result semantics. No quantitative acceptance threshold should be adopted until a controlled reference environment, data profile, concurrency and workload are agreed. **Approval is requested only for Phase 2 next; later phases need their own approval.**
+Dependencies: response equivalence/security fixtures precede lean/decryption/streaming work; decryption removal precedes judging search read costs; query shapes precede final index design; cursor/streaming decisions depend on actual processing measurements; frontend virtual rendering depends on complete-result semantics. No quantitative acceptance threshold should be adopted until a controlled reference environment, data profile, concurrency and workload are agreed. Later phases need their own approval.
+
+## Phase 2 — read-path processing
+
+### Changes
+
+The response sanitizer now uses a `JSON.stringify` replacer to redact password values during serialization, then parses the sanitized JSON as before. This removes the prior JSON copy followed by a recursive object-by-object clone; using a replacer also preserves the existing `toJSON` behavior for Mongoose models, dates, and IDs. The interceptor remains in place as the final defense-in-depth boundary. Typed password values retain their established masked shape; stored ciphertext in an untyped `value` is omitted.
+
+The administrative configuration-list read path now uses Mongoose `lean()` for plain results, including populated `createdBy` attribution. Authorization, projection, password response interceptor, and outward JSON shape remain in place. No global lean behavior, projection change, public response change, decryption-hook change, or database-index change was made. No frontend or Phase 3 work was started.
+
+### Reproducible HTTP harness
+
+`scripts/performance/phase1-seed.mjs` supports configurable fictional fixture sizes through `TOWER_PERF_PATHS`, `TOWER_PERF_VERSIONS`, `TOWER_PERF_VARIABLES`, and `TOWER_PERF_PASSWORDS`. It refuses to modify a non-empty target database and is pinned to `127.0.0.1:27217/towerPerfDisposable41`, a disposable local replica set. The fixture has current and historical configurations/constants, synthetic admin and restricted viewer identities, hierarchy restrictions, templates, empty/null/list/boolean/numeric/text values, and encrypted fictional password data. Seed output reports database and index storage.
+
+`scripts/performance/phase2-http.mjs` starts the built backend against that fixture, uses fictional Basic-auth users and `Accept-Encoding: identity`, runs repeated end-to-end HTTP requests, and records status, response byte count, canonical JSON SHA-256, result count, latency percentiles, time to first byte, process CPU time, initial/final RSS, peak RSS (`VmHWM`), and MongoDB storage. It checks full result counts, stable response digests across repeats, restricted-path exclusion, authorized count/result agreement, and absence of fixture secrets/ciphertext. `--compare` requires matching response hashes, sizes, and counts against a prior result. Result artifacts must be written under `/tmp`; alternate executable code is restricted to the disposable baseline checkout.
+
+Example, after preparing a fresh local disposable replica set and building the backend:
+
+```sh
+TOWER_PERF_DISPOSABLE=1 node scripts/performance/phase1-seed.mjs
+TOWER_PERF_DISPOSABLE=1 node scripts/performance/phase2-http.mjs --out /tmp/tower-phase2.json
+```
+
+For cleanup, stop the dedicated disposable MongoDB container, verify the target is exactly `towerPerfDisposable41` on the local benchmark port, and drop only that database. Remove only the named `/tmp/tower-phase2*.json` artifacts and the temporary `/tmp/tower-4.1-before` Git worktree if created. Never point either script at a running Tower or an operational MongoDB URI. Dataset sizes are configurable; monitor free disk space before seeding or adding indexes. The harness is an initial local loopback comparator, not yet the permanent Phase 8 suite.
+
+### Equivalent HTTP measurements
+
+Two process restarts/repetitions were measured per implementation stage with the same fixture and requests: 2,500 paths × 8 versions (20,000 stored configurations), 20 variables/configuration, 2 encrypted password variables, two constant-variable versions, a restricted viewer, one local MongoDB 8.3.18 single-node replica set, Node.js 26.15.0, Basic auth, identity encoding, one client, and an unconstrained Ryzen 9 5900X / 94 GiB host. These are local loopback results; timings are not production SLAs. Fixture storage was about 9.5 MiB and indexes 3.4 MiB. The table shows the complete `/configurations` response; response bytes and SHA-256 were identical at every stage (20,000 records, 52,719,893 bytes, digest `deb074…`).
+
+| Stage | Run p50 | Run p95 | Peak backend RSS | Final backend RSS | CPU time |
+|---|---:|---:|---:|---:|---:|
+| 4.0.4 baseline | 2,182 / 2,174 ms | 2,280 / 2,289 ms | 922 / 941 MiB | 882 / 680 MiB | 29.9 / 29.8 s |
+| Sanitizer replacer only | 2,043 / 2,061 ms | 2,084 / 2,068 ms | 909 / 872 MiB | 849 / 739 MiB | 27.0 / 27.3 s |
+| Lean config list only | 1,643 / 1,675 ms | 1,682 / 1,694 ms | 860 / 870 MiB | 800 / 819 MiB | 25.2 / 25.8 s |
+| Both Phase 2 changes | 1,518 / 1,522 ms | 1,549 / 1,528 ms | 826 / 798 MiB | 654 / 736 MiB | 23.3 / 23.0 s |
+
+The restricted viewer received the same 13,400 authorized records at each stage (35,308,168 bytes; digest `699e…`); restricted paths were absent. This is a staged, two-run comparison rather than a high-confidence throughput study. The combined change reduced observed all-record p50 by roughly 30% and peak RSS by roughly 10–15% versus the baseline in these runs. Because individual stage changes are not additive and the sample is small, these differences are descriptive, not isolated causal guarantees. The lean-only control was materially faster than sanitizer-only in this workload; the larger API mapping, query, and transfer costs remain.
+
+The harness includes count, latest, history, variable-name, constants, restricted viewer count/list, and complete configuration list. It does not yet isolate database transfer from BSON decoding, hydration from population, compression, concurrency, `/v1` mixed load, or frontend rendering. Per-stage HTTP response hashes and byte counts establish content equivalence for these scenarios; the security fixture tests add serialization edge coverage for dates, populated attribution, empty/null values, templates, current/history records, and password redaction. There were no database projection, population, or index changes, so no benefit is attributed to them. Phase 3 explicit decryption has not been implemented or measured.
+
+### Verification and next gate
+
+The sanitizer unit tests pass, including assertions against plaintext, ciphertext, member password hash, and internal fingerprint leakage. Backend Jest completed 59 suites / 1,040 tests; browser tests passed 172 / 172. Backend and UI lint, typecheck, production builds, and high-severity dependency audits passed. The full browser run used the existing local test setup. The benchmark result files are diagnostic outputs and are not committed.
+
+Remaining work for later approved phases includes isolating CPU/heap/GC and MongoDB cursor costs, increasing benchmark repeats and adding controlled resource limits/concurrency, wider endpoint/fixture coverage (especially `/v1` mixed load and history depths), query-plan evidence, index storage/write measurements, and browser large-result profiling. No API restrictions were introduced. Phase 3 should inventory every password-decryption consumer and persistence path first, then make decryption explicit in narrow authorized operations while keeping encrypted persistence and the response interceptor. No Phase 3 change has started; separate approval is required.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1 (in development)
+
+### Changed
+
+- Large administrative configuration-list responses use lean read-only records, and password response sanitization no longer creates a second recursively copied object tree. The API response shape and complete-result behavior are unchanged. See [the Phase 2 performance report](docs/performance-4.1-phase1.md#phase-2--read-path-processing) for the measured local comparison and limitations.
+
 ## 4.0.4
 
 ### Changed

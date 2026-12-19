@@ -70,25 +70,18 @@ const isStored = (variable: any, value: unknown) =>
   typeof value === 'string' &&
   value.startsWith(`${FORMAT}.`);
 
-const redact = (value: any): any => {
-  if (Array.isArray(value)) {
-    return value.map(redact);
-  }
-
-  if (value === null || typeof value !== 'object') {
-    return value;
-  }
-
+// JSON.stringify invokes toJSON before the replacer. This keeps the existing
+// Mongoose/Date/ObjectId serialization semantics while removing the second
+// full-response walk and object tree created by redact(JSON.parse(...)).
+function sanitizeJson(this: any, key: string, value: any): any {
   if (isPasswordVariable(value)) {
     return shownPassword(value);
   }
-
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key, item]) => !(key === 'value' && isStored(value, item)))
-      .map(([key, item]) => [key, redact(item)]),
-  );
-};
+  if (key === 'value' && isStored(this, value)) {
+    return undefined;
+  }
+  return value;
+}
 
 /**
  * A response body without values of passwords: every password variable (an
@@ -97,7 +90,7 @@ const redact = (value: any): any => {
  * documents, dates and ids become what JSON would make of them.
  */
 export const withoutPasswordValues = (body: unknown) =>
-  body === undefined ? body : redact(JSON.parse(JSON.stringify(body)));
+  body === undefined ? body : JSON.parse(JSON.stringify(body, sanitizeJson));
 
 const sourceOf = (variable: any): PasswordSource | null => {
   const source = variable.source;

@@ -6,6 +6,8 @@ import {
 import { passwordSearchKey } from '../src/crypto/keys';
 import { fingerprint } from '../src/crypto/passwordIndex';
 import { clearKeys, useTestKeys } from './testKeys';
+import { Member, MemberSchema } from '../src/modules/members/member.schema';
+import { model } from 'mongoose';
 
 // Unit test: no database or running backend needed.
 const password = (name: string, value: unknown, more = {}) => ({
@@ -16,6 +18,51 @@ const password = (name: string, value: unknown, more = {}) => ({
 });
 
 describe('withoutPasswordValues', () => {
+  it('preserves the historical JSON response shape for mixed read fixtures', () => {
+    const MemberModel = model(Member.name, MemberSchema);
+    const author = new MemberModel({
+      username: 'fictional-author',
+      password: 'stored-hash-must-not-leak',
+      type: 'local',
+      groups: [],
+      display: 'Fictional Author',
+    });
+    const at = new Date('2024-01-02T03:04:05.000Z');
+    const body = {
+      currentConfiguration: {
+        version: 3,
+        effectiveDate: at,
+        createdBy: author,
+        Environment: '',
+        __metadata: { Environment: '' },
+        variables: [
+          { name: 'empty', type: 'string', value: '' },
+          { name: 'nil', type: 'string', value: null },
+          password('P', 'fictional-plaintext', { valueKey: 'key', internalFingerprint: 'hidden' }),
+          { name: 'ciphertext', value: 'tv3.key.c2VjcmV0' },
+        ],
+      },
+      historicalConfiguration: { version: 1, variables: [password('P', null, { valueState: 'unreadable' })] },
+      currentConstant: { variables: [password('CONSTANT', 'fictional-constant', { sourceBase: 'Environment' })] },
+      historicalConstant: { variables: [{ name: 'N', type: 'number', value: 0 }] },
+      templateDependent: { template: '{{Environment}}', selected: undefined, active: false },
+    };
+    const result = withoutPasswordValues(body);
+    expect(result.currentConfiguration.effectiveDate).toBe(at.toISOString());
+    expect(result.currentConfiguration.createdBy).not.toHaveProperty('password');
+    expect(result.currentConfiguration.Environment).toBe('');
+    expect(result.currentConfiguration.variables).toEqual([
+      { name: 'empty', type: 'string', value: '' },
+      { name: 'nil', type: 'string', value: null },
+      { name: 'P', type: 'password', valueKey: 'key', valueConfigured: true },
+      { name: 'ciphertext' },
+    ]);
+    expect(result.historicalConfiguration.variables[0]).toEqual({ name: 'P', type: 'password', valueConfigured: true, valueState: 'unreadable' });
+    expect(result.currentConstant.variables[0]).toEqual({ name: 'CONSTANT', type: 'password', sourceBase: 'Environment', valueConfigured: true });
+    expect(result.historicalConstant.variables[0].value).toBe(0);
+    expect(result.templateDependent).toEqual({ template: '{{Environment}}', active: false });
+    expect(JSON.stringify(result)).not.toMatch(/fictional-plaintext|fictional-constant|stored-hash-must-not-leak|tv3\.|internalFingerprint/);
+  });
   it('leaves out encrypted values read without their type', () => {
     expect(
       withoutPasswordValues([
