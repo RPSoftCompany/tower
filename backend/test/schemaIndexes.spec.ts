@@ -3,6 +3,10 @@ import {
   addIndex,
   hierarchyIndexDefinitions,
 } from '../src/modules/configurations/configurations.service';
+import {
+  desiredDynamicIndexes,
+  sameIndexDefinition,
+} from '../src/modules/configurations/dynamic-indexes.service';
 
 describe('Indexes of configurations', () => {
   it('are added once, however often createIndexes runs', () => {
@@ -72,5 +76,54 @@ describe('Indexes of configurations', () => {
     expect(history.version).toBe(-1);
     expect(Object.keys(latest)).toEqual(names.slice(0, 32));
     expect(Object.keys(history)).toEqual([...names.slice(0, 31), 'version']);
+  });
+
+  it('creates deterministic catalog names for ordered dynamic definitions', () => {
+    const first = desiredDynamicIndexes(['Environment', 'Project']);
+    const second = desiredDynamicIndexes(['Environment', 'Project']);
+    const reordered = desiredDynamicIndexes(['Project', 'Environment']);
+
+    expect(first).toEqual(second);
+    expect(first.every(({ name }) => name.startsWith('tower_d_'))).toBe(true);
+    expect(first.map(({ name }) => name)).not.toEqual(
+      reordered.map(({ name }) => name),
+    );
+    expect(
+      first.some(
+        ({ collection, key }) =>
+          collection === 'configuration' &&
+          Object.prototype.hasOwnProperty.call(key, 'version'),
+      ),
+    ).toBe(true);
+  });
+
+  it('only treats the exact ordered key and relevant options as an owned definition', () => {
+    const expected = {
+      collection: 'configuration',
+      name: 'tower_d_abcd',
+      key: { Environment: 1 as const, Project: 1 as const },
+      options: {},
+    };
+    expect(
+      sameIndexDefinition({ name: expected.name, key: expected.key }, expected),
+    ).toBe(true);
+    expect(
+      sameIndexDefinition(
+        { name: expected.name, key: { Project: 1, Environment: 1 } },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      sameIndexDefinition(
+        { name: expected.name, key: expected.key, unique: true },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      sameIndexDefinition(
+        { name: 'administrator-index', key: expected.key },
+        expected,
+      ),
+    ).toBe(false);
   });
 });

@@ -1,4 +1,3 @@
-import { runInBackground } from '../../helpers/backgroundHelper';
 import { CreateBaseConfigurationDto } from './dto/create-base-configuration.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ProjectionType, Types } from 'mongoose';
@@ -10,13 +9,11 @@ import { UpdatePartialBaseConfigurationDto } from './dto/update-partial-base-con
 import { UpdateFullBaseConfigurationDto } from './dto/update-full-base-configuration.dto';
 import { Statement } from '../../helpers/clauses';
 import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { ConfigurationsService } from '../configurations/configurations.service';
 
 @Injectable()
 export class BaseConfigurationsService {
-  private readonly logger = new Logger(BaseConfigurationsService.name);
-
   constructor(
     @InjectModel(BaseConfiguration.name)
     private baseConfigurationModel: Model<BaseConfigurationDocument>,
@@ -31,15 +28,9 @@ export class BaseConfigurationsService {
    * @return {Promise<Object>} A promise that resolves to the created base configuration object.
    */
   async create(createBaseConfigurationDto: CreateBaseConfigurationDto) {
-    const created = await this.baseConfigurationModel.create(
-      createBaseConfigurationDto,
+    return this.configurationsService.mutateBaseConfiguration(() =>
+      this.baseConfigurationModel.create(createBaseConfigurationDto),
     );
-
-    runInBackground(this.logger, () =>
-      this.configurationsService.createIndexes(),
-    );
-
-    return created;
   }
 
   /**
@@ -108,16 +99,17 @@ export class BaseConfigurationsService {
     id: string,
     updatePartialBaseConfigurationDto: UpdatePartialBaseConfigurationDto,
   ) {
-    const existingMember = await this.baseConfigurationModel.findById(id);
-    if (existingMember) {
-      for (const key in updatePartialBaseConfigurationDto) {
-        if (key !== '_id') {
-          existingMember[key] = updatePartialBaseConfigurationDto[key];
+    return this.configurationsService.mutateBaseConfiguration(async () => {
+      const existingMember = await this.baseConfigurationModel.findById(id);
+      if (existingMember) {
+        for (const key in updatePartialBaseConfigurationDto) {
+          if (key !== '_id') {
+            existingMember[key] = updatePartialBaseConfigurationDto[key];
+          }
         }
+        return existingMember.save();
       }
-
-      return await existingMember.save();
-    }
+    });
   }
 
   /**
@@ -131,10 +123,12 @@ export class BaseConfigurationsService {
     id: string,
     updateBaseConfigurationDto: UpdateFullBaseConfigurationDto,
   ) {
-    return this.baseConfigurationModel.findByIdAndUpdate(
-      id,
-      updateBaseConfigurationDto,
-      { new: true },
+    return this.configurationsService.mutateBaseConfiguration(() =>
+      this.baseConfigurationModel.findByIdAndUpdate(
+        id,
+        updateBaseConfigurationDto,
+        { new: true },
+      ),
     );
   }
 
@@ -145,15 +139,10 @@ export class BaseConfigurationsService {
    * @return {Promise<void>} A promise that resolves when the removal process is complete.
    */
   async remove(id: string) {
-    const baseConfiguration: BaseConfiguration =
-      await this.baseConfigurationModel.findById(id);
-
-    await this.baseConfigurationModel.findOneAndDelete({
-      _id: new Types.ObjectId(id),
-    });
-
-    runInBackground(this.logger, () =>
-      this.configurationsService.removeIndex(baseConfiguration.name),
+    await this.configurationsService.mutateBaseConfiguration(() =>
+      this.baseConfigurationModel.findOneAndDelete({
+        _id: new Types.ObjectId(id),
+      }),
     );
   }
 }

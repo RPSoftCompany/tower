@@ -96,7 +96,7 @@ export class V1Service {
     private baseConfigurationModel: Model<BaseConfigurationDocument>,
     @InjectModel(ConfigurationModelsModule.name)
     private configurationModel: Model<ConfigurationModelDocument>,
-    @Inject(ConfigurationsService)
+    @Inject(forwardRef(() => ConfigurationsService))
     private readonly configurationService: ConfigurationsService,
     @Inject(ConstantVariablesService)
     private readonly constantVariablesService: ConstantVariablesService,
@@ -257,7 +257,10 @@ export class V1Service {
       undefined,
       true,
     );
-    decryptEffectiveConfigurationPasswords(encryptedConfiguration, configuration);
+    decryptEffectiveConfigurationPasswords(
+      encryptedConfiguration,
+      configuration,
+    );
     // Never served or delivered without a password it has
     assertReadable(configuration.variables);
     // All of them, before the first secret is requested

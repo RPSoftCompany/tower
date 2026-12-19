@@ -67,6 +67,10 @@ export class Configuration {
 
 const ConfigurationSchema = SchemaFactory.createForClass(Configuration);
 
+// Integrity index: keep it in the static schema so dynamic hierarchy
+// reconciliation can never mistake it for a removable hierarchy index.
+ConfigurationSchema.index({ __metadata: 1, version: 1 }, { unique: true });
+
 ConfigurationSchema.pre('validate', async function () {
   const allTypes: string[] = [
     'string',

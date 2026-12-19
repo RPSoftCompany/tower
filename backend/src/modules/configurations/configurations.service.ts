@@ -85,12 +85,10 @@ import {
   VariableQuery,
   withoutSearchFields,
 } from './variableSearch';
+import { DynamicIndexesService } from './dynamic-indexes.service';
 
-/**
- * Adds an index to a schema unless it has one on the same keys already:
- * createIndexes runs at every start and at every change of the bases, and
- * Mongoose warns about each duplicate definition.
- */
+/** Compatibility helper for deterministic schema-index tests. Runtime
+ * hierarchy indexes are owned and reconciled by DynamicIndexesService. */
 export const addIndex = (
   schema: {
     indexes(): Array<[any, any]>;
@@ -158,6 +156,7 @@ export class ConfigurationsService implements OnModuleInit {
     private readonly executionsService: ExecutionsService,
     @Inject(forwardRef(() => V1Service))
     private readonly v1Service: V1Service,
+    private readonly dynamicIndexes: DynamicIndexesService,
   ) {}
 
   /**
@@ -183,7 +182,13 @@ export class ConfigurationsService implements OnModuleInit {
 
     await this.createMaxConfigurationsCollection();
 
-    await this.createIndexes();
+    // Expose liveness while readiness remains false during potentially long
+    // index builds; Nest can finish initialization without restarting probes.
+    void this.createIndexes().catch((error) => {
+      this.logger.error(
+        `Startup index reconciliation failed: ${(error as Error).message}`,
+      );
+    });
   }
 
   /**
@@ -344,75 +349,44 @@ export class ConfigurationsService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when all indexes have been created and synchronized successfully.
    */
   async createIndexes(): Promise<void> {
-    const allBases: BaseConfiguration[] =
-      await this.baseConfigurationModel.find();
-
-    const baseNames: string[] = [];
-
-    for (const base of allBases) {
-      const index: any = {};
-      index[`__metadata.${base.name}`] = 1;
-      baseNames.push(base.name);
-      addIndex(this.configurationModel.schema, index);
-      addIndex(this.maxConstantVariable.schema, index);
-      await this.maxConstantVariable.ensureIndexes(index);
-      addIndex(this.maxConfiguration.schema, index);
-      await this.maxConfiguration.ensureIndexes(index);
-    }
-
-    if (allBases.length > 0) {
-      const { historicalPath, latest, history } =
-        hierarchyIndexDefinitions(baseNames);
-      // Retain the existing path-only index as an additive migration. It
-      // remains useful for exact path filters and avoids syncIndexes dropping
-      // it while the version-ordered history index is built.
-      addIndex(this.configurationModel.schema, historicalPath);
-      addIndex(this.maxConfiguration.schema, latest);
-      addIndex(this.maxConstantVariable.schema, latest);
-      addIndex(this.configurationModel.schema, history);
-    }
-
-    // The full hierarchy definitions above are added after the per-base
-    // ensureIndexes calls in the loop. Apply them additively now; ensureIndexes
-    // does not drop indexes that are no longer in the schema.
-    await this.maxConfiguration.ensureIndexes();
-    await this.maxConstantVariable.ensureIndexes();
-
-    addIndex(
-      this.configurationModel.schema,
-      {
-        __metadata: 1,
-        version: 1,
-      },
-      {
-        unique: true,
-      },
-    );
-
-    await this.configurationModel.syncIndexes();
+    const allBases: BaseConfiguration[] = await this.baseConfigurationModel
+      .find()
+      .sort({ sequenceNumber: 1, _id: 1 });
+    await this.dynamicIndexes.reconcile(allBases.map((base) => base.name));
   }
 
-  /**
-   * Removes a specific index from the schema based on the provided name.
-   *
-   * @param {string} name - The name of the index to be removed.
-   * @return {Promise<void>} A promise that resolves once the index has been removed and the indexes have been updated.
-   */
-  async removeIndex(name: string): Promise<void> {
-    (this.configurationModel.schema as any)._indexes = (
-      this.configurationModel.schema as any
-    )._indexes.filter((el: Array<any>) => {
-      let includes = false;
-      for (const index of el) {
-        if (Object.keys(index).includes(name)) {
-          includes = true;
-        }
-      }
+  isIndexReconciliationReady(): boolean {
+    return this.dynamicIndexes.isReady();
+  }
 
-      return !includes;
-    });
+  indexReconciliationFailure(): string | undefined {
+    return this.dynamicIndexes.failure();
+  }
 
-    await this.createIndexes();
+  async mutateBaseConfiguration<T>(persist: () => Promise<T>): Promise<T> {
+    let persisted = false;
+    try {
+      return await this.dynamicIndexes.withExclusive(async (reconcile) => {
+        const saved = await persist();
+        persisted = true;
+        const bases = await this.baseConfigurationModel
+          .find()
+          .sort({ sequenceNumber: 1, _id: 1 });
+        await reconcile(bases.map((base) => base.name));
+        return saved;
+      });
+    } catch (error) {
+      if (!persisted) throw error;
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        message:
+          'Base model was saved, but database index reconciliation failed',
+        baseModelSaved: true,
+        reconciliationComplete: false,
+        retryable: true,
+        reason: (error as Error).message,
+      });
+    }
   }
 
   /**
