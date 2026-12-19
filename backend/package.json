@@ -92,7 +92,10 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "setupFilesAfterEnv": [
+      "<rootDir>/helpers/tower-test-setup.ts"
+    ],
+    "testEnvironment": "<rootDir>/helpers/tower-test-environment.cjs"
   },
   "resolutions": {
     "**/ldapts/uuid": "^11.1.1"

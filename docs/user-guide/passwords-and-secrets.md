@@ -23,7 +23,7 @@ If Tower cannot decrypt a saved password, for example because the keys of the in
 
 ### Passwords elsewhere in Tower
 
-- **History** and **Archive** say whether a password differs between versions or configurations, with **Modified**, **Same value** or **Different value**, never with the values.
+- **History**, **Archive** and **Time Archive** keep password values masked and identify added or removed password variables. When both compared entries contain a password, Tower says **Not compared** because it does not determine whether the values are equal. Non-password variables continue to be compared as before.
 - **Find variable** can find a password by its exact value, without showing it: see [Finding variables](finding-variables.md).
 - Files exported **without passwords** leave them out; **Export with passwords…** writes them in plain text, after a confirmation. See [Importing and exporting variables](importing-and-exporting.md).
 

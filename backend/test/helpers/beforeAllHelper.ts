@@ -43,6 +43,15 @@ export const beforeAllHelper = async (
     ],
   }).compile();
 
+  // Jest gives each spec file its own environment but reuses the worker
+  // process in-band. Keep helper-created Nest modules visible to the custom
+  // test environment so it can close their Mongoose pools after each file.
+  const testGlobal = globalThis as typeof globalThis & {
+    __towerTestingModules?: TestingModule[];
+  };
+  testGlobal.__towerTestingModules ??= [];
+  testGlobal.__towerTestingModules.push(module);
+
   const membersService = module.get<MembersService>(MembersService);
   const groupsService = module.get<GroupsService>(GroupsService);
 
