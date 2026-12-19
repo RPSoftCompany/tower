@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
 import { Member } from '../members/member.schema';
-import { decryptVariables, encryptVariables } from '../../crypto/secrets';
+import { encryptVariables } from '../../crypto/secrets';
 import { BadRequestException } from '@nestjs/common';
 
 export class ConfigurationVariable {
@@ -66,26 +66,6 @@ export class Configuration {
 }
 
 const ConfigurationSchema = SchemaFactory.createForClass(Configuration);
-
-// Passwords are decrypted in the results of queries, with the combination of
-// each record: __metadata has to be read with the variables
-ConfigurationSchema.post('find', (docs: Configuration[]) => {
-  for (const doc of docs ?? []) {
-    decryptVariables('configuration', doc);
-  }
-});
-
-ConfigurationSchema.post('findOne', (doc: Configuration) => {
-  decryptVariables('configuration', doc);
-});
-
-ConfigurationSchema.post('aggregate', (docs: Configuration[]) => {
-  if (Array.isArray(docs)) {
-    for (const doc of docs) {
-      decryptVariables('configuration', doc);
-    }
-  }
-});
 
 ConfigurationSchema.pre('validate', async function () {
   const allTypes: string[] = [

@@ -35,7 +35,10 @@ import { AzureConnection } from '../connections/AzureConnection.schema';
 import { KeyVaultSecret } from '@azure/keyvault-secrets';
 import { GetSecretValueCommandOutput } from '@aws-sdk/client-secrets-manager/dist-types/commands';
 import { isNil } from '@nestjs/common/utils/shared.utils';
-import { assertReadable } from '../../crypto/secrets';
+import {
+  assertReadable,
+  decryptEffectiveConfigurationPasswords,
+} from '../../crypto/secrets';
 
 /**
  * A plain copy of a configuration, with copies of its variables. Passwords
@@ -244,13 +247,17 @@ export class V1Service {
     allBases: BaseConfiguration[],
     configuration: Configuration,
   ) {
-    // The effective configuration is a copy: the one given stays as saved, so
-    // that resolving it again, or for another delivery, gives the same result
+    // Keep an encrypted snapshot to identify configuration passwords that
+    // survive constant overrides; overwritten values need not be decrypted.
+    const encryptedConfiguration = copyOfConfiguration(configuration);
     configuration = await this.incorporateConstantVariables(
       userRoles,
       allBases,
       copyOfConfiguration(configuration),
+      undefined,
+      true,
     );
+    decryptEffectiveConfigurationPasswords(encryptedConfiguration, configuration);
     // Never served or delivered without a password it has
     assertReadable(configuration.variables);
     // All of them, before the first secret is requested
@@ -463,6 +470,7 @@ export class V1Service {
     allBases: BaseConfiguration[],
     configuration: Configuration,
     date?: Date,
+    decryptPasswords = false,
   ) {
     const bases: any = {};
     for (const base of allBases) {
@@ -476,6 +484,7 @@ export class V1Service {
       bases,
       date ? date : new Date(),
       !date,
+      decryptPasswords,
     );
 
     if (constVariables && constVariables.length > 0) {

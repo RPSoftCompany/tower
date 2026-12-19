@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Passwords are no longer decrypted implicitly when configuration and constant-variable records are read. Only operations that need plaintext decrypt it explicitly after authorization; History, Archive and Time Archive keep passwords masked and mark existing values as **Not compared**, while retaining added/removed indicators. Authorized reveal, application resolution, deliveries, explicitly sensitive Hooks, and password-inclusive export remain supported. No database migration or cryptographic-format change is required.
 - Large administrative configuration-list responses use lean read-only records, and password response sanitization no longer creates a second recursively copied object tree. The API response shape and complete-result behavior are unchanged. See [the Phase 2 performance report](docs/performance-4.1-phase1.md#phase-2--read-path-processing) for the measured local comparison and limitations.
 
 ## 4.0.4

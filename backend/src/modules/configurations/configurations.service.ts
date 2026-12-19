@@ -1,4 +1,8 @@
-import { withCombination } from '../../crypto/secrets';
+import {
+  decryptPasswordVariable,
+  decryptVariables,
+  withCombination,
+} from '../../crypto/secrets';
 import { variablesFile } from '../../crypto/variablesFile';
 import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
@@ -398,11 +402,41 @@ export class ConfigurationsService implements OnModuleInit {
       createConfigurationDto.basedOnVersion,
     );
 
-    // Passwords kept, restored or promoted name a saved one to copy: only one
-    // the user can see. Rules and hooks get the values
+    // Refuse writes before resolving any saved password sources or calling a
+    // sensitive beforeCreate Hook. The transaction repeats these checks.
+    const writeRoles: Array<Role> = await this.rolesModel.find({
+      name: MODEL_ROLE,
+    });
+    for (const base of await this.baseConfigurationModel.find()) {
+      const value = createConfigurationDto[base.name];
+      if (typeof value !== 'string') continue;
+      const modelRole = `configurationModel.${base.name}.${value}`;
+      if (
+        writeRoles.some((role) => role.name === `${modelRole}.view`) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(`${modelRole}.view`)
+      ) {
+        throw new UnauthorizedException();
+      }
+      if (
+        writeRoles.some((role) => role.name === `${modelRole}.modify`) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(`${modelRole}.modify`)
+      ) {
+        throw new ForbiddenException(
+          `Not allowed to modify configurations of ${base.name} ${value}`,
+        );
+      }
+    }
+
+    // Resolve only the requested saved password, after source and destination
+    // access checks. Rules and permitted Hooks get the plaintext as before.
     createConfigurationDto.variables = await resolvePasswordSources(
       createConfigurationDto.variables,
-      (id) => this.findById(userRoles, id),
+      async (id, name) => {
+        const record = await this.findById(userRoles, id);
+        return decryptPasswordVariable('configuration', record, name);
+      },
     );
 
     await this.hooksService.executeHook(
@@ -991,6 +1025,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (!record) {
       return null;
     }
+    decryptVariables('configuration', record);
 
     const bases = await this.baseConfigurationModel
       .find()

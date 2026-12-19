@@ -366,7 +366,12 @@ export class HooksService implements OnModuleInit {
    * it, a failing after Hook is logged. After hooks of configurations run
    * through the execution queue instead (see ExecutionsService).
    */
-  async executeHook(method: string, model: string, objectVariables: any) {
+  async executeHook(
+    method: string,
+    model: string,
+    objectVariables: any,
+    decryptSensitive?: (data: any) => any | Promise<any>,
+  ) {
     const hook = await this.hookModel.findOne({
       model: model,
       method: method,
@@ -375,7 +380,11 @@ export class HooksService implements OnModuleInit {
     for (const hookObject of hook?.hooks ?? []) {
       let body = null;
       try {
-        body = await this.bodyOf(hookObject, objectVariables);
+        const data =
+          hookObject.payload === 'all' && decryptSensitive
+            ? await decryptSensitive(objectVariables)
+            : objectVariables;
+        body = await this.bodyOf(hookObject, data);
       } catch (e) {
         this.logger.error(
           `Error parsing body for ${model} ${method} hook: ${messageForLog(e)}`,

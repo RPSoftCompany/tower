@@ -16,8 +16,6 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
-import { passwordCompareKey } from './passwords';
-
 // A variable as both pages keep it
 export interface VersionedVariable {
 	name: string;
@@ -25,7 +23,6 @@ export interface VersionedVariable {
 	value?: unknown;
 	valueKey?: string | undefined;
 	valueState?: string | undefined;
-	valueTag?: string | undefined;
 	forced?: boolean;
 	addIfAbsent?: boolean;
 }
@@ -33,7 +30,7 @@ export interface VersionedVariable {
 // What a newer version changed in one variable
 export interface VariableChange {
 	name: string;
-	kind: 'added' | 'removed' | 'changed';
+	kind: 'added' | 'removed' | 'changed' | 'unknown';
 	before?: string | undefined;
 	after?: string | undefined;
 }
@@ -61,13 +58,10 @@ const shown = (variable: VersionedVariable) => {
 	return `${value}${key}`;
 };
 
-// Passwords are compared by their tags (D-12)
 const keyOf = (variable: VersionedVariable) =>
 	JSON.stringify([
 		variable.type,
-		variable.type === 'password'
-			? passwordCompareKey(variable)
-			: (variable.value ?? null),
+		variable.type === 'password' ? null : (variable.value ?? null),
 		variable.valueKey ?? null,
 		!!variable.forced,
 		!!variable.addIfAbsent,
@@ -89,6 +83,11 @@ export const changesBetween = (
 		const previous = old.get(name);
 		if (!previous) {
 			result.push({ name, kind: 'added', after: shown(variable) });
+		} else if (
+			previous.type === 'password' &&
+			variable.type === 'password'
+		) {
+			result.push({ name, kind: 'unknown', after: MASK });
 		} else if (keyOf(previous) !== keyOf(variable)) {
 			result.push({
 				name,

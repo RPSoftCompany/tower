@@ -1,5 +1,4 @@
 import {
-  decryptVariables,
   UNREADABLE_SECRET,
   UnreadableSecretError,
 } from '../../crypto/secrets';
@@ -367,25 +366,21 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // Read as stored: passwords decrypted here
-      const configuration = decryptVariables(
-        'configuration',
-        Types.ObjectId.isValid(record.configurationId)
-          ? await this.db
-              .collection('configuration')
-              .findOne({ _id: new Types.ObjectId(record.configurationId) })
-          : null,
-      );
+      const refusal = await this.refusalOf(roles, record.trigger, record.bases);
+      if (refusal) {
+        return { outcome: 'refused', error: refusal };
+      }
+
+      const configuration = Types.ObjectId.isValid(record.configurationId)
+        ? await this.db
+            .collection('configuration')
+            .findOne({ _id: new Types.ObjectId(record.configurationId) })
+        : null;
       if (!configuration) {
         return {
           outcome: 'failed',
           error: 'The configuration no longer exists',
         };
-      }
-
-      const refusal = await this.refusalOf(roles, record.trigger, record.bases);
-      if (refusal) {
-        return { outcome: 'refused', error: refusal };
       }
 
       const allBases = await this.allBases();
@@ -452,10 +447,12 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     configuration: any,
   ): Promise<Outcome> {
     try {
+      const includeSensitive = hookObject.payload === 'all';
       const effective = await this.connectionsService.withConstants(
         roles,
         allBases,
         configuration,
+        includeSensitive,
       );
       await this.hooksService.runHook(hookObject, effective);
       return { outcome: 'succeeded' };
@@ -693,11 +690,9 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException(error);
     }
 
-    // Read as stored: passwords decrypted here
-    const configuration = decryptVariables(
-      'configuration',
-      await this.db.collection('maxConfiguration').findOne(query),
-    );
+    const configuration = await this.db
+      .collection('maxConfiguration')
+      .findOne(query);
 
     return { configuration, allBases, bases: query };
   }
@@ -793,13 +788,10 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     // _id, and deliveries read the version by its _id
     const configuration =
       latest.configuration &&
-      decryptVariables(
-        'configuration',
-        await this.db.collection('configuration').findOne({
+      (await this.db.collection('configuration').findOne({
           ...latest.bases,
           version: latest.configuration.version,
-        }),
-      );
+        }));
     if (!configuration) {
       throw new NotFoundException('No configuration has these base values');
     }

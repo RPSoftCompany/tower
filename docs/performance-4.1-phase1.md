@@ -107,10 +107,51 @@ Two process restarts/repetitions were measured per implementation stage with the
 
 The restricted viewer received the same 13,400 authorized records at each stage (35,308,168 bytes; digest `699e…`); restricted paths were absent. This is a staged, two-run comparison rather than a high-confidence throughput study. The combined change reduced observed all-record p50 by roughly 30% and peak RSS by roughly 10–15% versus the baseline in these runs. Because individual stage changes are not additive and the sample is small, these differences are descriptive, not isolated causal guarantees. The lean-only control was materially faster than sanitizer-only in this workload; the larger API mapping, query, and transfer costs remain.
 
-The harness includes count, latest, history, variable-name, constants, restricted viewer count/list, and complete configuration list. It does not yet isolate database transfer from BSON decoding, hydration from population, compression, concurrency, `/v1` mixed load, or frontend rendering. Per-stage HTTP response hashes and byte counts establish content equivalence for these scenarios; the security fixture tests add serialization edge coverage for dates, populated attribution, empty/null values, templates, current/history records, and password redaction. There were no database projection, population, or index changes, so no benefit is attributed to them. Phase 3 explicit decryption has not been implemented or measured.
+The harness includes count, latest, history, variable-name, constants, restricted viewer count/list, and complete configuration list. It does not yet isolate database transfer from BSON decoding, hydration from population, compression, concurrency, `/v1` mixed load, or frontend rendering. Per-stage HTTP response hashes and byte counts establish content equivalence for these scenarios; the security fixture tests add serialization edge coverage for dates, populated attribution, empty/null values, templates, current/history records, and password redaction. There were no database projection, population, or index changes, so no benefit is attributed to them.
 
-### Verification and next gate
+## Phase 3 — Explicit password decryption
 
-The sanitizer unit tests pass, including assertions against plaintext, ciphertext, member password hash, and internal fingerprint leakage. Backend Jest completed 59 suites / 1,040 tests; browser tests passed 172 / 172. Backend and UI lint, typecheck, production builds, and high-severity dependency audits passed. The full browser run used the existing local test setup. The benchmark result files are diagnostic outputs and are not committed.
+### Architecture and comparison behavior
 
-Remaining work for later approved phases includes isolating CPU/heap/GC and MongoDB cursor costs, increasing benchmark repeats and adding controlled resource limits/concurrency, wider endpoint/fixture coverage (especially `/v1` mixed load and history depths), query-plan evidence, index storage/write measurements, and browser large-result profiling. No API restrictions were introduced. Phase 3 should inventory every password-decryption consumer and persistence path first, then make decryption explicit in narrow authorized operations while keeping encrypted persistence and the response interceptor. No Phase 3 change has started; separate approval is required.
+The `find`, `findOne`, and `aggregate` read hooks that implicitly decrypted password variables have been removed from current and historical configuration and constant-variable models. Persistence reads now retain ciphertext; encryption on persistence and the AES-GCM keyring/context remain unchanged. Domain services explicitly decrypt only where plaintext is needed, after authorization: `/v1` resolution (only effective password values), authorized reveal (only the requested variable), password-preserving save/import/restore/promotion flows, password-inclusive exports, authorized deliveries, and Hooks configured to receive all variables. Ordinary metadata and variable searches, HMAC password search, archive comparisons, and nonsensitive Hooks do not decrypt passwords. The response sanitizer remains as defense in depth.
+
+History, Archive and Time Archive continue to mask passwords. Added and removed password variables remain identifiable; when both versions contain a password, the UI says **Not compared** because equality is intentionally unknown. All non-password values retain their prior comparisons. This avoids persisted comparison tags, additional keys, schema fields, migrations, or historical backfills. Authorized reveal remains available. Older client-supplied `valueTag` fields are ignored/removed and are not used to make password-equality claims.
+
+| Explicit consumer | Why plaintext is needed / boundary |
+|---|---|
+| Application `/v1` resolution | Only effective passwords that survive constant-variable resolution are decrypted after the request's existing model/scope authorization; unresolved or unreadable required values fail resolution. |
+| Password reveal | After the existing record authorization, decrypt only the requested variable; unreadable values remain a 409. |
+| Password-source save, restore, import, or copy to another record | Resolve only the named source password after source and destination access checks, then encrypt it in the destination's existing contextual AES-GCM scope. Promotion that only marks a version promoted does not decrypt. |
+| Password-inclusive export | Decrypt the authorized saved version for the explicit export operation; existing unreadable-value export behavior and audit counts are retained. |
+| External configuration deliveries | Decrypt only the effective payload required by the already-authorized delivery; a required unreadable password refuses that delivery. |
+| Hooks with `payload: 'all'` | Decrypt a copy only for a Hook explicitly configured to receive sensitive values; default/nonsensitive Hook payloads remain encrypted-free without decryption. |
+| Password-search index maintenance on writes | The existing HMAC-SHA-256 index writer transiently decrypts changed stored passwords to calculate fingerprints. This is write-time index maintenance, not password search; exact HMAC search itself performs zero password decryptions and the search key/format are unchanged. |
+| Cryptographic key-management commands | Rotation/rewrapping operations intentionally process protected keyring or envelope values as required by the existing key-management workflow. They do not add a password-comparison key or alter the database format. |
+
+Configuration/constant-variable lists and counts, history summaries/details used by History/Archive/Time Archive, path and variable searches (including ordinary value search), HMAC password search, and metadata operations do not decrypt passwords. An authorization failure occurs before decryption. Persistence reads remain ciphertext-bearing internal records; public responses continue through the existing sanitizer.
+
+### HTTP comparison
+
+Phase 3 was compared with the accepted Phase 2 implementation using the same local-loopback harness, test-only keyring, fictional datasets, Basic authentication, identity encoding, one client, the same single-node MongoDB 8.3.18 replica set, Node.js 26.15.0, and the same 20,000-configuration requests. Result counts and canonical response digests match after normalizing only the intentionally removed `valueTag`; bytes are therefore smaller by the removed field. Runs are exploratory and do not establish production SLAs. Peak RSS is process high-water mark (`VmHWM`); final RSS is reported separately.
+
+| Workload / metric | Phase 2 | Phase 3 | Interpretation |
+|---|---:|---:|---|
+| 10% passwords, `/configurations` p50 (one run) | 1,493 ms | 1,101 ms | Faster observed response; one paired run |
+| 10% passwords, p95 | 1,522 ms | 1,144 ms | Same 20,000 records and normalized digest |
+| 10% passwords, backend CPU | 22.96 s | 19.92 s | Lower in this run |
+| 10% passwords, peak / final RSS | 798 / 782 MiB | 783 / 746 MiB | Modest decrease in this pair only |
+| 0% passwords, `/configurations` p95 | 1,097 ms | 1,122 ms | Within expected single-run variability; no clear gain |
+| 0% passwords, backend CPU | 19.21 s | 19.71 s | No measurable improvement |
+| 50% passwords, `/configurations` p95 (two pairs) | 2,894 / 2,919 ms | 1,198 / 1,181 ms | Large repeatable reduction in these two pairs |
+| 50% passwords, backend CPU (two pairs) | 36.27 / 37.01 s | 19.78 / 19.46 s | About 46–47% lower in these runs |
+| 50% passwords, peak / final RSS | 798 / 771; 586 / 585 MiB | 868 / 769; 648 / 673 MiB | No peak-memory reduction established; final RSS was higher |
+
+The 20,000-record response was 52,719,893 bytes at Phase 2 versus 51,119,893 bytes at Phase 3 for the 10% fixture; the 50% fixture fell from 54,962,301 to 46,962,301 bytes. This byte reduction is specifically due to the removed comparison field, not omitted records or other response content. The zero-password workload is a useful control: it did not improve, so the main latency/CPU benefit is consistent with avoided password crypto/comparison work, though the runs do not isolate every source of CPU cost. No broad memory improvement is claimed.
+
+Metadata reads/searches and HMAC password search are instrumented and tested for zero password decryptions; reveal tests assert exactly one decryption for one requested value. The benchmark harness reports aggregate counts in test instrumentation, not secrets. Full `/v1` and delivery behavior is covered by functional equivalence tests; equivalent HTTP timing workloads were not collected for every operation. This Phase 3 measurement is not a substitute for the Phase 8 benchmark suite.
+
+### Verification and remaining work
+
+Backend crypto/password-variable unit tests passed (78 tests), the delivery suite passed (54 tests), and backend typecheck/lint/build passed. The full backend run could not be completed reliably: the local disposable MongoDB reached 795 connections with only 24 available and 1,599 rejected; database-backed Nest test setup timed out before test bodies ran, including after raising the hook timeout. A preceding full backend attempt also encountered connection refusals during its index-build CLI test. This is an environment/test-suite limitation, not evidence that the complete backend suite passes; rerun it against a fresh, isolated MongoDB process with connection cleanup before release. The complete browser suite passed 172/172, and the password-focused browser suite passed 10/10 after the final unreadable-value state update. Backend typecheck/lint/build and UI lint/build pass.
+
+Remaining Phase 3 limitations: comparison of existing password values is intentionally unavailable, and RSS results are inconclusive. The next approved phase should focus on MongoDB query and aggregation optimization, beginning with current variable search's map-before-filter work and explain plans; index changes remain Phase 5 and are not part of this phase. No Phase 4 work is included here.

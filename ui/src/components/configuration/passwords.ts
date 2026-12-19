@@ -20,9 +20,6 @@ export interface PasswordFields {
 	// an import: the file had no value, and none is saved (required)
 	valueConfigured?: boolean | undefined;
 	valueState?: 'unreadable' | 'required' | undefined;
-	// Set by the server: equal for equal values, so that versions can be
-	// compared without them (D-12)
-	valueTag?: string | undefined;
 	// Where the saved value is. Kept while the value is not replaced
 	source?: PasswordSource | undefined;
 	// Where the value shown is, when another one overrides it (a forced
@@ -105,7 +102,6 @@ const LOCAL_FIELDS = [
 	'revealSource',
 	'valueConfigured',
 	'valueState',
-	'valueTag',
 ] as const;
 
 /**
@@ -129,21 +125,6 @@ export const savedVariable = <T extends Record<string, any>>(variable: T) => {
 	}
 
 	return saved;
-};
-
-/**
- * What a password is compared by between versions: the tag of its saved
- * value, never the value (D-12). A value typed and not saved yet differs
- * from every saved one.
- */
-export const passwordCompareKey = (variable: Record<string, any>) => {
-	if (variable.value !== undefined && variable.value !== null) {
-		return `typed:${variable.value}`;
-	}
-	if (variable.valueState === UNREADABLE) {
-		return UNREADABLE;
-	}
-	return `${variable.valueTag ?? ''}`;
 };
 
 /**

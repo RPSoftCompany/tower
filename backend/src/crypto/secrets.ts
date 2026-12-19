@@ -39,6 +39,17 @@ export class UnreadableSecretError extends Error {
  */
 export const UNREADABLE_SECRET = 'a secret could not be decrypted';
 
+// Test instrumentation only: counts configuration/constant password
+// decryptions without recording values, names, ciphertext, or key material.
+let passwordDecryptionCount = 0;
+export const resetPasswordDecryptionCount = () => {
+  passwordDecryptionCount = 0;
+};
+export const getPasswordDecryptionCount = () => passwordDecryptionCount;
+export const recordPasswordDecryption = () => {
+  passwordDecryptionCount++;
+};
+
 const badSecret = (e: unknown, what: string) =>
   e instanceof InvalidSecretError
     ? new BadRequestException(`${what}: ${e.message}`)
@@ -89,6 +100,36 @@ export const encryptVariables = (
   }
 };
 
+/** Decrypt one password only; the caller must authorize the record first. */
+export const decryptPasswordVariable = (
+  kind: VariableKind,
+  doc: any,
+  name: string,
+) => {
+  const variable = (doc?.variables ?? []).find(
+    (el: any) => el?.type === 'password' && el.name === name,
+  );
+  if (!variable || variable.valueState === UNREADABLE) {
+    return doc;
+  }
+  try {
+    recordPasswordDecryption();
+    variable.value = decryptSecret(
+      variableAad(kind, doc.__metadata, variable.name),
+      variable.value,
+    );
+  } catch (e) {
+    variable.value = null;
+    variable.valueState = UNREADABLE;
+    logger.error(
+      `Password ${JSON.stringify(`${variable.name}`)} of ${kind}${
+        doc._id ? ` ${doc._id}` : ''
+      } cannot be decrypted (${e instanceof DecryptionError ? e.reason : (e?.name ?? 'error')})`,
+    );
+  }
+  return doc;
+};
+
 /**
  * Decrypts the password variables of a stored record. A password that cannot
  * be decrypted has no value and the state `unreadable`.
@@ -103,6 +144,7 @@ export const decryptVariables = (kind: VariableKind, doc: any) => {
       continue;
     }
     try {
+      recordPasswordDecryption();
       variable.value = decryptSecret(
         variableAad(kind, doc.__metadata, variable.name),
         variable.value,
@@ -121,6 +163,29 @@ export const decryptVariables = (kind: VariableKind, doc: any) => {
   }
 
   return doc;
+};
+
+/**
+ * Decrypt configuration passwords that survived constant-variable
+ * resolution. A forced constant may replace a stored configuration value,
+ * in which case that overwritten password is not needed by the operation.
+ */
+export const decryptEffectiveConfigurationPasswords = (
+  original: any,
+  effective: any,
+) => {
+  for (const variable of original?.variables ?? []) {
+    if (variable?.type !== 'password' || typeof variable.value !== 'string') {
+      continue;
+    }
+    const resolved = (effective?.variables ?? []).find(
+      (candidate: any) => candidate?.name === variable.name,
+    );
+    if (resolved?.value === variable.value) {
+      decryptPasswordVariable('configuration', effective, variable.name);
+    }
+  }
+  return effective;
 };
 
 /**

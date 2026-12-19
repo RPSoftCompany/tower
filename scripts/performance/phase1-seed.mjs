@@ -14,6 +14,8 @@ const versionsPerPath = sizeOf('TOWER_PERF_VERSIONS', 8, 1);
 const variablesPerConfiguration = sizeOf('TOWER_PERF_VARIABLES', 20, 20);
 const passwordVariablesPerConfiguration = sizeOf('TOWER_PERF_PASSWORDS', 2, 0);
 if (passwordVariablesPerConfiguration > variablesPerConfiguration) throw new Error('TOWER_PERF_PASSWORDS exceeds TOWER_PERF_VARIABLES');
+const database = process.env.TOWER_PERF_DATABASE ?? 'towerPerfDisposable41';
+if (!/^towerPerfDisposable41[A-Za-z0-9_-]*$/.test(database)) throw new Error('TOWER_PERF_DATABASE must start with towerPerfDisposable41 and contain only letters, digits, _ or -');
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient, ObjectId } = require('mongodb');
 const { openKeyring } = require('./dist/crypto/keyring.js');
@@ -21,11 +23,11 @@ const keys = require('./dist/crypto/keys.js');
 const { encryptVariables } = require('./dist/crypto/secrets.js');
 const { hashPassword } = require('./dist/crypto/passwords.js');
 
-const uri = 'mongodb://127.0.0.1:27217/towerPerfDisposable41?replicaSet=rsperf41';
+const uri = `mongodb://127.0.0.1:27217/${database}?replicaSet=rsperf41`;
 const client = new MongoClient(uri);
 await client.connect();
 try {
-  const db = client.db('towerPerfDisposable41');
+  const db = client.db(database);
   if ((await db.listCollections().toArray()).length) throw new Error('Fixture database is not empty');
   const master = createHash('sha256').update('tower-4.1-disposable-only-fixture').digest();
   try {

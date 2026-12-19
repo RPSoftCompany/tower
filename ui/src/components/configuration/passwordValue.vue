@@ -123,7 +123,7 @@ const props = defineProps<{
 	error?: string | undefined;
 }>();
 
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'unreadable']);
 
 const $q = useQuasar();
 const input = useTemplateRef<{ focus: () => void }>('input');
@@ -131,6 +131,7 @@ const input = useTemplateRef<{ focus: () => void }>('input');
 const visible = ref(false);
 const revealed = ref<string | null>(null);
 const revealing = ref(false);
+const revealUnreadable = ref(false);
 
 const label = computed(() => `Value of ${props.name}`);
 const shownSource = computed(() => props.revealSource ?? props.source);
@@ -146,7 +147,9 @@ const shownError = computed(
 			: ''),
 );
 const unreadable = computed(
-	() => !props.revealSource && props.valueState === UNREADABLE,
+	() =>
+		!props.revealSource &&
+		(props.valueState === UNREADABLE || revealUnreadable.value),
 );
 
 const toggleReveal = async () => {
@@ -163,6 +166,10 @@ const toggleReveal = async () => {
 	try {
 		revealed.value = await revealPassword(shownSource.value);
 	} catch (e: any) {
+		if (e?.response?.status === 409) {
+			revealUnreadable.value = true;
+			emit('unreadable');
+		}
 		$q.notify({
 			color: 'negative',
 			position: 'top',
@@ -179,6 +186,7 @@ const toggleReveal = async () => {
 
 const replace = async () => {
 	revealed.value = null;
+	revealUnreadable.value = false;
 	emit('update:modelValue', '');
 	await nextTick();
 	input.value?.focus();
@@ -192,5 +200,6 @@ const keep = () => {
 // A value shown is forgotten when it is no longer the one of this place
 watch(shownSource, () => {
 	revealed.value = null;
+	revealUnreadable.value = false;
 });
 </script>

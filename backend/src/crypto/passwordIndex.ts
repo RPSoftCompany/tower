@@ -2,7 +2,11 @@ import { createHmac, KeyObject } from 'crypto';
 import { mongo } from 'mongoose';
 import { secretBytes } from './envelope';
 import { decryptSecret, passwordSearchKey } from './keys';
-import { variableAad, VariableKind } from './secrets';
+import {
+  recordPasswordDecryption,
+  variableAad,
+  VariableKind,
+} from './secrets';
 
 /**
  * Fingerprints of the passwords of the latest versions, for searching them
@@ -68,6 +72,7 @@ export const indexEntriesOf = (
     }
     let value: string;
     try {
+      recordPasswordDecryption();
       value = decryptSecret(
         variableAad(kindOf(source), doc.__metadata, variable.name),
         variable.value,

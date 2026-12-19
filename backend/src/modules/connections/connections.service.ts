@@ -29,6 +29,7 @@ import axios from 'axios';
 import { authenticate } from 'ldap-authentication';
 import {
   assertReadable,
+  decryptEffectiveConfigurationPasswords,
   decryptCredential,
   decryptVaultToken,
   connectionTarget,
@@ -1081,13 +1082,22 @@ export class ConnectionsService implements OnModuleInit {
     userRoles: string[],
     allBases: any[],
     configuration: Configuration,
+    decryptPasswords = false,
   ): Promise<Configuration> {
+    const encryptedConfiguration = decryptPasswords
+      ? copyOfConfiguration(configuration)
+      : undefined;
     const effective = await this.v1Service.incorporateConstantVariables(
       userRoles,
       allBases,
       copyOfConfiguration(configuration),
+      undefined,
+      decryptPasswords,
     );
-    assertReadable(effective.variables);
+    if (decryptPasswords) {
+      decryptEffectiveConfigurationPasswords(encryptedConfiguration, effective);
+      assertReadable(effective.variables);
+    }
     return effective;
   }
 

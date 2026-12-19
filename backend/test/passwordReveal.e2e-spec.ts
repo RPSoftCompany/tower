@@ -9,7 +9,14 @@ import { BaseConfigurationsService } from '../src/modules/base-configurations/ba
 import { RolesModule } from '../src/modules/roles/roles.module';
 import { RolesService } from '../src/modules/roles/roles.service';
 import { useServerKeys } from './testKeys';
-import { encryptVariables } from '../src/crypto/secrets';
+import {
+  decryptPasswordVariable,
+  encryptVariables,
+  getPasswordDecryptionCount,
+  resetPasswordDecryptionCount,
+} from '../src/crypto/secrets';
+import { ConfigurationsService } from '../src/modules/configurations/configurations.service';
+import { ConstantVariablesService } from '../src/modules/constant-variables/constant-variables.service';
 import { passwordSearchKey } from '../src/crypto/keys';
 import {
   buildPasswordIndex,
@@ -30,6 +37,8 @@ describe('Passwords of configurations and constants (e2e)', () => {
   let bases: BaseConfigurationsService;
   let roles: RolesService;
   let db: Connection;
+  let configurations: ConfigurationsService;
+  let constantVariables: ConstantVariablesService;
   let userId: string;
   let groupId: string;
   let roleId: string;
@@ -96,6 +105,8 @@ describe('Passwords of configurations and constants (e2e)', () => {
     bases = all.module.get(BaseConfigurationsService);
     roles = all.module.get(RolesService);
     db = all.module.get(getConnectionToken());
+    configurations = all.module.get(ConfigurationsService);
+    constantVariables = all.module.get(ConstantVariablesService);
     await useServerKeys();
     await removeSaved();
 
@@ -165,7 +176,6 @@ describe('Passwords of configurations and constants (e2e)', () => {
         name: 'DB',
         type: 'password',
         valueConfigured: true,
-        valueTag: expect.stringMatching(/^ct1\./),
       },
     ]);
     v1 = response.data._id;
@@ -209,6 +219,38 @@ describe('Passwords of configurations and constants (e2e)', () => {
     expect(
       (await call('post', `/configurations/${v1}/reveal`, {})).status,
     ).toBe(400);
+  });
+
+  it('does not decrypt passwords for metadata, ordinary search, or HMAC search', async () => {
+    resetPasswordDecryptionCount();
+    const record = await configurations.findById(['admin'], v1);
+    expect(record.variables.find((el: any) => el.name === 'DB').value).toMatch(
+      /^tv3\./,
+    );
+    await configurations.findVariable(['admin'], {
+      target: 'name',
+      match: 'exact',
+      text: 'DB',
+      scope: DEV,
+    });
+    await configurations.findVariable(['admin'], {
+      target: 'value',
+      match: 'contains',
+      text: 'rev-pw',
+      scope: DEV,
+    });
+    await configurations.findByDate(['admin'], DEV, new Date());
+    await constantVariables.findByDate(['admin'], DEV, new Date());
+    await configurations.findPassword(['admin'], 'rev-pw-1', DEV);
+    expect(getPasswordDecryptionCount()).toBe(0);
+
+    resetPasswordDecryptionCount();
+    const revealRecord = await configurations.findById(['admin'], v1);
+    decryptPasswordVariable('configuration', revealRecord, 'DB');
+    expect(revealRecord.variables.find((el: any) => el.name === 'DB').value).toBe(
+      'rev-pw-1',
+    );
+    expect(getPasswordDecryptionCount()).toBe(1);
   });
 
   it('keeps a saved password, also under another name', async () => {
@@ -267,27 +309,24 @@ describe('Passwords of configurations and constants (e2e)', () => {
       stored[1].variables.at(-1).value,
     );
 
-    // Versions compare without values (D-12): the tag says which are equal
+    // Password equality is not inferred from masked values.
     const history = await call(
       'get',
       `/configurations?filter=${JSON.stringify({ where: DEV, order: 'version ASC' })}`,
     );
-    const tags = history.data.map(
-      (version) => version.variables.find((el) => el.name === 'DB')?.valueTag,
-    );
-    expect(tags).toHaveLength(4);
-    const [first, kept, newer, back] = tags;
-    expect(first).toMatch(/^ct1\./);
-    expect(kept).toBe(first);
-    expect(newer).not.toBe(first);
-    expect(back).toBe(first);
+    expect(history.data).toHaveLength(4);
+    for (const version of history.data) {
+      expect(version.variables.find((el) => el.name === 'DB')).not.toHaveProperty(
+        'valueTag',
+      );
+    }
     const [promotedRead] = (
       await call(
         'get',
         `/configurations?filter=${JSON.stringify({ where: PROD })}`,
       )
     ).data;
-    expect(promotedRead.variables.at(-1).valueTag).toBe(first);
+    expect(promotedRead.variables.at(-1)).not.toHaveProperty('valueTag');
   });
 
   it('refuses a password with both or neither, or from a hidden configuration', async () => {
@@ -319,7 +358,9 @@ describe('Passwords of configurations and constants (e2e)', () => {
       { name: 'DB', type: 'password', source: { id: 'bad', name: 'DB' } },
       'cannot be found',
     );
+    resetPasswordDecryptionCount();
     expect((await reveal(hiddenId, 'P')).status).toBe(404);
+    expect(getPasswordDecryptionCount()).toBe(0);
   });
 
   it('says when a value cannot be decrypted, and does not copy it', async () => {
@@ -349,7 +390,6 @@ describe('Passwords of configurations and constants (e2e)', () => {
         name: 'DB',
         type: 'password',
         valueConfigured: true,
-        valueState: 'unreadable',
       },
     ]);
     expect((await reveal(broken.data._id, 'DB')).status).toBe(409);
@@ -485,6 +525,10 @@ describe('Passwords of configurations and constants (e2e)', () => {
       ],
     });
     expect(first.status).toBe(201);
+    resetPasswordDecryptionCount();
+    const stored = await constantVariables.findById(['admin'], first.data._id);
+    expect(stored.variables[0].value).toMatch(/^tv3\./);
+    expect(getPasswordDecryptionCount()).toBe(0);
     expect(JSON.stringify(first.data)).not.toContain('rev-const-1');
     expect(first.data.variables[0]).toEqual({
       name: 'K',
@@ -492,7 +536,6 @@ describe('Passwords of configurations and constants (e2e)', () => {
       forced: false,
       addIfAbsent: false,
       valueConfigured: true,
-      valueTag: expect.stringMatching(/^ct1\./),
     });
 
     const kept = await call('post', '/constantVariables', {
@@ -562,9 +605,8 @@ describe('Passwords of configurations and constants (e2e)', () => {
       ]) {
         for (const variable of el.variables) {
           expect(variable).not.toHaveProperty('stringVariable');
-          if (variable.type === 'password') {
-            // Not even a comparison tag: results must not show which
-            // passwords are equal
+      if (variable.type === 'password') {
+            // Password search results are metadata only.
             expect(variable).toMatchObject({ valueConfigured: true });
             expect(variable).not.toHaveProperty('value');
             expect(variable).not.toHaveProperty('valueTag');

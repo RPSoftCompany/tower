@@ -110,6 +110,13 @@
 							:reveal-source="revealSource"
 							:source="source"
 							:value-state="valueState"
+							@unreadable="
+								emit(
+									'passwordUnreadable',
+									isConstantVariable ? 'constant' : 'configuration',
+									localName,
+								)
+							"
 							readonly
 						/>
 						<div
@@ -177,6 +184,13 @@
 								:reveal-source="revealSource"
 								:source="source"
 								:value-state="valueState"
+								@unreadable="
+									emit(
+										'passwordUnreadable',
+										isConstantVariable ? 'constant' : 'configuration',
+										localName,
+									)
+								"
 							/>
 						</template>
 						<!-- Number -->
@@ -440,6 +454,7 @@ const emit = defineEmits([
 	'update:value',
 	'update:type',
 	'update:valueKey',
+	'passwordUnreadable',
 	'addVariable',
 ]);
 

@@ -389,6 +389,7 @@
 							:reveal-source="row.revealSource"
 							:value-state="row.valueState"
 							@addVariable="addNewVariable"
+							@password-unreadable="markPasswordUnreadable"
 							@removeVariable="removeVariable"
 						/>
 					</q-intersection>
@@ -2065,6 +2066,23 @@ const invalidRows = computed(() => {
 const unreadablePasswords = computed(
 	() => configurationVariables.value?.variables.filter(needsNewValue) ?? [],
 );
+
+const markPasswordUnreadable = (
+	kind: 'configuration' | 'constant',
+	name: string,
+) => {
+	if (kind === 'constant') {
+		const variable = constVariables.value.find(
+			(candidate) => candidate.name === name,
+		);
+		if (variable) variable.valueState = 'unreadable';
+	} else {
+		const variable = configurationVariables.value?.variables.find(
+			(candidate) => candidate.name === name,
+	);
+		if (variable) variable.valueState = 'unreadable';
+	}
+};
 
 const errorCountText = computed(() => {
 	const count = invalidRows.value.length;

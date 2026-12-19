@@ -3,9 +3,6 @@ import {
   revealedPassword,
   withoutPasswordValues,
 } from '../src/crypto/passwordVariables';
-import { passwordSearchKey } from '../src/crypto/keys';
-import { fingerprint } from '../src/crypto/passwordIndex';
-import { clearKeys, useTestKeys } from './testKeys';
 import { Member, MemberSchema } from '../src/modules/members/member.schema';
 import { model } from 'mongoose';
 
@@ -177,47 +174,21 @@ describe('withoutPasswordValues', () => {
     expect(withoutPasswordValues(5)).toBe(5);
   });
 
-  describe('with keys', () => {
-    beforeEach(() => useTestKeys());
-    afterEach(() => clearKeys());
-
-    const tagsOf = (...variables: any[]) =>
-      withoutPasswordValues({ variables }).variables.map(
-        (el: any) => el.valueTag,
-      );
-
-    // Decision D-12: versions are compared without values
-    it('tags passwords, equal values with equal tags', () => {
-      const [a, same, other, unreadable] = tagsOf(
-        password('A', 'zażółć'),
-        password('B', 'zażółć'),
-        password('C', 'other'),
-        password('D', null, { valueState: 'unreadable' }),
-      );
-      expect(a).toMatch(/^ct1\.[A-Za-z0-9_-]{22}$/);
-      expect(same).toBe(a);
-      expect(other).not.toBe(a);
-      expect(unreadable).toBeUndefined();
-      // Never a fingerprint of the password index
-      expect(a).not.toContain(fingerprint(passwordSearchKey(), 'zażółć'));
-      expect(JSON.stringify(tagsOf(password('A', 'zażółć')))).not.toContain(
-        'zażółć',
-      );
+  it('does not expose a comparison tag for a masked password', async () => {
+    const [result] = withoutPasswordValues({
+      variables: [password('P', 'fictional-password', { valueTag: 'ct1.fake' })],
+    }).variables;
+    expect(result).toEqual({
+      name: 'P',
+      type: 'password',
+      valueConfigured: true,
     });
-
-    it('tags differently with another search key', () => {
-      const [before] = tagsOf(password('A', 'value'));
-      useTestKeys();
-      expect(tagsOf(password('A', 'value'))[0]).not.toBe(before);
-    });
-
-    it('does not save tags sent back', async () => {
-      const [resolved] = await resolvePasswordSources(
-        [{ name: 'P', type: 'password', value: 'new', valueTag: 'ct1.x' }],
-        async () => null,
-      );
-      expect(resolved).not.toHaveProperty('valueTag');
-    });
+    expect(result).not.toHaveProperty('valueTag');
+    const [saved] = await resolvePasswordSources(
+      [{ name: 'P', type: 'password', value: 'new', valueTag: 'ct1.fake' }],
+      async () => null,
+    );
+    expect(saved).not.toHaveProperty('valueTag');
   });
 });
 

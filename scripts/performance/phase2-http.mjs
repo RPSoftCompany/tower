@@ -15,13 +15,15 @@ const entryIndex = process.argv.indexOf('--entry');
 const outPath = outIndex >= 0 ? process.argv[outIndex + 1] : undefined;
 const comparePath = compareIndex >= 0 ? process.argv[compareIndex + 1] : undefined;
 const selectedEntry = entryIndex >= 0 ? process.argv[entryIndex + 1] : undefined;
+const database = process.env.TOWER_PERF_DATABASE ?? 'towerPerfDisposable41';
+if (!/^towerPerfDisposable41[A-Za-z0-9_-]*$/.test(database)) throw new Error('TOWER_PERF_DATABASE must start with towerPerfDisposable41 and contain only letters, digits, _ or -');
 if (!outPath) throw new Error('Provide --out /tmp/phase2-result.json');
 if (!outPath.startsWith('/tmp/') || (comparePath && !comparePath.startsWith('/tmp/'))) {
   throw new Error('Benchmark result paths must be under /tmp');
 }
 const port = 32141;
 const origin = `http://127.0.0.1:${port}`;
-const databaseUrl = 'mongodb://127.0.0.1:27217/towerPerfDisposable41?replicaSet=rsperf41';
+const databaseUrl = `mongodb://127.0.0.1:27217/${database}?replicaSet=rsperf41`;
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { MongoClient } = require('mongodb');
 const mongo = new MongoClient(databaseUrl);
@@ -29,7 +31,7 @@ await mongo.connect();
 let disk;
 let fixture;
 try {
-  const db = mongo.db('towerPerfDisposable41');
+  const db = mongo.db(database);
   fixture = await db.collection('perfFixture').findOne({ _id: 'tower-4.1-phase1' });
   assert.equal(fixture?.synthetic, true, 'not the disposable fixture');
   assert.equal(await db.collection('configuration').countDocuments(), fixture.paths * fixture.versions, 'fixture size changed');
@@ -40,8 +42,11 @@ try {
 }
 const master = createHash('sha256').update('tower-4.1-disposable-only-fixture').digest('base64');
 const entry = selectedEntry ?? fileURLToPath(new URL('../../backend/dist/main.js', import.meta.url));
-if (selectedEntry && selectedEntry !== '/tmp/tower-4.1-before/backend/dist/main.js') {
-  throw new Error('Only the disposable baseline checkout can be used as an alternate entry');
+if (selectedEntry && ![
+  '/tmp/tower-4.1-before/backend/dist/main.js',
+  '/tmp/tower-phase3-baseline/backend/dist/main.js',
+].includes(selectedEntry)) {
+  throw new Error('Only a documented disposable baseline checkout can be used as an alternate entry');
 }
 const auth = `Basic ${Buffer.from('admin:fictional-benchmark-admin-password').toString('base64')}`;
 const viewerAuth = `Basic ${Buffer.from('fictional-viewer:fictional-benchmark-viewer-password').toString('base64')}`;
@@ -59,7 +64,10 @@ const scenarios = [
 const canonical = (value) => {
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+    // Phase 3 intentionally removes the old transient password comparison
+    // tags. Ignore that approved field delta when checking every other
+    // response field for semantic equivalence with the Phase 2 baseline.
+    return Object.fromEntries(Object.keys(value).filter((key) => key !== 'valueTag').sort().map((key) => [key, canonical(value[key])]));
   }
   return value;
 };
@@ -156,18 +164,19 @@ try {
   assert.equal(results['viewer-count'].count, results['viewer-all'].count, 'authorized count differs from visible records');
   const final = await proc(child.pid);
   const result = {
-    fixture: `tower-4.1-phase1:${fixture.paths}x${fixture.versions}x${fixture.variables}`, topology: 'localhost MongoDB single-node replica set',
+    fixture: `${database}:${fixture.paths}x${fixture.versions}x${fixture.variables}`, topology: 'localhost MongoDB single-node replica set',
     node: process.version, compression: 'identity', authentication: 'Basic admin', concurrency: 1, disk,
     initialRssMiB: initial.rssMiB, finalRssMiB: final.rssMiB,
     peakRssMiB: final.peakRssMiB,
     processCpuSeconds: +((final.cpuTicks - initial.cpuTicks) / 100).toFixed(2),
+    equivalenceNormalization: 'ignores removed valueTag only',
     results,
   };
   if (comparePath) {
     const before = JSON.parse(await readFile(comparePath, 'utf8'));
     for (const [name, after] of Object.entries(results)) {
       const prior = before.results[name];
-      assert.deepEqual({ count: after.count, bytes: after.bytes, digest: after.digest }, { count: prior.count, bytes: prior.bytes, digest: prior.digest }, `${name} response equivalence`);
+      assert.deepEqual({ count: after.count, digest: after.digest }, { count: prior.count, digest: prior.digest }, `${name} response equivalence`);
     }
     result.equivalentTo = comparePath;
   }

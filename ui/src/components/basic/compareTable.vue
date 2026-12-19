@@ -205,9 +205,9 @@
 							</div>
 						</template>
 						<template v-else-if="index > 0">
-							<!-- Passwords compare by their tags, never by values (D-12) -->
+							<!-- Password values stay masked and are not compared. -->
 							<template
-								v-if="passwordDifference(variableName, config) !== null"
+								v-if="passwordComparisonUnavailable(variableName, config)"
 							>
 								<div class="tw:self-center tw:flex tw:gap-2 tw:flex-wrap">
 									<span>{{
@@ -216,13 +216,8 @@
 											variablesOf(config),
 										)
 									}}</span>
-									<span
-										v-if="passwordDifference(variableName, config)"
-										class="tower-diff-added tw:font-sans"
-										>Different value</span
-									>
-									<span v-else class="tw:text-muted tw:font-sans"
-										>Same value</span
+									<span class="tw:text-muted tw:font-sans"
+										>Not compared</span
 									>
 								</div>
 							</template>
@@ -298,7 +293,6 @@
 <script lang="ts" setup>
 import { ArchiveConfig } from 'components/basic/basics';
 import { ConfigurationVariable } from 'components/configuration/configuration';
-import { passwordCompareKey } from 'components/configuration/passwords';
 import {
 	ConfigurationVariableType,
 	valueAsString,
@@ -360,21 +354,21 @@ const variablesOf = (config?: ArchiveConfig): Array<ConfigurationVariable> =>
 	config?.configuration?.[config.version ?? 0]?.variables ?? [];
 
 /**
- * Whether a password differs from the one of the first column, or null when
- * the variable is not a password in both
+ * Whether the same variable is a password in both columns, whose values
+ * cannot be compared while masked.
  */
-const passwordDifference = (variableName: string, config: ArchiveConfig) => {
+const passwordComparisonUnavailable = (
+	variableName: string,
+	config: ArchiveConfig,
+) => {
 	const find = (column?: ArchiveConfig) =>
 		variablesOf(column).find((el) => el.name === variableName);
 	const now = find(config);
 	const first = find(props.configs?.[0]);
-	if (
-		now?.type !== ConfigurationVariableType.PASSWORD ||
-		first?.type !== ConfigurationVariableType.PASSWORD
-	) {
-		return null;
-	}
-	return passwordCompareKey(now) !== passwordCompareKey(first);
+	return (
+		now?.type === ConfigurationVariableType.PASSWORD &&
+		first?.type === ConfigurationVariableType.PASSWORD
+	);
 };
 
 const filteredVariables = computed(() => {

@@ -1,7 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
 import {
-  decryptVariables,
   encryptCredential,
   encryptVariables,
 } from '../src/crypto/secrets';
@@ -113,16 +112,10 @@ const stored = () => {
   return configuration;
 };
 
-// A configuration just saved, as the delivery queue reads it
-const justSaved = () => decryptVariables('configuration', stored());
-
-// The same, as read with the models: passwords are decrypted
-const asRead = () => ({
-  ...stored(),
-  variables: stored().variables.map((el) =>
-    el.type === 'password' ? { ...el, value: DB_PASSWORD } : el,
-  ),
-});
+// Persistence reads stay encrypted. Domain operations decrypt only what they
+// need when resolving the effective configuration.
+const justSaved = () => stored();
+const asRead = () => stored();
 
 const CONSTANTS = [
   // Forced: replaces the value of the configuration
@@ -232,7 +225,11 @@ describe('Delivery of configurations', () => {
       constants = [];
       const effective = await v1.incorporateAll([], BASES, asRead());
 
-      expect(effective.variables).toEqual(asRead().variables);
+      expect(effective.variables).toEqual([
+        ...asRead().variables.slice(0, 1),
+        { name: 'password', type: 'password', value: DB_PASSWORD },
+        ...asRead().variables.slice(2),
+      ]);
     });
 
     it('is the same for a configuration just saved and one read', async () => {

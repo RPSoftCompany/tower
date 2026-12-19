@@ -213,10 +213,16 @@
 							:class="{ 'tower-history__count--removed': changes.removed > 0 }"
 							>{{ changes.removed }} removed</span
 						>
+						<span v-if="changes.notCompared > 0"
+							>{{ changes.notCompared }} password values not compared</span
+						>
 					</div>
 				</div>
 
-				<div v-if="changes.differences === 0" class="tower-history__state">
+				<div
+					v-if="changes.differences === 0 && changes.notCompared === 0"
+					class="tower-history__state"
+				>
 					<q-icon
 						class="tw:text-positive"
 						name="sym_o_check_circle"
@@ -252,6 +258,13 @@
 							>
 						</div>
 						<div v-if="change.status === 'same'" class="tower-history__line">
+							<span aria-hidden="true" class="tower-history__sign"></span
+							><span class="tw:flex-1">{{ change.now }}</span>
+						</div>
+						<div
+							v-else-if="change.status === 'unknown'"
+							class="tower-history__line"
+						>
 							<span aria-hidden="true" class="tower-history__sign"></span
 							><span class="tw:flex-1">{{ change.now }}</span>
 						</div>
@@ -337,7 +350,6 @@ import {
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
 import {
-	passwordCompareKey,
 	UNREADABLE,
 } from 'components/configuration/passwords';
 
@@ -347,7 +359,6 @@ interface HistoryVariable {
 	value?: unknown;
 	valueKey?: string | undefined;
 	valueState?: string | undefined;
-	valueTag?: string | undefined;
 }
 
 interface HistoryVersion {
@@ -411,6 +422,7 @@ const statusLabel: Record<string, string> = {
 	changed: 'Modified',
 	added: 'Added',
 	removed: 'Removed',
+	unknown: 'Not compared',
 };
 
 // Width, kept between visits
@@ -448,20 +460,26 @@ const changes = computed(() => {
 	let added = 0;
 	let changed = 0;
 	let removed = 0;
+	let notCompared = 0;
 	const list = names.map((name) => {
 		const before = then.get(name);
 		const after = now.get(name);
-		let status: 'same' | 'changed' | 'added' | 'removed' = 'same';
+		let status: 'same' | 'changed' | 'added' | 'removed' | 'unknown' = 'same';
 
 		if (!before) {
 			status = 'added';
 		} else if (!after) {
 			status = 'removed';
+		} else if (
+			before.type === ConfigurationVariableType.PASSWORD &&
+			after.type === ConfigurationVariableType.PASSWORD
+		) {
+			status = 'unknown';
 		} else if (compareKey(before) !== compareKey(after)) {
 			status = 'changed';
 		}
 
-		if (status !== 'same') {
+		if (status === 'added' || status === 'changed' || status === 'removed') {
 			differences++;
 		}
 		if (status === 'added') {
@@ -470,6 +488,8 @@ const changes = computed(() => {
 			changed++;
 		} else if (status === 'removed') {
 			removed++;
+		} else if (status === 'unknown') {
+			notCompared++;
 		}
 
 		// The type is shown only when it changed
@@ -483,7 +503,7 @@ const changes = computed(() => {
 		};
 	});
 
-	return { list, differences, added, changed, removed };
+	return { list, differences, added, changed, removed, notCompared };
 });
 
 const visibleChanges = computed(() => {
@@ -511,14 +531,14 @@ const describe = (version: HistoryVersion | undefined) => {
 };
 
 /**
- * Type, value and flags of a variable, used to find differences. Passwords
- * are compared by their tags (D-12)
+ * Type, value and flags of a variable, used to find differences. Password
+ * equality is intentionally not inferred from masked values.
  */
 const compareKey = (variable: HistoryVariable) => {
 	return JSON.stringify([
 		variable.type,
 		variable.type === ConfigurationVariableType.PASSWORD
-			? passwordCompareKey(variable)
+			? null
 			: valueAsString(variable.value),
 		variable.valueKey ?? '',
 		...props.flags.map(

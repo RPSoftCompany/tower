@@ -33,6 +33,7 @@ import {
   ShowsPasswords,
 } from '../../crypto/password-values.interceptor';
 import { revealedPassword } from '../../crypto/passwordVariables';
+import { decryptPasswordVariable } from '../../crypto/secrets';
 import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
 import { FindPasswordDto } from './dto/find-password.dto';
 import { variableQueryOf } from './variableSearch';
@@ -338,11 +339,12 @@ export class ConfigurationsController {
   @ShowsPasswords()
   @HttpCode(200)
   async reveal(@Param('id') id: string, @Body() body: RevealPasswordDto) {
+    const record = await this.configurationsService.findById(
+      (this.request as any).__userData.__roles,
+      id,
+    );
     const revealed = revealedPassword(
-      await this.configurationsService.findById(
-        (this.request as any).__userData.__roles,
-        id,
-      ),
+      decryptPasswordVariable('configuration', record, body.name),
       body?.name,
     );
     if (!revealed) {
