@@ -14,6 +14,7 @@ const outIndex = process.argv.indexOf("--out");
 const compareIndex = process.argv.indexOf("--compare");
 const entryIndex = process.argv.indexOf("--entry");
 const searchOnly = process.argv.includes("--search-only");
+const selectivityOnly = process.argv.includes("--selectivity-only");
 const outPath = outIndex >= 0 ? process.argv[outIndex + 1] : undefined;
 const comparePath =
   compareIndex >= 0 ? process.argv[compareIndex + 1] : undefined;
@@ -39,7 +40,8 @@ const mongoPort = Number(process.env.TOWER_PERF_MONGO_PORT ?? 27217);
 if (!Number.isSafeInteger(mongoPort) || mongoPort < 1 || mongoPort > 65535)
   throw new Error("Invalid TOWER_PERF_MONGO_PORT");
 const replicaSet = process.env.TOWER_PERF_REPLICA_SET ?? "rsperf41";
-const databaseUrl = `mongodb://127.0.0.1:${mongoPort}/${database}?replicaSet=${replicaSet}`;
+const mongoHost = process.env.TOWER_PERF_MONGO_HOST ?? "127.0.0.1";
+const databaseUrl = `mongodb://${mongoHost}:${mongoPort}/${database}?replicaSet=${replicaSet}`;
 const require = createRequire(
   new URL("../../backend/package.json", import.meta.url),
 );
@@ -212,9 +214,26 @@ const scenarios = [
     repeats: 5,
   },
 ];
-const selectedScenarios = searchOnly
+let selectedScenarios = searchOnly
   ? scenarios.filter(({ name }) => name.startsWith("variable-"))
   : scenarios;
+if (selectivityOnly) {
+  selectedScenarios = selectedScenarios.filter(({ name }) =>
+    name.startsWith("variable-selectivity"),
+  );
+}
+const repeatOverride = process.env.TOWER_PERF_REPEATS;
+if (repeatOverride !== undefined) {
+  const repeats = Number(repeatOverride);
+  if (!Number.isSafeInteger(repeats) || repeats < 5 || repeats > 100)
+    throw new Error("TOWER_PERF_REPEATS must be an integer from 5 to 100");
+  selectedScenarios = selectedScenarios.map((scenario) => ({
+    ...scenario,
+    repeats,
+  }));
+}
+if (selectedScenarios.length === 0)
+  throw new Error("No benchmark scenarios were selected");
 
 const canonical = (value) => {
   if (Array.isArray(value)) return value.map(canonical);
@@ -480,7 +499,7 @@ try {
       typeProfile: fixture.typeProfile,
       viewerVisiblePercent: fixture.viewScopePercent,
     },
-    topology: "localhost MongoDB single-node replica set",
+    topology: `MongoDB single-node replica set at ${mongoHost}:${mongoPort}`,
     node: process.version,
     compression: "identity",
     authentication: "Basic admin",

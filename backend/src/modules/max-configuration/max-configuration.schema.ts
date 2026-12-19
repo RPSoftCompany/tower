@@ -10,5 +10,6 @@ export class maxConfiguration extends Configuration {}
 const MaxConfigurationSchema = SchemaFactory.createForClass(maxConfiguration);
 
 MaxConfigurationSchema.index({ __metadata: 1 });
+MaxConfigurationSchema.index({ 'variables.name': 1 });
 
 export { MaxConfigurationSchema };

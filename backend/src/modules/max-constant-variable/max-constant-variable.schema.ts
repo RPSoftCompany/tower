@@ -15,4 +15,6 @@ export class MaxConstantVariable extends ConstantVariable {}
 const MaxConstantVariableSchema =
   SchemaFactory.createForClass(MaxConstantVariable);
 
+MaxConstantVariableSchema.index({ 'variables.name': 1 });
+
 export { MaxConstantVariableSchema };

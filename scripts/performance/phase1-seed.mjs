@@ -76,8 +76,9 @@ const fixtureId = (name) =>
   );
 
 const mongoPort = sizeOf("TOWER_PERF_MONGO_PORT", 27217, 1);
+const mongoHost = process.env.TOWER_PERF_MONGO_HOST ?? "127.0.0.1";
 const replicaSet = process.env.TOWER_PERF_REPLICA_SET ?? "rsperf41";
-const uri = `mongodb://127.0.0.1:${mongoPort}/${database}?replicaSet=${replicaSet}`;
+const uri = `mongodb://${mongoHost}:${mongoPort}/${database}?replicaSet=${replicaSet}`;
 const client = new MongoClient(uri);
 await client.connect();
 try {

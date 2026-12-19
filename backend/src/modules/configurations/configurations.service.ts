@@ -113,6 +113,25 @@ export const addIndex = (
   }
 };
 
+/**
+ * Build ordered hierarchy indexes while respecting MongoDB's 32-field limit.
+ * Deep hierarchies still work: the index covers their leading base fields and
+ * MongoDB applies the remaining predicates as residual filters.
+ */
+export const hierarchyIndexDefinitions = (baseNames: string[]) => {
+  const historicalPath: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 32)) historicalPath[name] = 1;
+
+  const latest: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 32)) latest[name] = 1;
+
+  const history: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 31)) history[name] = 1;
+  if (baseNames.length > 0) history.version = -1;
+
+  return { historicalPath, latest, history };
+};
+
 @Injectable()
 export class ConfigurationsService implements OnModuleInit {
   private readonly logger = new Logger(ConfigurationsService.name);
@@ -328,12 +347,12 @@ export class ConfigurationsService implements OnModuleInit {
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
 
-    const fullIndex: any = {};
+    const baseNames: string[] = [];
 
     for (const base of allBases) {
       const index: any = {};
       index[`__metadata.${base.name}`] = 1;
-      fullIndex[base.name] = 1;
+      baseNames.push(base.name);
       addIndex(this.configurationModel.schema, index);
       addIndex(this.maxConstantVariable.schema, index);
       await this.maxConstantVariable.ensureIndexes(index);
@@ -342,8 +361,22 @@ export class ConfigurationsService implements OnModuleInit {
     }
 
     if (allBases.length > 0) {
-      addIndex(this.configurationModel.schema, fullIndex);
+      const { historicalPath, latest, history } =
+        hierarchyIndexDefinitions(baseNames);
+      // Retain the existing path-only index as an additive migration. It
+      // remains useful for exact path filters and avoids syncIndexes dropping
+      // it while the version-ordered history index is built.
+      addIndex(this.configurationModel.schema, historicalPath);
+      addIndex(this.maxConfiguration.schema, latest);
+      addIndex(this.maxConstantVariable.schema, latest);
+      addIndex(this.configurationModel.schema, history);
     }
+
+    // The full hierarchy definitions above are added after the per-base
+    // ensureIndexes calls in the loop. Apply them additively now; ensureIndexes
+    // does not drop indexes that are no longer in the schema.
+    await this.maxConfiguration.ensureIndexes();
+    await this.maxConstantVariable.ensureIndexes();
 
     addIndex(
       this.configurationModel.schema,
