@@ -64,7 +64,60 @@ describe('restrictions of models', () => {
       expect(pipeline[0]).toEqual({
         $match: { $nor: [{ Env: 'PROD' }, { Env: 'v1.2' }, { Env: 'a.b.c' }] },
       });
+      expect(
+        pipeline.some((stage: any) => stage.$addFields?.variables?.$map),
+      ).toBe(false);
+      expect(
+        pipeline.find((stage: any) => stage.$project)?.$project.variables
+          .$filter.cond,
+      ).toEqual({
+        $eq: ['$$variable.name', 'x'],
+      });
+      expect(pipeline[1]).toEqual({
+        $match: { variables: { $elemMatch: { name: 'x' } } },
+      });
     }
+  });
+
+  it('only converts values for value searches and keeps conversion in the variable predicate', async () => {
+    const calls: any[] = [];
+    const aggregate = jest.fn((pipeline: any[]) => {
+      calls.push(pipeline);
+      return { exec: async () => [] };
+    });
+    const service: any = Object.create(ConfigurationsService.prototype);
+    service.baseConfigurationModel = { find: async () => [{ name: 'Env' }] };
+    service.rolesModel = { find: async () => [] };
+    service.maxConfiguration = { aggregate };
+    service.maxConstantVariable = { aggregate };
+
+    await service.findVariable(['admin'], {
+      target: 'type',
+      match: 'exact',
+      text: 'string',
+    });
+    await service.findVariable(['admin'], {
+      target: 'value',
+      match: 'contains',
+      text: 'needle',
+    });
+
+    const typePipeline = calls[0];
+    const typeCondition = typePipeline.find((stage) => stage.$project)?.$project
+      .variables.$filter.cond;
+    expect(typeCondition).toEqual({ $eq: ['$$variable.type', 'string'] });
+    expect(JSON.stringify(typeCondition)).not.toContain('$convert');
+    expect(typePipeline[1]).toEqual({
+      $match: { variables: { $elemMatch: { type: 'string' } } },
+    });
+
+    const valueCondition = calls[2].find((stage) => stage.$project)?.$project
+      .variables.$filter.cond;
+    expect(valueCondition.$cond.else.$let.vars.stringVariable).toHaveProperty(
+      '$cond',
+    );
+    expect(JSON.stringify(valueCondition)).toContain('$convert');
+    expect(JSON.stringify(valueCondition)).toContain('$$variable.value');
   });
 });
 

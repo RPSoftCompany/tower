@@ -831,7 +831,9 @@ export class ConfigurationsService implements OnModuleInit {
       );
 
       if (populate) {
-        return all.populate('createdBy', ['username', 'type', 'display']).lean();
+        return all
+          .populate('createdBy', ['username', 'type', 'display'])
+          .lean();
       } else {
         return all.lean();
       }
@@ -1274,13 +1276,17 @@ export class ConfigurationsService implements OnModuleInit {
       if (!VARIABLE_TYPES.includes(text)) {
         throw new BadRequestException('Unknown variable type');
       }
-      return this.searchLatest(userRoles, query.scope, () => ({
-        $eq: ['$$variable.type', text],
-      }));
+      return this.searchLatest(
+        userRoles,
+        query.scope,
+        () => ({
+          $eq: ['$$variable.type', text],
+        }),
+        () => ({ variables: { $elemMatch: { type: text } } }),
+      );
     }
 
-    const field = target === 'value' ? 'stringVariable' : 'name';
-    const matches =
+    const matches = (field: string) =>
       match === 'exact'
         ? { $eq: [`$$variable.${field}`, text] }
         : {
@@ -1291,11 +1297,101 @@ export class ConfigurationsService implements OnModuleInit {
             },
           };
 
+    if (target === 'name') {
+      const regexp =
+        match === 'exact'
+          ? undefined
+          : userRegExp(match === 'regex' ? text : escapeRegExp(text), 'i');
+      return this.searchLatest(
+        userRoles,
+        query.scope,
+        () => matches('name'),
+        () => ({
+          variables: {
+            $elemMatch: {
+              name: match === 'exact' ? text : regexp,
+            },
+          },
+        }),
+      );
+    }
+
+    // Keep conversion inside the candidate variable's predicate. Name/type
+    // searches must not stringify values, and this retains the UI's list
+    // representation (comma-joined) for value searches.
+    const stringValue = {
+      $cond: {
+        if: { $isArray: '$$variable.value' },
+        then: {
+          $reduce: {
+            input: '$$variable.value',
+            initialValue: null,
+            in: {
+              $cond: {
+                if: { $eq: ['$$value', null] },
+                then: {
+                  $convert: {
+                    input: '$$this',
+                    to: 'string',
+                    onError: '',
+                    onNull: '',
+                  },
+                },
+                else: {
+                  $concat: [
+                    '$$value',
+                    ',',
+                    {
+                      $convert: {
+                        input: '$$this',
+                        to: 'string',
+                        onError: '',
+                        onNull: '',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+        else: {
+          $convert: {
+            input: '$$variable.value',
+            to: 'string',
+            onError: '',
+            onNull: '',
+          },
+        },
+      },
+    };
+
     return this.searchLatest(userRoles, query.scope, () =>
-      target === 'value'
-        ? // Passwords are encrypted: never compared with what was typed
-          { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
-        : matches,
+      // Passwords are encrypted: never compared with what was typed.
+      // $let keeps conversion coupled to this same variable definition.
+      ({
+        $cond: {
+          if: { $eq: ['$$variable.type', 'password'] },
+          then: false,
+          else: {
+            $let: {
+              vars: { stringVariable: stringValue },
+              in:
+                match === 'exact'
+                  ? { $eq: ['$$stringVariable', text] }
+                  : {
+                      $regexMatch: {
+                        input: '$$stringVariable',
+                        regex: userRegExp(
+                          match === 'regex' ? text : escapeRegExp(text),
+                        ),
+                        options: 'i',
+                      },
+                    },
+            },
+          },
+        },
+      }),
     );
   }
 
@@ -1341,17 +1437,37 @@ export class ConfigurationsService implements OnModuleInit {
       found[entry.source]?.push(`${entry.record}${entry.name}`);
     }
 
-    return this.searchLatest(userRoles, scope, (source) => ({
-      $and: [
-        { $eq: ['$$variable.type', 'password'] },
-        {
-          $in: [
-            { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
-            found[source],
-          ],
+    const indexedNames: Record<IndexSource, string[]> = {
+      maxConfiguration: [],
+      maxConstantVariable: [],
+    };
+    for (const entry of entries) {
+      indexedNames[entry.source]?.push(entry.name);
+    }
+
+    return this.searchLatest(
+      userRoles,
+      scope,
+      (source) => ({
+        $and: [
+          { $eq: ['$$variable.type', 'password'] },
+          {
+            $in: [
+              { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
+              found[source],
+            ],
+          },
+        ],
+      }),
+      (source) => ({
+        variables: {
+          $elemMatch: {
+            type: 'password',
+            name: { $in: indexedNames[source] },
+          },
         },
-      ],
-    }));
+      }),
+    );
   }
 
   /**
@@ -1400,6 +1516,7 @@ export class ConfigurationsService implements OnModuleInit {
     userRoles: string[],
     scope: unknown,
     condOf: (source: IndexSource) => object,
+    prefilterOf?: (source: IndexSource) => object,
   ) {
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
@@ -1429,70 +1546,7 @@ export class ConfigurationsService implements OnModuleInit {
           ...(hidden.length > 0 ? { $nor: hidden } : {}),
         },
       },
-      {
-        $addFields: {
-          variables: {
-            $map: {
-              input: '$variables',
-              as: 'variable',
-              in: {
-                $mergeObjects: [
-                  '$$variable',
-                  {
-                    stringVariable: {
-                      $cond: {
-                        if: { $isArray: '$$variable.value' },
-                        // Items separated by commas, as the page shows them
-                        then: {
-                          $reduce: {
-                            input: '$$variable.value',
-                            initialValue: null,
-                            in: {
-                              $cond: {
-                                if: { $eq: ['$$value', null] },
-                                then: {
-                                  $convert: {
-                                    input: '$$this',
-                                    to: 'string',
-                                    onError: '',
-                                    onNull: '',
-                                  },
-                                },
-                                else: {
-                                  $concat: [
-                                    '$$value',
-                                    ',',
-                                    {
-                                      $convert: {
-                                        input: '$$this',
-                                        to: 'string',
-                                        onError: '',
-                                        onNull: '',
-                                      },
-                                    },
-                                  ],
-                                },
-                              },
-                            },
-                          },
-                        },
-                        else: {
-                          $convert: {
-                            input: '$$variable.value',
-                            to: 'string',
-                            onError: '',
-                            onNull: '',
-                          },
-                        },
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        },
-      },
+      ...(prefilterOf ? [{ $match: prefilterOf(source) }] : []),
       {
         $project: {
           __metadata: '$__metadata',
