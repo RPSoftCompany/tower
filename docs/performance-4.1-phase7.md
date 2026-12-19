@@ -151,21 +151,23 @@ those remain Phase 8 deployment checks.
 
 Representative screenshots from the synthetic 1,000-match view:
 
-- [Light theme](/tmp/tower-find-1000-hierarchy-light.png)
-- [Dark theme](/tmp/tower-find-1000-hierarchy-dark.png)
+![Find variable hierarchy with 1,000 matches in the light theme](/images/tower-4.1-find-1000-light.png)
+
+![Find variable hierarchy with 1,000 matches in the dark theme](/images/tower-4.1-find-1000-dark.png)
 
 ## Remaining work for Phase 8
 
-- The frontend profile host was unconstrained; repeat browser profiling with
-  realistic payloads and constrained client CPU/memory where practical.
+- The CPU-pinned final Phase 8 profile still shows a 627 ms main-thread task
+  for 100,000 matches. This is a known responsiveness cost, not a result cap or
+  release blocker in the absence of a demonstrated correctness/access failure.
 - Profile the 100,000-match parsing and hierarchy construction task before
   considering incremental processing. Do not reduce the result set.
 - Keep sorting costs visible as result counts grow; the current full-result
   sort is retained for semantics and the table renders only its current page.
-- The observed `/v1` p95 of 607 ms during concurrent large administrative
-  downloads remains a backend concern. This frontend work does not resolve it;
-  establish an unloaded baseline under the same backend CPU and memory limits,
-  then investigate scheduling, serialization and connection-pool contention.
+- `/v1` latency remains a backend concern under administrative load. Phase 8
+  measured 190 ms unloaded and 602 ms p95 with three full downloads plus
+  broad searches on a 20,000-configuration, 512 MiB/one-CPU profile; frontend
+  work does not resolve that contention.
 - Complete database upgrade/index lifecycle, reverse-proxy streaming,
   slow-client and interrupted-response deployment checks.
 - Keep the required populated Tower 4.0.4 upgrade, simultaneous-instance

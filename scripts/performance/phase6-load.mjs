@@ -179,6 +179,7 @@ const request = (path = "/configurations") =>
   fetch(`${origin}${path}`, {
     headers: { Authorization: auth, "Accept-Encoding": "identity" },
   });
+const v1Url = "/v1/fictional-project-0/staging/fictional-app-1";
 const collect = async (path = "/configurations") => {
   const start = performance.now();
   const response = await request(path);
@@ -236,6 +237,26 @@ try {
   }
   if (!ready) throw new Error(`Tower did not start: ${childOutput}`);
 
+  const readV1 = async () => {
+    const response = await fetch(`${origin}${v1Url}`, {
+      headers: { Authorization: auth },
+    });
+    const body = await response.text();
+    const matchesExpectedBody =
+      body === "fictional-project-0|staging|fictional-app-1";
+    assert.equal(response.status, 200, "unloaded /v1 status");
+    assert(matchesExpectedBody, "unloaded /v1 response differs");
+  };
+  await readV1(); // warm the route before timing the unloaded control
+  const unloadedV1Latencies = [];
+  const unloadedV1Start = performance.now();
+  for (let i = 0; i < 30; i++) {
+    const tick = performance.now();
+    await readV1();
+    unloadedV1Latencies.push(performance.now() - tick);
+  }
+  const unloadedV1DurationMs = performance.now() - unloadedV1Start;
+
   const baseline = await collect();
   const startMemory = await readMemory(measuredPid);
   const parallelStart = performance.now();
@@ -250,12 +271,22 @@ try {
     "concurrent full responses differ",
   );
 
+  const oneDownloadStart = performance.now();
+  const oneDownload = collect();
+  const oneDownloadV1Latencies = [];
+  for (let i = 0; i < 30; i++) {
+    const tick = performance.now();
+    await readV1();
+    oneDownloadV1Latencies.push(performance.now() - tick);
+  }
+  const oneDownloadResult = await oneDownload;
+  assert.equal(oneDownloadResult.digest, baseline.digest);
+  const oneDownloadV1DurationMs = performance.now() - oneDownloadStart;
+
   const mixedStart = performance.now();
   const v1Latencies = [];
   const v1Failures = [];
   let v1Errors = 0;
-  const v1Url =
-    "/v1/fictional-project-0/staging/fictional-app-1";
   const continuousV1 = (async () => {
     for (let i = 0; i < 30; i++) {
       const tick = performance.now();
@@ -288,16 +319,30 @@ try {
     }),
   );
   const mixedAdmin = Promise.all([
+    ...Array.from({ length: concurrency }, () => collect()),
     checkAdminResponse(
       "/configurations/findVariable?target=name&match=contains&text=SETTING_17",
     ),
     checkAdminResponse(`/configurations?filter=${historyFilter}`),
     checkAdminResponse("/configurations/paths?q=fictional-project"),
   ]);
-  const [variableSearch, deepHistory, pathSearch] = await Promise.all([
+  const [, mixedResults] = await Promise.all([
     continuousV1,
     mixedAdmin,
-  ]).then(([, results]) => results);
+  ]);
+  const concurrentDownloads = mixedResults.slice(0, concurrency);
+  const [variableSearch, deepHistory, pathSearch] = mixedResults.slice(
+    concurrency,
+  );
+  assert(
+    concurrentDownloads.every(
+      ({ digest, count, bytes }) =>
+        digest === baseline.digest &&
+        count === baseline.count &&
+        bytes === baseline.bytes,
+    ),
+    "mixed-load collection downloads differ",
+  );
   assert.equal(deepHistory.length, fixture.versions, "history was incomplete");
   const searchVariables =
     (variableSearch.variables ?? []).reduce(
@@ -351,9 +396,13 @@ try {
   // steady-state measurement following the interrupted response.
   await new Promise((resolve) => setTimeout(resolve, 1000));
   const afterMemory = await readMemory(measuredPid);
-  const sortedV1 = v1Latencies.sort((a, b) => a - b);
   const percentile = (values, rate) =>
-    +values[Math.min(values.length - 1, Math.ceil(values.length * rate) - 1)].toFixed(1);
+    +[...values].sort((a, b) => a - b)[
+      Math.min(values.length - 1, Math.ceil(values.length * rate) - 1)
+    ].toFixed(1);
+  const sortedV1 = v1Latencies.sort((a, b) => a - b);
+  const unloadedV1Sorted = unloadedV1Latencies.sort((a, b) => a - b);
+  const oneDownloadV1Sorted = oneDownloadV1Latencies.sort((a, b) => a - b);
   const report = {
     database,
     topology: `MongoDB single-node replica set at ${mongoHost}:${mongoPort}`,
@@ -368,6 +417,29 @@ try {
       results: parallel.map(({ totalMs, ttfbMs }) => ({ totalMs, ttfbMs })),
       identicalCompleteResponses: true,
     },
+    unloadedV1: {
+      requests: unloadedV1Latencies.length,
+      durationMs: +unloadedV1DurationMs.toFixed(1),
+      throughputPerSecond: +(
+        unloadedV1Latencies.length /
+        (unloadedV1DurationMs / 1000)
+      ).toFixed(1),
+      p50Ms: percentile(unloadedV1Sorted, 0.5),
+      p95Ms: percentile(unloadedV1Sorted, 0.95),
+      p99Ms: percentile(unloadedV1Sorted, 0.99),
+    },
+    oneLargeDownloadV1: {
+      requests: oneDownloadV1Latencies.length,
+      durationMs: +oneDownloadV1DurationMs.toFixed(1),
+      throughputPerSecond: +(
+        oneDownloadV1Latencies.length /
+        (oneDownloadV1DurationMs / 1000)
+      ).toFixed(1),
+      p50Ms: percentile(oneDownloadV1Sorted, 0.5),
+      p95Ms: percentile(oneDownloadV1Sorted, 0.95),
+      p99Ms: percentile(oneDownloadV1Sorted, 0.99),
+      downloadCompleteAndEquivalent: true,
+    },
     mixed: {
       durationMs: mixedDurationMs,
       v1Requests: v1Latencies.length,
@@ -375,6 +447,13 @@ try {
       failures: v1Failures,
       v1P50Ms: percentile(sortedV1, 0.5),
       v1P95Ms: percentile(sortedV1, 0.95),
+      v1P99Ms: percentile(sortedV1, 0.99),
+      v1ThroughputPerSecond: +(
+        v1Latencies.length /
+        (mixedDurationMs / 1000)
+      ).toFixed(1),
+      concurrentLargeDownloads: concurrentDownloads.length,
+      downloadsCompleteAndEquivalent: true,
       broadVariableMatchCount: searchVariables,
       deepHistoryRecords: deepHistory.length,
       pathSearchItems: pathSearch.items?.length ?? null,

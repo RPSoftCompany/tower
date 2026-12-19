@@ -10,6 +10,10 @@
 - `GET /configurations` streams its complete authorized JSON array from a MongoDB cursor, reducing backend memory growth for large responses without imposing result limits or changing the response body. Password masking is applied record by record before transmission, and slow clients apply backpressure. Interrupted streams are not completed as valid partial arrays. Streamed responses do not include `Content-Length` or Express's automatic ETag; see [the Phase 6 performance report](docs/performance-4.1-phase6.md) for measurements and proxy limitations.
 - Find variable virtualizes large hierarchy trees and keeps immutable search payloads out of deep Vue reactivity; configuration history virtualizes its version list. All authorized results and versions remain available, with keyboard navigation, selection, comparison, and restore behavior preserved. See [the Phase 7 performance report](docs/performance-4.1-phase7.md).
 
+### Operational verification (in progress)
+
+- A disposable 4.0.4-to-4.1 API-written upgrade fixture passed core read/reveal/password-search checks. The final implementation's constrained 20,000-configuration run completed slow and interrupted streamed reads, with cursor cleanup, and measured `/v1` unloaded and mixed-workload latency. Release readiness is not asserted: base removal leaves stale additive indexes on latest-configuration collections, and the reverse-proxy matrix, interrupted index-build checks, complete upgrade/resource profile and several paired benchmark workloads remain open. See [the Phase 8 report](docs/performance-4.1-phase8.md) and [benchmark guide](scripts/performance/README.md).
+
 ## 4.0.4
 
 ### Changed

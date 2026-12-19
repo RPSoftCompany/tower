@@ -94,6 +94,7 @@ if (
   selectedEntry &&
   ![
     "/tmp/tower-4.1-before/backend/dist/main.js",
+    "/tmp/tower-phase8-404/backend/dist/main.js",
     "/tmp/tower-phase4-baseline/backend/dist/main.js",
     "/tmp/tower-phase3-baseline/backend/dist/main.js",
   ].includes(selectedEntry)
@@ -493,6 +494,9 @@ try {
     const duration = samples
       .map((sample) => sample.totalMs)
       .sort((a, b) => a - b);
+    const timeToFirstByte = samples
+      .map((sample) => sample.ttfbMs)
+      .sort((a, b) => a - b);
     assert(
       samples.every((sample) => sample.digest === samples[0].digest),
       `${scenario.name} response changed between repeats`,
@@ -504,6 +508,10 @@ try {
       digest: samples[0].digest,
       p50Ms: pct(duration, 0.5),
       p95Ms: pct(duration, 0.95),
+      p99Ms: pct(duration, 0.99),
+      ttfbP50Ms: pct(timeToFirstByte, 0.5),
+      ttfbP95Ms: pct(timeToFirstByte, 0.95),
+      ttfbP99Ms: pct(timeToFirstByte, 0.99),
       samples: samples.map(({ totalMs, ttfbMs }) => ({ totalMs, ttfbMs })),
     };
   }
