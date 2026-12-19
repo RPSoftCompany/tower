@@ -85,6 +85,15 @@ function sanitizeJson(this: any, key: string, value: any): any {
 export const withoutPasswordValues = (body: unknown) =>
   body === undefined ? body : JSON.parse(JSON.stringify(body, sanitizeJson));
 
+/**
+ * Serialize one response record through the same password-sanitizing JSON
+ * boundary without first parsing the complete serialized record back into an
+ * object. Large streamed collections use this so their transient memory is
+ * bounded by a single cursor batch rather than by a second response tree.
+ */
+export const stringifyWithoutPasswordValues = (body: unknown) =>
+  body === undefined ? undefined : JSON.stringify(body, sanitizeJson);
+
 const sourceOf = (variable: any): PasswordSource | null => {
   const source = variable.source;
   if (source === undefined || source === null) {

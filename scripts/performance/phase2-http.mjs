@@ -15,6 +15,7 @@ const compareIndex = process.argv.indexOf("--compare");
 const entryIndex = process.argv.indexOf("--entry");
 const searchOnly = process.argv.includes("--search-only");
 const selectivityOnly = process.argv.includes("--selectivity-only");
+const collectionOnly = process.argv.includes("--collection-only");
 const outPath = outIndex >= 0 ? process.argv[outIndex + 1] : undefined;
 const comparePath =
   compareIndex >= 0 ? process.argv[compareIndex + 1] : undefined;
@@ -36,6 +37,14 @@ const port = Number(process.env.TOWER_PERF_HTTP_PORT ?? 32141);
 if (!Number.isSafeInteger(port) || port < 1 || port > 65535)
   throw new Error("Invalid TOWER_PERF_HTTP_PORT");
 const origin = `http://127.0.0.1:${port}`;
+const externalHttp = process.env.TOWER_PERF_EXTERNAL_HTTP === "1";
+const externalPid = externalHttp ? Number(process.env.TOWER_PERF_EXTERNAL_PID) : null;
+if (
+  externalHttp &&
+  (!Number.isSafeInteger(externalPid) || externalPid <= 1)
+) {
+  throw new Error("TOWER_PERF_EXTERNAL_PID must identify the external backend");
+}
 const mongoPort = Number(process.env.TOWER_PERF_MONGO_PORT ?? 27217);
 if (!Number.isSafeInteger(mongoPort) || mongoPort < 1 || mongoPort > 65535)
   throw new Error("Invalid TOWER_PERF_MONGO_PORT");
@@ -75,6 +84,12 @@ const master = createHash("sha256")
 const entry =
   selectedEntry ??
   fileURLToPath(new URL("../../backend/dist/main.js", import.meta.url));
+const monitorOutput = process.env.TOWER_PERF_MONITOR_OUT;
+if (monitorOutput && !monitorOutput.startsWith("/tmp/"))
+  throw new Error("TOWER_PERF_MONITOR_OUT must be under /tmp");
+const monitorModule = fileURLToPath(
+  new URL("./phase6-monitor.cjs", import.meta.url),
+);
 if (
   selectedEntry &&
   ![
@@ -222,6 +237,9 @@ if (selectivityOnly) {
     name.startsWith("variable-selectivity"),
   );
 }
+if (collectionOnly) {
+  selectedScenarios = selectedScenarios.filter(({ name }) => name === "all");
+}
 const repeatOverride = process.env.TOWER_PERF_REPEATS;
 if (repeatOverride !== undefined) {
   const repeats = Number(repeatOverride);
@@ -295,7 +313,9 @@ const safeResponse = (raw) => {
   return body;
 };
 
-const child = spawn(process.execPath, [entry], {
+const child = externalHttp
+  ? null
+  : spawn(process.execPath, [entry], {
   cwd: "/tmp",
   env: {
     PATH: process.env.PATH,
@@ -309,19 +329,27 @@ const child = spawn(process.execPath, [entry], {
     HOST: "127.0.0.1",
     PORT: String(port),
     LOG_LEVEL: '["error"]',
+    ...(monitorOutput
+      ? {
+          NODE_OPTIONS: `--require=${monitorModule}`,
+          TOWER_PERF_MONITOR_OUT: monitorOutput,
+        }
+      : {}),
   },
   stdio: ["ignore", "pipe", "pipe"],
-});
-let childOutput = "";
-for (const stream of [child.stdout, child.stderr]) {
-  stream.on("data", (data) => {
-    childOutput = (childOutput + data.toString()).slice(-4000);
   });
+let childOutput = "";
+if (child) {
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on("data", (data) => {
+      childOutput = (childOutput + data.toString()).slice(-4000);
+    });
+  }
 }
 try {
   let ready = false;
   for (let attempt = 0; attempt < 120; attempt++) {
-    if (child.exitCode !== null)
+    if (child?.exitCode !== null && child !== null)
       throw new Error(`Backend exited: ${childOutput}`);
     try {
       const response = await fetch(`${origin}/configurations/initialized`);
@@ -335,7 +363,8 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   if (!ready) throw new Error(`Backend did not start: ${childOutput}`);
-  const initial = await proc(child.pid);
+  const measuredPid = externalHttp ? externalPid : child.pid;
+  const initial = await proc(measuredPid);
   const results = {};
   for (const scenario of selectedScenarios) {
     const samples = [];
@@ -478,14 +507,17 @@ try {
       samples: samples.map(({ totalMs, ttfbMs }) => ({ totalMs, ttfbMs })),
     };
   }
-  if (!searchOnly) {
+  if (
+    selectedScenarios.some(({ name }) => name === "viewer-count") &&
+    selectedScenarios.some(({ name }) => name === "viewer-all")
+  ) {
     assert.equal(
       results["viewer-count"].count,
       results["viewer-all"].count,
       "authorized count differs from visible records",
     );
   }
-  const final = await proc(child.pid);
+  const final = await proc(measuredPid);
   const result = {
     fixture: {
       database,
@@ -509,6 +541,7 @@ try {
     finalRssMiB: final.rssMiB,
     peakRssMiB: final.peakRssMiB,
     processCpuSeconds: +((final.cpuTicks - initial.cpuTicks) / 100).toFixed(2),
+    backendExecution: externalHttp ? "external isolated backend" : "spawned backend",
     equivalenceNormalization: "ignores removed valueTag only",
     results,
   };
@@ -529,9 +562,11 @@ try {
   });
   console.log(JSON.stringify(result, null, 2));
 } finally {
-  child.kill("SIGTERM");
-  await new Promise((resolve) => {
-    if (child.exitCode !== null) resolve();
-    else child.once("exit", resolve);
-  });
+  if (child) {
+    child.kill("SIGTERM");
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) resolve();
+      else child.once("exit", resolve);
+    });
+  }
 }

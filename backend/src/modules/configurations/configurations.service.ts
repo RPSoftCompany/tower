@@ -915,6 +915,87 @@ export class ConfigurationsService implements OnModuleInit {
   }
 
   /**
+   * Open a complete, authorized configuration read as a MongoDB cursor. This
+   * is used by the HTTP collection endpoint so a large response does not need
+   * to coexist as a cursor result, a sanitized clone, and a serialized body.
+   * The returned iterator keeps the same filter translation, ordering,
+   * authorization and creator population as find().
+   */
+  async findCursor(userRoles: string[], filter?: Statement) {
+    const newFilter = filterTranslator(filter, await this.contract());
+    let cursor: any;
+
+    if (userRoles.includes('admin')) {
+      cursor = this.configurationModel.collection.find(newFilter.where ?? {}, {
+        ...(newFilter.fields?.length
+          ? { projection: withCombination(newFilter.fields) }
+          : {}),
+        ...(newFilter.order ? { sort: newFilter.order } : {}),
+        ...(newFilter.skip ? { skip: newFilter.skip } : {}),
+        ...(newFilter.limit ? { limit: newFilter.limit } : {}),
+        batchSize: 64,
+      });
+    } else {
+      const allRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_VIEW_ROLE,
+      });
+      const hidden = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({
+          [base]: name,
+        }),
+      );
+      const aggregation = prepareAggregateArray(
+        hidden.length > 0 ? { $nor: hidden } : undefined,
+        newFilter,
+      );
+
+      cursor =
+        aggregation.length > 0
+          ? this.configurationModel.collection.aggregate(aggregation, {
+              cursor: { batchSize: 64 },
+            })
+          : this.configurationModel.collection.find(newFilter.where ?? {}, {
+              ...(newFilter.fields?.length
+                ? { projection: withCombination(newFilter.fields) }
+                : {}),
+              ...(newFilter.order ? { sort: newFilter.order } : {}),
+              ...(newFilter.skip ? { skip: newFilter.skip } : {}),
+              ...(newFilter.limit ? { limit: newFilter.limit } : {}),
+              batchSize: 64,
+            });
+    }
+
+    const populate = async (documents: any[]) => {
+      if (documents.length > 0) {
+        await this.configurationModel.populate(documents, {
+          path: 'createdBy',
+          select: ['username', 'type', 'display'],
+        });
+      }
+    };
+
+    const records = async function* () {
+      try {
+        while (await cursor.hasNext()) {
+          const batch: any[] = [];
+          while (batch.length < 64 && (await cursor.hasNext())) {
+            batch.push(await cursor.next());
+          }
+          await populate(batch);
+          for (const document of batch) yield document;
+        }
+      } finally {
+        await cursor.close();
+      }
+    };
+
+    return {
+      records: records(),
+      close: () => cursor.close(),
+    };
+  }
+
+  /**
    * Finds the latest configuration information based on user roles, filters, and whether to populate related data.
    *
    * @param {string[]} userRoles - An array of user roles determining the access level of the user.
