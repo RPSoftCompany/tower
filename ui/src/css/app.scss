@@ -1402,6 +1402,9 @@ textarea:-webkit-autofill {
 }
 
 .tower-history__list {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: 100%;
 	overflow: auto;
 
 	.q-item {
@@ -6567,6 +6570,13 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 // light theme's selection
 .tower-find__tree .q-tree__node--selected .q-tree__node-header-content {
 	color: var(--tower-text);
+}
+
+// QTree's virtual mode needs a bounded viewport. It virtualizes rendered DOM
+// rows only; the full authorized result hierarchy remains in its node model.
+.tower-find__tree--virtual {
+	height: calc(100% - 2rem);
+	min-height: 18rem;
 }
 
 .tower-find__node {

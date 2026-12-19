@@ -94,12 +94,23 @@
 					{{ versions.length === 1 ? 'version' : 'versions' }}</span
 				>
 			</div>
-			<q-list aria-label="Versions" class="tower-history__list" role="listbox">
+			<q-virtual-scroll
+				ref="versionList"
+				:items="indexesNewestFirst"
+				:virtual-scroll-item-size="80"
+				aria-label="Versions"
+				class="tower-history__list"
+				role="listbox"
+				@keydown="onVersionKeydown"
+				v-slot="{ item: index }"
+			>
 				<q-item
-					v-for="index of indexesNewestFirst"
 					:key="index"
+					:aria-posinset="latest - index + 1"
 					:aria-selected="index === modelValue"
+					:aria-setsize="versions.length"
 					:class="{ 'tower-history__version--active': index === modelValue }"
+					:tabindex="index === modelValue ? 0 : -1"
 					clickable
 					role="option"
 					@click="emit('update:modelValue', index)"
@@ -131,7 +142,7 @@
 						</q-item-label>
 					</q-item-section>
 				</q-item>
-			</q-list>
+			</q-virtual-scroll>
 		</section>
 
 		<!-- The chosen version compared with the current values -->
@@ -344,14 +355,12 @@
  * Side panel listing the versions of a configuration (or of constant
  * variables) and comparing the chosen one with the current values.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import {
 	ConfigurationVariableType,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
-import {
-	UNREADABLE,
-} from 'components/configuration/passwords';
+import { UNREADABLE } from 'components/configuration/passwords';
 
 interface HistoryVariable {
 	name: string;
@@ -428,6 +437,62 @@ const statusLabel: Record<string, string> = {
 // Width, kept between visits
 const minWidth = 320;
 const width = ref(Number(localStorage.getItem('tower.history.width')) || 400);
+const versionList = ref<{ $el: HTMLElement } | null>(null);
+
+const focusVersion = async (index: number) => {
+	const target = Math.max(0, Math.min(latest.value, index));
+	emit('update:modelValue', target);
+	await nextTick();
+	// The virtual list is ordered newest first, while modelValue is the
+	// ascending history index. The estimate is corrected by Quasar as rows
+	// with comments are measured.
+	const list = versionList.value?.$el;
+	const position = latest.value - target;
+	list?.scrollTo({
+		top:
+			position === latest.value
+				? list.scrollHeight
+				: position === 0
+					? 0
+					: position * 80,
+	});
+	await nextTick();
+	const focusRenderedOption = (attempt = 0) => {
+		const option = list?.querySelector<HTMLElement>(
+			`[aria-posinset="${position + 1}"]`,
+		);
+		if (option) {
+			option.focus();
+			if (document.activeElement === option) return;
+		}
+		if (attempt < 20) {
+			requestAnimationFrame(() => focusRenderedOption(attempt + 1));
+		}
+	};
+	focusRenderedOption();
+};
+
+const onVersionKeydown = (event: KeyboardEvent) => {
+	let target: number | undefined;
+	switch (event.key) {
+		case 'ArrowDown':
+			target = props.modelValue - 1;
+			break;
+		case 'ArrowUp':
+			target = props.modelValue + 1;
+			break;
+		case 'Home':
+			target = latest.value;
+			break;
+		case 'End':
+			target = 0;
+			break;
+		default:
+			return;
+	}
+	event.preventDefault();
+	void focusVersion(target);
+};
 
 //====================================================
 // Computed

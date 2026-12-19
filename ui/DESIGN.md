@@ -195,7 +195,8 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 - **History** of versioned data opens in a side panel
   (`components/configuration/historyPanel.vue`) on an inspector surface: a
   48 px header, the versions (newest first, at most 40% of the height,
-  scrolling on their own), a comparison of the chosen version with the current
+  scrolling on their own; the list is virtualized and keeps the full history
+  keyboard-reachable with Home, End and arrow keys), a comparison of the chosen version with the current
   values (summary counts, "Only differences", − old and + new lines, and
   states for select, loading, no differences and unavailable) and a footer
   with the actions, always in view. 400 px wide by default, resizable from
@@ -396,7 +397,9 @@ named after the action ("Delete value").
   as a `.tower-tree` whose nodes are identified by their whole path, never
   by a value alone; each shows its base icon, its value (Empty value in
   italics), the count defined at it and the count below it. The first level
-  with matches is chosen and its branch opened. Matching variables lists,
+  with matches is chosen and its branch opened. For 100 or more matching
+  contexts, Quasar's virtual tree limits rendered rows, not result data; tree
+  keyboard navigation scrolls through the full authorized set. Matching variables lists,
   for each context defined at the chosen level, its kind, full path and
   count, Open configuration or Open constants, and a table Name, Type,
   Value; a level with matches only below it says so.

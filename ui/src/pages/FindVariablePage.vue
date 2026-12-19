@@ -261,6 +261,11 @@
 							v-model:expanded="expanded"
 							v-model:selected="selectedId"
 							:nodes="tree"
+							:virtual-scroll="contexts.length >= 100"
+							:no-transition="contexts.length >= 100"
+							:class="{
+								'tower-find__tree--virtual': contexts.length >= 100,
+							}"
 							aria-labelledby="tower-find-contexts"
 							children-key="children"
 							class="tower-tree tower-find__tree"
@@ -493,7 +498,14 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+	computed,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	shallowRef,
+	watch,
+} from 'vue';
 import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
@@ -643,10 +655,15 @@ const loading = ref(false);
 const searched = ref(false);
 const failure = ref<'' | 'failed' | 'unavailable'>('');
 const failureText = ref('');
-const response = ref<SearchResponse>({});
+// Search payloads can contain tens of thousands of immutable result objects.
+// Deep proxying the entire server response adds cost but gives this page no
+// value: interaction state is kept in the refs below and results are replaced
+// as a whole after each search.
+const response = shallowRef<SearchResponse>({});
 const lastQuery = ref<SentQuery | null>(null);
 // Only the answer to the last search is shown
 let requestId = 0;
+let activeRequest: AbortController | null = null;
 
 const contexts = computed<Array<FoundContext>>(() =>
 	contextsOf(response.value, context.value),
@@ -782,17 +799,25 @@ const messageOf = (error: unknown) => {
 
 const run = async (query: SentQuery, secret?: string) => {
 	const id = ++requestId;
+	activeRequest?.abort();
+	const controller = new AbortController();
+	activeRequest = controller;
 	loading.value = true;
 	failure.value = '';
 	lastQuery.value = query;
 	try {
 		const result =
 			query.target === 'password'
-				? await towerAxios.post('/configurations/findPassword', {
-						password: secret,
-						scope: query.scope,
-					})
+				? await towerAxios.post(
+						'/configurations/findPassword',
+						{
+							password: secret,
+							scope: query.scope,
+						},
+						{ signal: controller.signal },
+					)
 				: await towerAxios.get('/configurations/findVariable', {
+						signal: controller.signal,
 						params: {
 							target: query.target,
 							match: query.match,
@@ -825,6 +850,7 @@ const run = async (query: SentQuery, secret?: string) => {
 		}
 	} finally {
 		if (id === requestId) {
+			activeRequest = null;
 			loading.value = false;
 		}
 	}
@@ -887,5 +913,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
 	clearPassword();
 	requestId++;
+	activeRequest?.abort();
+	activeRequest = null;
 });
 </script>

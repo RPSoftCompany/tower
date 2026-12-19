@@ -34,7 +34,12 @@ test('restores an earlier version from the history', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'History' }).click();
 	const history = page.getByRole('complementary', { name: 'History' });
-	await history.getByRole('option', { name: /Version #1/ }).click();
+	const latest = history.getByRole('option', { name: /Version #2/ });
+	await latest.focus();
+	await latest.press('ArrowDown');
+	await expect(
+		history.getByRole('option', { name: /Version #1/ }),
+	).toHaveAttribute('aria-selected', 'true');
 	await expect(history.getByText('Modified', { exact: true })).toBeVisible();
 
 	await history.getByRole('button', { name: 'Restore this version' }).click();
