@@ -122,6 +122,9 @@
 							v-model="form"
 							:p="selected"
 							:problem="validation || testProblem"
+							:registry="registry"
+							:busy="busy || running || conflict"
+							@remove="removeMapping"
 						/>
 					</div>
 					<settings-section title="Authentication test">
@@ -228,50 +231,30 @@
 			</q-card>
 		</q-dialog>
 		<q-dialog
-			:model-value="challenge"
-			:persistent="checking"
-			aria-labelledby="verify-admin"
-			@update:model-value="cancelChallenge"
+			:model-value="!!ending"
+			aria-labelledby="end-sessions"
+			@update:model-value="answer(false)"
 		>
 			<q-card class="tw:w-120 tw:max-w-full">
-				<form @submit.prevent="verify">
-					<q-card-section>
-						<h2 id="verify-admin" class="text-h6">Confirm your identity</h2>
-						<p>
-							Enter your local administrator password to continue. Your edits
-							will stay here.
-						</p>
-						<password-field
-							v-model="password"
-							autofocus
-							stack-label
-							autocomplete="current-password"
-							label="Administrator password"
-							aria-label="Administrator password"
-						/>
-						<div v-if="denied" role="alert">
-							Verification failed. Check your password and that you signed in as
-							a local administrator.
-						</div>
-					</q-card-section>
-					<q-card-actions align="right"
-						><q-btn
-							flat
-							label="Cancel"
-							no-caps
-							:disable="checking"
-							@click="cancelChallenge" /><q-btn
-							type="submit"
-							class="tw:bg-action"
-							flat
-							label="Continue"
-							no-caps
-							:loading="checking"
-							:disable="!password"
-					/></q-card-actions>
-				</form>
+				<q-card-section>
+					<h2 id="end-sessions" class="text-h6">Save and end sessions?</h2>
+					<p>
+						Everyone signed in through {{ selected?.configuration.name }} is
+						signed out{{ ending?.off ? '.' : ' and has to sign in again.' }}
+					</p>
+					<p v-if="ending?.text">{{ ending.text }}</p>
+				</q-card-section>
+				<q-card-actions align="right"
+					><q-btn flat label="Cancel" no-caps @click="answer(false)" /><q-btn
+						class="tower-btn-destructive"
+						flat
+						label="Save and end sessions"
+						no-caps
+						@click="answer(true)"
+				/></q-card-actions>
 			</q-card>
 		</q-dialog>
+		<reauthentication-dialog ref="identity" />
 	</div>
 </template>
 <script setup lang="ts">
@@ -292,27 +275,37 @@ import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import PasswordField from 'components/basic/passwordField.vue';
+import ReauthenticationDialog from 'components/settings/reauthenticationDialog.vue';
+import { useMappings, type Mapping } from 'components/settings/useMappings';
 import ProviderFields from 'components/settings/providerFields.vue';
 import {
 	providerTypes,
 	formOf,
+	membershipOf,
 	proposal,
+	providerApi,
 	validate,
 	type Form,
 	type ProviderType,
 	type Registration,
 } from 'components/settings/providers';
-import {
-	providerApi,
-	useProviderTest,
-} from 'components/settings/useProviderTest';
+import { useProviderTest } from 'components/settings/useProviderTest';
 
 const $q = useQuasar();
 const nav = navigationStore();
 const narrow = computed(() => $q.screen.width < 1100);
-const { button, result, proof, running, invalidate, stop, reserve, run } =
-	useProviderTest();
+const {
+	button,
+	result: outcome,
+	proof,
+	running,
+	invalidate,
+	stop,
+	reserve,
+	run,
+} = useProviderTest();
+const registry = useMappings();
+const identity = ref<InstanceType<typeof ReauthenticationDialog>>();
 const detail = ref(false),
 	choose = ref(false),
 	deleting = ref(false);
@@ -370,8 +363,13 @@ const changes = computed(() => {
 		p = selected.value;
 	if (!p || !f) return [];
 	const original = formOf(p);
+	// How groups are resolved matters only where they are
+	const unused =
+		original.membership || f.membership
+			? []
+			: ['source', 'policy', 'claim', 'scope'];
 	return (Object.keys(original) as (keyof Form)[]).filter(
-		(key) => original[key] !== f[key],
+		(key) => original[key] !== f[key] && !unused.includes(key),
 	);
 });
 const dirty = computed(
@@ -394,6 +392,41 @@ const requiresTest = computed(
 		(!selected.value?.enabled ||
 			changes.value.some((k) => k !== 'enabled' && k !== 'name')),
 );
+// A successful test proves only what it did. Without mappings Microsoft Graph
+// is not asked, and a test of a changed provider is not valid anymore.
+const result = computed(() => {
+	const state = outcome.value;
+	const p = selected.value,
+		f = form.value;
+	if (!p || !f || !membershipOf(p.type, f)) return state;
+	if (state.title === 'Authentication test failed')
+		return {
+			...state,
+			text: 'Check your credentials, redirect URI, the groups the provider returns and the consent it needs, then try again. Saved settings are unchanged.',
+		};
+	if (!proof.value) return state;
+	const known =
+		!registry.error.value &&
+		(!p.revision ||
+			registry.providers.value.find((el) => el.id === p.id)?.revision ===
+				p.revision);
+	const mapped = registry.mappings.value.some((el) => el.providerId === p.id);
+	if (f.source === 'graph' && !(known && mapped))
+		return {
+			title: 'Authentication successful, groups not checked',
+			text: known
+				? 'Sign-in works. Microsoft Graph was not contacted, because no external groups are mapped. Add mappings in Groups, then test again.'
+				: 'Sign-in works. The mappings could not be loaded, so it is not known whether Microsoft Graph was asked.',
+			icon: 'sym_o_info',
+			color: 'text-warning',
+		};
+	return {
+		...state,
+		text: mapped
+			? 'Sign-in and the group lookup were verified. The account you used may still match no mapped group. Testing did not save changes.'
+			: 'Sign-in and the group lookup were verified, but no external groups are mapped yet. Testing did not save changes.',
+	};
+});
 const blocked = computed(() => {
 	if (conflict.value) return 'Load the latest settings before saving.';
 	if (running.value) return 'Complete or cancel the authentication test.';
@@ -415,6 +448,7 @@ watch(
 			f.algorithm,
 			f.clientSecret,
 			f.transactionSecret,
+			JSON.stringify(selected.value && membershipOf(selected.value.type, f)),
 		];
 	},
 	(now, old) => {
@@ -446,6 +480,7 @@ function open(p?: Registration, focus = true) {
 async function load(id?: string) {
 	loading.value = true;
 	try {
+		void registry.load();
 		registrations.value = (await towerAxios.get(providerApi)).data.providers;
 		loadError.value = false;
 		open(
@@ -500,41 +535,61 @@ function add(type: ProviderType) {
 	});
 }
 
-const challenge = ref(false),
-	checking = ref(false),
-	denied = ref(false),
-	password = ref('');
-let resolveChallenge: ((verified: boolean) => void) | undefined;
-let retryTest = false;
-function cancelChallenge() {
-	password.value = '';
-	challenge.value = false;
-	resolveChallenge?.(false);
-	resolveChallenge = undefined;
+// Sessions exist only for an enabled provider; its name does not affect them
+const ending = ref<{ text: string; off: boolean }>();
+let settle: ((confirmed: boolean) => void) | undefined;
+function answer(confirmed: boolean) {
+	ending.value = undefined;
+	settle?.(confirmed);
+	settle = undefined;
 }
-async function verify() {
-	if (checking.value || !password.value) return;
-	if (retryTest && !reserve()) {
-		notify('Allow pop-ups to test authentication.');
-		return;
-	}
-	checking.value = true;
+async function confirmEnding(p: Registration, f: Form) {
+	if (!p.enabled || !changes.value.some((key) => key !== 'name')) return true;
+	const before = p.configuration.membership?.policy;
+	const after = membershipOf(p.type, f)?.policy;
+	ending.value = {
+		off: !f.enabled,
+		text:
+			before === after
+				? ''
+				: after === 'externalOnly'
+					? 'From then on only external groups grant permissions. Groups assigned in Tower stay assigned but grant nothing.'
+					: after === 'combined'
+						? 'From then on external groups and groups assigned in Tower both grant permissions.'
+						: 'From then on external groups grant nothing, and the groups assigned in Tower decide the permissions.',
+	};
+	return new Promise<boolean>((resolve) => {
+		settle = resolve;
+	});
+}
+async function removeMapping(mapping: Mapping) {
+	const p = selected.value;
+	if (!p || busy.value || running.value || conflict.value) return;
+	busy.value = true;
 	try {
-		const request = towerAxios.post(
-			providerApi + '/reauthenticate',
-			{ password: password.value },
-			{ validateStatus: (s) => s === 200 || s === 401 },
-		);
-		password.value = '';
-		if ((await request).status !== 200) throw new Error();
-		resolveChallenge?.(true);
-		resolveChallenge = undefined;
-		challenge.value = false;
-	} catch {
-		denied.value = true;
-		if (retryTest) stop();
+		await identity.value!.run(async () => {
+			const { data } = await towerAxios.post(
+				`${providerApi}/${p.id}/removeMapping`,
+				{ revision: p.revision, mappingId: mapping.id },
+			);
+			// The editor keeps its unsaved fields, on top of the new revision
+			const { revision } = data;
+			registrations.value = registrations.value.map((row) =>
+				row.id === p.id ? { ...row, revision } : row,
+			);
+			selected.value = { ...p, revision };
+			invalidate();
+			$q.notify({ message: 'Mapping removed', position: 'top' });
+		});
+	} catch (error) {
+		if (isAxiosError(error) && error.response?.status === 409) {
+			conflict.value = true;
+			invalidate();
+			panel.value?.scrollTo(0, 0);
+		} else notify('Could not remove the mapping. Try again.');
 	} finally {
-		checking.value = false;
+		busy.value = false;
+		void registry.load();
 	}
 }
 type Action = 'test' | 'save' | 'delete';
@@ -551,6 +606,7 @@ async function perform(action: Action): Promise<boolean> {
 	)
 		return false;
 	const testing = action === 'test';
+	if (action === 'save' && !(await confirmEnding(p, f))) return false;
 	if (testing && !reserve()) {
 		notify('Allow pop-ups to test authentication.');
 		return false;
@@ -584,22 +640,21 @@ async function perform(action: Action): Promise<boolean> {
 		});
 	};
 	try {
-		try {
-			await submit();
-		} catch (error) {
-			if (!isAxiosError(error) || error.response?.status !== 403) throw error;
-			if (testing) stop();
-			retryTest = testing;
-			denied.value = false;
-			challenge.value = true;
-			if (
-				!(await new Promise<boolean>((resolve) => {
-					resolveChallenge = resolve;
-				}))
-			)
-				return false;
-			await submit();
-		}
+		const done = await identity.value!.run(
+			submit,
+			testing
+				? {
+						before: () => {
+							if (reserve()) return true;
+							notify('Allow pop-ups to test authentication.');
+							return false;
+						},
+						refused: () => stop(),
+					}
+				: {},
+		);
+		if (!done) return false;
+		if (!testing) void registry.load();
 		return true;
 	} catch (error) {
 		if (testing) stop();
@@ -635,7 +690,7 @@ onMounted(() => {
 	void load();
 });
 onBeforeUnmount(() => {
-	cancelChallenge();
+	answer(false);
 	nav.unregisterEditor(editor);
 	nav.allowNavigation();
 });

@@ -1,8 +1,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { towerAxios } from 'boot/axios';
 import type { QBtn } from 'quasar';
+import { providerApi } from './providers';
 
-export const providerApi = '/authenticationProviders';
 const states = {
 	idle: {
 		title: 'Not tested',

@@ -48,8 +48,7 @@
 		/>
 		<credential-field
 			v-if="
-				p.type !== 'oidc' ||
-				form.algorithm === 'HS256' ||
+				needsClientSecret(p.type, form) ||
 				p.configuration.clientSecretConfigured
 			"
 			v-model="form.clientSecret"
@@ -98,6 +97,13 @@
 			hint="A claim containing the Tower username. The verified subject identifies the account."
 		/>
 	</settings-section>
+	<membership-fields
+		v-model="form"
+		:busy="busy"
+		:p="p"
+		:registry="registry"
+		@remove="emit('remove', $event)"
+	/>
 	<settings-section
 		v-if="social(p.type)"
 		title="Access restrictions"
@@ -143,18 +149,34 @@ import { computed, ref, watch } from 'vue';
 import { copyToClipboard, useQuasar } from 'quasar';
 import SettingsSection from './settingsSection.vue';
 import CredentialField from 'components/connections/credentialField.vue';
-import { social, type Registration, type Form } from './providers';
-const { p, problem } = defineProps<{ p: Registration; problem: string }>();
+import MembershipFields from './membershipFields.vue';
+import type { Mapping, Mappings } from './useMappings';
+import {
+	needsClientSecret,
+	social,
+	type Registration,
+	type Form,
+} from './providers';
+const { p, problem } = defineProps<{
+	p: Registration;
+	problem: string;
+	registry: Mappings;
+	busy: boolean;
+}>();
+const emit = defineEmits<{ remove: [mapping: Mapping] }>();
 const form = defineModel<Form>({ required: true });
 const $q = useQuasar();
 const locked = computed(() => !!p.revision);
-const scopes = computed(() =>
-	p.type === 'github'
-		? 'read:org'
-		: p.type === 'google'
-			? 'openid email'
-			: 'openid profile email',
-);
+const scopes = computed(() => {
+	if (p.type === 'github') return 'read:org';
+	if (p.type === 'google') return 'openid email';
+	const extra = !form.value.membership
+		? ''
+		: p.type === 'entra'
+			? ' https://graph.microsoft.com/User.Read'
+			: form.value.scope.trim() && ' ' + form.value.scope.trim();
+	return 'openid profile email' + extra;
+});
 const allowedLabel = computed(() =>
 	p.type === 'google' ? 'Allowed domains' : 'Allowed organizations',
 );
@@ -167,9 +189,9 @@ watch(
 	{ immediate: true },
 );
 watch(
-	() => form.value.algorithm,
-	(value) => {
-		if (value === 'RS256' && !p.configuration.clientSecretConfigured)
+	() => needsClientSecret(p.type, form.value),
+	(needed) => {
+		if (!needed && !p.configuration.clientSecretConfigured)
 			form.value.clientSecret = undefined;
 	},
 );

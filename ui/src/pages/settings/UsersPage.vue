@@ -190,6 +190,26 @@
 								<dt>Authentication</dt>
 								<dd>{{ authLabel(currentUserClone.type) }}</dd>
 							</div>
+							<template v-if="isExternal && access">
+								<div>
+									<dt>Authentication provider</dt>
+									<dd class="tw:break-words">{{ providerText }}</dd>
+								</div>
+								<div v-if="access.provider">
+									<dt>Provider type</dt>
+									<dd>{{ providerTypes[access.provider.type].label }}</dd>
+								</div>
+								<div v-if="access.provider">
+									<dt>Membership policy</dt>
+									<dd>
+										{{
+											access.provider.policy
+												? policyLabels[access.provider.policy]
+												: 'Groups assigned in Tower'
+										}}
+									</dd>
+								</div>
+							</template>
 							<div>
 								<dt>Status</dt>
 								<dd>
@@ -237,8 +257,22 @@
 					<settings-section
 						description="Manage the groups assigned to this user."
 						icon="sym_o_group"
-						title="Group membership"
+						:title="
+							isExternal ? 'Groups assigned in Tower' : 'Group membership'
+						"
 					>
+						<div
+							v-if="externalOnly"
+							class="tower-inline-warning tw:mb-3"
+							role="note"
+						>
+							<q-icon aria-hidden="true" name="sym_o_info" size="1rem" />
+							<span
+								>Inactive: {{ access?.provider?.name }} uses the External only
+								policy. Groups assigned here are kept but grant no permissions,
+								and changing them does not change what this user can do.</span
+							>
+						</div>
 						<p v-if="isAdmin" class="tower-settings-note">
 							The administrator has every permission; groups do not apply to it.
 						</p>
@@ -308,14 +342,26 @@
 								>
 							</field-help>
 							<p
-								v-if="currentUserClone.groups.length === 0"
+								v-if="currentUserClone.groups.length === 0 && !externalOnly"
 								class="tower-settings-note"
 							>
-								Not in any group yet: this user can sign in but has no
-								permissions.
+								{{
+									access?.provider?.policy
+										? 'No groups assigned in Tower: permissions come only from external groups.'
+										: 'Not in any group yet: this user can sign in but has no permissions.'
+								}}
 							</p>
 						</template>
 					</settings-section>
+
+					<external-access
+						v-if="isExternal"
+						:access="access"
+						:error="accessError"
+						:loading="accessLoading"
+						:manual="currentUser?.groups ?? []"
+						@retry="loadAccess(selectedId!)"
+					/>
 
 					<!-- Account management -->
 					<settings-section
@@ -507,6 +553,9 @@ import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
+import ExternalAccess from 'components/settings/externalAccess.vue';
+import { policyLabels, providerTypes } from 'components/settings/providers';
+import { useUserAccess } from 'components/settings/useUserAccess';
 import SettingsActionRow from 'components/settings/settingsActionRow.vue';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { navigationStore } from 'stores/navigation';
@@ -516,6 +565,13 @@ import { navigationStore } from 'stores/navigation';
 //====================================================
 const $q = useQuasar();
 const navigationSt = navigationStore();
+const {
+	access,
+	loading: accessLoading,
+	error: accessError,
+	load: loadAccess,
+	clear: clearAccess,
+} = useUserAccess();
 
 //====================================================
 // Data
@@ -568,11 +624,30 @@ onMounted(async () => {
 const isNew = computed(() => selectedId.value === 'new');
 const isAdmin = computed(() => currentUserClone.value?.username === 'admin');
 
-// LDAP accounts and the administrator cannot be technical users
+const isExternal = computed(() => currentUser.value?.type === UserType.OPEN_ID);
+
+const externalOnly = computed(
+	() => isExternal.value && access.value?.provider?.policy === 'externalOnly',
+);
+
+const providerText = computed(() => {
+	if (access.value?.provider) {
+		const { name, enabled } = access.value.provider;
+		return enabled ? name : `${name} (disabled)`;
+	}
+
+	return access.value?.review
+		? 'Not associated: the account awaits review'
+		: 'The provider was deleted';
+});
+
+// LDAP accounts and the administrator cannot be technical users. Single
+// sign-on accounts cannot become one, but one from before can be revoked.
 const canBeTechnical = computed(() => {
 	return (
 		!!currentUserClone.value &&
 		currentUserClone.value.type !== UserType.LDAP &&
+		(!isExternal.value || !!currentUser.value?.technicalUser) &&
 		!isAdmin.value
 	);
 });
@@ -820,6 +895,7 @@ const select = (id: string) => {
 	detailOpen.value = true;
 	accessToken.value = '';
 	tokenVisible.value = false;
+	clearAccess();
 
 	if (id === 'new') {
 		currentUser.value = null;
@@ -839,7 +915,9 @@ const select = (id: string) => {
 	currentUser.value = user;
 	currentUserClone.value = user ? cloneUser(user) : null;
 
-	if (user?.technicalUser) {
+	if (user?.type === UserType.OPEN_ID) {
+		void loadAccess(id);
+	} else if (user?.technicalUser) {
 		void loadToken(id);
 	}
 };
@@ -979,6 +1057,10 @@ const saveUser = async () => {
 
 	let toSave: User = { ...currentUserClone.value };
 	delete toSave.temporaryBlocked;
+	if (toSave.type === UserType.OPEN_ID) {
+		// Refused here; revoking an old technical account is its own request
+		delete (toSave as Partial<User>).technicalUser;
+	}
 
 	if (toSave.type === 'local') {
 		toSave = {

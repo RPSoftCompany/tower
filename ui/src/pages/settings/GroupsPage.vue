@@ -68,6 +68,12 @@
 					Its members lose the permissions it grants. The users themselves are
 					not deleted.
 				</q-card-section>
+				<q-card-section v-if="mappingWarning" class="tw:pt-0">
+					<div class="tower-inline-warning" role="note">
+						<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
+						<span>{{ mappingWarning }}</span>
+					</div>
+				</q-card-section>
 				<q-card-actions align="right">
 					<q-btn v-close-popup flat label="Cancel" />
 					<q-btn
@@ -199,6 +205,8 @@
 							:saved="savedRoles"
 						/>
 					</settings-section>
+
+					<group-mappings :group="currentGroup" :registry="registry" />
 				</div>
 			</template>
 			<save-panel
@@ -228,7 +236,10 @@ import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import PermissionEditor from 'components/settings/permissionEditor.vue';
+import GroupMappings from 'components/settings/groupMappings.vue';
+import { useMappings } from 'components/settings/useMappings';
 import { useQuasar } from 'quasar';
+import { useRoute } from 'vue-router';
 import { navigationStore } from 'stores/navigation';
 
 //====================================================
@@ -236,6 +247,8 @@ import { navigationStore } from 'stores/navigation';
 //====================================================
 const $q = useQuasar();
 const navigationSt = navigationStore();
+const route = useRoute();
+const registry = useMappings();
 
 //====================================================
 // Data
@@ -267,7 +280,13 @@ const deleteDialog = ref(false);
 // onMounted
 //====================================================
 onMounted(async () => {
+	void registry.load();
 	await getAllGroups();
+	// Opened from the mappings of a provider
+	const id = route.query.group;
+	if (typeof id === 'string' && allGroups.value.some((el) => el._id === id)) {
+		select(id);
+	}
 });
 
 //====================================================
@@ -345,6 +364,20 @@ const nameError = computed(() => {
 const grantedText = computed(() => {
 	const total = catalog.value.length;
 	return `${currentRoles.value.length} of ${total} ${total === 1 ? 'permission' : 'permissions'} granted`;
+});
+
+// Deleting a group keeps its mappings, which then grant nothing
+const mappingWarning = computed(() => {
+	if (registry.error.value || registry.loading.value) {
+		return 'External group mappings are not loaded. Any that this group has will stay in Authentication and grant nothing.';
+	}
+
+	const count = registry.mappings.value.filter(
+		(el) => el.groupId === selectedId.value,
+	).length;
+	return count === 0
+		? ''
+		: `${count} external group ${count === 1 ? 'mapping' : 'mappings'} will grant nothing anymore. A new group with the same name does not restore ${count === 1 ? 'it' : 'them'}. Remove ${count === 1 ? 'it' : 'them'} here first, or later in Authentication.`;
 });
 
 const grantsAdmin = computed(() => currentRoles.value.includes('admin'));
@@ -549,6 +582,7 @@ const deleteGroup = async () => {
 
 	saving.value = false;
 	select('');
+	void registry.load();
 	await getAllGroups();
 };
 

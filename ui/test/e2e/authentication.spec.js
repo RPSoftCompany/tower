@@ -94,6 +94,8 @@ test('unsaved sign-in, replacement, mandatory retest, public names and persisted
 		'Enabled',
 	);
 	await save(page).click();
+	// It was enabled, so its sessions end
+	await button(page, 'Save and end sessions').click();
 	await expect(page.locator('.tower-entity-item--active')).toContainText(
 		'Disabled',
 	);

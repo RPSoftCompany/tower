@@ -4,6 +4,7 @@ import {
 	ionLogoMicrosoft,
 } from '@quasar/extras/ionicons-v6';
 
+export const providerApi = '/authenticationProviders';
 export const providerTypes = {
 	entra: {
 		label: 'Microsoft Entra ID',
@@ -33,6 +34,18 @@ export interface Method {
 	name: string;
 	loginPath: string;
 }
+export type Policy = 'combined' | 'externalOnly';
+export interface Membership {
+	source: 'token' | 'userinfo' | 'graph';
+	policy: Policy;
+	claim?: string;
+	scope?: string;
+}
+export const policyLabels: Record<Policy, string> = {
+	combined: 'Combined',
+	externalOnly: 'External only',
+};
+export const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 export interface Registration {
 	id: string;
 	type: ProviderType;
@@ -44,6 +57,7 @@ export interface Registration {
 	enabled: boolean;
 	configuration: {
 		name: string;
+		membership?: Membership;
 		allowed?: string[];
 		usernameClaim?: string;
 		algorithm?: 'RS256' | 'HS256';
@@ -53,6 +67,7 @@ export interface Registration {
 }
 export function formOf(p: Registration) {
 	const c = p.configuration;
+	const m = c.membership;
 	return {
 		name: c.name,
 		enabled: p.enabled,
@@ -62,6 +77,11 @@ export function formOf(p: Registration) {
 		usernameClaim: c.usernameClaim ?? 'preferred_username',
 		allowed: c.allowed?.join(', ') ?? '',
 		algorithm: c.algorithm ?? 'RS256',
+		membership: !!m,
+		source: m?.source ?? (p.type === 'entra' ? 'graph' : 'token'),
+		policy: m?.policy ?? ('combined' as Policy),
+		claim: m?.claim ?? 'groups',
+		scope: m?.scope ?? '',
 		clientSecret: undefined as string | null | undefined,
 		transactionSecret: undefined as string | null | undefined,
 	};
@@ -69,16 +89,31 @@ export function formOf(p: Registration) {
 export type Form = ReturnType<typeof formOf>;
 export const social = (type: ProviderType) =>
 	type === 'google' || type === 'github';
+// The membership settings to save; null: groups are assigned in Tower only
+export const membershipOf = (type: ProviderType, f: Form): Membership | null =>
+	social(type) || !f.membership
+		? null
+		: {
+				source: f.source,
+				policy: f.policy,
+				...(type === 'oidc'
+					? {
+							claim: f.claim.trim(),
+							...(f.scope.trim() ? { scope: f.scope.trim() } : {}),
+						}
+					: {}),
+			};
+export const needsClientSecret = (type: ProviderType, f: Form) =>
+	type !== 'oidc' ||
+	f.algorithm === 'HS256' ||
+	(f.membership && f.source === 'userinfo');
 export const restrictions = (s: string) =>
 	s.split(',').map((x) => x.trim().toLowerCase());
 export function validate(p: Registration, f: Form, testing: boolean) {
 	const active = testing || f.enabled;
 	if (!f.name.trim()) return 'Enter a display name.';
 	if (!f.clientId.trim()) return 'Enter a client ID.';
-	if (
-		p.type === 'entra' &&
-		!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(f.tenantId.trim())
-	)
+	if (p.type === 'entra' && !guid.test(f.tenantId.trim()))
 		return 'Enter a tenant ID in GUID format.';
 	if (p.type === 'oidc' && !/^https:\/\/[^\s?#|]+$/.test(f.issuer.trim()))
 		return 'Enter an HTTPS issuer URL.';
@@ -93,12 +128,21 @@ export function validate(p: Registration, f: Form, testing: boolean) {
 				? 'Enter valid organization names.'
 				: 'Enter valid domain names.';
 	} else if (!f.usernameClaim.trim()) return 'Enter a username claim.';
+	if (p.type === 'oidc' && f.membership) {
+		if (!f.claim.trim()) return 'Enter the claim that contains the groups.';
+		const scope = f.scope.trim();
+		if (
+			scope &&
+			(!/^[A-Za-z0-9.:_/-]+$/.test(scope) || scope === 'offline_access')
+		)
+			return 'Enter one additional scope, other than offline_access.';
+	}
 	if (active && !p.callbackUrl)
 		return 'Ask your operator to configure TOWER_PUBLIC_URL.';
 	if (
 		f.clientSecret === '' ||
 		(active &&
-			(p.type !== 'oidc' || f.algorithm === 'HS256') &&
+			needsClientSecret(p.type, f) &&
 			!p.configuration.clientSecretConfigured &&
 			!f.clientSecret)
 	)
@@ -132,7 +176,10 @@ export function proposal(p: Registration, f: Form) {
 			name: f.name.trim(),
 			...(social(type)
 				? { allowed: restrictions(f.allowed) }
-				: { usernameClaim: f.usernameClaim.trim() }),
+				: {
+						usernameClaim: f.usernameClaim.trim(),
+						membership: membershipOf(type, f),
+					}),
 			...(type === 'oidc' ? { algorithm: f.algorithm } : {}),
 			credentials: {
 				clientSecret: f.clientSecret,
