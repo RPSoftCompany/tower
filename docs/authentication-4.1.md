@@ -1,0 +1,187 @@
+# Tower 4.1 authentication and system settings
+
+## M0 decisions after owner review
+
+This decision record supersedes the initial M0 proposal. The existing 4.1
+performance implementation is the regression baseline. The primary upgrade
+rehearsal is **4.0.4 to final 4.1**. Keep the existing 4.1 changelog and
+release acceptance report. The milestones below are separate approvals.
+
+- **A1–A3.** Use typed settings sections and dedicated provider, identity and
+  mapping collections. Allow multiple instances per provider type. In M6
+  move TTL, all three BLOCK_USER_AFTER_INVALID_PASS settings and
+  LOGIN_FAILURES_LIMIT into Security. Keep instance-local IP counters.
+  Data retention covers AUDIT_TTL and EXECUTION_TTL. Preview the impact
+  and require confirmation before shortening retention.
+- **A4–A6.** Keep LDAP under Connections. Review cached disablement and
+  diagnostic output separately before changing login behavior. No directory
+  synchronization. Preserve verified subjects and member IDs. Never bind by
+  username, display name or email alone. Quarantine ambiguous identities for
+  verified review without blocking startup or provisioning duplicate accounts.
+  Changing provider type, issuer, tenant or identity-bearing client registration
+  creates a new identity boundary.
+- **A7–A9.** Replace external memberships per session on successful sign-in.
+  Resolve current Tower mappings, groups, roles and restrictions at use time.
+  Combined includes manual grants. External-only excludes them. No periodic
+  sync, stored provider tokens or fallback to stale membership. Revoke affected
+  sessions on policy changes and provider disablement or deletion. Human SSO
+  accounts must never become technical or receive permanent tokens. Before
+  enforcement, inventory affected IDs without token values, provision dedicated
+  integration accounts with reviewed grants, test and cut over clients, then
+  explicitly revoke old credentials under an approved migration procedure.
+  Never silently convert or revoke an integration.
+- **A11–A12.** Check configured IDs through delegated Microsoft Graph
+  /me/checkMemberGroups with User.Read in batches of up to 20. Grant only
+  positive matches. Discard all results on any failed or incomplete batch.
+  Graph may silently omit hidden groups even on success. Tower cannot detect
+  every omission or infer invisible membership. Do not escalate permissions.
+- **A13–A14.** Five minutes of verified, session-bound reauthentication for
+  credential changes, activation, deactivation, mappings, membership policies,
+  sensitive security changes and destructive retention changes. Preserve drafts
+  across challenges. Ordinary views and non-sensitive drafts need no step-up.
+  An existing SSO session alone is insufficient. Preserve the protected local
+  administrator and plan offline status, admin password reset and provider
+  disablement using deployment credentials. No permanent recovery password.
+- **A16–A17.** Coordinate cutover after stopping legacy writers. Import once
+  under a transaction and completion marker, never overwrite existing settings,
+  and warn by variable name only. Required security audits commit in the same
+  transaction as the change. Failure aborts both.
+
+## Delivery baseline and authorization boundary (A10)
+
+Configuration saves commit the version, latest record and password index
+before awaiting enqueue. An enqueue failure is logged separately from the
+committed save. Constant saves schedule an in-process afterCreate constant
+hook followed by lookup of affected latest paths and their original versions
+for enqueue. Interruption before durable enqueue has no automatic replay.
+See configurations.service.ts, constant-variables.service.ts and
+executions.service.ts under backend/src/modules.
+
+Enqueue plans SCP, Kubernetes and configuration afterCreate hooks. It stores
+execution records (including terminal outcomes), actor ID, saved version,
+bases, revision and destination definition. A transaction assigns per-destination
+sequences to pending records and inserts the records. An immediate drain and
+a five-second poll use a renewable two-minute MongoDB lease per destination.
+Pending records run in sequence. A running record left by an interrupted
+holder becomes unknown on takeover. It is never automatically resent.
+
+At execution Tower reloads the initiating member, rejects missing or blocked
+members, derives roles from current groups or the built-in admin, checks
+trigger-specific modify and model permissions, fetches the saved version,
+checks secret references and replans the destination. Changed or removed
+definitions are skipped. Current constants, secrets and hook payload policy
+apply. Manual redelivery checks the requester's current rights and references,
+selects the latest version and enqueues new records, optionally for one
+destination. Previous records remain.
+
+M4 must share effective-role evaluation with the guard. Carry the accepted
+actor's provider, security revision and verified mapping references independently
+of browser session lifetime. Recheck administrative revocations, account state,
+current mappings, roles and scopes before execution. Normal logout or expiry
+does not cancel accepted work. Preserve manual retry and existing scheduling.
+No new replay, rollback, queue or retry behavior.
+
+## Deployment contracts proposed for approval (A15 and A18)
+
+These names and rules are proposals only. Neither variable is read in M1.
+
+- **TOWER_PUBLIC_URL** is a deployment-owned absolute HTTPS origin, with
+  optional explicit port. Permit HTTP only for loopback development.
+  Reject userinfo, path other than /, query and fragment. Normalize the trailing
+  slash. Without it, preserve the current OIDC_CALLBACK_HOST_OVERWRITE then
+  OIDC_CALLBACK_HOST plus existing TLS inference precedence during cutover.
+  Compare effective redirect URIs before switching. Explicit conflicts,
+  subpaths and non-loopback HTTP installations need operator review before
+  adopting the new contract. Never silently change a registration. Preserve
+  /sso/callback, /sso/google/callback and /sso/github/callback for imported
+  providers. Display read-only generated URLs. Never derive them from incoming
+  Host headers. Remove legacy host variables after verifying the replacement.
+  The other eleven legacy SSO variables are the one-time database import inputs.
+- **TOWER_IDP_TRUST** is deployment-only JSON. Example
+  `[{"origin":"https://login.example.org","privateCidrs":["10.20.0.0/16"]}]`.
+  Use exact HTTPS origins without wildcards. Absent configuration permits
+  only fixed built-in public endpoints and explicitly reviewed legacy origins
+  during cutover. Require an explicit entry for each configurable issuer and
+  every additional discovery, authorization, token, JWKS and UserInfo origin.
+  Reject malformed policy. Validate destination and resolved addresses on each
+  connection, pin approved addresses while preserving TLS hostname verification,
+  disallow automatic redirects and arbitrary claim-provided endpoints. Allow
+  private addresses only in that origin's explicit ranges. Reject loopback,
+  link-local, metadata and unspecified destinations including mapped IPv6 forms.
+  Preflight legacy deployments before cutover. Administrators cannot widen
+  trust in the UI.
+
+## M1 implementation and verification
+
+The internal SystemSettingsModule registers no HTTP controller and performs
+no migration, seeding or activation at startup. Existing authentication,
+provider registration, delivery and environment readers continue unchanged.
+No new dependency, deployment variable or secret is required.
+
+### Storage and transactions
+
+The systemSetting collection uses the section name as its unique primary
+key. Version 1 accepts two explicit shapes. The sessionPolicy section holds
+positive integer ttlSeconds. The accountSecurity section holds the boolean
+temporaryBlockingEnabled, positive integer invalidAttempts and
+blockDurationSeconds, and nonnegative integer ipFailureLimit (zero disables
+the IP limit). These are persistence contracts only. M6 owns the migration
+and runtime use of these settings, and the retention policy implementation.
+
+Reads require an administrative session. No record returns null. A read
+does not create defaults or change live policy. Each write supplies a complete
+typed section and an expected revision. Zero means create. A successful
+write advances the revision by one. Unknown sections, extra fields, coercions
+and invalid revisions are rejected. An incompatible schema or invalid stored
+value fails closed. Public results include only section, revision, schema
+version and the reconstructed value.
+
+Within a snapshot transaction, Tower checks the administrator, session and
+recent proof, checks the previous record and conditionally replaces it or
+inserts the first version. A concurrent winner produces a conflict (409).
+Reload before editing again. The same transaction records the actor, section,
+changed field names and resulting revision via the existing audit sanitizer.
+No original request body or credential is passed to the audit writer.
+The commit requires majority acknowledgement. A rejected audit aborts the
+write. After a lost acknowledgement read back the revision before retrying.
+Existing best-effort audit callers retain their behavior.
+
+### Reauthentication and secrets
+
+The request context must come from TowerAuthGuard. Local verification uses
+MembersService.login without issuing a token, preserving the existing IP and
+password checks. A successful verification timestamps only that member's
+current, expiring AccessToken using MongoDB server time. Sensitive writes
+require an age of at least zero and strictly less than 300 seconds, a live
+session and current administrator rights. A temporary password, blocked
+account, technical token or existing SSO session cannot satisfy the check.
+Provider-specific proof and UI challenges are deferred. No user-facing
+reauthentication endpoint is active in M1.
+
+The credential adapter defines clientSecret and transactionSecret in
+active.credentials and draft.credentials of authenticationProvider. It uses
+the existing tv3 data key and AAD scoped to purpose, immutable provider ID,
+type, issuer, tenant, client and field. Omitting a field preserves ciphertext
+only in the same context. Null clears a slot and an empty string is invalid.
+Later provider validation must check required slots before activation.
+The public projection returns configured flags only, without decrypting.
+The stored-secret inventory includes both locations for offline verification,
+rotation, usage checks and destruction safeguards. M1 creates no providers.
+
+### Test boundaries
+
+Use the backend regression setup with a **disposable** replica set and
+fictional credentials. The existing dynamic-index failure test requires
+MongoDB test commands enabled on that isolated fixture. Never enable those
+commands on an operational database. With the test backend running, use
+`yarn test --runTestsByPath test/systemSettings.e2e-spec.ts test/settingsCredentials.spec.ts test/keysCli.e2e-spec.ts test/keyring.e2e-spec.ts`
+from backend for the core M1 coverage.
+
+Two independent Nest testing modules with separate Mongoose pools exercise
+simultaneous initial creation and competing revisions on one database.
+A temporary validator on the fixture audit collection forces a real failed
+insert and verifies rollback and successful retry. The tests also cover
+current permissions, proof expiry, session isolation, unknown schema versions,
+credential substitution, write-only projections and rotation of both slots.
+This verifies database coordination within one test process. Multi-host
+migration, real providers, UI, accessibility and performance remain later work.

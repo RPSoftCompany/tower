@@ -27,6 +27,8 @@ export const DATA_COLLECTIONS = [
   'configuration',
   'constantVariable',
   'connection',
+  'authenticationProvider',
+  'systemSetting',
   'hook',
   'member',
   'v1',

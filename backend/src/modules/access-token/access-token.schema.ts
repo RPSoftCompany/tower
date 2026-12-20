@@ -21,6 +21,9 @@ export class AccessToken {
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Member' })
   userId: Member;
+
+  @Prop({ type: Date, select: false })
+  localReauthenticatedAt?: Date;
 }
 
 export const AccessTokenSchema = SchemaFactory.createForClass(AccessToken);

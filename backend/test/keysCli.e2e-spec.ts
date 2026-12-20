@@ -15,6 +15,10 @@ import {
 } from '../src/crypto/keyring';
 import { clearKeys, installKeys } from '../src/crypto/keys';
 import {
+  readCredential,
+  updateCredentials,
+} from '../src/crypto/settingsCredentials';
+import {
   decryptCredential,
   decryptVariables,
   encryptCredential,
@@ -228,6 +232,7 @@ describe('tower-keys', () => {
       constantVariable: 0,
       maxConstantVariable: 0,
       connection: 2,
+      authenticationProvider: 0,
       hook: 1,
     });
     expect(report.unreadable).toEqual([]);
@@ -526,6 +531,44 @@ describe('tower-keys', () => {
       },
     );
   };
+
+  it('rotates both active and draft authentication credentials', async () => {
+    const { connection, db, run, masterKey } = await setUp();
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const target = {
+      _id: 'fictional-provider',
+      type: 'oidc' as const,
+      issuer: 'https://issuer.example',
+      clientId: 'fictional-client',
+    };
+    const providers = db.collection<any>('authenticationProvider');
+    await providers.insertOne({
+      ...target,
+      active: {
+        credentials: updateCredentials(target, { clientSecret: SECRETS[1] }),
+      },
+      draft: {
+        credentials: updateCredentials(target, {
+          transactionSecret: SECRETS[2],
+        }),
+      },
+    });
+    clearKeys();
+    const rotated = await run(['rotate-data-key', '--json']);
+    expect(rotated.code).toBe(0);
+    const report = JSON.parse(rotated.out);
+    expect(report.reencrypted).toBe(7);
+    const verified = JSON.parse((await run(['verify', '--all', '--json'])).out);
+    expect(verified.valuesByKey).toEqual({ [report.newKey]: 7 });
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const saved = await providers.findOne({});
+    expect(
+      readCredential(target, saved.active.credentials, 'clientSecret'),
+    ).toBe(SECRETS[1]);
+    expect(
+      readCredential(target, saved.draft.credentials, 'transactionSecret'),
+    ).toBe(SECRETS[2]);
+  });
 
   it('re-encrypts every stored secret with a new data key', async () => {
     const { connection, db, run, masterKey } = await setUp();

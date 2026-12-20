@@ -1,5 +1,30 @@
 # Tower 4.1 release-readiness follow-up
 
+## Authentication and system settings — M1
+
+The [M0 decisions and M1 boundaries](authentication-4.1.md) extend the scope
+of the unreleased 4.1. M1 is ready for owner review. No authentication
+migration, new public API or change to delivery behavior is active.
+
+The standard backend regression run passed **62 suites / 1,084 tests**
+on a disposable MongoDB 8 replica set using Node 26.15.0, fictional
+credentials and the CI options excluding performance tests and forcing Jest
+exit. The initial run lacked MongoDB test commands for the existing index
+failure test (1,083 passed). A fresh isolated fixture with test commands
+enabled passed the complete run. The focused settings suite also passed
+without forced exit, including concurrent first writes without a collection,
+conflicts, failed audit rollback, session-bound proof and fail-closed reads.
+Two independent Nest modules used separate pools in one process. The
+keyring CLI rotated both synthetic credential locations successfully.
+Backend lint, type checking, build, environment and OpenAPI checks passed.
+
+No live identity provider, browser, migration or performance testing is
+claimed for M1. M2–M7 require separate approval. The primary final upgrade
+is 4.0.4 to final 4.1 and the accepted performance implementation remains
+the comparison baseline. Earlier results below cover the performance work.
+
+## Performance verification
+
 This document records targeted release-gate checks after the Phase 8 report.
 It is not a release approval. The reverse-proxy matrix is accepted for the
 tested configurations. The approved dynamic-index reconciliation design is

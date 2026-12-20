@@ -21,6 +21,7 @@ import { MaxConfigurationModule } from './modules/max-configuration/max-configur
 import { HealthController } from './health.controller';
 import { CryptoModule } from './crypto/crypto.module';
 import { SsoModule } from './modules/sso/sso.module';
+import { SystemSettingsModule } from './modules/system-settings/system-settings.module';
 import { PathPreferencesModule } from './modules/path-preferences/path-preferences.module';
 
 @Module({
@@ -46,6 +47,7 @@ import { PathPreferencesModule } from './modules/path-preferences/path-preferenc
     RestConfigurationsModule,
     RolesModule,
     SsoModule,
+    SystemSettingsModule,
     PathPreferencesModule,
   ],
   providers: [],

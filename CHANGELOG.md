@@ -2,6 +2,10 @@
 
 ## 4.1 (in development)
 
+### Authentication and system settings
+
+- M1 adds internal typed, versioned storage with conflict detection, transactional security auditing, session-bound local administrator reauthentication and keyring support for active and draft credentials. Existing sign-in, delivery, environment settings and API routes are unchanged. No migration or operator action is required. See the [architecture and milestone boundaries](docs/authentication-4.1.md).
+
 ### Changed
 
 - Passwords are no longer decrypted implicitly when configuration and constant-variable records are read. Only operations that need plaintext decrypt it explicitly after authorization; History, Archive and Time Archive keep passwords masked and mark existing values as **Not compared**, while retaining added/removed indicators. Authorized reveal, application resolution, deliveries, explicitly sensitive Hooks, and password-inclusive export remain supported. No database migration or cryptographic-format change is required.
