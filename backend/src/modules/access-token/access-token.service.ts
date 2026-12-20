@@ -1,5 +1,5 @@
 import { effective, Snapshot } from '../sso/mappings';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
 import { AccessToken, AccessTokenDocument } from './access-token.schema';
@@ -172,6 +172,69 @@ export class AccessTokenService {
     }
 
     return null;
+  }
+
+  /**
+   * What the open single sign-on sessions of a user grant now. A session that
+   * would be refused is left out. No ids: they are the secret part of a token.
+   */
+  async sessionAccess(member: { _id: Types.ObjectId }) {
+    const rows: Pick<AccessToken, 'providerId' | 'membership' | 'created'>[] =
+      await this.accessTokenModel.aggregate([
+        {
+          $match: {
+            userId: member._id,
+            ttl: { $gt: 0 },
+            providerId: { $type: 'string' },
+          },
+        },
+        {
+          $project: {
+            _id: false,
+            providerId: true,
+            membership: true,
+            created: true,
+            expires: {
+              $dateAdd: {
+                startDate: '$created',
+                unit: 'second',
+                amount: '$ttl',
+              },
+            },
+          },
+        },
+        { $match: { $expr: { $gt: ['$expires', '$$NOW'] } } },
+        { $sort: { created: -1 } },
+      ]);
+    const sessions = [];
+    // Sessions with the same verified memberships grant the same
+    const known = new Map<string, ReturnType<typeof effective>>();
+    for (const row of rows) {
+      const snapshot = row.membership ?? {
+        providerId: row.providerId,
+        securityRevision: 0,
+      };
+      if (snapshot.providerId !== row.providerId) continue;
+      const key = JSON.stringify(snapshot);
+      if (!known.has(key))
+        known.set(
+          key,
+          effective(this.accessTokenModel.db.db, member, snapshot),
+        );
+      try {
+        const { groups, external, roles } = await known.get(key);
+        sessions.push({
+          signedInAt: row.created,
+          expiresAt: (row as any).expires as Date,
+          groups,
+          external,
+          permissions: roles,
+        });
+      } catch (e) {
+        if (!(e instanceof UnauthorizedException)) throw e;
+      }
+    }
+    return sessions;
   }
 
   /**

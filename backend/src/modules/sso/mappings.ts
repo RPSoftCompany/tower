@@ -143,6 +143,10 @@ export async function effective(
     .toArray();
   return {
     groups: groups.map((g) => g.name),
+    // Those granted by a mapping, to show where a membership comes from
+    external: groups
+      .filter((g) => edges.some((e) => e.groupId.equals(g._id)))
+      .map((g) => g.name),
     roles: [...new Set<string>(groups.flatMap((g) => g.roles ?? []))],
   };
 }

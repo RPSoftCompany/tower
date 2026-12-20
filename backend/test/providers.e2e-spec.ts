@@ -512,6 +512,202 @@ describe('database-managed authentication', () => {
     },
   );
 
+  it.each(['combined', 'externalOnly'])(
+    'explains %s access and lists mappings to administrators only, without capabilities',
+    async (policy) => {
+      await first.onModuleInit();
+      const p = newProvider({
+        type: 'entra',
+        clientId: 'app',
+        tenantId: randomUUID(),
+      });
+      p.configuration = configuration(p, {
+        name: 'Work',
+        usernameClaim: 'name',
+        credentials: { clientSecret },
+        membership: { policy, source: 'graph' },
+      });
+      p.enabled = true;
+      p.revision = 1;
+      await store().insertOne(p);
+      const groups = db.collection('group');
+      const group = async (name: string, role: string) =>
+        String((await groups.insertOne({ name, roles: [role] })).insertedId);
+      const read = await group('read', 'configuration.view');
+      const write = await group('write', 'configuration.modify');
+      await group('manual', 'manualRole');
+      await verify();
+      const [one, two] = [randomUUID(), randomUUID()];
+      const change = async (
+        action: string,
+        body: { mappingId?: string; externalId?: string; groupId?: string },
+      ) =>
+        (
+          (await first.change(req, action, p._id, {
+            revision: (await first.lookup(p._id)).revision,
+            ...body,
+          })) as any
+        ).mappingId as string;
+      const readEdge = await change('mapping', {
+        externalId: one,
+        groupId: read,
+      });
+      await change('mapping', { externalId: two, groupId: write });
+      const login = async (ids: string[]) =>
+        modules[0]
+          .get(SsoService)
+          .createSession(
+            await first.lookup(p._id),
+            p.issuer + '|tester',
+            'tester',
+            3600,
+            ids,
+          );
+      const app = modules[0].createNestApplication({ logger: false });
+      await app.listen(0, '127.0.0.1');
+      const origin = await app.getUrl();
+      const admin = await modules[0]
+        .get(AccessTokenService)
+        .createAccessToken(3600, String(userId));
+      const get = (path: string, token?: string) =>
+        fetch(origin + path, {
+          headers: token ? { Authorization: 'Bearer ' + token } : {},
+        });
+      try {
+        const { userId: id, token } = await login([one, two]);
+        await members().updateOne(
+          { _id: new Types.ObjectId(id) },
+          { $set: { groups: ['manual'] } },
+        );
+        const path = '/members/' + id + '/access';
+        const list = '/authenticationProviders/mappings';
+        const outbound = jest.spyOn(axios, 'post');
+        for (const route of [path, list]) {
+          expect((await get(route, token)).status).toBe(403);
+          expect((await get(route)).status).toBe(401);
+          const answer = await get(route, admin);
+          expect(answer.status).toBe(200);
+          expect(answer.headers.get('cache-control')).toBe('no-store');
+        }
+        const access = async () => (await get(path, admin)).json() as any;
+        const combined = policy === 'combined';
+        const names = (session: any) => session.groups.sort();
+        const before = await access();
+        expect(before.provider).toEqual({
+          id: p._id,
+          name: 'Work',
+          type: 'entra',
+          enabled: true,
+          source: 'graph',
+          policy,
+        });
+        expect(before.latest.memberships.map((m: any) => m.status)).toEqual([
+          'current',
+          'current',
+        ]);
+        expect(names(before.sessions[0])).toEqual(
+          combined ? ['manual', 'read', 'write'] : ['read', 'write'],
+        );
+        expect(before.sessions[0].external.sort()).toEqual(['read', 'write']);
+        const raw = JSON.stringify([
+          before,
+          await (await get(list, admin)).json(),
+        ]);
+        const stored = await tokens().findOne({
+          userId: new Types.ObjectId(id),
+        });
+        for (const secret of [
+          stored._id,
+          ...stored.membership.grants,
+          'tester',
+          p.configuration.credentials.clientSecret,
+        ])
+          expect(raw).not.toContain(secret);
+
+        // A later sign-in without matches does not describe the first session
+        await login([]);
+        // Ended, and refused after a security change: neither is listed
+        await tokens().insertMany([
+          { ...stored, _id: 'ended', created: new Date(0) },
+          {
+            ...stored,
+            _id: 'refused',
+            membership: { ...stored.membership, securityRevision: 9 },
+          },
+        ]);
+        const later = await access();
+        expect(later.latest.memberships).toEqual([]);
+        expect(later.sessions).toHaveLength(2);
+        expect(names(later.sessions[0])).toEqual(combined ? ['manual'] : []);
+        expect(names(later.sessions[1])).toEqual(names(before.sessions[0]));
+
+        await login([one, two]);
+        await change('mapping', {
+          mappingId: readEdge,
+          externalId: randomUUID(),
+          groupId: read,
+        });
+        await groups.deleteOne({ _id: new Types.ObjectId(write) });
+        // The same name again is another group
+        await group('write', 'admin');
+        const after = await access();
+        expect(
+          after.latest.memberships.map((m: any) => m.status).sort(),
+        ).toEqual(['groupDeleted', 'mappingChanged']);
+        for (const session of after.sessions) {
+          expect(session.external).toEqual([]);
+          expect(session.permissions).toEqual(combined ? ['manualRole'] : []);
+        }
+        const inventory: any = await (await get(list, admin)).json();
+        expect(inventory.providers).toEqual([
+          {
+            id: p._id,
+            name: 'Work',
+            type: 'entra',
+            enabled: true,
+            revision: 4,
+            policy,
+          },
+        ]);
+        expect(
+          inventory.mappings.map((m: any) => [m.groupId, m.groupName]),
+        ).toEqual(
+          expect.arrayContaining([
+            [read, 'read'],
+            [write, null],
+          ]),
+        );
+        await change('removeMapping', { mappingId: readEdge });
+        expect(
+          (await access()).latest.memberships.map((m: any) => m.status).sort(),
+        ).toEqual(['groupDeleted', 'mappingRemoved']);
+        expect(outbound).not.toHaveBeenCalled();
+        // Never resolved is not the same as resolved without matches
+        await db
+          .collection('externalIdentity')
+          .updateOne(
+            { _id: new Types.ObjectId(id) },
+            { $unset: { latest: 1 } },
+          );
+        expect((await access()).latest).toBeNull();
+        await members().updateOne(
+          { _id: new Types.ObjectId(id) },
+          { $set: { blocked: true } },
+        );
+        expect((await access()).sessions).toEqual([]);
+        expect((await get(`/members/${userId}/access`, admin)).status).toBe(
+          400,
+        );
+        expect((await get('/members/unknown/access', admin)).status).toBe(404);
+      } finally {
+        jest.restoreAllMocks();
+        // Only the server: the module is shared with the other tests
+        app.getHttpServer().closeAllConnections();
+        app.getHttpServer().close();
+      }
+    },
+  );
+
   it('isolates unsaved HTTP tests, binds the proposal to one session and revision, and saves across instances', async () => {
     await first.onModuleInit();
     const app: INestApplication = modules[1].createNestApplication({

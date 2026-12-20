@@ -1,6 +1,7 @@
 import { decryptCredential } from '../../crypto/secrets';
 import {
   BadRequestException,
+  NotFoundException,
   UnauthorizedException,
   HttpException,
   HttpStatus,
@@ -13,6 +14,7 @@ import { CreateMemberDto, memberType } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { Member, MemberDocument } from './member.schema';
 import { InjectModel } from '@nestjs/mongoose';
+import { externalAccess } from '../sso/access';
 import { identities, identityForLogin } from '../sso/identities';
 import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
@@ -371,6 +373,24 @@ export class MembersService implements OnModuleInit {
         ? await this.saveMember(existingMember, updateMemberDto)
         : null;
     });
+  }
+
+  /**
+   * Where the permissions of a single sign-on account come from: its provider,
+   * the last successful external lookup and what each open session grants.
+   */
+  async access(id: string) {
+    const db = this.memberModel.db.db;
+    const member = Types.ObjectId.isValid(id)
+      ? await db.collection('member').findOne({ _id: new Types.ObjectId(id) })
+      : null;
+    if (!member) throw new NotFoundException();
+    // The sessions of other accounts do not differ: their groups decide
+    if (member.type !== memberType.OPEN_ID) throw new BadRequestException();
+    return {
+      ...(await externalAccess(db, member._id)),
+      sessions: await this.accessTokenService.sessionAccess(member),
+    };
   }
 
   async findOrCreateSsoMember(

@@ -406,6 +406,61 @@ export class ProvidersService implements OnModuleInit {
       return { revision: p.revision, mappings: rows, latest };
     });
   }
+  // Everything needed to manage mappings, without the memberships of anyone
+  async mappingInventory(req: AdminRequest) {
+    await this.auth.requireAdmin(req);
+    return this.transaction(async (session) => {
+      const providers = await this.store
+        .find(
+          { schemaVersion: 1, type: { $in: ['oidc', 'entra'] } },
+          {
+            session,
+            projection: {
+              type: 1,
+              enabled: 1,
+              revision: 1,
+              'configuration.name': 1,
+              'configuration.membership': 1,
+            },
+          },
+        )
+        .toArray();
+      const rows = await mappings(this.db)
+        .find({}, { session, projection: { grant: 0 } })
+        .toArray();
+      const names = new Map(
+        (
+          await this.db
+            .collection('group')
+            .find(
+              { _id: { $in: rows.map((m) => m.groupId) } },
+              { session, projection: { name: 1 } },
+            )
+            .toArray()
+        ).map((g) => [String(g._id), g.name as string]),
+      );
+      return {
+        providers: providers.map((p) => ({
+          id: p._id,
+          name: p.configuration.name,
+          type: p.type,
+          enabled: p.enabled,
+          revision: p.revision,
+          policy: p.configuration.membership?.policy ?? null,
+        })),
+        mappings: rows.map((m) => ({
+          id: m._id,
+          providerId: m.providerId,
+          externalId: m.externalId,
+          displayName: m.displayName,
+          groupId: m.groupId,
+          // null: its group was deleted, so it grants nothing, also when
+          // another group has the same name now
+          groupName: names.get(String(m.groupId)) ?? null,
+        })),
+      };
+    });
+  }
   async resolutionFailed(tx: LoginAttempt) {
     await this.transaction((session) =>
       this.event(

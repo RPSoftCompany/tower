@@ -83,6 +83,12 @@ export class AuthenticationProvidersController {
   list(@Req() req: AdminRequest) {
     return this.store.list(req);
   }
+  @Get('mappings')
+  @Roles(['admin'])
+  @Header('Cache-Control', 'no-store')
+  mappings(@Req() req: AdminRequest) {
+    return this.store.mappingInventory(req);
+  }
   @Get(':id/mappings')
   @Roles(['admin'])
   @Header('Cache-Control', 'no-store')
