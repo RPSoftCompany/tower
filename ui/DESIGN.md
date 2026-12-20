@@ -679,11 +679,19 @@ state "No configurations selected".
   `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
   search, `.tower-entity-item` rows with icon, name, type and a status label)
   and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px selection edge.
-  Up and down move between rows. Under 1100 px the list and the details take
-  turns, with "All users" to go back.
+  Up and down move between rows. Every settings page with a list and details
+  uses `components/settings/settingsMasterDetail.vue` (Users, Groups, Custom
+  permissions, Authentication, Promotions, Hooks, Endpoints, SCP, Secrets
+  Manager, Key Vault, Kubernetes). It measures its own width, not the
+  window's: under 56 rem the list and the details take turns, with a Back
+  action named after the list ("All users"). The panel not shown is not
+  rendered for the keyboard or assistive technology (`display: none`), and
+  keeps its state: filter, selection, scroll position and unsaved edits. See
+  [List and details on a narrow screen](#list-and-details-on-a-narrow-screen).
 - **Shared pieces**: `settingsEntityList.vue` (header, count, search, loading,
   error, empty and no-match states, arrow keys), `settingsEntityItem.vue`
-  (a row), `unsavedSwitchDialog.vue` (Keep editing / Discard changes / Save
+  (a row; the open entity with unsaved changes says "Unsaved" in amber),
+  `unsavedSwitchDialog.vue` (Keep editing / Discard changes / Save
   changes before another entity is opened).
 - **Sections** (`settingsSection.vue`): icon, title, one-line purpose, body.
   Read-only properties use `.tower-meta-grid` (`dl`); operations use
@@ -701,6 +709,50 @@ state "No configurations selected".
   to another user with unsaved changes asks first.
 - **Groups**: neutral chips; a group added and not saved yet has an amber
   border and the word "new".
+
+### List and details on a narrow screen
+
+- **The address** names the open entity: `?item=<id>` (a user or group id, a
+  base or event name, a connection id; `local` for the local sign-in). It is
+  an identifier, never a value or a secret. Side by side, choosing another
+  entity replaces the address; in turns, opening one adds a step, so that
+  Back returns to the list and Forward to the entity. A page's own first
+  choice, when nothing was asked for, leaves the address as it was. A link
+  or a reload opens the entity once the list is loaded. An id that does not
+  exist, was deleted or is not allowed says so ("This user does not exist,
+  or cannot be shown.") and shows the list. Groups still accept `?group=`.
+- **Unsaved changes** are never dropped or hidden without a question: Back of
+  the page and of the browser ask with Keep editing / Discard changes / Save
+  changes. Keep editing returns to the
+  entity with its changes. The window's width and turning the phone change
+  nothing in the editor.
+- **Focus and scrolling**: opening an entity moves the focus to its details
+  and the page to the top; returning to the list restores the list's scroll
+  position and puts the focus on the entity left.
+
+### Narrow panels
+
+Settings panels adapt to their own width (`container: panel` on
+`.tower-detail`, `.tower-connection` and `.tower-hierarchy-page`), not to the
+window's, so that a panel next to a list behaves like a phone of that width.
+
+- **Text with controls beside it** (`.tower-flow-text`: entity headers,
+  sections, action rows, credentials, Test connection) keeps at least 12 rem.
+  When the controls do not fit beside it, they move below it, aligned right.
+  No text is clipped or broken at arbitrary places for them.
+- **Under 30 rem**: section padding is smaller; an entity's name wraps
+  instead of ending in an ellipsis; the save bar puts its count on a line of
+  its own and Discard and Save side by side below it, each at least 44 px
+  high; the Kubernetes context is one column; the Hooks header table gives
+  each header a block with Header and Value labels of its own.
+- **Save bars** stay at the bottom of the window when the page scrolls as a
+  whole (narrow or short windows), above the safe area of the home
+  indicator, and never cover the last field: the page ends below them.
+- **Credentials** stay write-only: a saved one says that it is configured,
+  with Replace (and, while replacing, Cancel replacement); its value is never
+  sent to the browser.
+- **Dialogs** keep Quasar's 24 px margin, or the safe area when it is larger,
+  and scroll inside the window; their focus stays within them.
 
 Deviations from the Users specification:
 
@@ -1411,9 +1463,9 @@ many documents.
 
 Under Users and permissions, Authentication uses the shared settings list,
 detail panel, section headings, credential fields, unsaved-changes dialog
-and sticky save bar. At 1100 px and wider the list occupies 16 rem and
-the editor takes the remaining width. On smaller screens use one panel
-and an All providers action. Wrap redirect URIs and keep editable long
+and sticky save bar. When the page is at least 56 rem wide the list occupies
+16 rem and the editor takes the remaining width. Narrower, they take turns,
+with an All providers action. Wrap redirect URIs and keep editable long
 identifiers within their fields.
 
 The local administrator entry is informational. External registrations show

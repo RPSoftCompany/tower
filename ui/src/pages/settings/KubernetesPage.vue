@@ -17,440 +17,424 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="problems.length === 0"
-			:current="titleOf(draft)"
-			:next="pendingTitle"
-			@discard="confirmSwitch"
-			@save="saveAndSwitch"
-		/>
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="changeCount > 0"
+		:discard="discard"
+		:editor="editor"
+		:has="canShow"
+		:ready="loaded"
+		:selected="selectedId"
+		back-label="All connections"
+		detail-label="Kubernetes connection"
+		missing-text="This connection does not exist, or cannot be shown."
+		@select="requestSelect"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="problems.length === 0"
+				:current="titleOf(draft)"
+				:next="pendingTitle"
+				@discard="confirmSwitch"
+				@save="saveAndSwitch"
+			/>
 
-		<q-dialog v-model="deleteDialog">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
-				</q-card-section>
-				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
-					<div>
-						This deletes the connection to namespace
-						<b>{{ saved?.namespace }}</b> on
-						<span class="tower-mono">{{ saved?.url }}</span>, and its
-						{{ definitionsText(saved?.items.length ?? 0) }}, right away.
-					</div>
-					<div>
-						Tower stops writing configurations through it. Secrets already
-						written to the namespace are not deleted, and the cluster, namespace
-						and token are not changed.
-					</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" no-caps />
-					<q-btn
-						v-close-popup
-						class="tower-btn-destructive"
-						flat
-						label="Delete connection"
-						no-caps
-						@click="deleteConnection"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			v-model:search="search"
-			:count-text="countText"
-			:error="loadError"
-			:loading="loading && connections.length === 0"
-			:shown="shownConnections.length"
-			:total="connections.length"
-			add-label="Add connection"
-			empty-icon="sym_o_deployed_code"
-			empty-text="Add a connection to write configurations to Kubernetes Secrets."
-			empty-title="No Kubernetes connections configured."
-			search-label="Filter connections"
-			title="Connections"
-			@add="requestSelect('new')"
-			@retry="load"
-		>
-			<settings-entity-item
-				v-if="selectedId === 'new'"
-				:active="true"
-				:detail="hostOf(draft)"
-				:meta="definitionsText(activeRules.length)"
-				:name="draft?.namespace || 'New connection'"
-				icon="sym_o_deployed_code"
+			<q-dialog v-model="deleteDialog">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
+					</q-card-section>
+					<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+						<div>
+							This deletes the connection to namespace
+							<b>{{ saved?.namespace }}</b> on
+							<span class="tower-mono">{{ saved?.url }}</span>, and its
+							{{ definitionsText(saved?.items.length ?? 0) }}, right away.
+						</div>
+						<div>
+							Tower stops writing configurations through it. Secrets already
+							written to the namespace are not deleted, and the cluster,
+							namespace and token are not changed.
+						</div>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" no-caps />
+						<q-btn
+							v-close-popup
+							class="tower-btn-destructive"
+							flat
+							label="Delete connection"
+							no-caps
+							@click="deleteConnection"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
+		<template #list>
+			<settings-entity-list
+				v-model:search="search"
+				:count-text="countText"
+				:error="loadError"
+				:loading="loading && connections.length === 0"
+				:shown="shownConnections.length"
+				:total="connections.length"
+				add-label="Add connection"
+				empty-icon="sym_o_deployed_code"
+				empty-text="Add a connection to write configurations to Kubernetes Secrets."
+				empty-title="No Kubernetes connections configured."
+				search-label="Filter connections"
+				title="Connections"
+				@add="requestSelect('new')"
+				@retry="load"
 			>
-				<span class="tower-pending tw:mt-0">New</span>
-			</settings-entity-item>
-			<settings-entity-item
-				v-for="connection of shownConnections"
-				:key="connection._id ?? ''"
-				:active="connection._id === selectedId"
-				:detail="hostOf(connection)"
-				:meta="metaOf(connection)"
-				:name="connection.namespace || 'No namespace'"
-				icon="sym_o_deployed_code"
-				@select="requestSelect(connection._id ?? '')"
-			>
-				<span
-					v-if="connection._id === selectedId && changeCount > 0"
-					class="tower-pending tw:mt-0"
-					>Modified</span
+				<settings-entity-item
+					v-if="selectedId === 'new'"
+					:active="true"
+					:detail="hostOf(draft)"
+					:meta="definitionsText(activeRules.length)"
+					:name="draft?.namespace || 'New connection'"
+					icon="sym_o_deployed_code"
 				>
-			</settings-entity-item>
-		</settings-entity-list>
-
+					<span class="tower-pending tw:mt-0">New</span>
+				</settings-entity-item>
+				<settings-entity-item
+					v-for="connection of shownConnections"
+					:key="connection._id ?? ''"
+					:active="connection._id === selectedId"
+					:detail="hostOf(connection)"
+					:meta="metaOf(connection)"
+					:name="connection.namespace || 'No namespace'"
+					icon="sym_o_deployed_code"
+					@select="requestSelect(connection._id ?? '')"
+				>
+				</settings-entity-item>
+			</settings-entity-list>
+		</template>
 		<!-- The chosen connection -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="Kubernetes connection"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All connections"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!draft || !saved"
-				icon="sym_o_deployed_code"
-				title="Select a connection to view and manage its destination, authentication and Secret definitions."
-			/>
-			<div v-else ref="formArea" class="tower-scp">
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon
-							aria-hidden="true"
-							name="sym_o_deployed_code"
-							size="1.5rem"
-						/>
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<div
-							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+		<empty-state
+			v-if="!draft || !saved"
+			icon="sym_o_deployed_code"
+			title="Select a connection to view and manage its destination, authentication and Secret definitions."
+		/>
+		<div v-else ref="formArea" class="tower-scp">
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon aria-hidden="true" name="sym_o_deployed_code" size="1.5rem" />
+				</span>
+				<div class="tower-flow-text">
+					<div
+						class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+					>
+						<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
+						<span v-if="isNew" class="tower-pending tw:mt-0"
+							>New connection, not saved yet</span
 						>
-							<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
-							<span v-if="isNew" class="tower-pending tw:mt-0"
-								>New connection, not saved yet</span
-							>
-						</div>
-						<div class="tower-entity-header__meta">
-							Kubernetes connection ·
-							{{ definitionsText(activeRules.length) }}
-						</div>
 					</div>
-					<q-btn
-						:aria-label="
-							isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
-						"
-						:label="isNew ? 'Remove' : 'Delete connection'"
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_delete"
-						no-caps
-						@click="askDelete"
-					/>
-				</header>
-
-				<validation-summary
-					v-if="showSummary"
-					:problems="problems"
-					:scope="formArea"
-					@reveal="reveal"
+					<div class="tower-entity-header__meta">
+						Kubernetes connection ·
+						{{ definitionsText(activeRules.length) }}
+					</div>
+				</div>
+				<q-btn
+					:aria-label="
+						isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
+					"
+					:label="isNew ? 'Remove' : 'Delete connection'"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_delete"
+					no-caps
+					@click="askDelete"
 				/>
+			</header>
 
-				<settings-section
-					description="Configure the cluster and namespace where Tower writes Kubernetes Secrets."
-					title="Cluster destination"
-				>
-					<div class="tower-k8s__destination">
-						<field-help>
-							<template #default="{ describedBy }">
-								<q-input
-									v-model="draft.url"
-									:aria-describedby="describedBy"
-									:error="!!errorOf('url')"
-									:error-message="errorOf('url')"
-									aria-required="true"
-									autocomplete="off"
-									class="tower-mono-input"
-									hide-bottom-space
-									label="Cluster URL"
-									outlined
-									spellcheck="false"
-									@blur="touch('url')"
-								/>
-							</template>
-							<template #help
-								>The address of the Kubernetes API. Example:
-								<code>https://api.example.com:6443</code></template
-							>
-						</field-help>
-						<q-input
-							v-model="draft.namespace"
-							:error="!!errorOf('namespace')"
-							:error-message="errorOf('namespace')"
-							aria-required="true"
-							autocomplete="off"
-							class="tower-mono-input"
-							hide-bottom-space
-							label="Namespace"
-							outlined
-							spellcheck="false"
-							@blur="touch('namespace')"
-						/>
-					</div>
-				</settings-section>
+			<validation-summary
+				v-if="showSummary"
+				:problems="problems"
+				:scope="formArea"
+				@reveal="reveal"
+			/>
 
-				<settings-section
-					description="Configure the access token used to authenticate with the Kubernetes cluster."
-					title="Authentication"
-				>
-					<credential-field
-						v-model="draft.token"
-						:error="errorOf('token')"
-						:configured="!!saved.tokenConfigured"
-						:unreadable="saved.tokenState === 'unreadable'"
-						aria-required="true"
-						hidden-text="The credential is hidden."
-						label="Access token"
-						noun="token"
-						@blur="touch('token')"
-					/>
-					<div>
-						<connection-test
-							:key="selectedId ?? ''"
-							:blocked-text="
-								!draft.url ||
-								!draft.namespace ||
-								!hasSecret(draft.tokenConfigured, draft.token)
-									? 'Complete the cluster destination and access token fields to test the connection.'
-									: undefined
-							"
-							:payload="testPayload"
-							:relevant="[draft.url, draft.namespace, draft.token]"
-							description="List Secrets in the configured namespace using the access token."
-							success-note="No Secrets were written. Permissions to create or update Secrets have not been verified."
-							success-text="The Kubernetes API responded and Secret listing succeeded."
-							success-title="Connection test successful"
-							type="KubernetesConnection"
-						/>
-						<div class="tower-scp__identity-note tw:mt-2">
-							<q-icon name="sym_o_info" size="1rem" />
-							<span
-								>No Secrets are written. Permissions to create or update Secrets
-								are not verified.</span
-							>
-						</div>
-					</div>
-				</settings-section>
-
-				<connection-rules
-					ref="rulesSection"
-					v-model:rules="rules"
-					:bases="basesSt.getBases"
-					:count-of="definitionsText"
-					:item-options="itemOptions"
-					:models="models"
-					add-label="Add Secret"
-					description="Define which configurations are written to Kubernetes Secrets when saved."
-					title="Secrets"
-				>
-					<template #empty>
-						<div data-error-target class="tw:flex tw:flex-col tw:gap-1">
-							<div class="tw:font-medium">
-								No Secret definitions configured.
-							</div>
-							<div class="tower-token-assignments__count">
-								Add at least one Secret definition to complete this connection.
-							</div>
-							<q-btn
-								class="tower-btn-secondary tw:self-start tw:mt-1"
-								flat
-								icon="sym_o_add"
-								label="Add Secret"
-								no-caps
-								@click="rulesSection?.add?.()"
-							/>
-						</div>
-					</template>
-
-					<template #title="{ rule }">
-						<div class="tower-k8s__secret">{{ secretTitle(rule) }}</div>
-						<div class="tower-k8s__secret-data">{{ dataText(rule) }}</div>
-					</template>
-
-					<template #editor="{ rule }">
-						<div>
-							<div class="tower-scp__subtitle">Destination</div>
-							<div class="tower-connection__description">
-								The Secret written when a matching configuration is saved.
-							</div>
-						</div>
-						<field-help>
-							<template #default="{ describedBy }">
-								<q-input
-									:aria-describedby="describedBy"
-									:error="!!itemError(rule, 'secretName')"
-									:error-message="itemError(rule, 'secretName')"
-									:model-value="(rule.item.__secretName__ as string) ?? ''"
-									autocomplete="off"
-									class="tower-mono-input"
-									hide-bottom-space
-									label="Secret name (optional)"
-									outlined
-									spellcheck="false"
-									@blur="touch(`${rule.key}.secretName`)"
-									@update:model-value="
-										rule.item.__secretName__ = String($event ?? '') || null
-									"
-								/>
-							</template>
-							<template #help
-								>Lower case letters, numbers and dashes. Base names in braces
-								are replaced with the configuration's values. Leave empty to use
-								the value of <code>{{ defaultSecretName }}</code>. Example:
-								<code>{{ exampleSecretName }}</code></template
-							>
-						</field-help>
-						<dl class="tower-k8s__context">
-							<dt>Namespace</dt>
-							<dd>
-								<span class="tower-mono">{{ draft.namespace || '—' }}</span>
-								· From this connection<template
-									v-if="!isNew && draft.namespace !== saved.namespace"
-									>; not saved yet, Secrets are written to
-									<span class="tower-mono">{{ saved.namespace }}</span> until
-									you save</template
-								>
-							</dd>
-						</dl>
-
-						<div>
-							<div
-								:id="`tower-k8s-data-${rule.key}`"
-								class="tower-scp__subtitle"
-							>
-								Secret data
-							</div>
-							<div
-								:aria-labelledby="`tower-k8s-data-${rule.key}`"
-								class="tower-scp__methods"
-								role="radiogroup"
-							>
-								<q-radio
-									:model-value="rule.item.__mode__"
-									label="All variables"
-									val="Full"
-									@update:model-value="rule.item.__mode__ = $event"
-								/>
-								<q-radio
-									:model-value="rule.item.__mode__"
-									label="One key from a template"
-									val="Variable"
-									@update:model-value="rule.item.__mode__ = $event"
-								/>
-							</div>
-							<div class="tower-connection__description">
-								{{
-									rule.item.__mode__ === 'Full'
-										? "Each variable of the configuration becomes a key. The Secret's data is replaced on every write."
-										: 'The template, rendered with the configuration, is written to one key. Other keys of the Secret are kept.'
-								}}
-							</div>
-						</div>
-						<div
-							v-if="rule.item.__mode__ !== 'Full'"
-							class="tower-connection-fields"
-						>
+			<settings-section
+				description="Configure the cluster and namespace where Tower writes Kubernetes Secrets."
+				title="Cluster destination"
+			>
+				<div class="tower-k8s__destination">
+					<field-help>
+						<template #default="{ describedBy }">
 							<q-input
-								:error="!!itemError(rule, 'variableName')"
-								:error-message="itemError(rule, 'variableName')"
-								:model-value="(rule.item.__variableName__ as string) ?? ''"
+								v-model="draft.url"
+								:aria-describedby="describedBy"
+								:error="!!errorOf('url')"
+								:error-message="errorOf('url')"
 								aria-required="true"
 								autocomplete="off"
 								class="tower-mono-input"
 								hide-bottom-space
-								label="Key"
+								label="Cluster URL"
 								outlined
 								spellcheck="false"
-								@blur="touch(`${rule.key}.variableName`)"
+								@blur="touch('url')"
+							/>
+						</template>
+						<template #help
+							>The address of the Kubernetes API. Example:
+							<code>https://api.example.com:6443</code></template
+						>
+					</field-help>
+					<q-input
+						v-model="draft.namespace"
+						:error="!!errorOf('namespace')"
+						:error-message="errorOf('namespace')"
+						aria-required="true"
+						autocomplete="off"
+						class="tower-mono-input"
+						hide-bottom-space
+						label="Namespace"
+						outlined
+						spellcheck="false"
+						@blur="touch('namespace')"
+					/>
+				</div>
+			</settings-section>
+
+			<settings-section
+				description="Configure the access token used to authenticate with the Kubernetes cluster."
+				title="Authentication"
+			>
+				<credential-field
+					v-model="draft.token"
+					:error="errorOf('token')"
+					:configured="!!saved.tokenConfigured"
+					:unreadable="saved.tokenState === 'unreadable'"
+					aria-required="true"
+					hidden-text="The credential is hidden."
+					label="Access token"
+					noun="token"
+					@blur="touch('token')"
+				/>
+				<div>
+					<connection-test
+						:key="selectedId ?? ''"
+						:blocked-text="
+							!draft.url ||
+							!draft.namespace ||
+							!hasSecret(draft.tokenConfigured, draft.token)
+								? 'Complete the cluster destination and access token fields to test the connection.'
+								: undefined
+						"
+						:payload="testPayload"
+						:relevant="[draft.url, draft.namespace, draft.token]"
+						description="List Secrets in the configured namespace using the access token."
+						success-note="No Secrets were written. Permissions to create or update Secrets have not been verified."
+						success-text="The Kubernetes API responded and Secret listing succeeded."
+						success-title="Connection test successful"
+						type="KubernetesConnection"
+					/>
+					<div class="tower-scp__identity-note tw:mt-2">
+						<q-icon name="sym_o_info" size="1rem" />
+						<span
+							>No Secrets are written. Permissions to create or update Secrets
+							are not verified.</span
+						>
+					</div>
+				</div>
+			</settings-section>
+
+			<connection-rules
+				ref="rulesSection"
+				v-model:rules="rules"
+				:bases="basesSt.getBases"
+				:count-of="definitionsText"
+				:item-options="itemOptions"
+				:models="models"
+				add-label="Add Secret"
+				description="Define which configurations are written to Kubernetes Secrets when saved."
+				title="Secrets"
+			>
+				<template #empty>
+					<div data-error-target class="tw:flex tw:flex-col tw:gap-1">
+						<div class="tw:font-medium">No Secret definitions configured.</div>
+						<div class="tower-token-assignments__count">
+							Add at least one Secret definition to complete this connection.
+						</div>
+						<q-btn
+							class="tower-btn-secondary tw:self-start tw:mt-1"
+							flat
+							icon="sym_o_add"
+							label="Add Secret"
+							no-caps
+							@click="rulesSection?.add?.()"
+						/>
+					</div>
+				</template>
+
+				<template #title="{ rule }">
+					<div class="tower-k8s__secret">{{ secretTitle(rule) }}</div>
+					<div class="tower-k8s__secret-data">{{ dataText(rule) }}</div>
+				</template>
+
+				<template #editor="{ rule }">
+					<div>
+						<div class="tower-scp__subtitle">Destination</div>
+						<div class="tower-connection__description">
+							The Secret written when a matching configuration is saved.
+						</div>
+					</div>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								:error="!!itemError(rule, 'secretName')"
+								:error-message="itemError(rule, 'secretName')"
+								:model-value="(rule.item.__secretName__ as string) ?? ''"
+								autocomplete="off"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Secret name (optional)"
+								outlined
+								spellcheck="false"
+								@blur="touch(`${rule.key}.secretName`)"
 								@update:model-value="
-									rule.item.__variableName__ = String($event ?? '')
+									rule.item.__secretName__ = String($event ?? '') || null
 								"
 							/>
-							<field-help>
-								<template #default="{ describedBy }">
-									<q-select
-										:aria-describedby="describedBy"
-										:error="!!itemError(rule, 'template')"
-										:error-message="itemError(rule, 'template')"
-										:model-value="rule.item.__template__ ?? null"
-										:options="templates"
-										aria-required="true"
-										emit-value
-										hide-bottom-space
-										label="Template"
-										map-options
-										option-label="url"
-										option-value="_id"
-										outlined
-										@blur="touch(`${rule.key}.template`)"
-										@update:model-value="rule.item.__template__ = $event"
-									/>
-								</template>
-								<template #help
-									>An endpoint from Endpoints and templates, rendered with the
-									configuration.</template
-								>
-							</field-help>
+						</template>
+						<template #help
+							>Lower case letters, numbers and dashes. Base names in braces are
+							replaced with the configuration's values. Leave empty to use the
+							value of <code>{{ defaultSecretName }}</code>. Example:
+							<code>{{ exampleSecretName }}</code></template
+						>
+					</field-help>
+					<dl class="tower-k8s__context">
+						<dt>Namespace</dt>
+						<dd>
+							<span class="tower-mono">{{ draft.namespace || '—' }}</span>
+							· From this connection<template
+								v-if="!isNew && draft.namespace !== saved.namespace"
+								>; not saved yet, Secrets are written to
+								<span class="tower-mono">{{ saved.namespace }}</span> until you
+								save</template
+							>
+						</dd>
+					</dl>
+
+					<div>
+						<div :id="`tower-k8s-data-${rule.key}`" class="tower-scp__subtitle">
+							Secret data
 						</div>
-					</template>
+						<div
+							:aria-labelledby="`tower-k8s-data-${rule.key}`"
+							class="tower-scp__methods"
+							role="radiogroup"
+						>
+							<q-radio
+								:model-value="rule.item.__mode__"
+								label="All variables"
+								val="Full"
+								@update:model-value="rule.item.__mode__ = $event"
+							/>
+							<q-radio
+								:model-value="rule.item.__mode__"
+								label="One key from a template"
+								val="Variable"
+								@update:model-value="rule.item.__mode__ = $event"
+							/>
+						</div>
+						<div class="tower-connection__description">
+							{{
+								rule.item.__mode__ === 'Full'
+									? "Each variable of the configuration becomes a key. The Secret's data is replaced on every write."
+									: 'The template, rendered with the configuration, is written to one key. Other keys of the Secret are kept.'
+							}}
+						</div>
+					</div>
+					<div
+						v-if="rule.item.__mode__ !== 'Full'"
+						class="tower-connection-fields"
+					>
+						<q-input
+							:error="!!itemError(rule, 'variableName')"
+							:error-message="itemError(rule, 'variableName')"
+							:model-value="(rule.item.__variableName__ as string) ?? ''"
+							aria-required="true"
+							autocomplete="off"
+							class="tower-mono-input"
+							hide-bottom-space
+							label="Key"
+							outlined
+							spellcheck="false"
+							@blur="touch(`${rule.key}.variableName`)"
+							@update:model-value="
+								rule.item.__variableName__ = String($event ?? '')
+							"
+						/>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-select
+									:aria-describedby="describedBy"
+									:error="!!itemError(rule, 'template')"
+									:error-message="itemError(rule, 'template')"
+									:model-value="rule.item.__template__ ?? null"
+									:options="templates"
+									aria-required="true"
+									emit-value
+									hide-bottom-space
+									label="Template"
+									map-options
+									option-label="url"
+									option-value="_id"
+									outlined
+									@blur="touch(`${rule.key}.template`)"
+									@update:model-value="rule.item.__template__ = $event"
+								/>
+							</template>
+							<template #help
+								>An endpoint from Endpoints and templates, rendered with the
+								configuration.</template
+							>
+						</field-help>
+					</div>
+				</template>
 
-					<template #match="{ rule }">
-						Written to the Secret
-						<span class="tower-mono">{{ secretTitle(rule) }}</span> in namespace
-						<span class="tower-mono">{{ draft.namespace || '—' }}</span>{{
-							nameNote(rule)
-						}}.
-					</template>
+				<template #match="{ rule }">
+					Written to the Secret
+					<span class="tower-mono">{{ secretTitle(rule) }}</span> in namespace
+					<span class="tower-mono">{{ draft.namespace || '—' }}</span>{{
+						nameNote(rule)
+					}}.
+				</template>
 
-					<template #behaviour>
-						Any value matches every value of a base, also none; Empty value only
-						matches configurations without a value for it. When a configuration,
-						or one of its constant variables, is saved, every matching
-						definition of every Kubernetes connection writes, in list order.
-						Writes that resolve to the same Secret overwrite each other. Saving
-						these settings writes nothing, and removing a definition does not
-						delete Secrets already written.
-					</template>
-				</connection-rules>
+				<template #behaviour>
+					Any value matches every value of a base, also none; Empty value only
+					matches configurations without a value for it. When a configuration,
+					or one of its constant variables, is saved, every matching definition
+					of every Kubernetes connection writes, in list order. Writes that
+					resolve to the same Secret overwrite each other. Saving these settings
+					writes nothing, and removing a definition does not delete Secrets
+					already written.
+				</template>
+			</connection-rules>
 
-				<save-panel
-					v-if="changeCount > 0 || saving"
-					:blocked-text="saveBlockedText ?? ''"
-					:change-count="isNew ? 0 : changeCount"
-					:context="`Connection ${titleOf(draft)}`"
-					:has-errors="problems.length > 0"
-					:incomplete="!showSummary"
-					:loading="saving"
-					:save-enabled="changeCount > 0"
-					class="tower-connection__save"
-					discardable
-					@discard="discard"
-					@save-clicked="save"
-				/>
-			</div>
-		</section>
-	</div>
+			<save-panel
+				v-if="changeCount > 0 || saving"
+				:blocked-text="saveBlockedText ?? ''"
+				:change-count="isNew ? 0 : changeCount"
+				:context="`Connection ${titleOf(draft)}`"
+				:has-errors="problems.length > 0"
+				:incomplete="!showSummary"
+				:loading="saving"
+				:save-enabled="changeCount > 0"
+				class="tower-connection__save"
+				discardable
+				@discard="discard"
+				@save-clicked="save"
+			/>
+		</div>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -466,6 +450,7 @@ import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
@@ -652,7 +637,9 @@ const {
 	switchDialog,
 	deleteDialog,
 	formArea,
-	narrow,
+	loaded,
+	canShow,
+	editor,
 	isNew,
 	countText,
 	shownConnections,

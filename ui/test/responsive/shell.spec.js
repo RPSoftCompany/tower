@@ -320,7 +320,10 @@ test.describe('on a desktop', () => {
 
 		// Saved: no question
 		await users(page).getByRole('button', { name: 'operator-13' }).click();
-		await button(detail(page), 'Reset password').click();
+		// Saved by an earlier run on the same database: then it is cancelled
+		await detail(page)
+			.getByRole('button', { name: /^(Reset password|Cancel reset)$/ })
+			.click();
 		await button(saveBar(page), 'Save changes').click();
 		await expect(page.getByText('User data saved successfully')).toBeVisible();
 		await expect(saveBar(page)).toBeHidden();

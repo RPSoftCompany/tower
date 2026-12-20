@@ -18,6 +18,9 @@ export default defineConfig({
 	fullyParallel: true,
 	// Only images of a desktop, kept out of the repository (see desktop.spec.js)
 	snapshotPathTemplate: `${process.env.DESKTOP_IMAGES}/{arg}{ext}`,
+	// A missing image fails instead of being written: compared with nothing,
+	// a run would pass. --update-snapshots=all still writes them.
+	updateSnapshots: 'none',
 	use: {
 		...base.use,
 		channel: undefined,

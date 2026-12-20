@@ -31,6 +31,7 @@ import { basesStore } from 'stores/bases';
 import { towerAxios } from 'boot/axios';
 import { navigationStore } from 'stores/navigation';
 import { AxiosError } from 'axios';
+import { itemChangeOnly } from './item';
 
 /*
  * If not building with SSR mode, you can
@@ -49,7 +50,10 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 			: createWebHashHistory;
 
 	const Router = createRouter({
-		scrollBehavior: () => ({ left: 0, top: 0 }),
+		// The entity of a list and detail page (?item=) changes within the
+		// page, which keeps its own scroll positions
+		scrollBehavior: (to, from) =>
+			itemChangeOnly(to, from) ? false : { left: 0, top: 0 },
 		routes,
 
 		// Leave this as is and make changes in quasar.conf.js instead!
@@ -58,7 +62,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		history: createHistory(import.meta.env.QUASAR_VUE_ROUTER_BASE),
 	});
 
-	Router.beforeEach(async (to) => {
+	Router.beforeEach(async (to, from) => {
 		const navigationSt = navigationStore();
 
 		if (to.name === 'Initialization') {
@@ -77,6 +81,10 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 		}
 
 		if (navigationSt && !navigationSt.getCanNavigate) {
+			const local = navigationSt.local?.(to, from);
+			if (local !== undefined) {
+				return local;
+			}
 			navigationSt.guardRoute(to.fullPath);
 			return false;
 		}

@@ -17,211 +17,209 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="!nameError"
-			:current="currentName"
-			:next="pendingGroup?.name ?? 'the new group'"
-			@discard="select(pendingId ?? '')"
-			@save="saveAndSwitch"
-		/>
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="isDifferent"
+		:discard="discardChanges"
+		:editor="editor"
+		:has="canShow"
+		:ready="loaded"
+		:selected="selectedId"
+		back-label="All groups"
+		detail-label="Group details"
+		missing-text="This group does not exist, or cannot be shown."
+		@select="requestSelect"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="!nameError"
+				:current="currentName"
+				:next="pendingGroup?.name ?? 'the new group'"
+				@discard="select(pendingId ?? '')"
+				@save="saveAndSwitch"
+			/>
 
-		<!-- Administrator access changes are confirmed when saving -->
-		<q-dialog v-model="adminDialog">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">
+			<!-- Administrator access changes are confirmed when saving -->
+			<q-dialog v-model="adminDialog">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">
+							{{
+								grantsAdmin
+									? `Grant Administrator to ${currentName}?`
+									: `Revoke Administrator from ${currentName}?`
+							}}
+						</div>
+					</q-card-section>
+					<q-card-section>
 						{{
 							grantsAdmin
-								? `Grant Administrator to ${currentName}?`
-								: `Revoke Administrator from ${currentName}?`
+								? `Every member of ${currentName} gets every permission and access to Settings, from their next request.`
+								: `Members of ${currentName} lose administrator access from their next request, unless another of their groups grants it.`
 						}}
-					</div>
-				</q-card-section>
-				<q-card-section>
-					{{
-						grantsAdmin
-							? `Every member of ${currentName} gets every permission and access to Settings, from their next request.`
-							: `Members of ${currentName} lose administrator access from their next request, unless another of their groups grants it.`
-					}}
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						:class="grantsAdmin ? 'tw:bg-action' : 'tower-btn-destructive'"
-						:label="grantsAdmin ? 'Grant and save' : 'Revoke and save'"
-						flat
-						@click="saveGroup(true)"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" />
+						<q-btn
+							v-close-popup
+							:class="grantsAdmin ? 'tw:bg-action' : 'tower-btn-destructive'"
+							:label="grantsAdmin ? 'Grant and save' : 'Revoke and save'"
+							flat
+							@click="saveGroup(true)"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
 
-		<q-dialog v-model="deleteDialog">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Delete {{ currentGroup?.name }}?</div>
-				</q-card-section>
-				<q-card-section>
-					Its members lose the permissions it grants. The users themselves are
-					not deleted.
-				</q-card-section>
-				<q-card-section v-if="mappingWarning" class="tw:pt-0">
-					<div class="tower-inline-warning" role="note">
-						<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
-						<span>{{ mappingWarning }}</span>
-					</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						class="tower-btn-destructive"
-						flat
-						label="Delete group"
-						@click="deleteGroup"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-
-		<!-- Groups -->
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			v-model:search="search"
-			:count-text="countText"
-			:error="loadError"
-			:loading="loading"
-			:shown="filteredGroups.length"
-			:total="allGroups.length"
-			add-label="Add group"
-			empty-icon="sym_o_group_off"
-			empty-text="Add a group to give its members permissions."
-			empty-title="No groups available."
-			search-label="Find group"
-			title="Groups"
-			@add="requestSelect('new')"
-			@retry="getAllGroups"
-		>
-			<settings-entity-item
-				v-for="group of filteredGroups"
-				:key="group._id ?? group.name"
-				:active="group._id === selectedId"
-				:meta="groupMeta(group)"
-				:name="group.name"
-				icon="sym_o_group"
-				@select="requestSelect(group._id ?? '')"
-			/>
-		</settings-entity-list>
-
+			<q-dialog v-model="deleteDialog">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">Delete {{ currentGroup?.name }}?</div>
+					</q-card-section>
+					<q-card-section>
+						Its members lose the permissions it grants. The users themselves are
+						not deleted.
+					</q-card-section>
+					<q-card-section v-if="mappingWarning" class="tw:pt-0">
+						<div class="tower-inline-warning" role="note">
+							<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
+							<span>{{ mappingWarning }}</span>
+						</div>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" />
+						<q-btn
+							v-close-popup
+							class="tower-btn-destructive"
+							flat
+							label="Delete group"
+							@click="deleteGroup"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
+		<template #list>
+			<!-- Groups -->
+			<settings-entity-list
+				v-model:search="search"
+				:count-text="countText"
+				:error="loadError"
+				:loading="loading"
+				:shown="filteredGroups.length"
+				:total="allGroups.length"
+				add-label="Add group"
+				empty-icon="sym_o_group_off"
+				empty-text="Add a group to give its members permissions."
+				empty-title="No groups available."
+				search-label="Find group"
+				title="Groups"
+				@add="requestSelect('new')"
+				@retry="getAllGroups"
+			>
+				<settings-entity-item
+					v-for="group of filteredGroups"
+					:key="group._id ?? group.name"
+					:active="group._id === selectedId"
+					:meta="groupMeta(group)"
+					:name="group.name"
+					icon="sym_o_group"
+					@select="requestSelect(group._id ?? '')"
+				/>
+			</settings-entity-list>
+		</template>
 		<!-- The chosen group -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="Group details"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All groups"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!selectedId"
-				icon="sym_o_group"
-				title="Select a group to view and manage its permissions."
-			/>
-			<template v-else>
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon aria-hidden="true" name="sym_o_group" size="1.5rem" />
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<h2 :title="currentGroup?.name" class="tower-entity-header__name">
-							{{ isNew ? 'New group' : currentGroup?.name }}
-						</h2>
-						<div class="tower-entity-header__meta">{{ grantedText }}</div>
-					</div>
-					<q-btn
-						v-if="!isNew"
-						:aria-label="`More actions for ${currentGroup?.name}`"
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_more_horiz"
-						padding="xs"
-					>
-						<q-menu anchor="bottom right" self="top right">
-							<q-list dense role="menu">
-								<q-item
-									v-close-popup
-									class="tower-menu-destructive"
-									role="menuitem"
-									clickable
-									@click="deleteDialog = true"
-								>
-									<q-item-section avatar>
-										<q-icon name="sym_o_delete" size="1.125rem" />
-									</q-item-section>
-									<q-item-section>Delete group</q-item-section>
-								</q-item>
-							</q-list>
-						</q-menu>
-					</q-btn>
-				</header>
-
-				<div class="tower-detail__sections">
-					<settings-section
-						v-if="isNew"
-						description="Name the group, then choose its permissions."
-						icon="sym_o_group_add"
-						title="New group"
-					>
-						<q-input
-							aria-required="true"
-							v-model="newName"
-							:rules="[() => !nameError || nameError]"
-							autofocus
-							class="tw:max-w-md"
-							dense
-							label="Group name"
-							outlined
-						/>
-					</settings-section>
-
-					<settings-section
-						description="Manage permissions assigned to this group."
-						icon="sym_o_shield"
-						title="Permissions"
-					>
-						<permission-editor
-							v-model="currentRoles"
-							:catalog="catalog"
-							:disable="saving"
-							:saved="savedRoles"
-						/>
-					</settings-section>
-
-					<group-mappings :group="currentGroup" :registry="registry" />
+		<empty-state
+			v-if="!selectedId"
+			icon="sym_o_group"
+			title="Select a group to view and manage its permissions."
+		/>
+		<template v-else>
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon aria-hidden="true" name="sym_o_group" size="1.5rem" />
+				</span>
+				<div class="tower-flow-text">
+					<h2 :title="currentGroup?.name" class="tower-entity-header__name">
+						{{ isNew ? 'New group' : currentGroup?.name }}
+					</h2>
+					<div class="tower-entity-header__meta">{{ grantedText }}</div>
 				</div>
-			</template>
-			<save-panel
-				v-if="selectedId"
-				:blocked-text="nameError"
-				:change-count="isNew ? 0 : changeCount"
-				:loading="saving"
-				:save-enabled="isDifferent"
-				class="tower-detail__save"
-				discardable
-				@discard="discardChanges"
-				@save-clicked="saveGroup(false)"
-			/>
-		</section>
-	</div>
+				<q-btn
+					v-if="!isNew"
+					:aria-label="`More actions for ${currentGroup?.name}`"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_more_horiz"
+					padding="xs"
+				>
+					<q-menu anchor="bottom right" self="top right">
+						<q-list dense role="menu">
+							<q-item
+								v-close-popup
+								class="tower-menu-destructive"
+								role="menuitem"
+								clickable
+								@click="deleteDialog = true"
+							>
+								<q-item-section avatar>
+									<q-icon name="sym_o_delete" size="1.125rem" />
+								</q-item-section>
+								<q-item-section>Delete group</q-item-section>
+							</q-item>
+						</q-list>
+					</q-menu>
+				</q-btn>
+			</header>
+
+			<div class="tower-detail__sections">
+				<settings-section
+					v-if="isNew"
+					description="Name the group, then choose its permissions."
+					icon="sym_o_group_add"
+					title="New group"
+				>
+					<q-input
+						aria-required="true"
+						v-model="newName"
+						:rules="[() => !nameError || nameError]"
+						autofocus
+						class="tw:max-w-md"
+						dense
+						label="Group name"
+						outlined
+					/>
+				</settings-section>
+
+				<settings-section
+					description="Manage permissions assigned to this group."
+					icon="sym_o_shield"
+					title="Permissions"
+				>
+					<permission-editor
+						v-model="currentRoles"
+						:catalog="catalog"
+						:disable="saving"
+						:saved="savedRoles"
+					/>
+				</settings-section>
+
+				<group-mappings :group="currentGroup" :registry="registry" />
+			</div>
+		</template>
+		<save-panel
+			v-if="selectedId"
+			:blocked-text="nameError"
+			:change-count="isNew ? 0 : changeCount"
+			:loading="saving"
+			:save-enabled="isDifferent"
+			class="tower-detail__save"
+			discardable
+			@discard="discardChanges"
+			@save-clicked="saveGroup(false)"
+		/>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -239,8 +237,9 @@ import PermissionEditor from 'components/settings/permissionEditor.vue';
 import GroupMappings from 'components/settings/groupMappings.vue';
 import { useMappings } from 'components/settings/useMappings';
 import { useQuasar } from 'quasar';
-import { useRoute } from 'vue-router';
-import { navigationStore } from 'stores/navigation';
+import { useRoute, useRouter } from 'vue-router';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 
 //====================================================
 // Const
@@ -248,6 +247,7 @@ import { navigationStore } from 'stores/navigation';
 const $q = useQuasar();
 const navigationSt = navigationStore();
 const route = useRoute();
+const router = useRouter();
 const registry = useMappings();
 
 //====================================================
@@ -268,8 +268,15 @@ const loadError = ref(false);
 const saving = ref(false);
 const search = ref('');
 
-const narrow = computed(() => $q.screen.width < 1100);
 const detailOpen = ref(false);
+// Loaded once, so that a group of the address can be found
+const loaded = ref(false);
+
+// Links of 4.0 and of the mappings of a provider: ?group=, now ?item=
+if (typeof route.query.group === 'string' && !route.query.item) {
+	const { group, ...query } = route.query;
+	void router.replace({ query: { ...query, item: group } });
+}
 
 const switchDialog = ref(false);
 const pendingId: Ref<string | null> = ref(null);
@@ -282,12 +289,18 @@ const deleteDialog = ref(false);
 onMounted(async () => {
 	void registry.load();
 	await getAllGroups();
-	// Opened from the mappings of a provider
-	const id = route.query.group;
-	if (typeof id === 'string' && allGroups.value.some((el) => el._id === id)) {
-		select(id);
-	}
 });
+
+const canShow = (id: string) =>
+	id === 'new' || allGroups.value.some((el) => el._id === id);
+
+// The question of Tower can save the changes too; a change of administrator
+// access is still confirmed first
+const editor: UnsavedEditor = {
+	label: () => currentName.value,
+	canSave: () => !nameError.value,
+	save: () => saveGroup(false),
+};
 
 //====================================================
 // Computed
@@ -420,6 +433,7 @@ const getAllGroups = async () => {
 		if (response.status === 200) {
 			allRoles.value = response.data;
 		}
+		loaded.value = true;
 	} catch (e) {
 		loadError.value = true;
 	}

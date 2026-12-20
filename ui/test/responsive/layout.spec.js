@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { loginAsAdmin } from '../e2e/helpers.js';
 import { knownLayout } from './known.js';
@@ -78,12 +79,25 @@ for (const target of [...PAGES, ...LISTS]) {
 		for (const [width, height] of SIZES[project.name]) {
 			await page.setViewportSize({ width, height });
 			await settled(page);
+			const defects = await measureScrolled(page);
+			// Every defect, not only new ones: LAYOUT_REPORT=<file>
+			if (process.env.LAYOUT_REPORT) {
+				const line = { project: project.name, page: target.name };
+				line.size = `${width}x${height}`;
+				for (const el of defects) {
+					const entry = { ...line, kind: el.kind, what: el.what };
+					appendFileSync(
+						process.env.LAYOUT_REPORT,
+						`${JSON.stringify(entry)}\n`,
+					);
+				}
+			}
 			problems.push(
 				...knownLayout(
 					project.name,
 					target.name,
 					`${width}x${height}`,
-					await measureScrolled(page),
+					defects,
 				),
 			);
 		}

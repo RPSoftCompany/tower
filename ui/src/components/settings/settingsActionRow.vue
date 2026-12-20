@@ -26,7 +26,7 @@
 			class="tower-action-row__icon"
 			size="1.125rem"
 		/>
-		<div class="tw:flex-1 tw:min-w-0">
+		<div class="tower-flow-text">
 			<div class="tower-action-row__title">{{ title }}</div>
 			<div class="tower-action-row__description">
 				<slot name="description">{{ description }}</slot>

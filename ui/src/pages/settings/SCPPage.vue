@@ -17,543 +17,532 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="problems.length === 0"
-			:current="titleOf(draft)"
-			:next="pendingTitle"
-			@discard="confirmSwitch"
-			@save="saveAndSwitch"
-		/>
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="changeCount > 0"
+		:discard="discard"
+		:editor="editor"
+		:has="canShow"
+		:ready="loaded"
+		:selected="selectedId"
+		back-label="All connections"
+		detail-label="Server connection"
+		missing-text="This connection does not exist, or cannot be shown."
+		@select="requestSelect"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="problems.length === 0"
+				:current="titleOf(draft)"
+				:next="pendingTitle"
+				@discard="confirmSwitch"
+				@save="saveAndSwitch"
+			/>
 
-		<!-- Consequential operations are confirmed -->
-		<q-dialog v-model="confirm.open">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">{{ confirm.title }}</div>
-				</q-card-section>
-				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
-					<div v-for="line of confirm.lines" :key="line">{{ line }}</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" no-caps />
-					<q-btn
-						v-close-popup
-						:label="confirm.action"
-						class="tower-btn-destructive"
-						flat
-						no-caps
-						@click="confirm.run"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			v-model:search="search"
-			:count-text="countText"
-			:error="loadError"
-			:loading="loading && connections.length === 0"
-			:shown="shownConnections.length"
-			:total="connections.length"
-			add-label="Add connection"
-			empty-icon="sym_o_dns"
-			empty-text="Add a connection to upload configurations to a server."
-			empty-title="No server connections configured."
-			search-label="Find server"
-			title="Connections"
-			@add="requestSelect('new')"
-			@retry="load"
-		>
-			<settings-entity-item
-				v-if="selectedId === 'new'"
-				:active="true"
-				:meta="metaOf(draft, 0)"
-				:name="draft?.host || 'New connection'"
-				icon="sym_o_dns"
+			<!-- Consequential operations are confirmed -->
+			<q-dialog v-model="confirm.open">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">{{ confirm.title }}</div>
+					</q-card-section>
+					<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+						<div v-for="line of confirm.lines" :key="line">{{ line }}</div>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" no-caps />
+						<q-btn
+							v-close-popup
+							:label="confirm.action"
+							class="tower-btn-destructive"
+							flat
+							no-caps
+							@click="confirm.run"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
+		<template #list>
+			<settings-entity-list
+				v-model:search="search"
+				:count-text="countText"
+				:error="loadError"
+				:loading="loading && connections.length === 0"
+				:shown="shownConnections.length"
+				:total="connections.length"
+				add-label="Add connection"
+				empty-icon="sym_o_dns"
+				empty-text="Add a connection to upload configurations to a server."
+				empty-title="No server connections configured."
+				search-label="Find server"
+				title="Connections"
+				@add="requestSelect('new')"
+				@retry="load"
 			>
-				<span class="tower-pending tw:mt-0">New</span>
-			</settings-entity-item>
-			<settings-entity-item
-				v-for="connection of shownConnections"
-				:key="connection._id ?? ''"
-				:active="connection._id === selectedId"
-				:meta="metaOf(connection, connection.items.length)"
-				:name="connection.host"
-				icon="sym_o_dns"
-				@select="requestSelect(connection._id ?? '')"
-			>
-				<span
-					v-if="connection._id === selectedId && changeCount > 0"
-					class="tower-pending tw:mt-0"
-					>Modified</span
+				<settings-entity-item
+					v-if="selectedId === 'new'"
+					:active="true"
+					:meta="metaOf(draft, 0)"
+					:name="draft?.host || 'New connection'"
+					icon="sym_o_dns"
 				>
-			</settings-entity-item>
-		</settings-entity-list>
-
+					<span class="tower-pending tw:mt-0">New</span>
+				</settings-entity-item>
+				<settings-entity-item
+					v-for="connection of shownConnections"
+					:key="connection._id ?? ''"
+					:active="connection._id === selectedId"
+					:meta="metaOf(connection, connection.items.length)"
+					:name="connection.host"
+					icon="sym_o_dns"
+					@select="requestSelect(connection._id ?? '')"
+				>
+				</settings-entity-item>
+			</settings-entity-list>
+		</template>
 		<!-- The chosen server -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="Server connection"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All connections"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!draft || !saved"
-				icon="sym_o_dns"
-				title="Select a server connection to view and manage its settings and uploads."
-			/>
-			<div v-else ref="formArea" class="tower-scp">
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon aria-hidden="true" name="sym_o_dns" size="1.5rem" />
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<div
-							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+		<empty-state
+			v-if="!draft || !saved"
+			icon="sym_o_dns"
+			title="Select a server connection to view and manage its settings and uploads."
+		/>
+		<div v-else ref="formArea" class="tower-scp">
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon aria-hidden="true" name="sym_o_dns" size="1.5rem" />
+				</span>
+				<div class="tower-flow-text">
+					<div
+						class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+					>
+						<h2 :title="draft.host" class="tower-entity-header__name">
+							{{ titleOf(draft) }}
+						</h2>
+						<span v-if="isNew" class="tower-pending tw:mt-0"
+							>New connection, not saved yet</span
 						>
-							<h2 :title="draft.host" class="tower-entity-header__name">
-								{{ titleOf(draft) }}
-							</h2>
-							<span v-if="isNew" class="tower-pending tw:mt-0"
-								>New connection, not saved yet</span
-							>
-						</div>
-						<div class="tower-entity-header__meta">
-							Server connection · {{ uploadsText(activeUploads.length) }}
-						</div>
 					</div>
+					<div class="tower-entity-header__meta">
+						Server connection · {{ uploadsText(activeUploads.length) }}
+					</div>
+				</div>
+				<q-btn
+					:aria-label="
+						isNew ? 'Remove the new connection' : `Delete ${draft.host}`
+					"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_delete"
+					padding="sm"
+					@click="askDelete"
+				/>
+			</header>
+
+			<validation-summary
+				v-if="showSummary"
+				:problems="problems"
+				:scope="formArea"
+				@reveal="revealProblems"
+			/>
+
+			<settings-section
+				description="Configure the address and sign-in details for the server."
+				title="Server details"
+			>
+				<div class="tower-connection-fields">
+					<q-input
+						aria-required="true"
+						ref="hostInput"
+						v-model="draft.host"
+						:error="!!errorOf('host')"
+						:error-message="errorOf('host')"
+						class="tower-mono-input"
+						hide-bottom-space
+						label="Host"
+						outlined
+						@blur="touch('host')"
+					/>
+					<div class="tower-scp__account">
+						<q-input
+							aria-required="true"
+							v-model="draft.username"
+							:error="!!errorOf('username')"
+							:error-message="errorOf('username')"
+							class="tower-mono-input tw:flex-1 tw:min-w-0"
+							hide-bottom-space
+							label="Username"
+							outlined
+							@blur="touch('username')"
+						/>
+						<q-input
+							aria-required="true"
+							v-model.number="draft.port"
+							:error="!!errorOf('port')"
+							:error-message="errorOf('port')"
+							class="tower-scp__port tower-mono-input"
+							hide-bottom-space
+							inputmode="numeric"
+							label="Port"
+							outlined
+							type="number"
+							@blur="touch('port')"
+						/>
+					</div>
+				</div>
+			</settings-section>
+
+			<settings-section
+				description="Configure how Tower authenticates with the server."
+				title="Authentication"
+			>
+				<div
+					aria-label="Authentication method"
+					class="tower-scp__methods"
+					role="radiogroup"
+				>
+					<q-radio v-model="draft.authType" label="SSH key" val="key" />
+					<q-radio v-model="draft.authType" label="Password" val="userpass" />
+				</div>
+				<credential-field
+					aria-required="true"
+					v-if="draft.authType === 'key'"
+					v-model="draft.key"
+					:error="errorOf('key')"
+					:configured="!!saved.keyConfigured"
+					:unreadable="saved.keyState === 'unreadable'"
+					hidden-text="Private key contents are hidden."
+					label="SSH key"
+					multiline
+					noun="key"
+					@blur="touch('key')"
+				/>
+				<credential-field
+					aria-required="true"
+					v-else
+					v-model="draft.password"
+					:error="errorOf('password')"
+					:configured="!!saved.passwordConfigured"
+					:unreadable="saved.passwordState === 'unreadable'"
+					hidden-text="The password is hidden."
+					label="Password"
+					noun="password"
+					@blur="touch('password')"
+				/>
+				<div
+					v-if="otherCredentialKept"
+					class="tower-settings-note tw:mt-0 tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+				>
+					<span v-if="otherCredentialRemoved"
+						>The saved {{ otherCredentialName }} is removed when you save.</span
+					>
+					<span v-else
+						>The saved {{ otherCredentialName }} is kept, but not used.</span
+					>
 					<q-btn
-						:aria-label="
-							isNew ? 'Remove the new connection' : `Delete ${draft.host}`
+						:label="
+							otherCredentialRemoved
+								? `Keep the ${otherCredentialName}`
+								: `Remove the ${otherCredentialName}`
 						"
 						class="tower-btn-secondary"
 						flat
-						icon="sym_o_delete"
-						padding="sm"
-						@click="askDelete"
+						no-caps
+						padding="xs sm"
+						@click="toggleOtherCredential"
 					/>
-				</header>
+				</div>
 
-				<validation-summary
-					v-if="showSummary"
-					:problems="problems"
-					:scope="formArea"
-					@reveal="revealProblems"
-				/>
-
-				<settings-section
-					description="Configure the address and sign-in details for the server."
-					title="Server details"
-				>
-					<div class="tower-connection-fields">
-						<q-input
-							aria-required="true"
-							ref="hostInput"
-							v-model="draft.host"
-							:error="!!errorOf('host')"
-							:error-message="errorOf('host')"
-							class="tower-mono-input"
-							hide-bottom-space
-							label="Host"
-							outlined
-							@blur="touch('host')"
-						/>
-						<div class="tower-scp__account">
-							<q-input
-								aria-required="true"
-								v-model="draft.username"
-								:error="!!errorOf('username')"
-								:error-message="errorOf('username')"
-								class="tower-mono-input tw:flex-1 tw:min-w-0"
-								hide-bottom-space
-								label="Username"
-								outlined
-								@blur="touch('username')"
-							/>
-							<q-input
-								aria-required="true"
-								v-model.number="draft.port"
-								:error="!!errorOf('port')"
-								:error-message="errorOf('port')"
-								class="tower-scp__port tower-mono-input"
-								hide-bottom-space
-								inputmode="numeric"
-								label="Port"
-								outlined
-								type="number"
-								@blur="touch('port')"
-							/>
-						</div>
+				<!-- Who the server is, not how Tower signs in -->
+				<div class="tower-scp__subsection">
+					<div class="tower-scp__subtitle">Server identity</div>
+					<div class="tower-connection__description">
+						Verify the identity of the remote SSH server.
 					</div>
-				</settings-section>
-
-				<settings-section
-					description="Configure how Tower authenticates with the server."
-					title="Authentication"
-				>
-					<div
-						aria-label="Authentication method"
-						class="tower-scp__methods"
-						role="radiogroup"
-					>
-						<q-radio v-model="draft.authType" label="SSH key" val="key" />
-						<q-radio v-model="draft.authType" label="Password" val="userpass" />
-					</div>
-					<credential-field
-						aria-required="true"
-						v-if="draft.authType === 'key'"
-						v-model="draft.key"
-						:error="errorOf('key')"
-						:configured="!!saved.keyConfigured"
-						:unreadable="saved.keyState === 'unreadable'"
-						hidden-text="Private key contents are hidden."
-						label="SSH key"
-						multiline
-						noun="key"
-						@blur="touch('key')"
-					/>
-					<credential-field
-						aria-required="true"
-						v-else
-						v-model="draft.password"
-						:error="errorOf('password')"
-						:configured="!!saved.passwordConfigured"
-						:unreadable="saved.passwordState === 'unreadable'"
-						hidden-text="The password is hidden."
-						label="Password"
-						noun="password"
-						@blur="touch('password')"
-					/>
-					<div
-						v-if="otherCredentialKept"
-						class="tower-settings-note tw:mt-0 tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
-					>
-						<span v-if="otherCredentialRemoved"
-							>The saved {{ otherCredentialName }} is removed when you
-							save.</span
-						>
-						<span v-else
-							>The saved {{ otherCredentialName }} is kept, but not used.</span
-						>
+					<div class="tower-scp__identity">
+						<field-help class="tw:flex-1 tw:min-w-0">
+							<template #default="{ describedBy }">
+								<q-input
+									:aria-describedby="describedBy"
+									v-model="draft.hostKey"
+									class="tower-mono-input"
+									hide-bottom-space
+									label="Server key fingerprint (optional)"
+									outlined
+									spellcheck="false"
+								/>
+							</template>
+							<template #help
+								>Example:
+								<code
+									>SHA256:K7eRz9mP4vN8dTqYw2cZ6xQ2aLb0Fh3Js5Uv1Ww9Xy</code
+								></template
+							>
+						</field-help>
 						<q-btn
-							:label="
-								otherCredentialRemoved
-									? `Keep the ${otherCredentialName}`
-									: `Remove the ${otherCredentialName}`
-							"
-							class="tower-btn-secondary"
+							v-if="saved.hostKey && draft.hostKey"
+							class="tower-btn-destructive"
 							flat
+							label="Reset fingerprint"
 							no-caps
-							padding="xs sm"
-							@click="toggleOtherCredential"
+							@click="askReset"
 						/>
 					</div>
+					<div class="tower-scp__identity-note">
+						<q-icon name="sym_o_info" size="1rem" />
+						<span>{{ identityText }}</span>
+					</div>
+					<span v-if="identityPending" class="tower-pending tw:mt-0">{{
+						identityPending
+					}}</span>
+				</div>
 
-					<!-- Who the server is, not how Tower signs in -->
-					<div class="tower-scp__subsection">
-						<div class="tower-scp__subtitle">Server identity</div>
-						<div class="tower-connection__description">
-							Verify the identity of the remote SSH server.
+				<connection-test
+					:key="selectedId ?? ''"
+					:blocked-text="
+						testBlocked
+							? 'Complete the server and authentication fields to test the connection.'
+							: undefined
+					"
+					:payload="testPayload"
+					:relevant="[
+						draft.host,
+						draft.port,
+						draft.username,
+						draft.authType,
+						draft.authType === 'key' ? draft.key : draft.password,
+						draft.hostKey,
+					]"
+					:success-note="'No files were uploaded. Destination paths and upload permissions were not tested.'"
+					:success-text="testSuccessText"
+					description="Connects to the server over SFTP and signs in, checking the server key if a fingerprint is saved. Nothing is uploaded."
+					type="SCP"
+				/>
+			</settings-section>
+
+			<settings-section title="Uploads">
+				<template #actions>
+					<q-btn
+						class="tw:bg-action"
+						flat
+						icon="sym_o_add"
+						label="Add upload"
+						no-caps
+						@click="addUpload"
+					/>
+				</template>
+				<div class="tower-scp__uploads-intro">
+					<div class="tower-token-assignments__count">
+						{{ uploadsText(activeUploads.length) }}
+					</div>
+					<div class="tower-connection__description">
+						When a configuration with exactly these base values is saved, Tower
+						renders the template for it and uploads the result to the
+						destination path.
+					</div>
+				</div>
+
+				<div v-if="uploads.length === 0" class="tower-token-assignments__empty">
+					<div class="tw:font-medium">No upload definitions configured.</div>
+					<div class="tower-token-assignments__count">
+						Add an upload to associate a configuration with a remote
+						destination.
+					</div>
+				</div>
+				<ul v-else aria-label="Uploads" class="tower-upload-list">
+					<li
+						v-for="upload of uploads"
+						:key="upload.key"
+						:class="{
+							'tower-upload--removed': upload.removed,
+							'tower-upload--open': expanded.has(upload.key),
+						}"
+						:data-upload="upload.key"
+						class="tower-upload"
+					>
+						<div class="tower-upload__row">
+							<q-btn
+								:aria-controls="`tower-upload-${upload.key}`"
+								:aria-expanded="expanded.has(upload.key) ? 'true' : 'false'"
+								:aria-label="`${expanded.has(upload.key) ? 'Collapse' : 'Expand'} upload ${uploadName(upload)}`"
+								:disable="upload.removed"
+								:icon="
+									expanded.has(upload.key)
+										? 'sym_o_expand_more'
+										: 'sym_o_chevron_right'
+								"
+								flat
+								padding="xs"
+								@click="toggle(upload.key)"
+							/>
+							<q-icon
+								class="tower-upload__icon"
+								name="sym_o_draft"
+								size="1.125rem"
+							/>
+							<div class="tw:flex-1 tw:min-w-0">
+								<div
+									:class="{ 'tower-upload__path--empty': !upload.item.path }"
+									class="tower-upload__path"
+								>
+									{{ upload.item.path || 'No destination path yet' }}
+								</div>
+								<div class="tower-upload__scope">
+									{{ scopeText(upload.item) }}
+								</div>
+							</div>
+							<span
+								v-if="uploadShowsErrors(upload)"
+								class="tower-upload__error"
+							>
+								<q-icon name="sym_o_error" size="1rem" />
+								Incomplete
+							</span>
+							<span
+								v-if="stateOf(upload) !== 'saved'"
+								class="tower-pending tw:mt-0"
+								>{{ UPLOAD_STATE[stateOf(upload)] }}</span
+							>
+							<q-btn
+								v-if="upload.removed"
+								:aria-label="`Keep the upload to ${uploadName(upload)}`"
+								class="tower-btn-secondary"
+								flat
+								label="Keep"
+								no-caps
+								padding="xs sm"
+								@click="upload.removed = false"
+							/>
+							<q-btn
+								v-else
+								:aria-label="`Remove upload to ${uploadName(upload)}`"
+								class="tower-token-table__action"
+								flat
+								icon="sym_o_delete"
+								padding="xs"
+								@click="removeUpload(upload)"
+							/>
 						</div>
-						<div class="tower-scp__identity">
-							<field-help class="tw:flex-1 tw:min-w-0">
+
+						<div
+							v-if="expanded.has(upload.key) && !upload.removed"
+							:id="`tower-upload-${upload.key}`"
+							class="tower-upload__editor"
+						>
+							<div>
+								<div class="tower-scp__subtitle">Configuration scope</div>
+								<div class="tower-connection__description">
+									For each base, choose a value, Any value (every value, also
+									none) or Empty value only (configurations without a value).
+								</div>
+							</div>
+							<div class="tower-upload__scope-fields">
+								<q-select
+									v-for="base of basesSt.getBases"
+									:key="base._id ?? base.name"
+									:label="base.name"
+									:model-value="
+										conditionOption(
+											scopeOptions(base.name),
+											conditionOf(upload.item, base.name),
+										)
+									"
+									:options="scopeOptions(base.name)"
+									hide-bottom-space
+									option-label="label"
+									outlined
+									@update:model-value="
+										setCondition(
+											upload.item,
+											base.name,
+											($event as ConditionOption).condition,
+										)
+									"
+								>
+									<template #prepend>
+										<q-icon
+											:name="base.icon || 'sym_o_domain'"
+											class="tower-token-table__icon"
+											size="1rem"
+										/>
+									</template>
+								</q-select>
+							</div>
+							<field-help>
 								<template #default="{ describedBy }">
 									<q-input
 										:aria-describedby="describedBy"
-										v-model="draft.hostKey"
+										aria-required="true"
+										v-model="upload.item.path"
+										:data-path="upload.key"
+										:error="!!errorOf(`${upload.key}:path`)"
+										:error-message="errorOf(`${upload.key}:path`)"
 										class="tower-mono-input"
 										hide-bottom-space
-										label="Server key fingerprint (optional)"
+										label="Destination path"
 										outlined
 										spellcheck="false"
+										@blur="touch(`${upload.key}:path`)"
 									/>
 								</template>
 								<template #help
-									>Example:
-									<code
-										>SHA256:K7eRz9mP4vN8dTqYw2cZ6xQ2aLb0Fh3Js5Uv1Ww9Xy</code
-									></template
+									>The file on the server. It is replaced on every upload.
+									Example: <code>/etc/app/config.json</code></template
 								>
 							</field-help>
-							<q-btn
-								v-if="saved.hostKey && draft.hostKey"
-								class="tower-btn-destructive"
-								flat
-								label="Reset fingerprint"
-								no-caps
-								@click="askReset"
-							/>
-						</div>
-						<div class="tower-scp__identity-note">
-							<q-icon name="sym_o_info" size="1rem" />
-							<span>{{ identityText }}</span>
-						</div>
-						<span v-if="identityPending" class="tower-pending tw:mt-0">{{
-							identityPending
-						}}</span>
-					</div>
-
-					<connection-test
-						:key="selectedId ?? ''"
-						:blocked-text="
-							testBlocked
-								? 'Complete the server and authentication fields to test the connection.'
-								: undefined
-						"
-						:payload="testPayload"
-						:relevant="[
-							draft.host,
-							draft.port,
-							draft.username,
-							draft.authType,
-							draft.authType === 'key' ? draft.key : draft.password,
-							draft.hostKey,
-						]"
-						:success-note="'No files were uploaded. Destination paths and upload permissions were not tested.'"
-						:success-text="testSuccessText"
-						description="Connects to the server over SFTP and signs in, checking the server key if a fingerprint is saved. Nothing is uploaded."
-						type="SCP"
-					/>
-				</settings-section>
-
-				<settings-section title="Uploads">
-					<template #actions>
-						<q-btn
-							class="tw:bg-action"
-							flat
-							icon="sym_o_add"
-							label="Add upload"
-							no-caps
-							@click="addUpload"
-						/>
-					</template>
-					<div class="tower-scp__uploads-intro">
-						<div class="tower-token-assignments__count">
-							{{ uploadsText(activeUploads.length) }}
-						</div>
-						<div class="tower-connection__description">
-							When a configuration with exactly these base values is saved,
-							Tower renders the template for it and uploads the result to the
-							destination path.
-						</div>
-					</div>
-
-					<div
-						v-if="uploads.length === 0"
-						class="tower-token-assignments__empty"
-					>
-						<div class="tw:font-medium">No upload definitions configured.</div>
-						<div class="tower-token-assignments__count">
-							Add an upload to associate a configuration with a remote
-							destination.
-						</div>
-					</div>
-					<ul v-else aria-label="Uploads" class="tower-upload-list">
-						<li
-							v-for="upload of uploads"
-							:key="upload.key"
-							:class="{
-								'tower-upload--removed': upload.removed,
-								'tower-upload--open': expanded.has(upload.key),
-							}"
-							:data-upload="upload.key"
-							class="tower-upload"
-						>
-							<div class="tower-upload__row">
-								<q-btn
-									:aria-controls="`tower-upload-${upload.key}`"
-									:aria-expanded="expanded.has(upload.key) ? 'true' : 'false'"
-									:aria-label="`${expanded.has(upload.key) ? 'Collapse' : 'Expand'} upload ${uploadName(upload)}`"
-									:disable="upload.removed"
-									:icon="
-										expanded.has(upload.key)
-											? 'sym_o_expand_more'
-											: 'sym_o_chevron_right'
-									"
-									flat
-									padding="xs"
-									@click="toggle(upload.key)"
-								/>
-								<q-icon
-									class="tower-upload__icon"
-									name="sym_o_draft"
-									size="1.125rem"
-								/>
-								<div class="tw:flex-1 tw:min-w-0">
-									<div
-										:class="{ 'tower-upload__path--empty': !upload.item.path }"
-										class="tower-upload__path"
-									>
-										{{ upload.item.path || 'No destination path yet' }}
-									</div>
-									<div class="tower-upload__scope">
-										{{ scopeText(upload.item) }}
-									</div>
-								</div>
-								<span
-									v-if="uploadShowsErrors(upload)"
-									class="tower-upload__error"
-								>
-									<q-icon name="sym_o_error" size="1rem" />
-									Incomplete
-								</span>
-								<span
-									v-if="stateOf(upload) !== 'saved'"
-									class="tower-pending tw:mt-0"
-									>{{ UPLOAD_STATE[stateOf(upload)] }}</span
-								>
-								<q-btn
-									v-if="upload.removed"
-									:aria-label="`Keep the upload to ${uploadName(upload)}`"
-									class="tower-btn-secondary"
-									flat
-									label="Keep"
-									no-caps
-									padding="xs sm"
-									@click="upload.removed = false"
-								/>
-								<q-btn
-									v-else
-									:aria-label="`Remove upload to ${uploadName(upload)}`"
-									class="tower-token-table__action"
-									flat
-									icon="sym_o_delete"
-									padding="xs"
-									@click="removeUpload(upload)"
-								/>
-							</div>
-
-							<div
-								v-if="expanded.has(upload.key) && !upload.removed"
-								:id="`tower-upload-${upload.key}`"
-								class="tower-upload__editor"
-							>
-								<div>
-									<div class="tower-scp__subtitle">Configuration scope</div>
-									<div class="tower-connection__description">
-										For each base, choose a value, Any value (every value, also
-										none) or Empty value only (configurations without a value).
-									</div>
-								</div>
-								<div class="tower-upload__scope-fields">
+							<field-help>
+								<template #default="{ describedBy }">
 									<q-select
-										v-for="base of basesSt.getBases"
-										:key="base._id ?? base.name"
-										:label="base.name"
-										:model-value="
-											conditionOption(
-												scopeOptions(base.name),
-												conditionOf(upload.item, base.name),
-											)
-										"
-										:options="scopeOptions(base.name)"
+										:aria-describedby="describedBy"
+										aria-required="true"
+										:error="!!errorOf(`${upload.key}:template`)"
+										:error-message="errorOf(`${upload.key}:template`)"
+										:model-value="upload.item.template?.id ?? null"
+										:options="templates"
+										class="tower-mono-input"
+										emit-value
 										hide-bottom-space
-										option-label="label"
+										label="Template"
+										map-options
+										option-label="url"
+										option-value="_id"
 										outlined
-										@update:model-value="
-											setCondition(
-												upload.item,
-												base.name,
-												($event as ConditionOption).condition,
-											)
-										"
+										@blur="touch(`${upload.key}:template`)"
+										@update:model-value="setTemplate(upload, $event)"
 									>
-										<template #prepend>
-											<q-icon
-												:name="base.icon || 'sym_o_domain'"
-												class="tower-token-table__icon"
-												size="1rem"
-											/>
-										</template>
 									</q-select>
-								</div>
-								<field-help>
-									<template #default="{ describedBy }">
-										<q-input
-											:aria-describedby="describedBy"
-											aria-required="true"
-											v-model="upload.item.path"
-											:data-path="upload.key"
-											:error="!!errorOf(`${upload.key}:path`)"
-											:error-message="errorOf(`${upload.key}:path`)"
-											class="tower-mono-input"
-											hide-bottom-space
-											label="Destination path"
-											outlined
-											spellcheck="false"
-											@blur="touch(`${upload.key}:path`)"
-										/>
-									</template>
-									<template #help
-										>The file on the server. It is replaced on every upload.
-										Example: <code>/etc/app/config.json</code></template
+								</template>
+								<template #help>
+									The response template of this endpoint is rendered for the
+									configuration and written to the file.
+									<router-link
+										:to="{ name: 'EndpointsAndTemplates' }"
+										class="tower-link"
+										>Edit templates</router-link
 									>
-								</field-help>
-								<field-help>
-									<template #default="{ describedBy }">
-										<q-select
-											:aria-describedby="describedBy"
-											aria-required="true"
-											:error="!!errorOf(`${upload.key}:template`)"
-											:error-message="errorOf(`${upload.key}:template`)"
-											:model-value="upload.item.template?.id ?? null"
-											:options="templates"
-											class="tower-mono-input"
-											emit-value
-											hide-bottom-space
-											label="Template"
-											map-options
-											option-label="url"
-											option-value="_id"
-											outlined
-											@blur="touch(`${upload.key}:template`)"
-											@update:model-value="setTemplate(upload, $event)"
-										>
-										</q-select>
-									</template>
-									<template #help>
-										The response template of this endpoint is rendered for the
-										configuration and written to the file.
-										<router-link
-											:to="{ name: 'EndpointsAndTemplates' }"
-											class="tower-link"
-											>Edit templates</router-link
-										>
-									</template>
-								</field-help>
-							</div>
-						</li>
-					</ul>
-				</settings-section>
+								</template>
+							</field-help>
+						</div>
+					</li>
+				</ul>
+			</settings-section>
 
-				<save-panel
-					v-if="changeCount > 0 || saving"
-					:blocked-text="saveBlockedText ?? ''"
-					:change-count="isNew ? 0 : changeCount"
-					:has-errors="problems.length > 0"
-					:incomplete="!showSummary"
-					:loading="saving"
-					:save-enabled="changeCount > 0"
-					class="tower-connection__save"
-					context="Server connection"
-					discardable
-					@discard="discard"
-					@save-clicked="save"
-				/>
-			</div>
-		</section>
-	</div>
+			<save-panel
+				v-if="changeCount > 0 || saving"
+				:blocked-text="saveBlockedText ?? ''"
+				:change-count="isNew ? 0 : changeCount"
+				:has-errors="problems.length > 0"
+				:incomplete="!showSummary"
+				:loading="saving"
+				:save-enabled="changeCount > 0"
+				class="tower-connection__save"
+				context="Server connection"
+				discardable
+				@discard="discard"
+				@save-clicked="save"
+			/>
+		</div>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -568,13 +557,14 @@ import { computed, nextTick, onMounted, reactive, Ref, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
 import { basesStore } from 'stores/bases';
-import { navigationStore } from 'stores/navigation';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { RestConfiguration } from 'pages/settings/types/restConfiguration';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
@@ -661,6 +651,8 @@ const showErrors = ref(false);
 let uploadKey = 0;
 
 const detailOpen = ref(false);
+// Loaded once, so that a connection of the address can be found
+const loaded = ref(false);
 const switchDialog = ref(false);
 const pendingId: Ref<string | null> = ref(null);
 const formArea: Ref<HTMLElement | null> = ref(null);
@@ -683,7 +675,6 @@ onMounted(async () => {
 //====================================================
 // Computed
 //====================================================
-const narrow = computed(() => $q.screen.width < 1100);
 
 const isNew = computed(() => selectedId.value === 'new');
 
@@ -1005,6 +996,7 @@ const load = async () => {
 		}
 		models.value = map;
 		templates.value = templateList.data;
+		loaded.value = true;
 	} catch (e) {
 		loadError.value = true;
 	}
@@ -1065,6 +1057,16 @@ const requestSelect = (id: string) => {
 		return;
 	}
 	select(id);
+};
+
+const canShow = (id: string) =>
+	id === 'new' || connections.value.some((el) => el._id === id);
+
+// The question of Tower can save the changes too
+const editor: UnsavedEditor = {
+	label: () => titleOf(draft.value),
+	canSave: () => problems.value.length === 0,
+	save: () => save(),
 };
 
 const confirmSwitch = () => {

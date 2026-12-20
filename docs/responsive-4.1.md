@@ -1,7 +1,7 @@
 # Tower 4.1 responsive layout: M5.1 investigation and proposal
 
-Status: **approved; phases 1 (tests and desktop references) and 2 (shell) of
-6 complete, phase 2 awaiting approval**. M6 stays paused. Branch `feat/performance-4.1-optimization`; investigated at `fda1907`
+Status: **approved; phases 1 (tests and desktop references), 2 (shell) and 3
+(shared pieces) of 6 complete, phase 3 awaiting approval**. M6 stays paused. Branch `feat/performance-4.1-optimization`; investigated at `fda1907`
 on 2026-12-20.
 
 Tower stays a desktop-first tool. This report covers what happens on tablets
@@ -512,6 +512,223 @@ and Chrome. Emulated, not on a phone.
 - A physical phone, a real keyboard and a screen reader (see below).
 - Browser zoom itself: 400% is simulated with the window size it gives
   (320×256 for 1280×1024).
+
+## Phase 3: shared list and details, rows, save bars and dialogs
+
+### What changed
+
+- **One list and details for every settings page.** Users, Groups, Custom
+  permissions, Authentication, Promotions, Hooks, Endpoints, SCP, Secrets
+  Manager, Key Vault and Kubernetes each had their own copy of the narrow
+  layout (a 1100 px window rule, a Back button, `v-show` on the list). They now
+  share `components/settings/settingsMasterDetail.vue`. The pages keep their
+  own data, forms, saving and checks; the component only decides what is
+  shown, the address, Back, focus and scrolling.
+  - It measures **its own width**, not the window's: under 56 rem (896 px)
+    the list and the details take turns. At 768 px and 1100 px nothing changes
+    on a desktop, because the rule gives the same result there.
+  - The panel not shown is `display: none`: it cannot get the focus and is not
+    read by assistive technology. It stays in the page, so its filter,
+    selection, scroll position and unsaved edits remain.
+  - **Back** is a button named after the list ("All users", "All
+    connections"), at the top of the details.
+- **The address of an entity**, `?item=<id>` (approved decision 2). The id is
+  the one the API already uses: a user or group id, a base or event name, a
+  connection id, `local` for the local sign-in. Never a value or a secret.
+  - In turns, opening an entity adds a step to the history: Back of the
+    browser returns to the list, Forward to the entity. Side by side, choosing
+    another entity replaces the address and adds nothing to Back.
+  - A link and a reload open the entity once the list has loaded.
+  - An unknown id (invalid, deleted, or not allowed for this account) shows a
+    message ("This user does not exist, or cannot be shown."), removes the id
+    from the address and shows the list. The API is unchanged: an entity the
+    account may not read is not in its list, so it is treated like a deleted
+    one, without saying which.
+  - When nothing was asked for, a page's own first choice (Endpoints opens the
+    first endpoint) leaves the address as it was, so existing addresses stay
+    as they are. Groups still accepts `?group=` from earlier links, and
+    replaces it with `?item=`.
+- **Unsaved changes** use the dialog of phase 2 (Keep editing, Discard
+  changes, Save changes) for every way out of an entity: the Back action, Back
+  of the browser, the drawer and the section selector. Keep editing returns to the entity with its changes,
+  and Escape counts as Keep editing. Save and Discard clear the changes, and
+  with them the browser's question on reload. Changing the window's size or
+  turning the phone changes nothing in the editor. The list marks the entity
+  with unsaved changes "Unsaved", in amber with the word, on every page; the
+  connection pages said "Modified" before.
+- **Focus and scrolling.** Opening an entity in turns moves the focus to its
+  details and the page to the top. Returning restores the list's scroll
+  position, the window's, and the focus on the entity left.
+- **Text beside controls** (entity headers, sections, action rows,
+  credentials, Test connection) keeps at least 12 rem. When its controls do
+  not fit beside it, they move below it, to the right. Before, the text took
+  what the controls left, down to one word per line, and Replace or Test
+  connection could overlap it. No text is cut or broken at arbitrary places:
+  names wrap only when a single word is wider than the panel.
+- **Panels adapt to their own width** (CSS container queries on the detail
+  panel). Under 30 rem: less padding; long entity names wrap instead of
+  ending in an ellipsis; the Kubernetes context is one column; the Hooks
+  header table gives each header its own block with Header, Value and
+  Sensitive labels. The few other fixes are in shared classes too: the
+  segmented filter (Custom permissions) wraps, the SCP upload fields fall to
+  one column, and group chips stay within their field.
+- **Save bars.** When the page scrolls as a whole (narrow or short windows),
+  the save bar stays at the bottom of the window (it used to be inside a
+  panel that scrolled on its own), above the home indicator's safe area. The
+  page ends below it, so it never covers the last field or message. Under
+  30 rem the count of changes has its own line, and Discard and Save share
+  the line below, each at least 44 px high.
+- **Dialogs** keep Quasar's 24 px margin, or the safe area when that is
+  larger (a notch in landscape). Their height already follows the visible
+  window, also with a keyboard (Quasar), and they scroll inside it. Focus
+  trapping, labels, confirmations and the administrator's reauthentication
+  are unchanged.
+- **Credentials** are unchanged in what they do: write-only, the saved value
+  is never sent to the browser, Replace opens an empty field, Cancel
+  replacement keeps the saved one.
+
+Nothing changed in the API, in authorization or in which actions are shown
+to whom.
+
+### Results
+
+**Fixed: the 7 behaviours left for phase 3**, removed from
+`known-defects.json` because they pass in Chrome and WebKit: the focus moves
+into the opened entity and back to the list; Back returns to the list and
+Forward to the entity; reloading keeps the opened entity; returning to the
+list mentions the changes; Keep editing shows them again; leaving a user
+offers to save. The 4 left are for phases 4 and 5.
+
+**Layout defects:** 160 → 137 entries in Chrome, 66 → 58 in WebKit. Of the
+fourteen settings pages to verify, only Vault has any left, at every phone
+size: its token table of five columns is clipped and widens the page. It is
+a data table, planned with the other tables for phase 5.
+
+| Kind | Chrome | WebKit |
+| --- | --- | --- |
+| Controls cut off (clipped) | 45 → 39 | 21 → 19 |
+| Crushed text | 41 → 31 | 13 → 9 |
+| Overlap | 22 → 15 | 9 → 7 |
+| Panel too small to read (squeezed) | 12 → 12 | 5 → 5 |
+| Narrow fields | 22 → 22 | 10 → 10 |
+| Page wider than the window | 4 → 4 | 2 → 2 |
+| Targets under 24 px | 14 → 14 | 6 → 6 |
+
+The entries fixed, by page (Chrome; WebKit has the same at 375 and 390 px):
+credentials crushed and Replace overlapping their text in LDAP, SCP, Secrets
+Manager, Key Vault, Kubernetes and Authentication; Test connection
+overlapping; Users action rows crushed to 13–18 lines and a group's remove
+button cut off; the Groups mapping header crushed and Add mapping
+overlapping it; Add hook overlapping and the header table's buttons cut off
+at every phone size; the permissions filter cut off; Kubernetes' Delete
+overlapping its name, and the namespace crushed to 6 lines.
+
+**New defects: none.** No page and size gained a kind of defect, in either
+engine. Unlike phase 2, no new control became measurable.
+
+**Uncertain.** The list records kinds of defects for each page and size, not
+single elements, so it cannot show a new defect of a kind a page already has.
+To close that gap for this phase, every element measured on the settings
+pages was listed (`LAYOUT_REPORT`, see the tests' README) before and after:
+on the fourteen pages, only Vault's token table remains. Pages outside
+settings use few of the changed classes (sections, action rows); their
+entries did not change.
+
+### New tests
+
+`entities.spec.js` (28 tests in each engine):
+
+- For each of the eleven pages with a list, on a 375×667 phone: an entity's
+  address, reload, Back and Forward of the browser, the Back action, the
+  focus moving into the entity and back to it in the list, the list out of
+  reach while the entity is open; and an unknown id.
+- Unsaved changes: Back of the browser asks; Keep editing keeps the changes
+  and the address; the Back action with Discard leaves without them.
+- A saved SCP key at 375 px: the text keeps its width, Replace is in sight,
+  the new field is empty and has the focus, Cancel replacement is in sight.
+- The save bar at 375×667: in sight wherever the page is scrolled, Discard
+  and Save at least 44 px high, and the last control of the page above it.
+- A 64-character user name is read whole.
+- The question at 320×256 (400% zoom): each button can be reached, and Tab
+  never leaves the dialog for the page.
+- On a desktop: list and details side by side, choosing in place adds nothing
+  to Back, a reload opens the entity, and a narrower window keeps it open.
+
+Two existing tests changed with the approved behaviour, without loosening
+what they check:
+
+- `test/e2e/authentication.spec.js` expected All providers to hide a new
+  provider with unsaved edits without a word; it now expects the question,
+  and that Keep editing keeps the edits.
+- `shell.spec.js`, "the browser asks only while there are unsaved changes",
+  reset a password and saved it, which failed when the database held the
+  same reset from an earlier attempt of the same run. It now saves either
+  change.
+
+### Desktop
+
+The geometry references at 1100 and 1440 px match in both themes, without
+being regenerated. Images were compared with the phase 1 images: at 1440 px
+they match; at 1100 px each differs only by the selection marker of phase 2
+(3×22 px at the left edge). Phase 3 changes nothing visible on these desktop
+pages. The phase 1 images, kept outside the repository, were found missing
+during this phase and were made again from commit `eb44b61` (phase 1) with
+the same tests, data and browser. The backend and tests are unchanged since
+then. With the comparison, a missing image now fails instead of being
+written.
+
+Intentional changes, visible only in narrow panels or with unsaved changes:
+"Unsaved" instead of "Modified" on connection lists; names that wrap instead
+of an ellipsis under 30 rem; controls below their text when they do not fit;
+the save bar's layout under 30 rem; the Hooks header table in blocks under
+30 rem.
+
+### Screenshots
+
+Before is commit `2ea1570` (phase 2), after is this phase, with the same data
+and Chrome, the entity open. Emulated, not on a phone. At 375 px the top of
+each page is shown.
+
+![375×667, light: Users, Groups, Custom permissions, Authentication, Hooks, SCP and Kubernetes, phase 2 above, phase 3 below](images/tower-4.1-responsive-phase3-375-light.png)
+
+![375×667, dark: the same](images/tower-4.1-responsive-phase3-375-dark.png)
+
+![375×667, light: Base models, Promotions, Endpoints, LDAP, Vault, Secrets Manager and Key Vault](images/tower-4.1-responsive-phase3-375-pages.png)
+
+![768×1024: Users (light) and Kubernetes (dark), unchanged](images/tower-4.1-responsive-phase3-768.png)
+
+![1100×900: unchanged](images/tower-4.1-responsive-phase3-1100.png)
+
+![1440×900: unchanged](images/tower-4.1-responsive-phase3-1440.png)
+
+### Test runs
+
+- **Leftover test databases.** Phase 2 dropped any database named
+  `tower_ui_test_<13 digits>` older than 12 hours. Now each run marks its own
+  database and refreshes the mark every minute while it runs. A later run
+  drops a leftover only when all of these hold: the server is on this machine
+  (or `TOWER_TEST_CLEANUP=1` says it is disposable), the name matches, the
+  database carries the mark of these tests, the mark is more than an hour
+  old, and, for a run of this machine, its process is gone. A database
+  without the mark is never dropped, so leftovers of the e2e suite (which does
+  not mark) stay until removed by hand. Checked against a MongoDB in memory
+  holding seven databases: only the ended, marked one was dropped; one with
+  an old mark of a live process, one with a recent mark, one unmarked, one
+  with another mark, one with another name and the run's own were kept. A
+  server elsewhere is not touched.
+- The other rules of phase 2 are unchanged: each part with its own MongoDB in
+  memory and network namespace, cleaned up on exit and interruption; disk
+  space checked before large runs; no Docker volume or unrelated database
+  removed. CI still installs WebKit with Playwright.
+
+### Not covered by phase 3
+
+- Safe areas: emulation reports none, so only the CSS was checked, not a
+  notch. The keyboard is simulated by a shorter window.
+- A screen reader. Hidden panels use `display: none`, which removes them from
+  the accessibility tree; tested as not visible and not focusable.
+- Configuration workspaces, History, data tables (Vault tokens included) and
+  the other pages of phases 4 and 5.
 
 ## Physical device verification
 

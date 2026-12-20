@@ -17,362 +17,355 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="problems.length === 0"
-			:current="titleOf(draft)"
-			:next="pendingTitle"
-			@discard="confirmSwitch"
-			@save="saveAndSwitch"
-		/>
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="changeCount > 0"
+		:discard="discard"
+		:editor="editor"
+		:has="canShow"
+		:ready="loaded"
+		:selected="selectedId"
+		back-label="All connections"
+		detail-label="AWS Secrets Manager connection"
+		missing-text="This connection does not exist, or cannot be shown."
+		@select="requestSelect"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="problems.length === 0"
+				:current="titleOf(draft)"
+				:next="pendingTitle"
+				@discard="confirmSwitch"
+				@save="saveAndSwitch"
+			/>
 
-		<q-dialog v-model="deleteDialog">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
-				</q-card-section>
-				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
-					<div>
-						This deletes the connection to region {{ saved?.region }} using
-						{{ credentialText(saved).toLowerCase() }}, and its
-						{{ rulesText(saved?.items.length ?? 0) }}, right away.
-					</div>
-					<div>
-						AWS SM variables of the configurations it served get no value until
-						another connection matches them. Credentials, roles and secrets in
-						AWS are not changed.
-					</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" no-caps />
-					<q-btn
-						v-close-popup
-						class="tower-btn-destructive"
-						flat
-						label="Delete connection"
-						no-caps
-						@click="deleteConnection"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			v-model:search="search"
-			:count-text="countText"
-			:error="loadError"
-			:loading="loading && connections.length === 0"
-			:shown="shownConnections.length"
-			:total="connections.length"
-			add-label="Add connection"
-			empty-icon="sym_o_cloud"
-			empty-text="Add a connection to read AWS SM variables from Secrets Manager."
-			empty-title="No AWS Secrets Manager connections configured."
-			search-label="Find connection"
-			title="Connections"
-			@add="requestSelect('new')"
-			@retry="load"
-		>
-			<settings-entity-item
-				v-if="selectedId === 'new'"
-				:active="true"
-				:meta="metaOf(draft, null)"
-				:name="draft?.region || 'New connection'"
-				icon="sym_o_cloud"
+			<q-dialog v-model="deleteDialog">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">Delete {{ titleOf(saved) }}?</div>
+					</q-card-section>
+					<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+						<div>
+							This deletes the connection to region {{ saved?.region }} using
+							{{ credentialText(saved).toLowerCase() }}, and its
+							{{ rulesText(saved?.items.length ?? 0) }}, right away.
+						</div>
+						<div>
+							AWS SM variables of the configurations it served get no value
+							until another connection matches them. Credentials, roles and
+							secrets in AWS are not changed.
+						</div>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" no-caps />
+						<q-btn
+							v-close-popup
+							class="tower-btn-destructive"
+							flat
+							label="Delete connection"
+							no-caps
+							@click="deleteConnection"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
+		<template #list>
+			<settings-entity-list
+				v-model:search="search"
+				:count-text="countText"
+				:error="loadError"
+				:loading="loading && connections.length === 0"
+				:shown="shownConnections.length"
+				:total="connections.length"
+				add-label="Add connection"
+				empty-icon="sym_o_cloud"
+				empty-text="Add a connection to read AWS SM variables from Secrets Manager."
+				empty-title="No AWS Secrets Manager connections configured."
+				search-label="Find connection"
+				title="Connections"
+				@add="requestSelect('new')"
+				@retry="load"
 			>
-				<span class="tower-pending tw:mt-0">New</span>
-			</settings-entity-item>
-			<settings-entity-item
-				v-for="connection of shownConnections"
-				:key="connection._id ?? ''"
-				:active="connection._id === selectedId"
-				:meta="metaOf(connection, connection.items.length)"
-				:name="connection.region || 'No region'"
-				icon="sym_o_cloud"
-				@select="requestSelect(connection._id ?? '')"
-			>
-				<span
-					v-if="connection._id === selectedId && changeCount > 0"
-					class="tower-pending tw:mt-0"
-					>Modified</span
+				<settings-entity-item
+					v-if="selectedId === 'new'"
+					:active="true"
+					:meta="metaOf(draft, null)"
+					:name="draft?.region || 'New connection'"
+					icon="sym_o_cloud"
 				>
-			</settings-entity-item>
-		</settings-entity-list>
-
+					<span class="tower-pending tw:mt-0">New</span>
+				</settings-entity-item>
+				<settings-entity-item
+					v-for="connection of shownConnections"
+					:key="connection._id ?? ''"
+					:active="connection._id === selectedId"
+					:meta="metaOf(connection, connection.items.length)"
+					:name="connection.region || 'No region'"
+					icon="sym_o_cloud"
+					@select="requestSelect(connection._id ?? '')"
+				>
+				</settings-entity-item>
+			</settings-entity-list>
+		</template>
 		<!-- The chosen connection -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="AWS Secrets Manager connection"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All connections"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!draft || !saved"
-				icon="sym_o_cloud"
-				title="Select a connection to view and manage its credentials and configuration rules."
-			/>
-			<div v-else ref="formArea" class="tower-scp">
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon aria-hidden="true" name="sym_o_cloud" size="1.5rem" />
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<div
-							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+		<empty-state
+			v-if="!draft || !saved"
+			icon="sym_o_cloud"
+			title="Select a connection to view and manage its credentials and configuration rules."
+		/>
+		<div v-else ref="formArea" class="tower-scp">
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon aria-hidden="true" name="sym_o_cloud" size="1.5rem" />
+				</span>
+				<div class="tower-flow-text">
+					<div
+						class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+					>
+						<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
+						<span v-if="isNew" class="tower-pending tw:mt-0"
+							>New connection, not saved yet</span
 						>
-							<h2 class="tower-entity-header__name">{{ titleOf(draft) }}</h2>
-							<span v-if="isNew" class="tower-pending tw:mt-0"
-								>New connection, not saved yet</span
-							>
-						</div>
-						<div class="tower-entity-header__meta">
-							AWS Secrets Manager · {{ credentialText(draft) }}
-						</div>
 					</div>
-					<q-btn
-						:aria-label="
-							isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
-						"
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_delete"
-						padding="sm"
-						@click="askDelete"
-					/>
-				</header>
-
-				<validation-summary
-					v-if="showSummary"
-					:problems="problems"
-					:scope="formArea"
-					@reveal="showErrors = true"
+					<div class="tower-entity-header__meta">
+						AWS Secrets Manager · {{ credentialText(draft) }}
+					</div>
+				</div>
+				<q-btn
+					:aria-label="
+						isNew ? 'Remove the new connection' : `Delete ${titleOf(saved)}`
+					"
+					class="tower-btn-secondary"
+					flat
+					icon="sym_o_delete"
+					padding="sm"
+					@click="askDelete"
 				/>
+			</header>
 
-				<settings-section
-					description="Configure the AWS region and access credentials used to retrieve secrets."
-					title="Credentials"
+			<validation-summary
+				v-if="showSummary"
+				:problems="problems"
+				:scope="formArea"
+				@reveal="showErrors = true"
+			/>
+
+			<settings-section
+				description="Configure the AWS region and access credentials used to retrieve secrets."
+				title="Credentials"
+			>
+				<div class="tower-connection-fields">
+					<tower-select
+						aria-required="true"
+						v-model="draft.region"
+						:error="!!errorOf('region')"
+						:error-message="errorOf('region')"
+						:options="REGIONS"
+						hide-bottom-space
+						label="AWS region"
+						outlined
+						@blur="touch('region')"
+					/>
+				</div>
+
+				<div
+					aria-label="Authentication method"
+					class="tower-scp__methods"
+					role="radiogroup"
 				>
-					<div class="tower-connection-fields">
-						<tower-select
-							aria-required="true"
-							v-model="draft.region"
-							:error="!!errorOf('region')"
-							:error-message="errorOf('region')"
-							:options="REGIONS"
-							hide-bottom-space
-							label="AWS region"
-							outlined
-							@blur="touch('region')"
-						/>
-					</div>
+					<q-radio
+						v-for="method of METHODS"
+						:key="method.value"
+						v-model="draft.authType"
+						:label="method.label"
+						:val="method.value"
+					/>
+				</div>
 
-					<div
-						aria-label="Authentication method"
-						class="tower-scp__methods"
-						role="radiogroup"
-					>
-						<q-radio
-							v-for="method of METHODS"
-							:key="method.value"
-							v-model="draft.authType"
-							:label="method.label"
-							:val="method.value"
-						/>
+				<div
+					v-if="draft.authType === 'accessKey'"
+					class="tower-connection-fields"
+				>
+					<q-input
+						aria-required="true"
+						v-model="draft.accessKeyId"
+						:error="!!errorOf('accessKeyId')"
+						:error-message="errorOf('accessKeyId')"
+						autocomplete="off"
+						class="tower-mono-input"
+						hide-bottom-space
+						label="Access key ID"
+						outlined
+						spellcheck="false"
+						@blur="touch('accessKeyId')"
+					/>
+					<credential-field
+						aria-required="true"
+						v-model="draft.secretAccessKey"
+						:error="errorOf('secretAccessKey')"
+						:configured="!!saved.secretAccessKeyConfigured"
+						:unreadable="saved.secretAccessKeyState === 'unreadable'"
+						hidden-text="The credential is hidden."
+						label="Secret access key"
+						noun="key"
+						@blur="touch('secretAccessKey')"
+					/>
+					<div v-if="secretKept" class="tower-settings-note tw:mt-0">
+						The access key ID changed, but the saved secret access key is kept.
+						Replace it too if it belongs to the previous access key.
 					</div>
+				</div>
 
-					<div
-						v-if="draft.authType === 'accessKey'"
-						class="tower-connection-fields"
-					>
-						<q-input
-							aria-required="true"
-							v-model="draft.accessKeyId"
-							:error="!!errorOf('accessKeyId')"
-							:error-message="errorOf('accessKeyId')"
-							autocomplete="off"
-							class="tower-mono-input"
-							hide-bottom-space
-							label="Access key ID"
-							outlined
-							spellcheck="false"
-							@blur="touch('accessKeyId')"
-						/>
-						<credential-field
-							aria-required="true"
-							v-model="draft.secretAccessKey"
-							:error="errorOf('secretAccessKey')"
-							:configured="!!saved.secretAccessKeyConfigured"
-							:unreadable="saved.secretAccessKeyState === 'unreadable'"
-							hidden-text="The credential is hidden."
-							label="Secret access key"
-							noun="key"
-							@blur="touch('secretAccessKey')"
-						/>
-						<div v-if="secretKept" class="tower-settings-note tw:mt-0">
-							The access key ID changed, but the saved secret access key is
-							kept. Replace it too if it belongs to the previous access key.
-						</div>
-					</div>
-
-					<div
-						v-else-if="draft.authType === 'webIdentity'"
-						class="tower-connection-fields"
-					>
-						<field-help>
-							<template #default="{ describedBy }">
-								<q-input
-									:aria-describedby="describedBy"
-									aria-required="true"
-									v-model="draft.roleArn"
-									:error="!!errorOf('roleArn')"
-									:error-message="errorOf('roleArn')"
-									autocomplete="off"
-									class="tower-mono-input"
-									hide-bottom-space
-									label="Role ARN"
-									outlined
-									spellcheck="false"
-									@blur="touch('roleArn')"
-								/>
-							</template>
-							<template #help
-								>Example:
-								<code>arn:aws:iam::123456789012:role/name</code></template
-							>
-						</field-help>
-						<field-help>
-							<template #default="{ describedBy }">
-								<q-input
-									:aria-describedby="describedBy"
-									v-model="draft.webIdentityTokenFile"
-									autocomplete="off"
-									class="tower-mono-input"
-									hide-bottom-space
-									label="Web identity token file (optional)"
-									outlined
-									spellcheck="false"
-								/>
-							</template>
-							<template #help
-								>A file on the Tower server. Leave empty to use the file named
-								by <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>. Example:
-								<code
-									>/var/run/secrets/eks.amazonaws.com/serviceaccount/token</code
-								></template
-							>
-						</field-help>
-						<field-help>
-							<template #default="{ describedBy }">
-								<q-input
-									:aria-describedby="describedBy"
-									v-model="draft.roleSessionName"
-									autocomplete="off"
-									class="tower-mono-input"
-									hide-bottom-space
-									label="Role session name (optional)"
-									outlined
-									spellcheck="false"
-								/>
-							</template>
-							<template #help
-								>Shown in AWS CloudTrail. Leave empty to use
-								<code>tower</code>.</template
-							>
-						</field-help>
-						<div class="tower-scp__identity-note">
-							<q-icon name="sym_o_info" size="1rem" />
-							<span
-								>Tower reads the OIDC token from the file and exchanges it with
-								AWS STS for temporary credentials of the role. The role must
-								trust the identity provider that issued the token.</span
-							>
-						</div>
-					</div>
-
-					<div v-else class="tower-scp__identity-note">
+				<div
+					v-else-if="draft.authType === 'webIdentity'"
+					class="tower-connection-fields"
+				>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								aria-required="true"
+								v-model="draft.roleArn"
+								:error="!!errorOf('roleArn')"
+								:error-message="errorOf('roleArn')"
+								autocomplete="off"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Role ARN"
+								outlined
+								spellcheck="false"
+								@blur="touch('roleArn')"
+							/>
+						</template>
+						<template #help
+							>Example:
+							<code>arn:aws:iam::123456789012:role/name</code></template
+						>
+					</field-help>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								v-model="draft.webIdentityTokenFile"
+								autocomplete="off"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Web identity token file (optional)"
+								outlined
+								spellcheck="false"
+							/>
+						</template>
+						<template #help
+							>A file on the Tower server. Leave empty to use the file named by
+							<code>AWS_WEB_IDENTITY_TOKEN_FILE</code>. Example:
+							<code
+								>/var/run/secrets/eks.amazonaws.com/serviceaccount/token</code
+							></template
+						>
+					</field-help>
+					<field-help>
+						<template #default="{ describedBy }">
+							<q-input
+								:aria-describedby="describedBy"
+								v-model="draft.roleSessionName"
+								autocomplete="off"
+								class="tower-mono-input"
+								hide-bottom-space
+								label="Role session name (optional)"
+								outlined
+								spellcheck="false"
+							/>
+						</template>
+						<template #help
+							>Shown in AWS CloudTrail. Leave empty to use
+							<code>tower</code>.</template
+						>
+					</field-help>
+					<div class="tower-scp__identity-note">
 						<q-icon name="sym_o_info" size="1rem" />
 						<span
-							>Tower uses the AWS credentials of the environment it runs in:
-							environment variables, the shared credentials file, an EKS service
-							account role or Pod Identity, or the instance role. Every
-							connection with this method uses the same credentials.</span
+							>Tower reads the OIDC token from the file and exchanges it with
+							AWS STS for temporary credentials of the role. The role must trust
+							the identity provider that issued the token.</span
 						>
 					</div>
+				</div>
 
-					<div v-if="accessKeyKept" class="tower-settings-note tw:mt-0">
-						The saved access key is kept, but not used.
+				<div v-else class="tower-scp__identity-note">
+					<q-icon name="sym_o_info" size="1rem" />
+					<span
+						>Tower uses the AWS credentials of the environment it runs in:
+						environment variables, the shared credentials file, an EKS service
+						account role or Pod Identity, or the instance role. Every connection
+						with this method uses the same credentials.</span
+					>
+				</div>
+
+				<div v-if="accessKeyKept" class="tower-settings-note tw:mt-0">
+					The saved access key is kept, but not used.
+				</div>
+
+				<div>
+					<connection-test
+						:key="selectedId ?? ''"
+						:blocked-text="
+							testBlocked
+								? 'Complete the required credential fields to test the connection.'
+								: undefined
+						"
+						:payload="testPayload"
+						:relevant="[
+							draft.region,
+							draft.authType,
+							draft.accessKeyId,
+							draft.secretAccessKey,
+							draft.roleArn,
+							draft.webIdentityTokenFile,
+							draft.roleSessionName,
+						]"
+						:success-text="testSuccessText"
+						description="Send a test secret request using the configured AWS credentials."
+						success-title="Connection test successful"
+						type="AWSConnection"
+					/>
+					<div class="tower-scp__identity-note tw:mt-2">
+						<q-icon name="sym_o_info" size="1rem" />
+						<span
+							>The test requests a non-existent secret. Access to actual secrets
+							is not verified.</span
+						>
 					</div>
+				</div>
+			</settings-section>
 
-					<div>
-						<connection-test
-							:key="selectedId ?? ''"
-							:blocked-text="
-								testBlocked
-									? 'Complete the required credential fields to test the connection.'
-									: undefined
-							"
-							:payload="testPayload"
-							:relevant="[
-								draft.region,
-								draft.authType,
-								draft.accessKeyId,
-								draft.secretAccessKey,
-								draft.roleArn,
-								draft.webIdentityTokenFile,
-								draft.roleSessionName,
-							]"
-							:success-text="testSuccessText"
-							description="Send a test secret request using the configured AWS credentials."
-							success-title="Connection test successful"
-							type="AWSConnection"
-						/>
-						<div class="tower-scp__identity-note tw:mt-2">
-							<q-icon name="sym_o_info" size="1rem" />
-							<span
-								>The test requests a non-existent secret. Access to actual
-								secrets is not verified.</span
-							>
-						</div>
-					</div>
-				</settings-section>
+			<connection-rules
+				ref="rulesSection"
+				v-model:rules="rules"
+				:bases="basesSt.getBases"
+				:item-options="{ secretPrefixes: 'secret names or ARNs' }"
+				:models="models"
+				description="Define which configurations use this AWS Secrets Manager connection."
+				variables="AWS SM"
+			/>
 
-				<connection-rules
-					ref="rulesSection"
-					v-model:rules="rules"
-					:bases="basesSt.getBases"
-					:item-options="{ secretPrefixes: 'secret names or ARNs' }"
-					:models="models"
-					description="Define which configurations use this AWS Secrets Manager connection."
-					variables="AWS SM"
-				/>
-
-				<save-panel
-					v-if="changeCount > 0 || saving"
-					:blocked-text="saveBlockedText ?? ''"
-					:change-count="isNew ? 0 : changeCount"
-					:has-errors="problems.length > 0"
-					:incomplete="!showSummary"
-					:loading="saving"
-					:save-enabled="changeCount > 0"
-					:context="`Connection ${titleOf(draft)}`"
-					class="tower-connection__save"
-					discardable
-					@discard="discard"
-					@save-clicked="save"
-				/>
-			</div>
-		</section>
-	</div>
+			<save-panel
+				v-if="changeCount > 0 || saving"
+				:blocked-text="saveBlockedText ?? ''"
+				:change-count="isNew ? 0 : changeCount"
+				:has-errors="problems.length > 0"
+				:incomplete="!showSummary"
+				:loading="saving"
+				:save-enabled="changeCount > 0"
+				:context="`Connection ${titleOf(draft)}`"
+				class="tower-connection__save"
+				discardable
+				@discard="discard"
+				@save-clicked="save"
+			/>
+		</div>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -388,6 +381,7 @@ import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import ValidationSummary from 'components/basic/validationSummary.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
@@ -518,7 +512,9 @@ const {
 	switchDialog,
 	deleteDialog,
 	formArea,
-	narrow,
+	loaded,
+	canShow,
+	editor,
 	isNew,
 	countText,
 	shownConnections,

@@ -12,34 +12,6 @@
 			"chromium",
 			"webkit"
 		],
-		"Back returns to the list, and Forward to the entity": [
-			"chromium",
-			"webkit"
-		],
-		"keeping the changes shows them again": [
-			"chromium",
-			"webkit"
-		],
-		"leaving a user offers to save the changes": [
-			"chromium",
-			"webkit"
-		],
-		"reloading keeps the opened entity": [
-			"chromium",
-			"webkit"
-		],
-		"returning to the list mentions the changes": [
-			"chromium",
-			"webkit"
-		],
-		"the focus moves into the opened entity": [
-			"chromium",
-			"webkit"
-		],
-		"the focus returns to the entity in the list": [
-			"chromium",
-			"webkit"
-		],
 		"the history is inside the window": [
 			"chromium",
 			"webkit"
@@ -87,11 +59,6 @@
 				],
 				"768x1024": [
 					"clipped"
-				]
-			},
-			"authentication": {
-				"320x667": [
-					"crushed"
 				]
 			},
 			"configuration": {
@@ -241,11 +208,6 @@
 					"narrow"
 				]
 			},
-			"custom permissions": {
-				"320x667": [
-					"clipped"
-				]
-			},
 			"deliveries": {
 				"320x667": [
 					"clipped",
@@ -288,57 +250,6 @@
 					"crushed"
 				]
 			},
-			"groups": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
-			"hooks": {
-				"320x667": [
-					"clipped",
-					"overlap"
-				],
-				"375x667": [
-					"clipped"
-				],
-				"390x844": [
-					"clipped"
-				],
-				"430x932": [
-					"clipped"
-				]
-			},
-			"Key Vault": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
-			"Kubernetes": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
-			"LDAP": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
-			"SCP": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
-			"Secrets Manager": {
-				"320x667": [
-					"crushed",
-					"overlap"
-				]
-			},
 			"time archive": {
 				"320x667": [
 					"crushed"
@@ -350,18 +261,6 @@
 					"crushed"
 				],
 				"430x932": [
-					"crushed"
-				]
-			},
-			"users": {
-				"320x667": [
-					"clipped",
-					"crushed"
-				],
-				"375x667": [
-					"crushed"
-				],
-				"390x844": [
 					"crushed"
 				]
 			},
@@ -407,11 +306,6 @@
 				"667x375": [
 					"clipped",
 					"squeezed"
-				]
-			},
-			"authentication": {
-				"375x667": [
-					"crushed"
 				]
 			},
 			"configuration": {
@@ -498,36 +392,7 @@
 					"crushed"
 				]
 			},
-			"hooks": {
-				"375x667": [
-					"clipped"
-				],
-				"390x844": [
-					"clipped"
-				]
-			},
-			"Key Vault": {
-				"375x667": [
-					"crushed"
-				]
-			},
-			"Kubernetes": {
-				"375x667": [
-					"overlap"
-				],
-				"390x844": [
-					"overlap"
-				]
-			},
 			"time archive": {
-				"375x667": [
-					"crushed"
-				],
-				"390x844": [
-					"crushed"
-				]
-			},
-			"users": {
 				"375x667": [
 					"crushed"
 				],

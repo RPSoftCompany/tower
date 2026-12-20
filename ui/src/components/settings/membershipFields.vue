@@ -152,7 +152,7 @@
 			<ul v-if="groups.length > 0" aria-label="Mapped Tower groups">
 				<li v-for="group in groups" :key="group.id">
 					<router-link
-						:to="{ name: 'Groups', query: { group: group.id } }"
+						:to="{ name: 'Groups', query: { item: group.id } }"
 						class="tower-link"
 						>{{ group.name }}</router-link
 					>

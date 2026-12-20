@@ -156,9 +156,11 @@ test('keyboard, narrow navigation, long identifiers and unsaved edits', async ({
 			.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
 			.toBeLessThanOrEqual(width);
 	}
+	// Returning to the list asks first: Keep editing keeps the edits
 	await button(page, 'All providers').click();
-	await expect(page.locator('.tower-detail')).toBeHidden();
-	await page.locator('.tower-entity-item--active').click();
+	const question = page.getByRole('dialog').filter({ hasText: 'Unsaved' });
+	await button(question, 'Keep editing').click();
+	await expect(page.locator('.tower-detail')).toBeVisible();
 	await expect(field(page, 'Client ID')).toHaveValue('x'.repeat(220));
 });
 test('save disabled without a test, retain local edits on conflict', async ({

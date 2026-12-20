@@ -17,166 +17,162 @@
 				@click="choose = true"
 			/>
 		</header>
-		<div class="tower-master-detail">
-			<settings-entity-list
-				v-show="!narrow || !detail"
-				v-model:search="search"
-				:count-text="count"
-				:loading="loading"
-				:error="loadError"
-				:shown="visible.length"
-				:total="rows.length"
-				title="Providers"
-				search-label="Find provider"
-				empty-title="No providers"
-				@retry="load()"
-			>
-				<settings-entity-item
-					v-for="row in visible"
-					:key="row.id"
-					:active="row.id === (selected?.id ?? 'local')"
-					:name="row.name"
-					:icon="row.icon"
-					:meta="row.type"
-					@select="select(row.id)"
+		<settings-master-detail
+			ref="masterDetail"
+			v-model:open="detail"
+			:dirty="dirty"
+			:discard="discard"
+			:has="canShow"
+			:ready="loaded"
+			:selected="selected?.id ?? 'local'"
+			back-label="All providers"
+			detail-label="Provider details"
+			missing-text="This provider does not exist, or cannot be shown."
+			@select="select"
+		>
+			<template #list>
+				<settings-entity-list
+					v-model:search="search"
+					:count-text="count"
+					:loading="loading"
+					:error="loadError"
+					:shown="visible.length"
+					:total="rows.length"
+					title="Providers"
+					search-label="Find provider"
+					empty-title="No providers"
+					@retry="load()"
 				>
-					<span v-if="row.status" class="provider-status">{{
-						row.status
-					}}</span>
-				</settings-entity-item>
-			</settings-entity-list>
-			<section
-				v-show="!narrow || detail"
-				ref="panel"
-				class="tower-detail"
-				aria-label="Provider details"
-				tabindex="-1"
-			>
-				<q-btn
-					v-if="narrow"
-					class="tw:self-start"
-					flat
-					no-caps
-					icon="sym_o_arrow_back"
-					label="All providers"
-					@click="detail = false"
+					<settings-entity-item
+						v-for="row in visible"
+						:key="row.id"
+						:active="row.id === (selected?.id ?? 'local')"
+						:name="row.name"
+						:icon="row.icon"
+						:meta="row.type"
+						@select="select(row.id)"
+					>
+						<span v-if="row.status" class="provider-status">{{
+							row.status
+						}}</span>
+					</settings-entity-item>
+				</settings-entity-list>
+			</template>
+			<div v-if="!selected || !form" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar"
+						><q-icon name="sym_o_shield_person" size="1.5rem"
+					/></span>
+					<div>
+						<h2 class="tower-entity-header__name">Local authentication</h2>
+						<div class="tower-entity-header__meta">Built-in · Enabled</div>
+					</div>
+				</header>
+				<settings-section
+					title="Local administrator"
+					description="The built-in local administrator can sign in independently of external identity providers. This sign-in method cannot be disabled or removed here."
 				/>
-				<div v-if="!selected || !form" class="tower-scp">
-					<header class="tower-entity-header">
-						<span class="tower-entity-header__avatar"
-							><q-icon name="sym_o_shield_person" size="1.5rem"
-						/></span>
-						<div>
-							<h2 class="tower-entity-header__name">Local authentication</h2>
-							<div class="tower-entity-header__meta">Built-in · Enabled</div>
+			</div>
+			<div v-else :key="selected.id" class="tower-scp">
+				<header class="tower-entity-header">
+					<span class="tower-entity-header__avatar"
+						><q-icon :name="providerTypes[selected.type].icon" size="1.5rem"
+					/></span>
+					<div class="tower-flow-text">
+						<h2 class="tower-entity-header__name">
+							{{
+								selected.revision
+									? selected.configuration.name
+									: form.name || 'New provider'
+							}}
+						</h2>
+						<div class="tower-entity-header__meta">
+							{{ providerTypes[selected.type].label }} ·
+							{{ statusOf(selected) }}
 						</div>
-					</header>
-					<settings-section
-						title="Local administrator"
-						description="The built-in local administrator can sign in independently of external identity providers. This sign-in method cannot be disabled or removed here."
+					</div>
+					<q-btn
+						v-if="selected.revision"
+						flat
+						round
+						icon="sym_o_delete"
+						aria-label="Delete provider"
+						:disable="busy || dirty || running || conflict"
+						@click="deleting = true"
+						><q-tooltip>Delete provider</q-tooltip></q-btn
+					>
+				</header>
+				<div v-if="conflict" class="tower-conflict" role="alert">
+					<strong>The saved provider changed while you were editing.</strong>
+					Your edits are still here. Review them before loading the latest
+					settings.
+					<q-btn
+						flat
+						no-caps
+						label="Discard edits and reload"
+						@click="load(selected.id)"
 					/>
 				</div>
-				<div v-else :key="selected.id" class="tower-scp">
-					<header class="tower-entity-header">
-						<span class="tower-entity-header__avatar"
-							><q-icon :name="providerTypes[selected.type].icon" size="1.5rem"
-						/></span>
-						<div class="tw:flex-1 tw:min-w-0">
-							<h2 class="tower-entity-header__name">
-								{{
-									selected.revision
-										? selected.configuration.name
-										: form.name || 'New provider'
-								}}
-							</h2>
-							<div class="tower-entity-header__meta">
-								{{ providerTypes[selected.type].label }} ·
-								{{ statusOf(selected) }}
-							</div>
-						</div>
-						<q-btn
-							v-if="selected.revision"
-							flat
-							round
-							icon="sym_o_delete"
-							aria-label="Delete provider"
-							:disable="busy || dirty || running || conflict"
-							@click="deleting = true"
-							><q-tooltip>Delete provider</q-tooltip></q-btn
+				<div :inert="busy" class="tower-detail__sections">
+					<provider-fields
+						:key="generation"
+						v-model="form"
+						:p="selected"
+						:problem="validation || testProblem"
+						:registry="registry"
+						:busy="busy || running || conflict"
+						@remove="removeMapping"
+					/>
+				</div>
+				<settings-section title="Authentication test">
+					<div role="status" aria-live="polite">
+						<strong
+							><q-icon
+								:name="result.icon"
+								:class="result.color"
+								size="1.25rem"
+							/>
+							{{ result.title }}</strong
 						>
-					</header>
-					<div v-if="conflict" class="tower-conflict" role="alert">
-						<strong>The saved provider changed while you were editing.</strong>
-						Your edits are still here. Review them before loading the latest
-						settings.
+						<div class="tower-entity-header__meta">{{ result.text }}</div>
+					</div>
+					<div>
 						<q-btn
+							ref="button"
+							class="tower-btn-secondary"
 							flat
 							no-caps
-							label="Discard edits and reload"
-							@click="load(selected.id)"
+							icon="sym_o_login"
+							label="Test authentication"
+							:disable="busy || running || !!testProblem || conflict"
+							@click="perform('test')"
+						/>
+						<q-btn
+							v-if="running && !busy"
+							flat
+							no-caps
+							label="Cancel test"
+							@click="stop()"
 						/>
 					</div>
-					<div :inert="busy" class="tower-detail__sections">
-						<provider-fields
-							:key="generation"
-							v-model="form"
-							:p="selected"
-							:problem="validation || testProblem"
-							:registry="registry"
-							:busy="busy || running || conflict"
-							@remove="removeMapping"
-						/>
+					<div v-if="testProblem" class="tower-entity-header__meta">
+						{{ testProblem }}
 					</div>
-					<settings-section title="Authentication test">
-						<div role="status" aria-live="polite">
-							<strong
-								><q-icon
-									:name="result.icon"
-									:class="result.color"
-									size="1.25rem"
-								/>
-								{{ result.title }}</strong
-							>
-							<div class="tower-entity-header__meta">{{ result.text }}</div>
-						</div>
-						<div>
-							<q-btn
-								ref="button"
-								class="tower-btn-secondary"
-								flat
-								no-caps
-								icon="sym_o_login"
-								label="Test authentication"
-								:disable="busy || running || !!testProblem || conflict"
-								@click="perform('test')"
-							/>
-							<q-btn
-								v-if="running && !busy"
-								flat
-								no-caps
-								label="Cancel test"
-								@click="stop()"
-							/>
-						</div>
-						<div v-if="testProblem" class="tower-entity-header__meta">
-							{{ testProblem }}
-						</div>
-					</settings-section>
-					<save-panel
-						v-if="dirty || saving"
-						class="tower-connection__save"
-						:inert="busy"
-						:save-enabled="dirty && !busy"
-						:loading="saving"
-						:blocked-text="blocked"
-						:context="form.name"
-						discardable
-						@discard="discard"
-						@save-clicked="perform('save')"
-					/>
-				</div>
-			</section>
-		</div>
+				</settings-section>
+				<save-panel
+					v-if="dirty || saving"
+					class="tower-connection__save"
+					:inert="busy"
+					:save-enabled="dirty && !busy"
+					:loading="saving"
+					:blocked-text="blocked"
+					:context="form.name"
+					discardable
+					@discard="discard"
+					@save-clicked="perform('save')"
+				/>
+			</div>
+		</settings-master-detail>
 		<q-dialog v-model="choose" aria-labelledby="add-provider">
 			<q-card class="tw:w-120 tw:max-w-full">
 				<q-card-section
@@ -271,6 +267,7 @@ import { useQuasar } from 'quasar';
 import { isAxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 import { navigationStore } from 'stores/navigation';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
@@ -293,7 +290,6 @@ import { useProviderTest } from 'components/settings/useProviderTest';
 
 const $q = useQuasar();
 const nav = navigationStore();
-const narrow = computed(() => $q.screen.width < 1100);
 const {
 	button,
 	result: outcome,
@@ -316,7 +312,13 @@ const busy = ref(false),
 	saving = ref(false),
 	conflict = ref(false);
 const generation = ref(0);
-const panel = ref<HTMLElement>();
+// The detail of the list and detail layout, which scrolls and takes the focus
+const masterDetail = ref<InstanceType<typeof SettingsMasterDetail>>();
+const panel = computed(() => masterDetail.value?.detail ?? undefined);
+// Loaded once, so that a provider of the address can be found
+const loaded = ref(false);
+const canShow = (id: string) =>
+	id === 'local' || registrations.value.some((p) => p.id === id);
 const registrations = ref<Registration[]>([]);
 const selected = ref<Registration>();
 const form = ref<Form>();
@@ -483,6 +485,7 @@ async function load(id?: string) {
 		void registry.load();
 		registrations.value = (await towerAxios.get(providerApi)).data.providers;
 		loadError.value = false;
+		loaded.value = true;
 		open(
 			registrations.value.find((p) => p.id === id),
 			!!id,

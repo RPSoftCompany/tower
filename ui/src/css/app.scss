@@ -548,6 +548,15 @@ $tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-a
 	max-width: min(100%, calc(100vw - 3rem));
 }
 
+// A centred dialog keeps clear of notches and the home indicator; Quasar's
+// own 24 px stays where there are none
+.q-dialog__inner--minimized.q-dialog__inner--standard {
+	padding: max(1.5rem, env(safe-area-inset-top))
+		max(1.5rem, env(safe-area-inset-right))
+		max(1.5rem, env(safe-area-inset-bottom))
+		max(1.5rem, env(safe-area-inset-left));
+}
+
 .q-dialog .q-card {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-dialog) !important;
@@ -1151,14 +1160,11 @@ html.tower-page-scrolls #q-app {
 		max-height: none;
 	}
 
+	// The save bar of an entity stays at the bottom of the window
 	.q-page-container > *,
-	.tower-entity-list__items {
-		overflow: visible;
-	}
-
-	// Content wider than an entity still scrolls in it, not with the page
+	.tower-entity-list__items,
 	.tower-detail {
-		overflow: auto;
+		overflow: visible;
 	}
 }
 
@@ -3180,9 +3186,11 @@ button.tower-path-segment__open {
 	font-size: var(--tower-text-label);
 }
 
-// The chosen entity: identity, then its sections
+// The chosen entity: identity, then its sections. Its content adapts to its
+// own width (container queries), not to the window's
 .tower-detail {
 	position: relative;
+	container: detail / inline-size;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -3206,10 +3214,12 @@ button.tower-path-segment__open {
 	position: sticky;
 	bottom: 0;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-entity-header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 1rem;
 	padding-bottom: 1rem;
@@ -3245,6 +3255,16 @@ button.tower-path-segment__open {
 	font-size: var(--tower-text-control);
 }
 
+// Its actions stay at the end, also when they move below the name
+.tower-entity-header > .q-btn {
+	margin-left: auto;
+}
+
+// Beside the avatar, whatever the width
+.tower-entity-header > .tower-flow-text {
+	flex-basis: min(12rem, calc(100% - 4rem));
+}
+
 // A section of settings: a recognisable task
 .tower-settings-section {
 	border: 1px solid var(--tower-border);
@@ -3254,9 +3274,17 @@ button.tower-path-segment__open {
 
 .tower-settings-section__header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 0.75rem;
 	padding: 1rem 1rem 0.75rem;
+}
+
+.tower-settings-section__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-left: auto;
 }
 
 .tower-settings-section__icon {
@@ -3312,9 +3340,11 @@ button.tower-path-segment__open {
 	grid-column: 1 / -1;
 }
 
-// An operation: what it does, next to its control
+// An operation: what it does, next to its control, or above it when the
+// text would have less than 12rem
 .tower-action-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.75rem;
 	padding: 0.75rem 0;
@@ -3347,7 +3377,9 @@ button.tower-path-segment__open {
 .tower-action-row__action {
 	display: flex;
 	flex: none;
+	flex-wrap: wrap;
 	gap: 0.5rem;
+	margin-left: auto;
 }
 
 // A change waiting to be saved
@@ -3392,7 +3424,8 @@ button.tower-path-segment__open {
 }
 
 .q-chip.tower-group-chip {
-	max-width: 16rem;
+	// Never wider than its field, so that Remove stays in it
+	max-width: min(16rem, 100%);
 	border: 1px solid var(--tower-border);
 	background-color: var(--tower-surface-subtle);
 	color: var(--tower-text);
@@ -3410,10 +3443,99 @@ button.tower-path-segment__open {
 	text-transform: uppercase;
 }
 
-@media (max-width: 1099px) {
-	.tower-entity-list {
-		flex: 1 1 auto;
+/*
+	Text beside its controls (settings rows, credentials, tests, headers): it
+	keeps at least 12rem, or the controls move below it. Never crushed.
+ */
+.tower-flow-text {
+	flex: 1 1 min(12rem, calc(100% - 2.5rem));
+	min-width: 0;
+}
+
+// Panels of settings: their content follows their own width, not the window
+.tower-detail,
+.tower-connection,
+.tower-hierarchy-page {
+	container: panel / inline-size;
+}
+
+@container panel (width < 30rem) {
+	// Nested padding is smaller, so that fields keep their width
+	.tower-settings-section__header {
+		padding: 0.75rem 0.75rem 0.5rem;
 	}
+
+	.tower-settings-section .tower-settings-section__body {
+		padding: 0 0.75rem 0.75rem;
+	}
+
+	// Save and Discard: full width under the text, each a large target
+	.tower-save-bar {
+		flex-wrap: wrap;
+		row-gap: 0.5rem;
+		width: 100%;
+		padding: 0.625rem;
+	}
+
+	.tower-save-bar__text {
+		flex: 1 1 calc(100% - 2rem);
+		min-width: 0;
+	}
+
+	.tower-save-bar .tower-save-bar__discard.q-btn,
+	.tower-save-bar .tower-save-bar__action.q-btn {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 2.75rem;
+		margin-left: 0;
+	}
+}
+
+@container panel (width < 30rem) {
+	// A term above its value: the value keeps the width
+	.tower-detail .tower-k8s__context {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0;
+
+		dd + dt {
+			margin-top: 0.375rem;
+		}
+	}
+}
+
+@container panel (width < 30rem) {
+	// A long name is read whole, on several lines, instead of cut
+	.tower-entity-header__name {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+}
+
+.tower-permissions__filter {
+	flex: 1 1 15rem;
+	min-width: 0;
+}
+
+// In turns (settingsMasterDetail): the list or the entity at full width
+.tower-master-detail--stacked .tower-entity-list {
+	flex: 1 1 auto;
+}
+
+// The list keeps its place in the layout: the wrapper only shows or hides it
+.tower-master-detail__list {
+	display: contents;
+}
+
+.tower-detail .tower-master-detail__back.q-btn {
+	align-self: flex-start;
+}
+
+// Shown instead of the entity, with its unsaved changes kept
+.tower-entity-item__unsaved {
+	flex: none;
+	color: var(--tower-modified);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
 }
 
 /**
@@ -3615,7 +3737,10 @@ button.tower-path-segment__open {
  */
 .tower-segmented {
 	display: inline-flex;
-	flex: none;
+	// Options wrap rather than leave the panel
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	max-width: 100%;
 	padding: 0.1875rem;
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-control);
@@ -3965,6 +4090,7 @@ button.tower-path-segment__open {
 	position: sticky;
 	bottom: 0;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-hierarchy-compare {
@@ -4468,6 +4594,65 @@ button.tower-path-segment__open {
 
 	&:last-child {
 		border-bottom: 0;
+	}
+}
+
+// The headings of a row, shown only when the row is stacked
+.tower-header-table__label {
+	display: none;
+}
+
+@container panel (width < 30rem) {
+	.tower-header-table__head {
+		display: none;
+	}
+
+	.tower-header-table__row {
+		grid-template-areas:
+			'name-label .'
+			'name remove'
+			'value-label sensitive-label'
+			'value sensitive';
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 0.25rem;
+		padding-block: 0.5rem;
+	}
+
+	.tower-header-table__label {
+		display: block;
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+		font-weight: 600;
+	}
+
+	.tower-header-table__label--name {
+		grid-area: name-label;
+	}
+
+	.tower-header-table__label--value {
+		grid-area: value-label;
+	}
+
+	.tower-header-table__label--sensitive {
+		grid-area: sensitive-label;
+	}
+
+	.tower-header-table__name {
+		grid-area: name;
+	}
+
+	.tower-header-table__value {
+		grid-area: value;
+		min-width: 0;
+	}
+
+	.tower-header-table__sensitive {
+		grid-area: sensitive;
+		justify-self: center;
+	}
+
+	.tower-header-table__remove {
+		grid-area: remove;
 	}
 }
 
@@ -4998,6 +5183,7 @@ button.tower-path-segment__open {
 	bottom: 0;
 	flex: none;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-connection-fields {
@@ -5432,6 +5618,13 @@ button.tower-path-segment__open {
 	color: var(--tower-text-secondary);
 }
 
+.tower-credential__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-left: auto;
+}
+
 .tower-credential__title {
 	font-size: var(--tower-text-control);
 	font-weight: 500;
@@ -5551,7 +5744,8 @@ button.tower-path-segment__open {
 
 .tower-upload__scope-fields {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	// One column when 14rem does not fit
+	grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
 	gap: 0.75rem;
 }
 
