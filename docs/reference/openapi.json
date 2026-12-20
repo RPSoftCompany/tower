@@ -5093,6 +5093,38 @@
         ]
       }
     },
+    "/authenticationProviders/{id}/mappings": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
     "/authenticationProviders/reauthenticate": {
       "post": {
         "operationId": "AuthenticationProvidersController_verify",

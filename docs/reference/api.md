@@ -1108,6 +1108,16 @@ Provider revisions, saved settings, configured flags, generated URLs and members
 
 **Roles:** `admin`
 
+### <span v-pre>GET /authenticationProviders/{id}/mappings</span>
+
+Administrator inventory of provider revision, group mappings and latest successful resolutions per member. Historical display only.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
 ### <span v-pre>POST /authenticationProviders/reauthenticate</span>
 
 Verify the current local administrator password for five minutes on this session.
@@ -1142,7 +1152,7 @@ Start a one-use sign-in with proposed settings. Returns url, testId and expiresA
 
 ### <span v-pre>POST /authenticationProviders/{id}/{action}</span>
 
-Submit the expected revision for save, delete or associate. Save includes enabled, configuration, identity on creation and testId when verification is required. Review conflicts before retrying.
+Submit the expected revision for save, delete, associate, mapping or removeMapping. Mapping requires externalId and groupId, optionally displayName and mappingId for updates. Removal requires mappingId. Save includes enabled, configuration, identity on creation and testId when verification is required. Review conflicts before retrying.
 
 **Roles:** `admin`
 

@@ -74,7 +74,7 @@ apply. Manual redelivery checks the requester's current rights and references,
 selects the latest version and enqueues new records, optionally for one
 destination. Previous records remain.
 
-M4 must share effective-role evaluation with the guard. Carry the accepted
+M4 shares effective-role evaluation with the guard. Deliveries carry the accepted
 actor's provider, security revision and verified mapping references independently
 of browser session lifetime. Recheck administrative revocations, account state,
 current mappings, roles and scopes before execution. Normal logout or expiry
@@ -281,6 +281,43 @@ before retrying. The sign-in page reads public metadata from `GET /sso/methods`
 and renders the configured name as text on each enabled provider button.
 The built-in administrator has no disable, delete or reassignment action.
 
+### M4 authorization and revocation
+
+See the [administrative protocol](administration/sign-in.md#external-membership-administrative-api).
+Resolvers reduce signed token claims, subject-bound UserInfo or delegated
+Graph responses to configured identifiers. Provider tokens never enter Tower
+storage. Graph uses a fixed public endpoint under the transport policy, one
+batch at a time, no retries, a ten-second request timeout and a shared
+15-second batch deadline. Any error discards all matches. A complete empty
+array is valid. Tests use the same resolver before accepting a proof. Provider
+revision and normalized source, policy, scope and claim bind the proof.
+
+The externalGroupMapping collection has a unique provider/external ID/group
+ID index and a provider/grant index. Each edge has a stable administrative
+UUID and an internal random grant UUID rotated on reassignment. Mapping
+writes require step-up, advance the provider revision and invalidate pending
+tests in the audited transaction. Removing a provider removes its edges.
+A dangling Tower group ID is inert. Renaming a group preserves its identity.
+The externalIdentity latest field is a display snapshot only. The sign-in
+transaction records the matched edges there and audits counts and change
+status. Failure events omit provider responses and directory memberships.
+
+An expiring SSO AccessToken carries provider ID, security revision and,
+when enabled, verified grant references. A missing revision on a legacy
+session means zero. Provider security edits advance the security revision
+and invalidate expiring sessions. No backfill is required. The request
+guard resolves current mapped group IDs and permitted manual names into
+Tower roles. Existing model, configuration, secret, search, restore,
+promotion, export and delivery checks continue to consume these roles.
+Local technical tokens skip provider checks. Never mix old readers with
+enabled mapping policies. Roll back using the coordinated backup and key.
+
+Queued executions store the initiating snapshot separately from the token,
+excluded from ordinary reads. Claimed work rechecks current account,
+provider revision, mappings and Tower permissions. Pre-upgrade SSO jobs
+without verified references cannot acquire external grants. Manual retries
+use the new initiator. Constant hooks also recheck permissions before sending.
+
 ### Verification boundaries
 
 Provider-dependent tests use fictional credentials, simulated OAuth and a
@@ -289,14 +326,13 @@ fixture only in the protocol tests. Production trust validation has independent
 tests. No real tenant, private network, enterprise proxy or browser cookie
 compatibility result is implied. Five-minute step-up currently uses a local
 administrator session. SSO sessions alone cannot change protected fields.
-Group mapping, Graph, membership policy, delivery authorization extensions,
-and migration of other application settings remain deferred. Before release,
+Mapping UI and migration of other application settings remain deferred. Before release,
 exercise all four providers against real registrations, including callback
 cookies, replacement secrets, failed restrictions and the local recovery path.
 
 Run the backend regression setup on a disposable MongoDB replica set. For
 focused verification from `backend`, use
-`yarn test --runTestsByPath test/providers.e2e-spec.ts test/providerPolicy.spec.ts test/sso.spec.ts test/oauth.spec.ts test/membersLogin.spec.ts test/keysCli.e2e-spec.ts`.
+`yarn test --runTestsByPath test/membership.spec.ts test/providers.e2e-spec.ts test/providerPolicy.spec.ts test/sso.spec.ts test/oauth.spec.ts test/membersLogin.spec.ts test/keysCli.e2e-spec.ts`.
 Two testing modules with independent pools exercise one-time startup and
 cross-instance changes. A temporary audit validator simulates a required
 write failure. See the [release report](performance-4.1-release-readiness-followup.md)

@@ -35,7 +35,7 @@ Tower stores registrations in MongoDB. Google, GitHub, tenant-specific Microsoft
 
 New enabled registrations, enabling a disabled registration and changes to an enabled registration’s credentials or authentication settings require a successful test. A name-only edit, disabling or saving a disabled provider needs no test. A disabled registration still needs valid identifiers and configuration. It can wait for credentials. Changing authentication fields invalidates a test. If someone else saves first, review your edits before discarding them and loading the new values. Never retry a stale save automatically.
 
-The first successful sign-in with a new identity creates an account with **no groups**. Grant access through [Users and groups](users-and-groups.md). Tower recognizes the verified subject within one registration. A username, display name or email cannot establish ownership. Two registrations cannot claim the same Tower username. Changing an issuer, tenant, type or client ID requires a separate registration and a separate review of grants.
+The first successful sign-in with a new identity creates an account with **no manual groups**. Grant access through [Users and groups](users-and-groups.md). Tower recognizes the verified subject within one registration. A username, display name or email cannot establish ownership. Two registrations cannot claim the same Tower username. Changing an issuer, tenant, type or client ID requires a separate registration and a separate review of grants.
 
 ### Upgrade from environment settings
 
@@ -94,7 +94,21 @@ Use `POST /authenticationProviders/{id}/{action}` for these operations.
 | `entra` | `tenantId` as a GUID | `usernameClaim` and `credentials.clientSecret` |
 | `oidc` | `issuer` | `usernameClaim`, `algorithm` (RS256 or HS256), `credentials.transactionSecret` of at least 32 characters and, for HS256, `credentials.clientSecret` |
 
-Choose a unique, issuer-controlled username claim. Register the exact generated URL. Generic OIDC uses ID token form post. The other methods use authorization code with PKCE. Entra here authenticates a user without Graph group resolution.
+Choose a unique, issuer-controlled username claim. Register the exact generated URL. Generic OIDC uses ID token form post by default. UserInfo and the other methods use authorization code with PKCE. Entra does not query Graph unless configured below.
+
+### External membership (administrative API)
+
+Use the API for this feature. Keep a working local administrator. First save a disabled registration. A provider ID identifies one issuer or tenant and client registration. Create separate mappings for each registration.
+
+1. Read `GET /authenticationProviders/{id}/mappings` as an administrator. Keep the returned revision. Review the target Tower group's permissions and use its database ID. A label never grants access.
+2. Confirm the local administrator password via `POST /authenticationProviders/reauthenticate`. Within five minutes, POST to `/authenticationProviders/{id}/mapping`, for example with `{"revision":1,"externalId":"engineering","groupId":"65dd6c2a0000000000000001","displayName":"Engineering"}`. Entra requires the group's object GUID. Multiple distinct pairs are allowed. Include the existing `mappingId` to replace a pair. To remove it, POST `revision` and `mappingId` to `/authenticationProviders/{id}/removeMapping`. Refresh the revision after every change. Review conflicts before retrying.
+3. Include `membership` in the proposed provider configuration for the existing test and save endpoints. For generic OIDC use e.g. `{"source":"token","claim":"groups","policy":"combined"}` or change the source to `userinfo`. An optional `scope` requests one extra provider scope. Use a complete array of stable string IDs. UserInfo requires discovery, a trusted endpoint, a client secret and transaction secret, authorization code with PKCE, form post and a subject matching the verified ID token.
+4. For Entra use `{"source":"graph","policy":"externalOnly"}`. Consent to delegated User.Read. [Microsoft Graph checkMemberGroups](https://learn.microsoft.com/en-us/graph/api/directoryobject-checkmembergroups?view=graph-rest-1.0) checks transitive membership for up to 20 IDs per request. Tower checks only configured IDs and ignores JWT group claims and overage links. Without mappings no Graph request is needed, so test with representative mappings before enabling. Hidden or otherwise invisible memberships may be omitted without an error. Verify actual grants with representative accounts. Tower never infers missing grants or requests broader directory permissions.
+5. Test the exact proposed configuration before enabling. Tests do not update accounts, grants, normal sessions or the latest membership display. A successful test can have zero matches. Verify effective access separately after sign-in.
+
+Omission preserves saved membership settings. New registrations default to manual groups only. Explicit `null` disables resolution and restores manual permissions, so review assignments first. Google and GitHub retain manual groups. **Combined** adds verified mappings to manual groups. **External only** ignores manual assignments. An empty successful result can therefore leave a user able only to sign out. A missing or malformed required claim or failed batch prevents sign-in even in Combined. Check provider consent, availability, trust settings and claim shape before retrying.
+
+Directory changes take effect at the next sign-in for that session. Existing sessions remain independent. For urgent revocation block the account or remove the relevant Tower grants. Current Tower roles apply immediately on subsequent checks. Mapping deletion or reassignment removes the old grant. New grants require another sign-in. A deleted group cannot be replaced by reusing its name. Review mappings after group removal. The administrator inventory's `latest` entries describe the last successful resolution per member, including historical mapping references. They are not a list of active permissions.
 
 ### Offline recovery
 

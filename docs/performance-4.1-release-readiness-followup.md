@@ -1,8 +1,76 @@
 # Tower 4.1 release-readiness follow-up
 
-## Authentication and system settings — M2 revision and M3
+## Authentication and system settings — M4 backend
 
-The revised provider lifecycle and Authentication UI are ready for review.
+External membership is opt-in. See the [API and setup](administration/sign-in.md#external-membership-administrative-api)
+and [delivery and authorization design](authentication-4.1.md). No mapping
+editor, new infrastructure, periodic refresh or provider token persistence.
+Do not enable membership until all readers and delivery workers run this
+version. Test using actual mappings before enabling.
+
+### M4 verification
+
+The final standard backend run passed **65 suites / 1,134 tests** in
+93.2 seconds with the CI performance exclusion and forced Jest exit.
+The focused SSO, OAuth and membership run passed 77 tests without forced
+exit. Earlier reruns encountered the shared disposable database's open-file
+limit, a missing companion HTTP server and a synchronous test double for
+an async failure handler. The final run used the corrected fixture, a fresh
+MongoDB 8 replica set and the built server with unchanged limits.
+Chrome passed 178 tests with two opt-in performance profiles skipped.
+A subsequent targeted Chrome run passed all 15 Authentication, SSO and
+Users tests. Browser coverage is of the existing UI. The final adjustment
+separating the OIDC UserInfo S256 challenge from the internal cookie HMAC
+is covered by backend tests. No UI source changed. Backend and UI lint,
+TypeScript checks and production builds passed. OpenAPI matched all 139 operations. All 41 environment settings matched.
+Documentation built with a chunk-size warning and 66 pages passed link checks.
+
+The protocol tests use signed local tokens, a subject-bound UserInfo fixture
+and mocked Graph responses. They cover wrong tenants, missing and overage
+claims, 45 configured IDs in three batches, empty matches, consent failures,
+timeouts, throttling and rejected partial results. Two Nest contexts using
+one replica set check independent sessions, role and mapping changes, account
+blocking, logout, queued actor checks, provider revocation and transactional
+audit failure. Tests of resolver behavior and delivery authorization do not
+substitute for a live directory or an end-to-end external delivery rehearsal.
+
+### Authenticated request cost
+
+Exploratory loopback GET /members/getUserData, one client, Bearer Tower
+tokens, same read group and configuration.view role checked on every
+response. Each run used a separate synthetic database on the same MongoDB 8
+single-member replica set, with a Nest app on the host. Run order was
+M3 (0050901), M4, M4, M3. Each token had 50 warmup requests and 250
+measured requests per run. Values are p50 / p95 milliseconds, including
+response parsing. This measures steady authenticated requests before the
+final UserInfo challenge and missing-member guard adjustments. It excludes
+provider authentication, network directory latency and heavy workloads.
+
+| Session | First run | Second run |
+| --- | ---: | ---: |
+| M3 technical | 1.492 / 1.862 | 1.572 / 2.384 |
+| M4 technical | 1.337 / 1.654 | 1.506 / 1.935 |
+| M3 manual SSO | 1.251 / 1.490 | 1.298 / 1.820 |
+| M4 manual SSO | 1.354 / 1.613 | 1.649 / 2.324 |
+| M4 external only, one matched edge | 1.428 / 1.652 | 1.599 / 1.891 |
+
+Technical tokens skip provider lookups. SSO checks provider security state
+on use and managed sessions additionally resolve current indexed edges.
+Manual SSO median increased by 0.103 and 0.351 ms in these pairs. Variation
+precludes a general throughput or capacity claim.
+
+### Pending verification
+
+Before release verify actual Entra delegated consent, direct and nested
+groups, hidden memberships, overage and revocation, plus a real generic
+OIDC UserInfo code exchange and token claim sign-in. Check effective
+permissions and isolated tests against actual registrations. Retain the
+provider cutover and final upgrade checks below. M5 requires separate
+approval.
+
+## Authentication and system settings — M2 revision and M3 (accepted)
+
+The revised provider lifecycle and Authentication UI were accepted before M4.
 See [authentication architecture](authentication-4.1.md) and the
 [coordinated cutover](administration/sign-in.md#upgrade-from-environment-settings).
 M1, the deployment contracts and the remainder of M2 were previously approved.
@@ -59,8 +127,7 @@ accounts, allowed and denied sign-ins, pre-save replacement, ordinary
 login, session revocation and local recovery. Verify the original client
 registrations through cutover. Historical subjects omit the client ID.
 Rehearse the final 4.0.4 upgrade and performance regression against the
-accepted performance implementation. External membership, Graph and
-additional system settings remain outside this milestone.
+accepted performance implementation. M4 backend results appear above.
 
 ### M1 verification (accepted)
 
