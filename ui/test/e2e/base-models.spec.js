@@ -181,6 +181,48 @@ test('keeps the changes when saving fails', async ({ page }) => {
 	await expect(page.getByText('1 unsaved change')).toBeVisible();
 });
 
+test('refreshes after a base model was saved but index reconciliation failed', async ({
+	page,
+}) => {
+	const name = `Qa ${letters()}`;
+	const token = await getAdminToken();
+	let attemptedPosts = 0;
+	await open(page);
+	await page.route('**/baseConfigurations', async (route) => {
+		if (route.request().method() !== 'POST') {
+			await route.continue();
+			return;
+		}
+		attemptedPosts += 1;
+		await api('POST', '/baseConfigurations', route.request().postDataJSON(), token);
+		await route.fulfill({
+			status: 503,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statusCode: 503,
+				message: 'Base model was saved, but database index reconciliation failed',
+				baseModelSaved: true,
+				reconciliationComplete: false,
+				retryable: true,
+				reason: 'private database diagnostic must not be shown',
+			}),
+		});
+	});
+
+	await addBase(page, name);
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	await expect(
+		page.getByText(/Base model saved, but index synchronization did not complete/),
+	).toBeVisible();
+	await expect(row(page, name)).not.toContainText('New base model');
+	await expect(page.getByText(/unsaved change/)).toHaveCount(0);
+	await expect
+		.poll(async () => (await savedNames()).includes(name))
+		.toBe(true);
+	expect(attemptedPosts).toBe(1);
+	await expect(page.getByText('private database diagnostic must not be shown')).toHaveCount(0);
+});
+
 test('adds base models without a review of connections', async ({ page }) => {
 	const token = await getAdminToken();
 	const connection = await api(

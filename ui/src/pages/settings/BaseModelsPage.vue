@@ -785,7 +785,31 @@ const saveBases = async (reviewed: boolean) => {
 			}
 		}
 	} catch (e) {
-		const data = (e as AxiosError).response?.data as { message?: string };
+		const data = (e as AxiosError).response?.data as {
+			message?: string;
+			baseModelSaved?: boolean;
+			reconciliationComplete?: boolean;
+		};
+
+		if (
+			data?.baseModelSaved === true &&
+			data.reconciliationComplete === false
+		) {
+			// The server committed this mutation. Never retain it as an unsaved
+			// draft or imply rollback; reload the persisted hierarchy and stop.
+			await basesSt.requestBases(towerAxios);
+			resetDraft();
+			$q.notify({
+				color: 'warning',
+				position: 'top',
+				icon: 'sym_o_warning',
+				message:
+					'Base model saved, but index synchronization did not complete. The hierarchy was refreshed. Ask a Tower administrator to resolve the index issue and retry reconciliation; do not resubmit this change.',
+			});
+			saving.value = false;
+			return;
+		}
+
 		$q.notify({
 			color: 'negative',
 			position: 'top',

@@ -144,13 +144,67 @@ disposable database; `/health/ready` returned 200. The image was not published.
 Backend lint, type-check, and build passed. The documentation site built and
 checked 65 internal pages with zero link problems.
 
-Not verified in this follow-up: injected index-build failure/restart recovery,
-index-count exhaustion, resource measurements during large builds, a new
-populated 4.0.4 upgrade after the reconciler change, paired 4.0.4/4.1 workload
-measurements, and the complete browser suite. The browser test command was
-attempted on the host but stopped at its prerequisite check because `MONGO_URL`
-was not configured; no browser test cases ran. The earlier Phase 8 proxy matrix
-was accepted by the user and is not reopened here.
+### Final verification update (2026-12-19)
+
+This update supersedes the earlier outstanding-check status above where a
+check has since run. All additional environments were synthetic and disposable.
+
+- The targeted dynamic-index suite passed 13 tests on MongoDB 8.3.18. It covers
+  injected `createIndexes` failure with retry, index-count exhaustion and
+  recovery, expired-lease stale-holder protection, and interrupted catalog
+  deletion recovery. The complete backend run then passed 60 suites / 1,062
+  tests. Connection monitoring recorded zero rejected connections; the dynamic
+  suite's +1 connection returned to baseline by the next suite.
+- A final 4.0.4-to-4.1 startup rehearsal used an API-populated disposable
+  database with a two-base hierarchy, two encrypted-password configuration
+  versions, and both pre-existing 4.0.4 hierarchy indexes and an administrator
+  index. Tower 4.1 became healthy, returned both versions, and authorized
+  reveal and exact HMAC password search succeeded. The administrator index and
+  unadopted old single-field indexes remained. The reconciler cataloged the
+  new history compound index without claiming the equivalent legacy indexes.
+  This rehearsal did not include constant-variable history, restricted-path
+  users/groups, or measured large-upgrade resource use; those parts remain
+  pending rather than inferred from the prior, broader Phase 8 rehearsal.
+- A one-shot Mongo `getMore` failure after a streamed array had started caused
+  the client to receive 29,987 bytes beginning with `[` and ending without `]`;
+  the reader failed, Tower health remained 200, and no active find/getMore
+  operation remained. The application audit/error log recorded a failed
+  request (Mongo error 11600), not successful completion. The test used only
+  synthetic password data; no value was present in the failure record.
+- The complete browser suite passed 175 tests; two opt-in performance profiles
+  were skipped. The new base-model partial-success test verified refresh from
+  persisted server state, a truthful saved-but-unsynchronized warning, no
+  private diagnostic leakage, and exactly one mutation request.
+- The earlier Yarn production audits remain the latest audit run: zero
+  advisories in the checked-lockfile backend (378 runtime packages) and UI (119
+  runtime packages). No npm lockfiles were created.
+- Manual screen-reader interaction is unavailable in this environment (`orca`
+  and `speech-dispatcher` are not installed). Automated checks do not close this
+  gate. Manual procedure: with Orca and Firefox, open Find variable, announce
+  the total count, traverse first-to-last results with keyboard controls
+  (including items outside the rendered viewport), expand/collapse hierarchy
+  branches, verify focus and selected/expanded announcements after scrolling,
+  then repeat in table view. In History, traverse beyond the rendered window,
+  verify item position and selection, and activate Restore and Compare using
+  keyboard only. Confirm focus returns to the triggering control after dialogs.
+  Record browser/AT versions and any missed or duplicated announcements.
+
+Still open: the MongoDB 8.3.18 `hangAfterStartingIndexBuild` failpoint accepted
+configuration but did not pause the tested small index builds, so termination
+of a backend while an actual index build is in flight, restart during that
+build, and large-index CPU/memory/disk measurements were not proven. The
+controlled paired 4.0.4/4.1 workload comparison across Basic/token auth, one
+and two CPUs, unloaded `/v1`, one/three large downloads, searches and concurrent
+writes has not been repeated; existing benchmark numbers remain exploratory
+and do not resolve whether workload contention is a regression. The final
+upgrade rehearsal did not cover all requested constant-history and restricted
+permission fixtures. Manual screen-reader verification remains pending. The
+accepted NGINX/Caddy matrix is not reopened.
+
+These are release gates, not accepted limitations: do not approve Tower 4.1
+for release until the in-flight index-build recovery, representative paired
+workload comparison, complete upgrade fixture coverage and manual screen-reader
+verification are either completed or explicitly dispositioned by the owner.
 
 ### Operator CLI
 

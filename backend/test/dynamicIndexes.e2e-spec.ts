@@ -284,6 +284,146 @@ describe('Dynamic MongoDB index ownership (disposable e2e database)', () => {
     await catalog.deleteOne({ _id: `configuration:${indexName}` });
   });
 
+  it('does not let an expired stale holder perform a prune', async () => {
+    const name = `InterruptedDelete${suffix()}`;
+    const base = await bases.create({ name, sequenceNumber: 99753 });
+    const definitions = desiredDynamicIndexes([name]);
+    const target = definitions.find(
+      (item) =>
+        item.collection === 'configuration' &&
+        Object.prototype.hasOwnProperty.call(item.key, `__metadata.${name}`),
+    )!;
+    const collection = connection.collection('configuration');
+    const indexesBefore = await collection.indexes();
+    await (connection.collection(INDEX_LEASES) as any).insertOne({
+      _id: 'dynamic-index-reconciliation',
+      holder: 'stale-holder',
+      expiresAt: new Date(Date.now() - 1),
+    });
+
+    await expect(
+      new DynamicIndexesService(connection).reconcile([], 'stale-holder'),
+    ).rejects.toThrow('lease was lost');
+    expect(await collection.indexes()).toEqual(indexesBefore);
+    expect(
+      await (connection.collection(INDEX_CATALOG) as any).findOne({
+        _id: `configuration:${target.name}`,
+        state: 'owned',
+      }),
+    ).toBeTruthy();
+    await bases.remove(base._id.toString());
+  });
+
+  it('recovers an interrupted deletion intent without dropping unrelated indexes', async () => {
+    const name = `InterruptedDelete${suffix()}`;
+    const base = await bases.create({ name, sequenceNumber: 99754 });
+    const definition = desiredDynamicIndexes([name]).find(
+      (item) =>
+        item.collection === 'configuration' &&
+        Object.prototype.hasOwnProperty.call(item.key, `__metadata.${name}`),
+    )!;
+    const catalog: any = connection.collection(INDEX_CATALOG);
+    await catalog.updateOne(
+      { _id: `configuration:${definition.name}`, state: 'owned' },
+      { $set: { state: 'deleting' } },
+    );
+    await bases.remove(base._id.toString());
+    expect(
+      (await connection.collection('configuration').indexes()).some(
+        (index) => index.name === definition.name,
+      ),
+    ).toBe(false);
+    expect(
+      await catalog.findOne({ _id: `configuration:${definition.name}` }),
+    ).toBeNull();
+  });
+
+  it('preserves existing indexes when replacement creation fails, then recovers', async () => {
+    const name = `FailedReplacement${suffix()}`;
+    const collection = connection.collection('configuration');
+    const originalNames = new Set((await collection.indexes()).map((x) => x.name));
+    const admin = connection.db!.admin();
+    await admin.command({
+      configureFailPoint: 'failCommand',
+      mode: { times: 1 },
+      data: { failCommands: ['createIndexes'], errorCode: 11600 },
+    });
+
+    let response: any;
+    try {
+      await bases.create({ name, sequenceNumber: 99755 });
+    } catch (error: any) {
+      response = error.getResponse();
+    } finally {
+      await admin.command({
+        configureFailPoint: 'failCommand',
+        mode: 'off',
+      });
+    }
+    expect(response).toMatchObject({
+      baseModelSaved: true,
+      reconciliationComplete: false,
+      retryable: true,
+    });
+    const afterFailure = await collection.indexes();
+    expect(afterFailure.map((x) => x.name)).toEqual(
+      expect.arrayContaining([...originalNames]),
+    );
+
+    const allBases = (await bases.findAll()).sort(
+      (a, b) => a.sequenceNumber - b.sequenceNumber,
+    );
+    await new DynamicIndexesService(connection).reconcile(
+      allBases.map((base) => base.name),
+    );
+    const desired = desiredDynamicIndexes(allBases.map((base) => base.name));
+    const current = await collection.indexes();
+    for (const definition of desired.filter(
+      (item) => item.collection === 'configuration',
+    )) {
+      expect(current.some((index) => index.name === definition.name)).toBe(true);
+    }
+    const saved = allBases.find((base) => base.name === name)!;
+    await bases.remove(saved._id.toString());
+  }, 60_000);
+
+  it('reports index-count exhaustion without deleting existing indexes, then recovers', async () => {
+    const name = `IndexLimit${suffix()}`;
+    const collection = connection.collection('maxConstantVariable');
+    const ownedBefore = new Set((await collection.indexes()).map((x) => x.name));
+    const fillerNames: string[] = [];
+    try {
+      let current = await collection.indexes();
+      while (current.length < 64) {
+        const n = `towerTestIndexLimit${fillerNames.length}`;
+        const created = await collection.createIndex({ [n]: 1 }, { name: n });
+        fillerNames.push(created);
+        current = await collection.indexes();
+      }
+
+      let response: any;
+      try {
+        await bases.create({ name, sequenceNumber: 99756 });
+      } catch (error: any) {
+        response = error.getResponse();
+      }
+      expect(response).toMatchObject({
+        baseModelSaved: true,
+        reconciliationComplete: false,
+        retryable: true,
+      });
+      expect(
+        (await collection.indexes()).map((index) => index.name),
+      ).toEqual(expect.arrayContaining([...ownedBefore]));
+    } finally {
+      for (const indexName of fillerNames) {
+        await collection.dropIndex(indexName).catch(() => undefined);
+      }
+      const saved = (await bases.findAll()).find((base) => base.name === name);
+      if (saved) await bases.remove(saved._id.toString());
+    }
+  }, 60_000);
+
   it('preserves a conflicting named index and reports a saved base change as incomplete', async () => {
     const name = `NameConflict${suffix()}`;
     const target = desiredDynamicIndexes([name]).find(
