@@ -1,3 +1,4 @@
+import { effective, Snapshot } from '../sso/mappings';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
@@ -18,6 +19,8 @@ interface Session {
   ttl: number;
   created: Date;
   localReauthenticatedAt?: Date;
+  membership?: Snapshot;
+  providerId?: string;
 }
 
 @Injectable()
@@ -84,7 +87,7 @@ export class AdminReauthentication {
             }
           : {}),
       },
-      { session, projection: { _id: 1 } },
+      { session, projection: { _id: 1, membership: 1, providerId: 1 } },
     );
     if (!token) throw new ForbiddenException();
 
@@ -104,7 +107,18 @@ export class AdminReauthentication {
     if (!member || (fresh && (member.type !== 'local' || member.newUser))) {
       throw new ForbiddenException();
     }
-    if (
+    if (token.providerId) {
+      const grants = await effective(
+        db,
+        member,
+        token.membership ?? {
+          providerId: token.providerId,
+          securityRevision: 0,
+        },
+        session,
+      );
+      if (!grants.roles.includes('admin')) throw new ForbiddenException();
+    } else if (
       !member.isAdmin &&
       !(await db
         .collection('group')

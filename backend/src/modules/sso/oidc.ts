@@ -1,3 +1,4 @@
+import { resolveMembership } from './membership';
 import { UnauthorizedException } from '@nestjs/common';
 import axios from 'axios';
 import { Issuer, custom } from 'openid-client';
@@ -35,6 +36,7 @@ export async function discover(p: Provider) {
     }
   }
   return {
+    userinfo_endpoint: p.type === 'oidc' ? data.userinfo_endpoint : undefined,
     issuer: p.issuer,
     authorization_endpoint: data.authorization_endpoint as string,
     jwks_uri: data.jwks_uri as string,
@@ -50,8 +52,10 @@ export async function verifyOidc(
   nonce: string,
   verifier: string,
   response: string,
+  configured: string[] = [],
 ): Promise<Account> {
   const entra = p.type === 'entra';
+  const code = entra || c.membership?.source === 'userinfo';
   const metadata = await discover(p);
   const issuer = new Issuer(metadata);
   const guarded: (typeof issuer)[typeof custom.http_options] = (options) => {
@@ -70,23 +74,23 @@ export async function verifyOidc(
   const client = new issuer.Client({
     client_id: p.clientId,
     client_secret:
-      entra || c.algorithm === 'HS256'
+      code || c.algorithm === 'HS256'
         ? readCredential(p, c.credentials, 'clientSecret')
         : undefined,
-    token_endpoint_auth_method: entra ? 'client_secret_post' : 'none',
+    token_endpoint_auth_method: code ? 'client_secret_post' : 'none',
     id_token_signed_response_alg: entra ? 'RS256' : c.algorithm,
-    response_types: [entra ? 'code' : 'id_token'],
+    response_types: [code ? 'code' : 'id_token'],
     redirect_uris: [redirectUri],
   });
   client[custom.http_options] = guarded;
   const tokens = await client.callback(
     redirectUri,
-    entra ? { state, code: response } : { state, id_token: response },
+    code ? { state, code: response } : { state, id_token: response },
     {
       state,
       nonce,
-      response_type: entra ? 'code' : 'id_token',
-      ...(entra ? { code_verifier: verifier } : {}),
+      response_type: code ? 'code' : 'id_token',
+      ...(code ? { code_verifier: verifier } : {}),
     },
   );
   const claims = tokens.claims();
@@ -106,5 +110,21 @@ export async function verifyOidc(
     (field === 'email' && claims.email_verified === false)
   )
     throw new UnauthorizedException();
-  return { subject: p.issuer + '|' + claims.sub, username, allowed: true, ttl };
+  const matched = c.membership
+    ? await resolveMembership(c.membership, {
+        claims,
+        configured,
+        accessToken: tokens.access_token,
+        userinfo: metadata.userinfo_endpoint,
+      })
+    : undefined;
+  const remaining = claims.exp - Math.floor(Date.now() / 1000);
+  if (remaining <= 0) throw new UnauthorizedException();
+  return {
+    matched,
+    subject: p.issuer + '|' + claims.sub,
+    username,
+    allowed: true,
+    ttl: remaining,
+  };
 }

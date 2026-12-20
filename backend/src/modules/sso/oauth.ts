@@ -11,6 +11,7 @@ export interface Account {
   // Is it allowed to log in
   allowed: boolean;
   ttl?: number;
+  matched?: string[];
 }
 
 interface Provider {

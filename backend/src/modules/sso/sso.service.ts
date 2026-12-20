@@ -24,6 +24,7 @@ export class SsoService {
     subject: string,
     username: string,
     ttl: number,
+    matched?: string[],
   ) {
     return this.providers.login(p, async (session) => {
       const member = await this.membersService.findOrCreateSsoMember(
@@ -32,11 +33,15 @@ export class SsoService {
         p._id,
         session,
       );
+      const snapshot = p.configuration.membership
+        ? await this.providers.snapshot(p, member.id, matched, session)
+        : { providerId: p._id, securityRevision: p.securityRevision ?? 0 };
       const token = await this.accessTokenService.createAccessToken(
         ttl,
         member.id,
         p._id,
         session,
+        snapshot,
       );
       return { token, ttl, userId: member.id as string };
     });

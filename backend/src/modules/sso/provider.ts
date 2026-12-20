@@ -1,3 +1,4 @@
+import { Membership, identifier } from './membership';
 import { BadRequestException } from '@nestjs/common';
 import { createPublicKey, randomUUID } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
@@ -12,6 +13,7 @@ import { destination } from './trust';
 
 export interface Configuration {
   name: string;
+  membership?: Membership;
   usernameClaim?: string;
   algorithm?: 'RS256' | 'HS256';
   allowed?: string[];
@@ -20,6 +22,7 @@ export interface Configuration {
 export interface Provider extends CredentialTarget {
   schemaVersion: 1;
   revision: number;
+  securityRevision?: number;
   enabled: boolean;
   alias?: 'google' | 'github' | 'sso';
   configuration?: Configuration;
@@ -100,6 +103,7 @@ export function configuration(p: Provider, input: unknown): Configuration {
   fields(input, [
     'name',
     'credentials',
+    ...(!social ? ['membership'] : []),
     ...(social ? ['allowed'] : ['usernameClaim']),
     ...(oidc ? ['algorithm'] : []),
   ]);
@@ -120,6 +124,31 @@ export function configuration(p: Provider, input: unknown): Configuration {
       old && { target: p, credentials: old.credentials },
     ),
   };
+  // Old clients omit membership when editing unrelated fields. Only an explicit null disables it.
+  if (input.membership === undefined) result.membership = old?.membership;
+  else if (input.membership !== null) {
+    const m = input.membership;
+    fields(
+      m,
+      oidc ? ['source', 'policy', 'claim', 'scope'] : ['source', 'policy'],
+    );
+    check(m.policy === 'combined' || m.policy === 'externalOnly');
+    if (oidc) {
+      check(['token', 'userinfo'].includes(m.source) && identifier(m.claim));
+      check(
+        m.scope === undefined ||
+          (identifier(m.scope) &&
+            /^[A-Za-z0-9.:_/-]+$/.test(m.scope) &&
+            m.scope !== 'offline_access'),
+      );
+    } else check(p.type === 'entra' && m.source === 'graph');
+    result.membership = {
+      source: m.source,
+      policy: m.policy,
+      claim: m.claim,
+      scope: m.scope,
+    };
+  }
   if (social) {
     check(Array.isArray(input.allowed) && input.allowed.length);
     result.allowed = input.allowed.map((s: unknown) => {
@@ -146,13 +175,14 @@ export function complete(p: Provider, c: Configuration) {
   if (p.type === 'oidc') {
     destination(p.issuer);
     check(c.credentials.transactionSecret);
-    if (c.algorithm === 'RS256') return;
+    if (c.algorithm === 'RS256' && c.membership?.source !== 'userinfo') return;
   }
   check(c.credentials.clientSecret);
 }
 const describe = (c?: Configuration) =>
   c && {
     name: c.name,
+    membership: c.membership,
     allowed: c.allowed,
     usernameClaim: c.usernameClaim,
     algorithm: c.algorithm,
@@ -252,5 +282,13 @@ export function securitySettings(p: Provider) {
     c.allowed,
     c.usernameClaim,
     c.algorithm,
+    c.membership
+      ? [
+          c.membership.policy,
+          c.membership.source,
+          c.membership.claim,
+          c.membership.scope,
+        ]
+      : null,
   ]);
 }

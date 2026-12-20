@@ -1,3 +1,6 @@
+import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
+import { ExecutionsService } from '../src/modules/executions/executions.service';
+import { newProvider, configuration } from '../src/modules/sso/provider';
 import { INestApplication } from '@nestjs/common';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -87,6 +90,8 @@ describe('database-managed authentication', () => {
     });
     for (const collection of [
       'authenticationProvider',
+      'externalGroupMapping',
+      'group',
       'externalIdentity',
       'systemSetting',
       'AccessToken',
@@ -336,6 +341,176 @@ describe('database-managed authentication', () => {
       first.change(req, 'delete', id, { revision: 2 }),
     ).rejects.toMatchObject({ status: 403 });
   });
+
+  it.each(['combined', 'externalOnly'])(
+    'revalidates %s session grants across instances and queued deliveries',
+    async (policy) => {
+      await first.onModuleInit();
+      const p = newProvider({
+        type: 'entra',
+        clientId: 'app',
+        tenantId: randomUUID(),
+      });
+      p.configuration = configuration(p, {
+        name: 'Work',
+        usernameClaim: 'name',
+        credentials: { clientSecret },
+        membership: { policy, source: 'graph' },
+      });
+      p.enabled = true;
+      p.revision = 1;
+      await store().insertOne(p);
+      const id = p._id;
+      const groups = db.collection('group');
+      const group = async (name: string, role: string) =>
+        String((await groups.insertOne({ name, roles: [role] })).insertedId);
+      const read = await group('read', 'configuration.view');
+      const write = await group('write', 'configuration.modify');
+      await group('manual', 'manualRole');
+      const externalId = randomUUID();
+      const map = (revision: number, groupId: string, mappingId?: string) =>
+        first.change(req, 'mapping', id, {
+          revision,
+          groupId,
+          externalId,
+          mappingId,
+        });
+      await expect(map(1, read)).rejects.toMatchObject({ status: 403 });
+      await verify();
+      const edge: any = await map(1, read);
+      await expect(map(1, write)).rejects.toMatchObject({ status: 409 });
+      await expect(map(2, read)).rejects.toMatchObject({ status: 409 });
+      await failAudit(() => map(2, write));
+      expect(await other.targets(p)).toEqual([externalId]);
+      const auth = modules[0].get(AccessTokenService);
+      const login = async (ids: string[]) => {
+        const { token, userId } = await modules[1]
+          .get(SsoService)
+          .createSession(
+            await other.lookup(id),
+            p.issuer + '|tester',
+            'tester',
+            3600,
+            ids,
+          );
+        const nonce = (auth.verifyJWTToken(token) as any).nonce;
+        return {
+          nonce,
+          token,
+          userId,
+          roles: async () =>
+            ((await auth.validateToken(nonce)) as any)?.effective.roles,
+        };
+      };
+      const a = await login([externalId]);
+      const member = { _id: new Types.ObjectId(a.userId) };
+      await members().updateOne(member, { $set: { groups: ['manual'] } });
+      const [empty, b] = await Promise.all([login([]), login([externalId])]);
+      const manual = policy === 'combined' ? ['manualRole'] : [];
+      expect(await empty.roles()).toEqual(manual);
+      const allowed = async (
+        token: string,
+        roles: string[],
+        logout = false,
+      ) => {
+        const request = {
+          rawHeaders: ['Authorization', 'Bearer ' + token],
+          headers: {},
+          method: logout ? 'POST' : 'GET',
+          path: logout ? '/members/logout' : '/members/getUserData',
+        };
+        const guard = new TowerAuthGuard(null, auth, null, null, {
+          get: () => roles,
+        } as any);
+        return guard.canActivate({
+          getHandler: () => null,
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as any);
+      };
+      expect(await allowed(empty.token, [])).toBe(policy === 'combined');
+      expect(await allowed(empty.token, [], true)).toBe(true);
+      expect(await allowed(a.token, ['configuration.view'])).toBe(true);
+      expect(await allowed(a.token, ['admin'])).toBe(false);
+      expect(await allowed(a.token, ['manualRole'])).toBe(
+        policy === 'combined',
+      );
+      expect(
+        await allowed(a.token, ['configurationModel.Environment.PROD.view']),
+      ).toBe(false);
+      await expect(
+        first.change(req, 'mapping', id, {
+          revision: 2,
+          externalId,
+          groupId: read,
+          displayName: 'alternate',
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        first.change(req, 'mapping', (await other.lookup('google'))._id, {
+          revision: 1,
+          externalId,
+          groupId: read,
+        }),
+      ).rejects.toThrow();
+      expect((await a.roles()).sort()).toEqual(
+        ['configuration.view', ...manual].sort(),
+      );
+      const info = await other.inventory(req, id);
+      expect(info.latest.length).toBe(1);
+      expect(JSON.stringify(info)).not.toContain('grant');
+      const record = await tokens().findOne({ _id: a.nonce });
+      const service: any = new ExecutionsService(
+        null,
+        modules[0].get(getConnectionToken()),
+        null,
+        null,
+      );
+      const queued = () => service.rolesOf(a.userId, record.membership);
+      await auth.logout(a.nonce);
+      expect(await a.roles()).toBeUndefined();
+      expect(await queued()).toContain('configuration.view');
+      await groups.updateOne(
+        { _id: new Types.ObjectId(read) },
+        { $set: { roles: ['configuration.modify'] } },
+      );
+      expect(await b.roles()).toContain('configuration.modify');
+      await map(2, write, edge.mappingId);
+      expect(await queued()).toEqual(manual);
+      expect(await b.roles()).toEqual(manual);
+      const second: any = await map(3, read);
+      expect(await b.roles()).toEqual(manual);
+      const fresh = await login([externalId]);
+      expect(await fresh.roles()).toContain('configuration.modify');
+      await first.change(req, 'removeMapping', id, {
+        revision: 4,
+        mappingId: second.mappingId,
+      });
+      await groups.deleteOne({ _id: new Types.ObjectId(write) });
+      await group('write', 'admin');
+      expect(await fresh.roles()).toEqual(manual);
+      await members().updateOne(member, { $set: { blocked: true } });
+      expect(await queued()).toBeNull();
+      await expect(fresh.roles()).rejects.toThrow();
+      await members().updateOne(member, { $set: { blocked: false } });
+      const edit = {
+        revision: 5,
+        enabled: true,
+        configuration: {
+          name: 'Work',
+          usernameClaim: 'name',
+          membership: null,
+        },
+      };
+      await expect(first.change(req, 'save', id, edit)).rejects.toMatchObject({
+        status: 422,
+      });
+      await first.change(req, 'save', id, { ...edit, enabled: false });
+      expect(await fresh.roles()).toBeUndefined();
+      expect(await queued()).toBeNull();
+      await first.change(req, 'delete', id, { revision: 6 });
+      expect(await other.targets(p)).toEqual([]);
+    },
+  );
 
   it('isolates unsaved HTTP tests, binds the proposal to one session and revision, and saves across instances', async () => {
     await first.onModuleInit();

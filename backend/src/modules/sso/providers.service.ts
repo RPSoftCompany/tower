@@ -1,3 +1,5 @@
+import { mappings, changeMapping, Snapshot } from './mappings';
+import { Types } from 'mongoose';
 import {
   ConflictException,
   HttpException,
@@ -76,6 +78,7 @@ export class ProvidersService implements OnModuleInit {
     action: string,
     actor: object,
     summary: object,
+    failed = false,
   ) {
     return writeAudit(
       this.audit,
@@ -86,7 +89,9 @@ export class ProvidersService implements OnModuleInit {
         __userData: actor,
         __auditBody: summary,
       },
-      { status: 'SUCCESS', statusCode: 200 },
+      failed
+        ? { status: 'ERROR', statusCode: 403 }
+        : { status: 'SUCCESS', statusCode: 200 },
       session,
     );
   }
@@ -95,6 +100,11 @@ export class ProvidersService implements OnModuleInit {
     try {
       getBaseUrl();
       deploymentTrust();
+      await mappings(this.db).createIndex(
+        { providerId: 1, externalId: 1, groupId: 1 },
+        { unique: true },
+      );
+      await mappings(this.db).createIndex({ providerId: 1, grant: 1 });
       await identities(this.db).createIndex(
         { providerId: 1, subject: 1 },
         {
@@ -248,7 +258,11 @@ export class ProvidersService implements OnModuleInit {
     };
   }
   async change(req: AdminRequest, action: string, id: string, body: unknown) {
-    check(['save', 'associate', 'delete'].includes(action));
+    check(
+      ['save', 'associate', 'delete', 'mapping', 'removeMapping'].includes(
+        action,
+      ),
+    );
     return this.transaction(async (session) => {
       const actor = await this.auth.requireAdmin(
         req,
@@ -291,18 +305,29 @@ export class ProvidersService implements OnModuleInit {
         revoke = proposed.protectedChange;
         details = { enabled: p.enabled, replaced: proposed.replaced };
       } else {
+        const mapping = action === 'mapping' || action === 'removeMapping';
         fields(
           body,
           action === 'associate'
             ? ['revision', 'memberId', 'verifiedSubject']
-            : ['revision'],
+            : mapping
+              ? [
+                  'revision',
+                  'mappingId',
+                  'groupId',
+                  'externalId',
+                  'displayName',
+                ]
+              : ['revision'],
         );
         p = await this.store.findOne(
           { _id: id, schemaVersion: 1 },
           { session },
         );
         if (!p || p.revision !== body.revision) throw new ConflictException();
-        if (action === 'associate') {
+        if (mapping)
+          details = await changeMapping(this.db, p, action, body, session);
+        else if (action === 'associate') {
           await associate(
             this.db,
             p,
@@ -314,10 +339,20 @@ export class ProvidersService implements OnModuleInit {
         } else revoke = true;
       }
       const previous = p.revision++;
-      if (revoke)
-        await this.db
+      if (revoke) {
+        p.securityRevision = (p.securityRevision ?? 0) + 1;
+        const invalidated = await this.db
           .collection('AccessToken')
           .deleteMany({ providerId: id, ttl: { $gt: 0 } }, { session });
+        details = {
+          ...details,
+          invalidated: invalidated.deletedCount,
+          policy: p.configuration.membership?.policy ?? 'disabled',
+          source: p.configuration.membership?.source,
+        };
+        if (action === 'delete')
+          await mappings(this.db).deleteMany({ providerId: id }, { session });
+      }
       const filter = { _id: id, revision: previous };
       if (!previous) await this.store.insertOne(p, { session });
       else if (action === 'delete') {
@@ -333,10 +368,103 @@ export class ProvidersService implements OnModuleInit {
         revision: p.revision,
         ...details,
       });
-      return action === 'delete' ? { deleted: true } : description(p);
+      return action === 'delete'
+        ? { deleted: true }
+        : { ...description(p), ...('mappingId' in details ? details : {}) };
     });
   }
 
+  async targets(p: Provider) {
+    return [
+      ...new Set(
+        (
+          await mappings(this.db)
+            .find({ providerId: p._id }, { projection: { externalId: 1 } })
+            .toArray()
+        ).map((m) => m.externalId),
+      ),
+    ];
+  }
+  async inventory(req: AdminRequest, providerId: string) {
+    await this.auth.requireAdmin(req);
+    return this.transaction(async (session) => {
+      const p = await this.store.findOne(
+        { _id: providerId },
+        { session, projection: { revision: 1 } },
+      );
+      check(p);
+      const rows = await mappings(this.db)
+        .find({ providerId }, { session, projection: { grant: 0 } })
+        .toArray();
+      const latest = await this.db
+        .collection('externalIdentity')
+        .find(
+          { providerId, latest: { $exists: true } },
+          { session, projection: { latest: 1 } },
+        )
+        .toArray();
+      return { revision: p.revision, mappings: rows, latest };
+    });
+  }
+  async resolutionFailed(tx: LoginAttempt) {
+    await this.transaction((session) =>
+      this.event(
+        session,
+        'membershipFailure',
+        tx.owner ? { _id: tx.owner.member } : {},
+        { providerId: tx.providerId, test: !!tx.owner },
+        true,
+      ),
+    );
+  }
+  async snapshot(
+    p: Provider,
+    userId: string,
+    matched: string[],
+    session: ClientSession,
+  ): Promise<Snapshot> {
+    if (!Array.isArray(matched)) throw new UnauthorizedException();
+    const refs = await mappings(this.db)
+      .find({ providerId: p._id, externalId: { $in: matched } }, { session })
+      .sort({ _id: 1 })
+      .toArray();
+    const grants = refs.map((r) => r.grant);
+    const latest = {
+      at: new Date(),
+      revision: p.revision,
+      mappings: refs.map((r) => ({
+        id: r._id,
+        groupId: r.groupId,
+        externalId: r.externalId,
+      })),
+    };
+    const _id = new Types.ObjectId(userId);
+    const previous = await this.db
+      .collection('externalIdentity')
+      .findOneAndUpdate(
+        { _id, providerId: p._id },
+        { $set: { latest } },
+        { session },
+      );
+    if (!previous) throw new UnauthorizedException();
+    await this.event(
+      session,
+      'membershipResolved',
+      { _id },
+      {
+        providerId: p._id,
+        count: grants.length,
+        changed:
+          JSON.stringify(previous.latest?.mappings) !==
+          JSON.stringify(latest.mappings),
+      },
+    );
+    return {
+      providerId: p._id,
+      securityRevision: p.securityRevision ?? 0,
+      grants,
+    };
+  }
   async forTest(req: AdminRequest, id: string, body: unknown) {
     await this.auth.requireAdmin(req, undefined, true);
     const { p, replaced } = await this.proposed(id, body);

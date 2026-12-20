@@ -1,3 +1,4 @@
+import { effective, Snapshot } from '../sso/mappings';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
@@ -92,10 +93,11 @@ export class AccessTokenService {
     userId: string,
     providerId?: string,
     session?: ClientSession,
+    membership?: Snapshot,
   ): Promise<string> {
     if (providerId && ttl <= 0) throw new Error('Invalid SSO session lifetime');
     const [newToken] = await this.accessTokenModel.create(
-      [{ ttl, userId: userId as any, providerId }],
+      [{ ttl, userId: userId as any, providerId, membership }],
       { session },
     );
 
@@ -133,6 +135,8 @@ export class AccessTokenService {
       {
         $project: {
           userId: true,
+          providerId: true,
+          membership: true,
           ttl: true,
           expirationDate: {
             $dateAdd: {
@@ -154,7 +158,17 @@ export class AccessTokenService {
     ]);
 
     if (token[0]) {
-      return this.accessTokenModel.populate(token[0], 'userId');
+      const row = await this.accessTokenModel.populate(token[0], 'userId');
+      if (row.providerId && row.ttl > 0) {
+        row.membership ??= { providerId: row.providerId, securityRevision: 0 };
+        if (row.membership.providerId !== row.providerId) return null;
+        (row as any).effective = await effective(
+          this.accessTokenModel.db.db,
+          row.userId,
+          row.membership,
+        );
+      }
+      return row;
     }
 
     return null;

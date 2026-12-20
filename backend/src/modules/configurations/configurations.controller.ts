@@ -132,6 +132,7 @@ export class ConfigurationsController {
         createConfigurationDto,
         (this.request as any).__userData.__roles,
         (this.request as any).__userData._id,
+        (this.request as any).__membership,
       );
     });
   }

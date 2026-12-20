@@ -144,6 +144,8 @@ export class TowerAuthGuard implements CanActivate {
     }
 
     (req as any).__accessToken = accessToken._id;
+    (req as any).__membership = accessToken.membership;
+    (req as any).__effective = (accessToken as any).effective;
     return accessToken.userId;
   }
 
@@ -235,6 +237,22 @@ export class TowerAuthGuard implements CanActivate {
     requiredRoles: Array<string>,
     user: Member,
   ) {
+    if (
+      (req as any).__accessToken &&
+      req.method === 'POST' &&
+      /^\/members\/logout\/?$/i.test(req.path)
+    )
+      return true;
+    const external = (req as any).__effective;
+    if (external) {
+      (req as any).__userData.groups = external.groups;
+      (req as any).__userData.__roles = external.roles;
+      return (
+        external.roles.length > 0 &&
+        (external.roles.includes('admin') ||
+          requiredRoles.every((role) => external.roles.includes(role)))
+      );
+    }
     if (user.isAdmin) {
       (req as any).__userData.__roles = ['admin'];
       return true;

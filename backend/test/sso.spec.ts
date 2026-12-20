@@ -1,3 +1,6 @@
+import { Types } from 'mongoose';
+import { handle, start } from '../src/modules/sso/sso.config';
+import axios from 'axios';
 import { verifyOidc } from '../src/modules/sso/oidc';
 import { configuration, newProvider } from '../src/modules/sso/provider';
 import { useTestKeys } from './testKeys';
@@ -6,7 +9,7 @@ import { providerFixture } from './providerFixture';
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
-import { generateKeyPairSync } from 'crypto';
+import { createHash, generateKeyPairSync } from 'crypto';
 import { createServer, Server } from 'http';
 import { sign } from 'jsonwebtoken';
 import { AddressInfo } from 'net';
@@ -41,6 +44,15 @@ let url: string;
 const startIdp = async () => {
   idp = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
+    if (req.url === '/info') {
+      res.end(
+        JSON.stringify({
+          sub: req.headers.authorization === 'Bearer unused' ? 'id' : 'other',
+          teams: ['dev', 'unrelated'],
+        }),
+      );
+      return;
+    }
     if (req.url === '/token') {
       let form = '';
       req.on('data', (chunk) => {
@@ -76,6 +88,7 @@ const startIdp = async () => {
         req.url.includes('well-known')
           ? {
               issuer,
+              userinfo_endpoint: issuer + '/info',
               token_endpoint: issuer + '/token',
               authorization_endpoint: `${issuer}/auth`,
               jwks_uri: `${issuer}/jwks`,
@@ -310,6 +323,63 @@ it('exchanges the Entra code with PKCE and rejects another tenant even with a va
     username: 'tester',
   });
   await expect(verify('another')).rejects.toThrow();
+  c.membership = { source: 'graph', policy: 'externalOnly' };
+  const graph = jest.spyOn(axios, 'post').mockResolvedValue({
+    status: 200,
+    data: { value: [tenantId] },
+  });
+  try {
+    await expect(verify('another')).rejects.toThrow();
+    expect(graph).not.toHaveBeenCalled();
+    const verified = await verifyOidc(
+      p,
+      c,
+      'https://tower.example/cb',
+      'state',
+      'nonce',
+      'verifier',
+      tenantId,
+      [tenantId],
+    );
+    expect(verified.matched).toEqual([tenantId]);
+  } finally {
+    graph.mockRestore();
+  }
+});
+
+it('takes token memberships from a signed ID token', async () => {
+  useTestKeys();
+  const p = newProvider({ type: 'oidc', clientId: 'app', issuer });
+  const c = configuration(p, {
+    name: 'test',
+    algorithm: 'RS256',
+    usernameClaim: 'name',
+    credentials: { transactionSecret: sharedSecret },
+    membership: { source: 'token', claim: 'teams', policy: 'combined' },
+  });
+  const jwt = sign(
+    {
+      iss: issuer,
+      aud: 'app',
+      name: 'user',
+      sub: 'id',
+      nonce: 'nonce',
+      teams: ['dev', 'other'],
+    },
+    keys.privateKey,
+    { algorithm: 'RS256', expiresIn: 600, keyid: 'key' },
+  );
+  const result = await verifyOidc(
+    p,
+    c,
+    'https://tower.example/cb',
+    'state',
+    'nonce',
+    '',
+    jwt,
+    ['dev'],
+  );
+  expect(result.matched).toEqual(['dev']);
 });
 
 describe('TowerAuthGuard', () => {
@@ -329,3 +399,125 @@ describe('TowerAuthGuard', () => {
     expect(tokens.validateToken).not.toHaveBeenCalled();
   });
 });
+
+it('binds trusted UserInfo to the signed subject and uses only configured identifiers', async () => {
+  useTestKeys();
+  const p = {
+    ...newProvider({ type: 'oidc', clientId: 'app', issuer }),
+    issuer,
+  };
+  const c = configuration(p, {
+    name: 'test',
+    algorithm: 'RS256',
+    usernameClaim: 'name',
+    credentials: { clientSecret: 'fictional', transactionSecret: sharedSecret },
+    membership: { source: 'userinfo', claim: 'teams', policy: 'combined' },
+  });
+  process.env.TOWER_PUBLIC_URL = 'https://tower.example';
+  p.configuration = c;
+  const cookie = jest.fn();
+  const tx = jest.fn();
+  const result = await start({ remember: tx } as any, p, { cookie } as any);
+  const verifier = cookie.mock.calls[0][1].split('.')[1];
+  const params = new URL(result.url).searchParams;
+  expect(params.get('response_type')).toBe('code');
+  expect(params.get('code_challenge_method')).toBe('S256');
+  expect(params.get('code_challenge')).toBe(
+    createHash('sha256').update(verifier).digest('base64url'),
+  );
+  expect(params.get('code_challenge')).not.toBe(tx.mock.calls[0][0].challenge);
+  const verify = () =>
+    verifyOidc(
+      p,
+      c,
+      'https://tower.example/cb',
+      'state',
+      'nonce',
+      'verifier',
+      'code',
+      ['dev'],
+    );
+  expect((await verify()).matched).toEqual(['dev']);
+
+  const { resolveMembership } = await import('../src/modules/sso/membership');
+  await expect(
+    resolveMembership(c.membership, {
+      accessToken: 'wrong',
+      claims: { sub: 'id' },
+      userinfo: issuer + '/info',
+      configured: ['dev'],
+    }),
+  ).rejects.toThrow();
+});
+
+it.each([true, false])(
+  'isolates membership pre-save callbacks (complete claim: %s)',
+  async (complete) => {
+    useTestKeys();
+    process.env.TOWER_PUBLIC_URL = 'https://tower.example';
+    const p = newProvider({ type: 'oidc', clientId: 'app', issuer });
+    p.configuration = configuration(p, {
+      name: 'test',
+      algorithm: 'RS256',
+      usernameClaim: 'name',
+      credentials: { transactionSecret: sharedSecret },
+      membership: { source: 'token', claim: 'teams', policy: 'externalOnly' },
+    });
+    const store = {
+      remember: jest.fn(),
+      testProvider: async () => p,
+      consume: async () => store.remember.mock.calls[0][0],
+      targets: async () => ['dev'],
+      resolutionFailed: jest.fn().mockResolvedValue(undefined),
+      finish: jest.fn().mockResolvedValue(undefined),
+      snapshot: jest.fn(),
+    };
+    const res = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      type: jest.fn().mockReturnThis(),
+      send: jest.fn(),
+    };
+    const service = { createSession: jest.fn() };
+    const { testId, url } = await start(store as any, p, res as any, {
+      owner: { member: new Types.ObjectId(), sessionHash: 'fictional' },
+      replaced: [],
+    });
+    const id_token = sign(
+      {
+        iss: issuer,
+        aud: 'app',
+        sub: 'id',
+        name: 'user',
+        nonce: new URL(url).searchParams.get('nonce'),
+        ...(complete ? { teams: [] } : {}),
+      },
+      keys.privateKey,
+      { algorithm: 'RS256', expiresIn: 600, keyid: 'key' },
+    );
+    await handle(
+      store as any,
+      service as any,
+      false,
+      {
+        params: { provider: p._id },
+        path: '/sso/' + p._id + '/callback',
+        method: 'POST',
+        headers: { cookie: 'tower_sso_test=' + res.cookie.mock.calls[0][1] },
+        body: { state: testId, id_token },
+      } as any,
+      res as any,
+    );
+    expect(store.finish).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: testId }),
+      complete,
+    );
+    expect(store.resolutionFailed).toHaveBeenCalledTimes(complete ? 0 : 1);
+    expect(res.status).toHaveBeenCalledWith(complete ? 200 : 400);
+    expect(service.createSession).not.toHaveBeenCalled();
+    expect(store.snapshot).not.toHaveBeenCalled();
+    expect(res.cookie).toHaveBeenCalledTimes(1);
+  },
+);

@@ -83,6 +83,12 @@ export class AuthenticationProvidersController {
   list(@Req() req: AdminRequest) {
     return this.store.list(req);
   }
+  @Get(':id/mappings')
+  @Roles(['admin'])
+  @Header('Cache-Control', 'no-store')
+  inventory(@Req() req: AdminRequest, @Param('id') id: string) {
+    return this.store.inventory(req, id);
+  }
   @Post('reauthenticate')
   @Roles(['admin'])
   @HttpCode(200)

@@ -1,3 +1,4 @@
+import type { Snapshot } from '../sso/mappings';
 import {
   decryptPasswordVariable,
   decryptVariables,
@@ -403,6 +404,7 @@ export class ConfigurationsService implements OnModuleInit {
     createConfigurationDto: CreateConfigurationDto,
     userRoles: string[],
     userId: string,
+    membership?: Snapshot,
   ): Promise<Configuration> {
     // Checked first: the before hook is not called for a change refused here
     const basedOnVersion = basedOnVersionOf(
@@ -704,6 +706,8 @@ export class ConfigurationsService implements OnModuleInit {
           [out.saved],
           'configuration',
           userId,
+          undefined,
+          membership,
         );
       } catch (e) {
         this.logger.error(

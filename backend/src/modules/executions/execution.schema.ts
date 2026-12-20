@@ -61,6 +61,7 @@ export class Execution {
 
   @Prop({ required: false })
   userId?: string;
+  @Prop({ type: Object, select: false }) membership?: object;
 
   @Prop({ required: true })
   outcome: DeliveryOutcome;

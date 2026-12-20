@@ -1,3 +1,4 @@
+import { MembershipFailure } from './membership';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { createHash, createHmac } from 'crypto';
 import { Request, Response } from 'express';
@@ -64,15 +65,29 @@ export async function start(
     const params = {
       ...(adapter
         ? adapter.params
-        : { scope: 'openid profile email', nonce: tx.nonce }),
+        : {
+            scope: [
+              'openid profile email',
+              c.membership?.source === 'graph'
+                ? 'https://graph.microsoft.com/User.Read'
+                : c.membership?.scope,
+            ]
+              .filter(Boolean)
+              .join(' '),
+            nonce: tx.nonce,
+          }),
       client_id: p.clientId,
       redirect_uri: callbackUrl(p),
       state: tx._id,
-      ...(p.type === 'oidc'
+      ...(p.type === 'oidc' && c.membership?.source !== 'userinfo'
         ? { response_type: 'id_token', response_mode: 'form_post' }
         : {
             response_type: 'code',
-            code_challenge: tx.challenge,
+            ...(p.type === 'oidc' ? { response_mode: 'form_post' } : {}),
+            // PKCE uses S256 even when Tower binds its own cookie with an HMAC.
+            code_challenge: createHash('sha256')
+              .update(verifier)
+              .digest('base64url'),
             code_challenge_method: 'S256',
           }),
     };
@@ -140,7 +155,8 @@ export async function handle(
     complete(p, c);
     tx = await store.consume(p, cookie[1], challenge(p, c, cookie[2]), test);
     if (!tx || !!tx.owner !== test) return fail();
-    const value = oidc ? data.id_token : data.code;
+    const value =
+      oidc && c.membership?.source !== 'userinfo' ? data.id_token : data.code;
     if (data.error || typeof value !== 'string' || !value) {
       if (test) throw new BadRequestException();
       await service.audit(key, {
@@ -159,6 +175,7 @@ export async function handle(
             tx.nonce,
             cookie[2],
             value,
+            c.membership ? await store.targets(p) : [],
           )
         : await exchange(p, c, callbackUrl(p), value, cookie[2]);
     if (!account.allowed) {
@@ -184,6 +201,7 @@ export async function handle(
       account.subject,
       account.username,
       account.ttl ?? tokenTtl(),
+      account.matched,
     );
     await service.audit(key, {
       method: req.method,
@@ -193,6 +211,8 @@ export async function handle(
     setSessionCookie(res, token, ttl, options(p).secure);
     return res.redirect(getUiUrl() + '/sso/callback');
   } catch (error) {
+    if (error instanceof MembershipFailure && tx)
+      await store.resolutionFailed(tx).catch(() => undefined);
     if (tx?.owner) {
       await store.finish(tx, false).catch(() => undefined);
       return res
@@ -207,6 +227,8 @@ export async function handle(
         method: req.method,
         error: new Error('Provider login failed'),
       });
+    if (error instanceof MembershipFailure)
+      return res.status(403).type('text').send(error.message);
     return fail('failed', error instanceof UnauthorizedException ? 401 : 400);
   }
 }

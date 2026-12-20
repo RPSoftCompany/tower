@@ -1,3 +1,4 @@
+import type { Snapshot } from '../sso/mappings';
 import {
   assertReadable,
   decryptPasswordVariable,
@@ -225,6 +226,7 @@ export class ConstantVariablesService implements OnModuleInit {
     userRoles: string[],
     userId: string,
     createConstantVariableDto: CreateConstantVariableDto,
+    membership?: Snapshot,
   ) {
     // Checked first: the before hook is not called for a change refused here
     const basedOnVersion = basedOnVersionOf(
@@ -234,34 +236,7 @@ export class ConstantVariablesService implements OnModuleInit {
 
     // Refuse writes before resolving saved passwords or calling a sensitive
     // beforeCreate Hook. The full save path repeats these checks.
-    const writeRoles: Array<Role> = await this.rolesModel.find({
-      name: /^(configurationModel|constantVariable)\.[^.]+\..+\.(view|modify)$/,
-    });
-    for (const base of await this.baseConfigurationModel.find()) {
-      const value = createConstantVariableDto[base.name];
-      if (typeof value !== 'string') continue;
-      const modelExists = await this.configurationModelModel.findOne({
-        base: base.name,
-        name: value,
-      });
-      if (!modelExists) continue;
-      const viewRole = `configurationModel.${base.name}.${value}.view`;
-      const modifyRole = `constantVariable.${base.name}.${value}.modify`;
-      if (
-        writeRoles.some((role) => role.name === viewRole) &&
-        !userRoles.includes('admin') &&
-        !userRoles.includes(viewRole)
-      ) {
-        throw new UnauthorizedException();
-      }
-      if (
-        writeRoles.some((role) => role.name === modifyRole) &&
-        !userRoles.includes('admin') &&
-        !userRoles.includes(modifyRole)
-      ) {
-        throw new UnauthorizedException();
-      }
-    }
+    await this.checkWriteRoles(createConstantVariableDto, userRoles);
 
     // Resolve only the requested saved password after source and destination
     // access checks. Rules and permitted Hooks get the plaintext as before.
@@ -462,6 +437,20 @@ export class ConstantVariablesService implements OnModuleInit {
     }
 
     runInBackground(this.logger, async () => {
+      if (membership) {
+        const current = await this.executionsService.rolesOf(
+          userId,
+          membership,
+        );
+        if (
+          !current ||
+          (!current.includes('admin') &&
+            (!current.includes('configuration.view') ||
+              !current.includes('constantVariable.modify')))
+        )
+          throw new UnauthorizedException();
+        await this.checkWriteRoles(createConstantVariableDto, current);
+      }
       // Persistence stays encrypted; only Hooks configured for sensitive
       // payloads receive an explicitly decrypted copy.
       const saved: any = (created as any).toObject();
@@ -481,7 +470,7 @@ export class ConstantVariablesService implements OnModuleInit {
       );
 
       // Also the first constant variables of these bases change configurations
-      await this.onConstantVariablesChange(userId, changeFilter);
+      await this.onConstantVariablesChange(userId, changeFilter, membership);
     });
 
     return created;
@@ -896,9 +885,43 @@ export class ConstantVariablesService implements OnModuleInit {
    * Starts the deliveries, Hooks included, of every configuration the saved
    * constant variables apply to.
    */
+  private async checkWriteRoles(
+    values: CreateConstantVariableDto,
+    userRoles: string[],
+  ) {
+    const writeRoles: Array<Role> = await this.rolesModel.find({
+      name: /^(configurationModel|constantVariable)\.[^.]+\..+\.(view|modify)$/,
+    });
+    for (const base of await this.baseConfigurationModel.find()) {
+      const value = values[base.name];
+      if (typeof value !== 'string') continue;
+      const modelExists = await this.configurationModelModel.findOne({
+        base: base.name,
+        name: value,
+      });
+      if (!modelExists) continue;
+      const viewRole = `configurationModel.${base.name}.${value}.view`;
+      const modifyRole = `constantVariable.${base.name}.${value}.modify`;
+      if (
+        writeRoles.some((role) => role.name === viewRole) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(viewRole)
+      ) {
+        throw new UnauthorizedException();
+      }
+      if (
+        writeRoles.some((role) => role.name === modifyRole) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(modifyRole)
+      ) {
+        throw new UnauthorizedException();
+      }
+    }
+  }
   private async onConstantVariablesChange(
     userId: string,
     bases: BaseModelStatement,
+    membership?: Snapshot,
   ) {
     for (const key in bases) {
       if (!bases[key]) {
@@ -926,7 +949,13 @@ export class ConstantVariablesService implements OnModuleInit {
     // Deliveries and afterCreate Hooks of the configurations, recorded and run
     // in order, one save starting them all
     try {
-      await this.executionsService.enqueue(all, 'constantVariables', userId);
+      await this.executionsService.enqueue(
+        all,
+        'constantVariables',
+        userId,
+        undefined,
+        membership,
+      );
     } catch (e) {
       this.logger.error(`Deliveries could not be started: ${messageForLog(e)}`);
     }

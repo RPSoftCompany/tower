@@ -1485,7 +1485,10 @@ const recovery =
         if (disable) {
           const result = await providers.updateOne(
             { _id: args[0], schemaVersion: 1 },
-            { $set: { enabled: false }, $inc: { revision: 1 } },
+            {
+              $set: { enabled: false },
+              $inc: { revision: 1, securityRevision: 1 },
+            },
             { session },
           );
           if (!result.matchedCount) throw new CliError('Unknown provider');

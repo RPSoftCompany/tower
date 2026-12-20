@@ -134,6 +134,10 @@ const expectLoggedIn = (
     'member-id',
     expect.any(String),
     undefined,
+    {
+      providerId: membersService.findOrCreateSsoMember.mock.calls[0][2],
+      securityRevision: 0,
+    },
   );
 };
 

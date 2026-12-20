@@ -1,7 +1,5 @@
-import {
-  UNREADABLE_SECRET,
-  UnreadableSecretError,
-} from '../../crypto/secrets';
+import { Snapshot, effective } from '../sso/mappings';
+import { UNREADABLE_SECRET, UnreadableSecretError } from '../../crypto/secrets';
 import {
   BadRequestException,
   forwardRef,
@@ -127,6 +125,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     trigger: DeliveryTrigger,
     userId?: string,
     only?: string,
+    membership?: Snapshot,
   ): Promise<any[]> {
     const allBases = await this.allBases();
     const correlationId = randomUUID();
@@ -145,6 +144,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
         const now = new Date();
         records.push({
           correlationId,
+          membership,
           trigger,
           integration: result.integration,
           connectionId: result.connectionId,
@@ -277,6 +277,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
             },
             { sort: { sequence: 1 }, new: true },
           )
+          .select('+membership')
           .lean();
 
         if (!record) {
@@ -358,7 +359,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
    */
   async run(record: any): Promise<Outcome> {
     try {
-      const roles = await this.rolesOf(record.userId);
+      const roles = await this.rolesOf(record.userId, record.membership);
       if (!roles) {
         return {
           outcome: 'refused',
@@ -503,7 +504,10 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
    * The roles a user has now, from their groups; null for a user who no
    * longer exists or is blocked.
    */
-  private async rolesOf(userId?: string): Promise<string[] | null> {
+  async rolesOf(
+    userId?: string,
+    snapshot?: Snapshot,
+  ): Promise<string[] | null> {
     if (!userId || !Types.ObjectId.isValid(userId)) {
       return null;
     }
@@ -511,8 +515,22 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     const member: any = await this.db
       .collection('member')
       .findOne({ _id: new Types.ObjectId(userId) });
-    if (!member || member.blocked) {
+    if (!member || member.blocked || member.temporaryBlocked) {
       return null;
+    }
+    if (member.type === 'openId' && !snapshot) {
+      const identity = await this.db
+        .collection('externalIdentity')
+        .findOne({ _id: member._id });
+      if (!identity?.providerId) return null;
+      snapshot = { providerId: identity.providerId, securityRevision: 0 };
+    }
+    if (snapshot) {
+      try {
+        return (await effective(this.db.db, member, snapshot)).roles;
+      } catch {
+        return null;
+      }
     }
     if (member.isAdmin) {
       return ['admin'];
@@ -574,6 +592,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
 
   private publicOf(record: any, users?: Map<string, string>) {
     const { instance, ...rest } = record;
+    delete rest.membership;
     void instance;
     return {
       ...rest,
@@ -777,6 +796,7 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     userId: string,
     bases: Record<string, unknown>,
     destinationKey?: string,
+    membership?: Snapshot,
   ) {
     if (destinationKey !== undefined && typeof destinationKey !== 'string') {
       throw new BadRequestException('destinationKey must be a string');
@@ -789,9 +809,9 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
     const configuration =
       latest.configuration &&
       (await this.db.collection('configuration').findOne({
-          ...latest.bases,
-          version: latest.configuration.version,
-        }));
+        ...latest.bases,
+        version: latest.configuration.version,
+      }));
     if (!configuration) {
       throw new NotFoundException('No configuration has these base values');
     }
@@ -813,6 +833,12 @@ export class ExecutionsService implements OnModuleInit, OnModuleDestroy {
       configuration,
     );
 
-    return this.enqueue([configuration], 'redelivery', userId, destinationKey);
+    return this.enqueue(
+      [configuration],
+      'redelivery',
+      userId,
+      destinationKey,
+      membership,
+    );
   }
 }

@@ -80,7 +80,7 @@ export function checkAddress(ip: string, ranges: BlockList) {
 // discovery document cannot use that exception to redirect credentials.
 export function destination(
   value: string,
-  builtin?: 'entra' | 'google' | 'github',
+  builtin?: 'graph' | 'entra' | 'google' | 'github',
 ) {
   if (
     typeof value !== 'string' ||
@@ -91,6 +91,7 @@ export function destination(
   const url = new URL(value);
   if (url.username || url.password) reject();
   const fixed = {
+    graph: ['https://graph.microsoft.com'],
     entra: ['https://login.microsoftonline.com'],
     google: ['https://oauth2.googleapis.com', 'https://accounts.google.com'],
     github: ['https://github.com', 'https://api.github.com'],
