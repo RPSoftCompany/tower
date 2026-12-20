@@ -36,9 +36,9 @@ release acceptance report. The milestones below are separate approvals.
   Graph may silently omit hidden groups even on success. Tower cannot detect
   every omission or infer invisible membership. Do not escalate permissions.
 - **A13–A14.** Five minutes of verified, session-bound reauthentication for
-  credential changes, activation, deactivation, mappings, membership policies,
-  sensitive security changes and destructive retention changes. Preserve drafts
-  across challenges. Ordinary views and non-sensitive drafts need no step-up.
+  credential changes, enabling, disabling, mappings, membership policies,
+  sensitive security changes and destructive retention changes. Keep unsaved edits
+  through challenges. Viewing and display-name edits need no step-up.
   An existing SSO session alone is insufficient. Preserve the protected local
   administrator and plan offline status, admin password reset and provider
   disablement using deployment credentials. No permanent recovery password.
@@ -159,13 +159,13 @@ Provider-specific proof and UI challenges are deferred. No user-facing
 reauthentication endpoint is active in M1.
 
 The credential adapter defines clientSecret and transactionSecret in
-active.credentials and draft.credentials of authenticationProvider. It uses
+`authenticationProvider.configuration.credentials`. It uses
 the existing tv3 data key and AAD scoped to purpose, immutable provider ID,
 type, issuer, tenant, client and field. Omitting a field preserves ciphertext
 only in the same context. Null clears a slot and an empty string is invalid.
-Later provider validation must check required slots before activation.
+Provider validation checks required credentials before testing and enabling.
 The public projection returns configured flags only, without decrypting.
-The stored-secret inventory includes both locations for offline verification,
+The stored-secret inventory includes both fields for offline verification,
 rotation, usage checks and destruction safeguards. M1 creates no providers.
 
 ### Test boundaries
@@ -184,21 +184,23 @@ insert and verifies rollback and successful retry. The tests also cover
 current permissions, proof expiry, session isolation, unknown schema versions,
 credential substitution, write-only projections and rotation of both slots.
 This verifies database coordination within one test process. Multi-host
-migration, real providers, UI, accessibility and performance remain later work.
+migration and real-provider verification are outside the M1 test scope.
 
-## M2 authentication backend and cutover
+## M2 revised authentication backend and cutover
 
 See [Sign-in methods](administration/sign-in.md#upgrade-from-environment-settings)
 for the operator sequence, all eleven removable variables, technical-account
-inventory, recovery commands, API fields and browser test procedure. No screen
-or external membership evaluation changes in this milestone.
+inventory, recovery commands, API fields and browser test procedure. The supported upgrade starts at 4.0.4. The earlier, unreleased two-configuration
+development format is unsupported. Startup refuses those records. Recreate
+disposable development fixtures from the 4.0.4 baseline before testing.
 
 ### Data and conflicts
 
 - `authenticationProvider` has an immutable UUID, schema version 1, revision,
   immutable type, issuer, tenant and client ID, and an optional imported route
-  alias. The drafts and active definitions use the M1 keyring format. Read
-  projections expose configured flags. Only testing and sign-in use secrets.
+  alias. One saved configuration uses the M1 keyring format. Public credential
+  projections expose configured flags. Sign-in, testing, proof validation
+  for submitted replacements and authorized offline maintenance use secrets.
   Provider discovery and the local public URL never use incoming Host headers.
 - `systemSetting.authenticationMigration` denotes the singleton document
   with that ID in `systemSetting`. During startup a snapshot transaction
@@ -220,14 +222,30 @@ or external membership evaluation changes in this milestone.
   administrator authentication and an independently verified subject. Tower
   cannot establish that two people are the same from a changed name alone.
 - `ssoTransaction` stores a random one-time state, nonce, verifier challenge,
-  registration ID, revision, expiry and, for tests only, tester ID. The
-  verifier stays in the HttpOnly browser cookie. Atomic consumption checks
-  expiry against database time even before TTL cleanup. A test callback can
-  mark its own draft tested and advance its revision. It cannot issue a session.
-  No provider access or refresh token is stored.
+  registration ID, revision and expiry. Tests use a separate HttpOnly cookie.
+  The verifier stays in the browser. The server encrypts the proposed settings
+  with the existing data key and a dedicated authenticated context including
+  state, provider, revision, member, session digest, nonce, challenge and expiry.
+  Only the initiating administrator session can poll or use the result. The
+  normal sign-in path cannot consume a test transaction.
+- A callback claims a pending attempt atomically. Verification, including
+  provider restrictions, must finish within ten minutes of initiation. A
+  successful transaction records the result and a sanitized audit event.
+  Failure clears the proposal on a completed failure transaction. Explicit
+  database time checks reject expired proofs before TTL cleanup. A crash
+  during verification requires another test. No test creates a member,
+  changes grants or links identities, issues a session or stores provider tokens.
+- A save compares the expected revision and normalized identity, callback,
+  restrictions, username claim, signature algorithm and replaced credential
+  fields. Encrypted replacements have fresh nonces, so Tower compares the
+  actual submitted replacements inside the service. Omitted credentials come
+  from the same saved revision. A required proof must be verified, unexpired
+  and owned by the caller. A commit advances the revision and clears the
+  registration’s outstanding transactions. No test status is stored on the
+  registration. The MongoDB transaction also covers revocations and audit.
 - Session issuance writes the provider in the same transaction as the member
   lookup or creation, binding and expiring Tower token. A conflicting provider
-  edit invalidates an in-flight sign-in. Activation, disablement and deletion
+  edit invalidates an in-flight sign-in. Security changes, disablement and deletion
   revoke that registration's expiring sessions in their change transaction.
   The admin writes and offline recovery mutations require audit success.
   Password, LDAP, technical authentication and delivery authorization remain
@@ -243,9 +261,27 @@ Provider-specific transports verify the host and DNS answers during socket
 creation and refuse redirects. Entra requires a tenant GUID and matching
 tenant claim. Its authorization code flow uses PKCE. Generic OIDC retains
 its form post and token expiry. Google checks verified email and Workspace
-domain. GitHub checks active organization membership. The original login
-buttons consume the alias list. The additive methods endpoint supplies
-per-registration paths for later UI use.
+domain. GitHub checks active organization membership. Legacy login paths and the alias API remain available.
+
+### M3 editor and login
+
+The Authentication section under Users and permissions uses the shared
+settings controls and navigation guard. A new ID and redirect URI can be
+generated without writing a record. Unsaved fields remain in the editor
+during local password confirmation and external sign-in. A separate browser
+window with its opener detached runs the provider flow. The parent polls
+the authenticated result endpoint. It never trusts a window message as proof.
+Closing or cancelling the editor stops polling. Abandoned transactions expire.
+
+The editor shows saved status separately from test results. A name-only
+edit needs no test. Saving disabled skips testing but still validates the
+proposal. Enabling or changing the authentication settings of an enabled
+registration requires a test. Refresh after conflicts and compare edits
+before retrying. The sign-in page reads public metadata from `GET /sso/methods`
+and renders the configured name as text on each enabled provider button.
+The built-in administrator has no disable, delete or reassignment action.
+
+### Verification boundaries
 
 Provider-dependent tests use fictional credentials, simulated OAuth and a
 local signing and exchange fixture. The isolated test transport permits that
@@ -254,7 +290,9 @@ tests. No real tenant, private network, enterprise proxy or browser cookie
 compatibility result is implied. Five-minute step-up currently uses a local
 administrator session. SSO sessions alone cannot change protected fields.
 Group mapping, Graph, membership policy, delivery authorization extensions,
-the settings UI and migration of other application settings remain deferred.
+and migration of other application settings remain deferred. Before release,
+exercise all four providers against real registrations, including callback
+cookies, replacement secrets, failed restrictions and the local recovery path.
 
 Run the backend regression setup on a disposable MongoDB replica set. For
 focused verification from `backend`, use

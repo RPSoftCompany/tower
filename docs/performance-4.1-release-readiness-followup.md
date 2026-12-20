@@ -1,49 +1,66 @@
 # Tower 4.1 release-readiness follow-up
 
-## Authentication and system settings — M2
+## Authentication and system settings — M2 revision and M3
 
-M1 and the two deployment contracts were approved. M2 is ready for review.
+The revised provider lifecycle and Authentication UI are ready for review.
 See [authentication architecture](authentication-4.1.md) and the
 [coordinated cutover](administration/sign-in.md#upgrade-from-environment-settings).
-Provider management is API-only. No UI, external memberships, Graph,
-delivery policy or additional runtime setting migration is included.
+M1, the deployment contracts and the remainder of M2 were previously approved.
+The performance evidence below retains its original scope.
 
-### M2 verification
+### Verification
 
-The final standard backend run passed **64 suites / 1,107 tests** in 87.1 s
-on a fresh disposable replica set with the CI options excluding performance
-tests and forcing Jest exit. The separate focused rerun exited normally.
-Backend type checking, lint and build passed. Generated OpenAPI and environment
-checks passed for 137 operations and 41 settings. The documentation build
-passed with the existing chunk warning and 66 pages had no internal link errors.
-Two production-mode starts with the updated dependency tree verified the
-original Google callback, stable provider ID and ignored client-ID override
-without contacting Google.
+The standard backend regression run passed **64 suites / 1,107 tests**
+on a disposable MongoDB 8 replica set with Node 26.15.0, using the CI
+options excluding performance tests and forcing Jest exit. An expanded
+focused run passed **94 tests in five suites** without forced exit.
+Two Nest applications with independent pools in the same process started
+and completed a single browser test transaction across instances. Tests
+covered replay, expiry before TTL cleanup, changed credentials, rejected
+proof from another session, revision conflicts, an unchanged provider
+after failed sign-in and the precise replacement used by a successful save.
+The fixture checked account, identity, permission and session isolation.
 
-Tests used fictional credentials, a disposable MongoDB 8 replica set and
-Node 26.15.0. Two independent Nest modules verified concurrent import,
-revision conflicts, required audit rollback, association review, preservation
-of permanent integrations and revocation of provider sessions. HTTP tests
-covered a one-use draft callback without a Tower login. Local and simulated
-providers exercised OIDC signatures and claims, Entra tenant checks and code
-exchange, Google domain and GitHub organization restrictions. The offline
-recovery tests covered key verification, heartbeat refusal and audited reset
-and disablement. LDAP disablement and diagnostic redaction used mocks.
+One-time import, stable legacy callback paths, protected local recovery,
+association review, required audit rollback, session revocation, rotation
+of both credential fields and preservation of permanent integrations were
+covered with synthetic data. OIDC and Entra checks used local signing and
+exchange fixtures. Google and GitHub used simulations. The previous M2
+production-mode startup check verified that changing import variables
+after cutover cannot replace the original client ID.
 
-An initial regression exposed an overstrict member type check, corrected
-without changing the existing hardening assertion. One delivery assertion
-observed pending before refusal. A focused rerun of deliveries, hardening
-and providers passed 90 tests without forced exit. No delivery code changed.
-A later repeat exhausted the reused database container's 2,048 open files.
-Use a fresh disposable replica set for each complete run. The test did not
-require changing database limits or test timeouts.
+Chrome passed **178 tests** with two opt-in performance profiles skipped.
+The first run exposed six Users fixtures that attempted direct SSO account
+creation. The fixtures now use the simulated sign-in flow when they need
+an external identity. All six passed separately and in the full rerun.
+The expanded all-pages smoke test passed separately. All **13 tutorial
+tests** also passed on a new disposable database. Provider coverage
+included keyboard selection, focus return, failed password confirmation,
+replacement without saving, disabled creation, conflicts, unsaved navigation,
+plain-text login labels and two registrations of the same type.
+Checked layouts at 1440, 1100, 820 and 420 px with light and dark screenshots
+at 1440 and 1100 respectively. These are automated browser checks.
 
-No live tenant, browser or production migration is claimed. Verify the
-original client registrations at cutover. The historical subject does not
-record the client ID. Rehearse large identity inventories before deployment.
-M3–M7 require separate approval. The primary final upgrade remains Tower
-4.0.4 to final 4.1. The accepted performance implementation remains the
-comparison baseline.
+Backend and UI lint, production builds and TypeScript checks passed.
+A supplemental vue-tsc 3.4.4 check passed on the changed components.
+Across the full UI it reported the same 15 unrelated errors as the
+pre-M3 source tree, with identical diagnostics. The checker ran outside
+the project with TypeScript 5.9.3. No new dependency was added.
+Generated OpenAPI and environment checks covered 138 operations and 41
+settings. The documentation build passed with a chunk-size warning.
+All 66 pages passed internal link checks.
+
+### Remaining acceptance
+
+Real-provider verification remains required before release. Exercise
+Google, GitHub, tenant-specific Entra and generic OIDC from the canonical
+HTTPS origin, including redirect registration, cookie policy, blocked
+accounts, allowed and denied sign-ins, pre-save replacement, ordinary
+login, session revocation and local recovery. Verify the original client
+registrations through cutover. Historical subjects omit the client ID.
+Rehearse the final 4.0.4 upgrade and performance regression against the
+accepted performance implementation. External membership, Graph and
+additional system settings remain outside this milestone.
 
 ### M1 verification (accepted)
 

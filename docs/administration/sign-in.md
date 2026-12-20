@@ -25,7 +25,15 @@ Users sign in with their directory name and password. Their Tower account is cre
 
 ## Single sign-on
 
-Tower stores registrations in MongoDB. Google, GitHub, tenant-specific Microsoft Entra ID and generic OpenID Connect (OIDC) each support multiple registrations. The existing sign-in page still uses the three imported methods. Additional registrations have their own sign-in paths in `GET /sso/methods`. Provider management is currently API-only.
+Tower stores registrations in MongoDB. Google, GitHub, tenant-specific Microsoft Entra ID and generic OpenID Connect (OIDC) each support multiple registrations. Manage them in **Settings → Users and permissions → Authentication**. The protected local administrator stays available independently. LDAP remains under Connections.
+
+1. Choose **Add provider** and select a type, or select an existing provider. Give each registration a distinct, recognizable display name. Users see this name on the sign-in page.
+2. Enter the registration details. Copy the generated **Redirect URI** into the identity provider’s registration. The public deployment URL determines this value. Open Tower at that same origin when testing.
+3. Enter the required credentials and claims or access restrictions listed [below](#provider-api). Under **Advanced settings**, generic OIDC uses a transaction secret and a choice of signature algorithm. Choose **Replace secret** to enter a proposed value. The saved one stays in use until you save. Cancel replacement to keep it.
+4. Choose **Test authentication** and allow a separate window. Confirm your local administrator password if prompted. Complete the provider’s sign-in within ten minutes. Return to the editor to check the result. A test never creates a Tower account, changes grants or replaces your session. If the window closes too early, cancel the pending test and try again.
+5. Turn on **Enable provider** and choose **Save changes**. Only a successful save changes the running service. The list continues to show saved status while you edit. Discard edits to return to the stored values.
+
+New enabled registrations, enabling a disabled registration and changes to an enabled registration’s credentials or authentication settings require a successful test. A name-only edit, disabling or saving a disabled provider needs no test. A disabled registration still needs valid identifiers and configuration. It can wait for credentials. Changing authentication fields invalidates a test. If someone else saves first, review your edits before discarding them and loading the new values. Never retry a stale save automatically.
 
 The first successful sign-in with a new identity creates an account with **no groups**. Grant access through [Users and groups](users-and-groups.md). Tower recognizes the verified subject within one registration. A username, display name or email cannot establish ownership. Two registrations cannot claim the same Tower username. Changing an issuer, tenant, type or client ID requires a separate registration and a separate review of grants.
 
@@ -56,24 +64,28 @@ A successful first start records completion **even when no provider was configur
 
 ### Provider API
 
-Use an expiring Tower administrator session. `GET /authenticationProviders` returns the providers, revisions, callback URLs, configured flags and accounts awaiting review. It never returns stored credentials. For credential changes, tests, activation, disablement, deletion and association, first send the current local administrator's password in the JSON body of `POST /authenticationProviders/reauthenticate` under `password`. Proof lasts five minutes on that session. An SSO session alone cannot provide this proof. Never put passwords in URLs.
+Use an expiring Tower administrator session. `GET /authenticationProviders` returns the providers, revisions, callback URLs, configured flags and accounts awaiting review. It never returns stored credentials. Before creating a registration, changing credentials or authentication settings, testing, enabling, disabling, deleting or associating, send the current local administrator's password in the JSON body of `POST /authenticationProviders/reauthenticate` under `password`. Proof lasts five minutes on that session. An SSO session alone cannot provide this proof. Never put passwords in URLs.
 
-Create a disabled draft with `POST /authenticationProviders`. This example leaves the secret unset.
+For a new registration, `GET /authenticationProviders/new` returns an ID and callback URL without writing a provider. Submit the following example to `POST /authenticationProviders/{id}/save` to create a disabled provider without a secret.
 
 ```json
 {
   "revision": 0,
+  "enabled": false,
   "identity": {"type":"google","clientId":"fictional-client"},
   "configuration": {"name":"Example workspace","allowed":["example.org"]}
 }
 ```
 
-For subsequent actions use `POST /authenticationProviders/{id}/{action}`. Include the current numeric `revision` on every request. Reload after changes or HTTP 409. Never automatically resubmit a stale draft.
+For edits, omit `identity` and supply the current numeric `revision`. Each save replaces the non-secret fields. Include `name` and the applicable fields below. Omit a credential to keep it, send a nonempty string to replace it, or null to clear it where allowed.
 
-- **draft** replaces the non-secret `configuration`. Include `name` and the fields below. Omit a credential to keep it, send a nonempty string to replace it, or null to clear it. A draft can be incomplete. Changes invalidate its test.
-- **test** returns a URL and sets a short-lived HttpOnly cookie. Open that URL in the same browser using the registered Tower origin. A successful callback records the tested revision without provisioning a user or signing in to Tower. Reload to check `tested`. The current sign-in configuration stays active until explicit activation.
-- **activate** promotes the tested draft. **disable** keeps the registration. To enable it again, submit and test a draft. **delete** removes the registration and credentials. Activation, disablement and deletion end that provider's expiring sessions. Prefer disablement for reversible changes. Deletion leaves historical member links tied to the retired ID. Recreating the registration cannot take them over.
-- **associate** is for quarantined legacy accounts only. Independently verify the person, the intended registration, their immutable subject at the provider and the original Tower grants. Supply `memberId` and `verifiedSubject` (the provider's raw stable subject, without the issuer prefix). For GitHub use the numeric account ID as a string. Never infer this value from a username or email. Resolve technical status and permanent tokens first. The next sign-in must prove that precise subject. Accounts with duplicate or missing subjects require individual review.
+Use `POST /authenticationProviders/{id}/{action}` for these operations.
+
+- **test** takes the proposed save body, including replacements. It returns `url`, `testId` and `expiresAt` and sets a separate HttpOnly cookie. Follow the URL in the same browser. Tower verifies the callback and the configured access restrictions.
+- **test-result** takes `{"testId":"…"}` from the initiating session. Wait for `verified`. A `pending`, `failed` or `invalidated` result cannot authorize a protected save.
+- **save** takes the same proposal and, when required, its verified `testId`. HTTP 422 means the proof is missing or invalid. HTTP 409 means the version conflicts. An authentication change, disablement or deletion ends that registration’s expiring sessions. A display-name change preserves those sessions.
+- **delete** takes the revision and removes the registration and credentials. Prefer disabling for reversible changes. Historical member links remain tied to the retired ID. Recreating the registration cannot take them over.
+- **associate** takes the revision and is for quarantined legacy accounts only. Independently verify the person, the intended registration, their immutable subject at the provider and the original Tower grants. Supply `memberId` and `verifiedSubject` (the provider's raw stable subject, without the issuer prefix). For GitHub use the numeric account ID as a string. Never infer this value from a username or email. Resolve technical status and permanent tokens first. The next sign-in must prove that precise subject. Accounts with duplicate or missing subjects require individual review.
 
 | Type | Additional identity fields | Configuration beyond name |
 |---|---|---|

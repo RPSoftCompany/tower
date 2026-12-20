@@ -1100,17 +1100,11 @@ Enabled methods, their names and sign-in paths, including additional instances.
 
 ## Authentication providers
 
-Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for draft fields, revisions, callback tests, step-up verification and migration.
+Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests, step-up verification and migration.
 
 ### <span v-pre>GET /authenticationProviders</span>
 
-Provider revisions, active and draft settings, configured flags, generated URLs and members awaiting review. No credentials.
-
-**Roles:** `admin`
-
-### <span v-pre>POST /authenticationProviders</span>
-
-Create a disabled draft with revision 0, identity and configuration.
+Provider revisions, saved settings, configured flags, generated URLs and members awaiting review. No credentials.
 
 **Roles:** `admin`
 
@@ -1120,9 +1114,25 @@ Verify the current local administrator password for five minutes on this session
 
 **Roles:** `admin`
 
+### <span v-pre>GET /authenticationProviders/new</span>
+
+Generate a provider ID and deployment-derived callback URL without creating a registration.
+
+**Roles:** `admin`
+
+### <span v-pre>POST /authenticationProviders/{id}/test-result</span>
+
+Submit testId in the body from the same administrator session. Returns pending, verified, failed or invalidated.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
 ### <span v-pre>POST /authenticationProviders/{id}/test</span>
 
-Start a one-use browser test of a draft revision. Returns a redirect URL and sets a transaction cookie.
+Start a one-use sign-in with proposed settings. Returns url, testId and expiresAt and sets a separate transaction cookie.
 
 **Roles:** `admin`
 
@@ -1132,7 +1142,7 @@ Start a one-use browser test of a draft revision. Returns a redirect URL and set
 
 ### <span v-pre>POST /authenticationProviders/{id}/{action}</span>
 
-Submit the current revision for draft, activate, disable, delete or associate. Refresh on conflict.
+Submit the expected revision for save, delete or associate. Save includes enabled, configuration, identity on creation and testId when verification is required. Review conflicts before retrying.
 
 **Roles:** `admin`
 

@@ -5091,20 +5091,15 @@
         "x-tower-roles": [
           "admin"
         ]
-      },
+      }
+    },
+    "/authenticationProviders/reauthenticate": {
       "post": {
-        "operationId": "AuthenticationProvidersController_create",
+        "operationId": "AuthenticationProvidersController_verify",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": ""
           }
         },
         "security": [
@@ -5121,10 +5116,42 @@
         ]
       }
     },
-    "/authenticationProviders/reauthenticate": {
-      "post": {
-        "operationId": "AuthenticationProvidersController_verify",
+    "/authenticationProviders/new": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_prepare",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/test-result": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_result",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
