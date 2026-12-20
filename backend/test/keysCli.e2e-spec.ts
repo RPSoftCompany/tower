@@ -1,3 +1,4 @@
+import { verifyPassword } from '../src/crypto/passwords';
 import { randomBytes } from 'crypto';
 import { chmod, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -188,6 +189,67 @@ describe('tower-keys', () => {
         { $set: { heartbeatAt: new Date(), startedAt: new Date() } },
         { upsert: true },
       );
+
+  it('requires the deployment key and stopped writers for audited authentication recovery', async () => {
+    const { db, run, env } = await setUp();
+    const admin = await db
+      .collection('member')
+      .insertOne({ isAdmin: true, type: 'local', temporaryBlocked: true });
+    const providers = db.collection<any>('authenticationProvider');
+    await providers.insertOne({
+      _id: 'registered',
+      type: 'google',
+      schemaVersion: 1,
+      revision: 1,
+      enabled: true,
+      active: { credentials: { clientSecret: 'kc-password-1' } },
+    });
+    const sessions = db.collection('AccessToken');
+    await sessions.insertMany([
+      { providerId: 'registered', ttl: 100 },
+      { userId: admin.insertedId, ttl: 100 },
+    ]);
+    expect(
+      (await run(['auth-status'], { env: env(randomBytes(32)) })).code,
+    ).toBe(1);
+    const mixed = await db
+      .collection('member')
+      .insertOne({ type: 'openId', technicalUser: true });
+    const status = JSON.parse((await run(['auth-status'])).out);
+    expect(status.integrationMemberIds).toEqual([String(mixed.insertedId)]);
+    expect(status.providers[0]._id).toBe('registered');
+    await heartbeat(db);
+    const disable = ['auth-disable-provider', 'registered'];
+    expect((await run(disable)).code).toBe(1);
+    expect((await run([...disable, '--assume-stopped'])).code).toBe(1);
+    await db.collection(INSTANCES).deleteMany({});
+    expect((await run(disable)).code).toBe(0);
+    expect(await providers.findOne({})).toMatchObject({
+      revision: 2,
+      enabled: false,
+    });
+    expect(await sessions.countDocuments()).toBe(1);
+    expect((await run(['auth-reset-admin'])).code).toBe(1);
+    expect(
+      (
+        await run(['auth-reset-admin'], {
+          readSecret: async () => 'kc-password-1',
+        })
+      ).code,
+    ).toBe(0);
+    const account = await db.collection('member').findOne({});
+    expect(
+      (await verifyPassword('kc-password-1', account.password)).valid,
+    ).toBe(true);
+    expect(account.temporaryBlocked).toBe(false);
+    expect(await sessions.countDocuments()).toBe(0);
+    expect(await db.collection('audit').countDocuments({ method: 'CLI' })).toBe(
+      2,
+    );
+    expect(
+      JSON.stringify(await db.collection('audit').find().toArray()),
+    ).not.toContain('kc-password-1');
+  });
 
   it('shows the keyring, its keys and instances, without key material', async () => {
     const { db, run, masterKey } = await setUp();

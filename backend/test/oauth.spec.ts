@@ -1,3 +1,5 @@
+import { ProvidersService } from '../src/modules/sso/providers.service';
+import { providerFixture } from './providerFixture';
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -8,7 +10,6 @@ import { AddressInfo } from 'net';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
 import { Audit } from '../src/modules/audits/audits.schema';
 import { MembersService } from '../src/modules/members/members.service';
-import { setupSso } from '../src/modules/sso/sso.config';
 import { SsoController } from '../src/modules/sso/sso.controller';
 import { SsoService } from '../src/modules/sso/sso.service';
 
@@ -64,6 +65,7 @@ const startApp = async (env: Record<string, string> = {}) => {
     controllers: [SsoController],
     providers: [
       SsoService,
+      { provide: ProvidersService, useValue: providerFixture() },
       { provide: MembersService, useValue: membersService },
       { provide: AccessTokenService, useValue: accessTokenService },
       { provide: getModelToken(Audit.name), useValue: auditModel },
@@ -71,7 +73,6 @@ const startApp = async (env: Record<string, string> = {}) => {
   }).compile();
 
   app = module.createNestApplication({ logger: false });
-  setupSso(app);
   await app.listen(0, 'localhost');
   url = `http://localhost:${(app.getHttpServer().address() as AddressInfo).port}`;
 };
@@ -125,11 +126,14 @@ const expectLoggedIn = (
   expect(membersService.findOrCreateSsoMember).toHaveBeenCalledWith(
     subject,
     username,
-    false,
+    expect.any(String),
+    undefined,
   );
   expect(accessTokenService.createAccessToken).toHaveBeenCalledWith(
     3600,
     'member-id',
+    expect.any(String),
+    undefined,
   );
 };
 
@@ -411,15 +415,15 @@ describe('configuration', () => {
     'SSO_GOOGLE_CLIENT_ID',
     'SSO_GOOGLE_CLIENT_SECRET',
     'SSO_GOOGLE_ALLOWED_DOMAINS',
-  ])('disables Google without %s', async (name) => {
-    await startApp({ [name]: name.endsWith('DOMAINS') ? ' , ' : '' });
-    expect(await providers()).toEqual(['github']);
-    expect((await open('/sso/google/login')).status).toBe(404);
-    expect((await open('/sso/google/callback?code=c')).status).toBe(404);
+  ])('refuses partial migration without %s', async (name) => {
+    await expect(
+      startApp({ [name]: name.endsWith('DOMAINS') ? ' , ' : '' }),
+    ).rejects.toThrow();
   });
 
-  it('is disabled without the callback host', async () => {
-    await startApp({ OIDC_CALLBACK_HOST_OVERWRITE: '' });
-    expect(await providers()).toEqual([]);
+  it('refuses migration without the callback host', async () => {
+    await expect(
+      startApp({ OIDC_CALLBACK_HOST_OVERWRITE: '' }),
+    ).rejects.toThrow();
   });
 });

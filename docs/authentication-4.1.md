@@ -81,9 +81,9 @@ current mappings, roles and scopes before execution. Normal logout or expiry
 does not cancel accepted work. Preserve manual retry and existing scheduling.
 No new replay, rollback, queue or retry behavior.
 
-## Deployment contracts proposed for approval (A15 and A18)
+## Approved deployment contracts (A15 and A18)
 
-These names and rules are proposals only. Neither variable is read in M1.
+Both contracts were approved after M1. M2 reads them from deployment configuration.
 
 - **TOWER_PUBLIC_URL** is a deployment-owned absolute HTTPS origin, with
   optional explicit port. Permit HTTP only for loopback development.
@@ -100,8 +100,8 @@ These names and rules are proposals only. Neither variable is read in M1.
 - **TOWER_IDP_TRUST** is deployment-only JSON. Example
   `[{"origin":"https://login.example.org","privateCidrs":["10.20.0.0/16"]}]`.
   Use exact HTTPS origins without wildcards. Absent configuration permits
-  only fixed built-in public endpoints and explicitly reviewed legacy origins
-  during cutover. Require an explicit entry for each configurable issuer and
+  only the fixed built-in public endpoints. List reviewed legacy origins
+  explicitly during cutover. Require an explicit entry for each configurable issuer and
   every additional discovery, authorization, token, JWKS and UserInfo origin.
   Reject malformed policy. Validate destination and resolved addresses on each
   connection, pin approved addresses while preserving TLS hostname verification,
@@ -111,7 +111,7 @@ These names and rules are proposals only. Neither variable is read in M1.
   Preflight legacy deployments before cutover. Administrators cannot widen
   trust in the UI.
 
-## M1 implementation and verification
+## M1 implementation and verification (historical baseline)
 
 The internal SystemSettingsModule registers no HTTP controller and performs
 no migration, seeding or activation at startup. Existing authentication,
@@ -185,3 +185,81 @@ current permissions, proof expiry, session isolation, unknown schema versions,
 credential substitution, write-only projections and rotation of both slots.
 This verifies database coordination within one test process. Multi-host
 migration, real providers, UI, accessibility and performance remain later work.
+
+## M2 authentication backend and cutover
+
+See [Sign-in methods](administration/sign-in.md#upgrade-from-environment-settings)
+for the operator sequence, all eleven removable variables, technical-account
+inventory, recovery commands, API fields and browser test procedure. No screen
+or external membership evaluation changes in this milestone.
+
+### Data and conflicts
+
+- `authenticationProvider` has an immutable UUID, schema version 1, revision,
+  immutable type, issuer, tenant and client ID, and an optional imported route
+  alias. The drafts and active definitions use the M1 keyring format. Read
+  projections expose configured flags. Only testing and sign-in use secrets.
+  Provider discovery and the local public URL never use incoming Host headers.
+- `systemSetting.authenticationMigration` denotes the singleton document
+  with that ID in `systemSetting`. During startup a snapshot transaction
+  inserts the marker, checks for preexisting unmarked data, validates and
+  encrypts the imported configurations, maps users, updates browser sessions
+  and records a summary audit. Majority commit makes these visible together.
+  A concurrent loser verifies the marker. Incomplete input or audit failure
+  leaves the import retryable. Startup creates the identity and expiry indexes
+  separately. It never needs a live IdP connection. Keep all replicas on the
+  same reviewed policy. For unusually large directories rehearse this single
+  transaction against a backup and account for transaction time and size.
+- `externalIdentity` uses the member ObjectId as primary key. A partial unique
+  index covers provider ID and the existing issuer-qualified subject. Legacy
+  matches must be unique on both sides. Retain the original client registrations
+  at cutover since legacy subjects did not encode the client ID. A changed
+  registration requires explicit review. Ambiguous records carry a review flag.
+  Tower closes their old browser sessions, preserves permanent credentials
+  and prevents automatic association. A reviewed binding requires fresh
+  administrator authentication and an independently verified subject. Tower
+  cannot establish that two people are the same from a changed name alone.
+- `ssoTransaction` stores a random one-time state, nonce, verifier challenge,
+  registration ID, revision, expiry and, for tests only, tester ID. The
+  verifier stays in the HttpOnly browser cookie. Atomic consumption checks
+  expiry against database time even before TTL cleanup. A test callback can
+  mark its own draft tested and advance its revision. It cannot issue a session.
+  No provider access or refresh token is stored.
+- Session issuance writes the provider in the same transaction as the member
+  lookup or creation, binding and expiring Tower token. A conflicting provider
+  edit invalidates an in-flight sign-in. Activation, disablement and deletion
+  revoke that registration's expiring sessions in their change transaction.
+  The admin writes and offline recovery mutations require audit success.
+  Password, LDAP, technical authentication and delivery authorization remain
+  separate. LDAP now reads one enabled definition per attempt and no longer
+  logs the directory response.
+
+### Protocol and deployment boundaries
+
+The previously locked OpenID client is used directly for signature, audience,
+issuer, state and nonce validation. This replaces the static Express adapter
+without adding a library. Discovery metadata is reduced to named endpoints.
+Provider-specific transports verify the host and DNS answers during socket
+creation and refuse redirects. Entra requires a tenant GUID and matching
+tenant claim. Its authorization code flow uses PKCE. Generic OIDC retains
+its form post and token expiry. Google checks verified email and Workspace
+domain. GitHub checks active organization membership. The original login
+buttons consume the alias list. The additive methods endpoint supplies
+per-registration paths for later UI use.
+
+Provider-dependent tests use fictional credentials, simulated OAuth and a
+local signing and exchange fixture. The isolated test transport permits that
+fixture only in the protocol tests. Production trust validation has independent
+tests. No real tenant, private network, enterprise proxy or browser cookie
+compatibility result is implied. Five-minute step-up currently uses a local
+administrator session. SSO sessions alone cannot change protected fields.
+Group mapping, Graph, membership policy, delivery authorization extensions,
+the settings UI and migration of other application settings remain deferred.
+
+Run the backend regression setup on a disposable MongoDB replica set. For
+focused verification from `backend`, use
+`yarn test --runTestsByPath test/providers.e2e-spec.ts test/providerPolicy.spec.ts test/sso.spec.ts test/oauth.spec.ts test/membersLogin.spec.ts test/keysCli.e2e-spec.ts`.
+Two testing modules with independent pools exercise one-time startup and
+cross-instance changes. A temporary audit validator simulates a required
+write failure. See the [release report](performance-4.1-release-readiness-followup.md)
+for the milestone results and remaining verification.

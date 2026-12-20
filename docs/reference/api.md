@@ -1044,9 +1044,45 @@ Starts signing in with the OpenID Connect provider. 404 when it is not set up.
 
 **Roles:** None: no authentication
 
+### <span v-pre>GET /sso/{provider}/login</span>
+
+Start sign-in using an imported alias or a provider ID.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
+### <span v-pre>POST /sso/callback</span>
+
+Where the OpenID Connect provider returns after signing in. Not called directly.
+
+**Roles:** None: no authentication
+
+### <span v-pre>GET /sso/{provider}/callback</span>
+
+Browser return for an authorization code exchange.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
+### <span v-pre>POST /sso/{provider}/callback</span>
+
+Form post for a generic OIDC registration.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
 ### <span v-pre>GET /sso/available</span>
 
-`true` when signing in with an OpenID Connect provider is set up.
+`true` when the imported generic OIDC sign-in route is enabled.
 
 **Roles:** None: no authentication
 
@@ -1056,11 +1092,54 @@ The sign-in methods besides passwords, for the sign-in page: `sso`, `google` and
 
 **Roles:** None: no authentication
 
-### <span v-pre>POST /sso/callback</span>
+### <span v-pre>GET /sso/methods</span>
 
-Where the OpenID Connect provider returns after signing in. Not called directly.
+Enabled methods, their names and sign-in paths, including additional instances.
 
 **Roles:** None: no authentication
+
+## Authentication providers
+
+Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for draft fields, revisions, callback tests, step-up verification and migration.
+
+### <span v-pre>GET /authenticationProviders</span>
+
+Provider revisions, active and draft settings, configured flags, generated URLs and members awaiting review. No credentials.
+
+**Roles:** `admin`
+
+### <span v-pre>POST /authenticationProviders</span>
+
+Create a disabled draft with revision 0, identity and configuration.
+
+**Roles:** `admin`
+
+### <span v-pre>POST /authenticationProviders/reauthenticate</span>
+
+Verify the current local administrator password for five minutes on this session.
+
+**Roles:** `admin`
+
+### <span v-pre>POST /authenticationProviders/{id}/test</span>
+
+Start a one-use browser test of a draft revision. Returns a redirect URL and sets a transaction cookie.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/{action}</span>
+
+Submit the current revision for draft, activate, disable, delete or associate. Refresh on conflict.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+| `action` | path | string | yes |  |
 
 ## Connections
 

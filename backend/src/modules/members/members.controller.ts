@@ -161,7 +161,7 @@ export class MembersController {
   @ApiQuery({ name: 'userId', required: false })
   async getTechnicalUserToken(@Query('userId') userId?: string) {
     const user = await this.membersService.findOne(userId);
-    if (user && user.technicalUser) {
+    if (user && user.type !== 'openId' && user.technicalUser) {
       const token = await this.accessTokenService.find({
         where: {
           userId: new Types.ObjectId(userId),

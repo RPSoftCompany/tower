@@ -22,6 +22,9 @@ export class AccessToken {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Member' })
   userId: Member;
 
+  @Prop({ type: String, select: false })
+  providerId?: string;
+
   @Prop({ type: Date, select: false })
   localReauthenticatedAt?: Date;
 }

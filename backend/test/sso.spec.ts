@@ -1,3 +1,8 @@
+import { verifyOidc } from '../src/modules/sso/oidc';
+import { configuration, newProvider } from '../src/modules/sso/provider';
+import { useTestKeys } from './testKeys';
+import { ProvidersService } from '../src/modules/sso/providers.service';
+import { providerFixture } from './providerFixture';
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -9,10 +14,15 @@ import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
 import { Audit } from '../src/modules/audits/audits.schema';
 import { MembersService } from '../src/modules/members/members.service';
-import { setupSso } from '../src/modules/sso/sso.config';
 import { SsoController } from '../src/modules/sso/sso.controller';
 import { SsoService } from '../src/modules/sso/sso.service';
 
+// Only this in-process fake uses loopback HTTP. Exercise the real OIDC
+// verification library. Deployment address checks have independent tests.
+jest.mock('../src/modules/sso/trust', () => ({
+  destination: () => undefined,
+  transport: () => ({ proxy: false, maxRedirects: 0, timeout: 5000 }),
+}));
 // No database or running backend needed: runs against a fake identity provider.
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const otherKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -31,11 +41,42 @@ let url: string;
 const startIdp = async () => {
   idp = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
+    if (req.url === '/token') {
+      let form = '';
+      req.on('data', (chunk) => {
+        form += chunk;
+      });
+      req.on('end', () => {
+        const input = new URLSearchParams(form);
+        const jwt = sign(
+          {
+            iss: issuer,
+            aud: 'app',
+            sub: 'id',
+            name: 'tester',
+            tid: input.get('code'),
+            nonce: 'nonce',
+          },
+          keys.privateKey,
+          { algorithm: 'RS256', expiresIn: 600, keyid: 'key' },
+        );
+        res.end(
+          JSON.stringify(
+            input.get('code_verifier') === 'verifier' &&
+              input.get('client_secret') === 'fictional'
+              ? { access_token: 'unused', token_type: 'Bearer', id_token: jwt }
+              : { error: 'invalid_grant' },
+          ),
+        );
+      });
+      return;
+    }
     res.end(
       JSON.stringify(
         req.url.includes('well-known')
           ? {
               issuer,
+              token_endpoint: issuer + '/token',
               authorization_endpoint: `${issuer}/auth`,
               jwks_uri: `${issuer}/jwks`,
             }
@@ -56,7 +97,7 @@ const startIdp = async () => {
   issuer = `http://localhost:${(idp.address() as AddressInfo).port}`;
 };
 
-const startApp = async (verificationKey: string) => {
+const startApp = async (verificationKey: string, field = 'name') => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
     OIDC_SECRET_PRIVATE_KEY: verificationKey,
@@ -64,13 +105,17 @@ const startApp = async (verificationKey: string) => {
     OIDC_CALLBACK_HOST_OVERWRITE: 'http://localhost:3000',
     OIDC_CLIENT_ID: 'tower',
     OIDC_ISSUER_BASE_URL: issuer,
-    OIDC_USERNAME_SOURCE_FIELD: 'name',
+    OIDC_USERNAME_SOURCE_FIELD: field,
   });
 
   const module = await Test.createTestingModule({
     controllers: [SsoController],
     providers: [
       SsoService,
+      {
+        provide: ProvidersService,
+        useValue: providerFixture(!verificationKey),
+      },
       { provide: MembersService, useValue: membersService },
       { provide: AccessTokenService, useValue: accessTokenService },
       { provide: getModelToken(Audit.name), useValue: auditModel },
@@ -78,7 +123,6 @@ const startApp = async (verificationKey: string) => {
   }).compile();
 
   app = module.createNestApplication({ logger: false });
-  setupSso(app);
   await app.listen(0, 'localhost');
   url = `http://localhost:${(app.getHttpServer().address() as AddressInfo).port}`;
 };
@@ -163,7 +207,8 @@ describe('SSO login', () => {
     expect(membersService.findOrCreateSsoMember).toHaveBeenCalledWith(
       `${issuer}|alice-id`,
       'alice',
-      true,
+      expect.any(String),
+      undefined,
     );
     const [ttl, id] = accessTokenService.createAccessToken.mock.calls[0];
     expect(id).toBe('member-id');
@@ -220,8 +265,7 @@ describe('SSO login', () => {
   );
 
   it('rejects an unverified email', async () => {
-    await startApp(pem);
-    process.env.OIDC_USERNAME_SOURCE_FIELD = 'email';
+    await startApp(pem, 'email');
     expectRejected(await login({ email: 'a@b.c', email_verified: false }), 401);
   });
 
@@ -238,74 +282,34 @@ describe('SSO login', () => {
   });
 });
 
-describe('MembersService.findOrCreateSsoMember', () => {
-  const serviceFor = (members: any[]) => {
-    const model = {
-      findOne: (where: any) => ({
-        exec: async () =>
-          members.find((member) =>
-            Object.keys(where).every((key) => member[key] === where[key]),
-          ),
-      }),
-      create: jest.fn(async (member) => member),
-    };
-    return {
-      model,
-      service: new MembersService(
-        model as any,
-        { find: async () => [] } as any,
-        {} as any,
-      ),
-    };
+// Member association is exercised against MongoDB in providers.e2e-spec.
+it('exchanges the Entra code with PKCE and rejects another tenant even with a valid signature', async () => {
+  useTestKeys();
+  const tenantId = '73354db0-1f30-42ca-8b99-4584adbd031d';
+  const p = {
+    ...newProvider({ type: 'entra', clientId: 'app', tenantId }),
+    issuer,
   };
-
-  it('finds a bound member, even if the username has changed', async () => {
-    const member = { type: 'openId', username: 'old', ssoSubject: 'i|1' };
-    const { service, model } = serviceFor([member]);
-    expect(await service.findOrCreateSsoMember('i|1', 'new')).toBe(member);
-    expect(model.create).not.toHaveBeenCalled();
+  const c = configuration(p, {
+    name: 'Entra',
+    usernameClaim: 'name',
+    credentials: { clientSecret: 'fictional' },
   });
-
-  it('binds an existing SSO member', async () => {
-    const member: any = { type: 'openId', username: 'alice' };
-    member.save = jest.fn(async () => member);
-    const { service } = serviceFor([member]);
-    await expect(
-      service.findOrCreateSsoMember('i|1', 'alice'),
-    ).rejects.toMatchObject({ status: 401 });
-    expect(member.ssoSubject).toBeUndefined();
-
-    expect(await service.findOrCreateSsoMember('i|1', 'alice', true)).toBe(
-      member,
+  const verify = (code: string) =>
+    verifyOidc(
+      p,
+      c,
+      'https://tower.example/cb',
+      'state',
+      'nonce',
+      'verifier',
+      code,
     );
-    expect(member.ssoSubject).toBe('i|1');
-    expect(member.save).toHaveBeenCalled();
+  await expect(verify(tenantId)).resolves.toMatchObject({
+    subject: issuer + '|id',
+    username: 'tester',
   });
-
-  it.each([
-    { type: 'openId', username: 'alice', ssoSubject: 'i|2' },
-    { type: 'local', username: 'alice' },
-    { type: 'ldap', username: 'alice' },
-  ])('does not take over %p', async (member) => {
-    const { service } = serviceFor([member]);
-    await expect(
-      service.findOrCreateSsoMember('i|1', 'alice', true),
-    ).rejects.toMatchObject({ status: 401 });
-  });
-
-  it('creates a member without roles and with a random password', async () => {
-    const { service, model } = serviceFor([]);
-    await service.findOrCreateSsoMember('i|1', 'alice');
-    expect(model.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'openId',
-        username: 'alice',
-        ssoSubject: 'i|1',
-        groups: [],
-        password: expect.stringMatching(/^[0-9a-f]{64}$/),
-      }),
-    );
-  });
+  await expect(verify('another')).rejects.toThrow();
 });
 
 describe('TowerAuthGuard', () => {

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, ProjectionType, Types } from 'mongoose';
+import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
 import { AccessToken, AccessTokenDocument } from './access-token.schema';
 import { decode, sign, verify } from 'jsonwebtoken';
 import { jwtSigningKey, jwtVerificationKey } from '../../crypto/keys';
@@ -87,11 +87,17 @@ export class AccessTokenService {
    * @param {string} userId - The ID of the user associated with the token.
    * @return {Promise<string>} A promise that resolves to the generated access token as a string.
    */
-  async createAccessToken(ttl: number, userId: string): Promise<string> {
-    const newToken = await this.accessTokenModel.create({
-      ttl: ttl,
-      userId: userId as any,
-    });
+  async createAccessToken(
+    ttl: number,
+    userId: string,
+    providerId?: string,
+    session?: ClientSession,
+  ): Promise<string> {
+    if (providerId && ttl <= 0) throw new Error('Invalid SSO session lifetime');
+    const [newToken] = await this.accessTokenModel.create(
+      [{ ttl, userId: userId as any, providerId }],
+      { session },
+    );
 
     if (ttl === -1) {
       return this.signTechnicalAccessToken(newToken.id);

@@ -1,6 +1,7 @@
 import { decryptCredential } from '../../crypto/secrets';
 import {
   BadRequestException,
+  UnauthorizedException,
   HttpException,
   HttpStatus,
   Inject,
@@ -12,7 +13,8 @@ import { CreateMemberDto, memberType } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { Member, MemberDocument } from './member.schema';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, ProjectionType, Types } from 'mongoose';
+import { identities, identityForLogin } from '../sso/identities';
+import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
 import { LoginLimiter } from './loginLimiter';
 import {
@@ -30,9 +32,8 @@ import { CONTRACTS, filterTranslator } from '../../helpers/filterTranslator';
 import { Statement } from '../../helpers/clauses';
 import { UpsertMemberDto } from './dto/upsert-member.dto';
 import { Connection } from '../connections/connections.schema';
-import { ConnectionsModule } from '../connections/connections.module';
 import process from 'process';
-import { errorForLog, messageForLog } from '../../helpers/errorForLog';
+import { messageForLog } from '../../helpers/errorForLog';
 import { tokenTtl } from '../../helpers/settings';
 
 const INVALID_PASSWORD =
@@ -50,31 +51,22 @@ const assertPassword = (password: unknown) => {
 @Injectable()
 export class MembersService implements OnModuleInit {
   private readonly logger = new Logger(MembersService.name);
-  private ldapConnection: null | LDAP;
-  private ldapInitialized: boolean;
   private readonly loginLimiter = new LoginLimiter();
 
   /**
    * Constructor for initializing the service with required models and services.
    *
    * @param {Model<MemberDocument>} memberModel - The model representing the Member collection.
-   * @param {Model<ConnectionsModule>} connectionsModel - The model representing the Connections collection.
+   * @param {Model<LDAP>} connectionsModel - The model representing the Connections collection.
    * @param {AccessTokenService} accessTokenService - The service handling access token-related operations.
-   *
-   * @return {void} Initializes the LDAP connection and state for the class instance.
    */
   constructor(
     @InjectModel(Member.name) private memberModel: Model<MemberDocument>,
     @InjectModel(Connection.name)
-    private connectionsModel: Model<ConnectionsModule>,
+    private connectionsModel: Model<LDAP>,
     @Inject(AccessTokenService)
     private readonly accessTokenService: AccessTokenService,
-  ) {
-    this.ldapConnection = null;
-    this.ldapInitialized = false;
-
-    this.initializeLdap().catch((e) => this.logger.error(errorForLog(e)));
-  }
+  ) {}
 
   /**
    * Initializes the module by performing necessary setup tasks.
@@ -141,58 +133,22 @@ export class MembersService implements OnModuleInit {
     }
   }
 
-  /**
-   * Initializes the LDAP connection by retrieving the configuration from the connection model.
-   * If available and enabled, sets the connection as the active LDAP connection.
-   * Sets a flag indicating that the LDAP initialization process is complete.
-   *
-   * @return {Promise<void>} A promise that resolves when the LDAP initialization is complete.
-   */
-  async initializeLdap() {
-    const connections: LDAP[] = await this.connectionsModel.find({
-      system: 'LDAP',
-    });
-
-    if (connections && connections.length > 0) {
-      const connection = connections[0];
-
-      if (connection.enabled) {
-        this.ldapConnection = connection;
-      }
-    }
-
-    this.ldapInitialized = true;
-  }
-
-  /**
-   * Authenticates a user with LDAP credentials.
-   *
-   * @param {string} username - The username of the user attempting to log in.
-   * @param {string} password - The password of the user attempting to log in.
-   * @return {Promise<boolean>} A promise that resolves to `true` if the authentication succeeds, and `false` otherwise.
-   */
-  async ldapLogin(username: string, password: string) {
-    this.logger.debug('LDAP');
-
-    await this.initializeLdap();
-
-    if (!this.ldapConnection) {
-      this.logger.debug('LDAP connection not initialized');
-      return false;
-    }
-
+  // Keep the enabled definition local to this attempt, including the
+  // attributes and groups used for first-login provisioning.
+  private async ldapLogin(
+    ldapConnection: LDAP,
+    username: string,
+    password: string,
+  ) {
     try {
       return await authenticate({
-        ldapOpts: { url: this.ldapConnection.url },
-        adminDn: this.ldapConnection.bindDN,
-        adminPassword: decryptCredential(
-          this.ldapConnection,
-          'bindCredentials',
-        ),
+        ldapOpts: { url: ldapConnection.url },
+        adminDn: ldapConnection.bindDN,
+        adminPassword: decryptCredential(ldapConnection, 'bindCredentials'),
         username: username,
         userPassword: password,
-        userSearchBase: this.ldapConnection.searchBase,
-        usernameAttribute: this.ldapConnection.usernameAttribute,
+        userSearchBase: ldapConnection.searchBase,
+        usernameAttribute: ldapConnection.usernameAttribute,
       });
     } catch (e) {
       // ignore
@@ -200,13 +156,13 @@ export class MembersService implements OnModuleInit {
 
     // Try with user data as adminDn
     return await authenticate({
-      ldapOpts: { url: this.ldapConnection.url },
+      ldapOpts: { url: ldapConnection.url },
       adminDn: username,
       adminPassword: password,
       username: username,
       userPassword: password,
-      userSearchBase: this.ldapConnection.searchBase,
-      usernameAttribute: this.ldapConnection.usernameAttribute,
+      userSearchBase: ldapConnection.searchBase,
+      usernameAttribute: ldapConnection.usernameAttribute,
     });
   }
 
@@ -217,6 +173,12 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<Object>} A promise that resolves with the created member object.
    */
   async create(createMemberDto: CreateMemberDto) {
+    if (
+      createMemberDto.ssoSubject !== undefined ||
+      (createMemberDto.type !== undefined &&
+        ![memberType.LOCAL, memberType.LDAP].includes(createMemberDto.type))
+    )
+      throw new BadRequestException();
     assertPassword(createMemberDto.password);
 
     return CRUDExceptionWrapper(async () => {
@@ -293,9 +255,16 @@ export class MembersService implements OnModuleInit {
    * @return {Promise<any>} A promise that resolves with the created technical user token.
    */
   async setAsTechnicalUser(id: string, techUser: boolean) {
-    await this.upsert(id, {
-      technicalUser: techUser,
-    });
+    const member = await this.memberModel.findById(id);
+    if (
+      !member ||
+      member.isAdmin ||
+      typeof techUser !== 'boolean' ||
+      (techUser && member.type === memberType.OPEN_ID)
+    )
+      throw new BadRequestException();
+    member.technicalUser = techUser;
+    await member.save();
 
     return await this.accessTokenService.createTechnicalUserToken(id, techUser);
   }
@@ -337,6 +306,18 @@ export class MembersService implements OnModuleInit {
     values: object,
     currentTokenId?: string,
   ) {
+    if (
+      (values['type'] !== undefined &&
+        values['type'] !== member.type &&
+        (member.type === memberType.OPEN_ID ||
+          ![memberType.LOCAL, memberType.LDAP].includes(values['type']))) ||
+      (values['ssoSubject'] !== undefined &&
+        values['ssoSubject'] !== member.ssoSubject) ||
+      (member.type === memberType.OPEN_ID &&
+        values['technicalUser'] !== undefined &&
+        values['technicalUser'] !== member.technicalUser)
+    )
+      throw new BadRequestException();
     const newPassword = values['password'];
     assertPassword(newPassword);
 
@@ -346,7 +327,21 @@ export class MembersService implements OnModuleInit {
       !(await verifyPassword(newPassword, member.password)).valid;
 
     for (const key in values) {
-      if (key !== '_id' && (key !== 'password' || passwordChanged)) {
+      if (
+        [
+          'type',
+          'username',
+          'display',
+          'blocked',
+          'groups',
+          'newUser',
+          'temporaryBlocked',
+          'invalidLoginAttempts',
+          'lastInvalidLoginAttemptDate',
+          'technicalUser',
+        ].includes(key) ||
+        (key === 'password' && passwordChanged)
+      ) {
         member[key] = values[key];
       }
     }
@@ -378,61 +373,53 @@ export class MembersService implements OnModuleInit {
     });
   }
 
-  /**
-   * Finds the member that belongs to an SSO account, or creates a new one.
-   * Usernames come from claims which users may be able to edit, so members are
-   * bound to the account ID, which never changes.
-   *
-   * @param {string} ssoSubject - The unique ID of the SSO account.
-   * @param {string} username - The username provided by the SSO.
-   * @param {boolean} bindExisting - Allows using a member created before the account IDs were stored.
-   * @return {Promise<MemberDocument>} A promise that resolves to the member.
-   * @throws {HttpException} Throws an exception if the username is already taken.
-   */
   async findOrCreateSsoMember(
-    ssoSubject: string,
+    subject: string,
     username: string,
-    bindExisting = false,
+    providerId: string,
+    session: ClientSession,
   ) {
-    const bound = await this.memberModel.findOne({ ssoSubject }).exec();
-
-    if (bound) {
-      return bound;
+    const db = this.memberModel.db.db;
+    const id = await identityForLogin(db, providerId, subject, session);
+    if (id) {
+      const member = await this.memberModel
+        .findOne({
+          _id: id,
+          type: memberType.OPEN_ID,
+          ssoSubject: subject,
+          technicalUser: { $ne: true },
+          blocked: { $ne: true },
+          temporaryBlocked: { $ne: true },
+          isAdmin: { $ne: true },
+        })
+        .session(session);
+      if (!member) throw new UnauthorizedException();
+      return member;
     }
-
-    const member = await this.memberModel.findOne({ username }).exec();
-
-    if (!member) {
-      return (await this.create({
-        type: memberType.OPEN_ID,
-        display: username,
-        blocked: false,
-        groups: [],
-        newUser: false,
-        username,
-        ssoSubject,
-        password: randomBytes(32).toString('hex'),
-        technicalUser: false,
-      })) as MemberDocument;
-    }
-
-    if (
-      !bindExisting ||
-      member.type !== memberType.OPEN_ID ||
-      member.ssoSubject
-    ) {
-      this.logger.error(
-        `SSO account ${ssoSubject} cannot use the username ${username}, it belongs to another account`,
-      );
-      throw new HttpException(
-        'Username is already used by another account',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
-    // Member created before the account IDs were stored
-    member.ssoSubject = ssoSubject;
-    return await member.save();
+    // A name collision is never proof of account ownership.
+    if (await this.memberModel.exists({ username }).session(session))
+      throw new UnauthorizedException();
+    const [member] = await this.memberModel.create(
+      [
+        {
+          type: memberType.OPEN_ID,
+          display: username,
+          blocked: false,
+          groups: [],
+          newUser: false,
+          username,
+          ssoSubject: subject,
+          password: randomBytes(32).toString('hex'),
+          technicalUser: false,
+        },
+      ],
+      { session },
+    );
+    await identities(db).insertOne(
+      { _id: member._id, providerId, subject },
+      { session },
+    );
+    return member;
   }
 
   /**
@@ -497,26 +484,24 @@ export class MembersService implements OnModuleInit {
 
     let validLdapAuth = false;
 
-    if (!member) {
-      await this.initializeLdap();
-    }
+    const ldapConnection: LDAP =
+      !member || member.type === 'ldap'
+        ? (await this.connectionsModel.find({ system: 'LDAP' }))[0]
+        : null;
 
     if (
-      this.ldapConnection &&
+      ldapConnection?.enabled &&
       loginDto.username !== 'admin' &&
       (!member || member.type === 'ldap')
     ) {
       try {
         validLdapAuth = await this.ldapLogin(
+          ldapConnection,
           loginDto.username,
           loginDto.password,
         );
-
-        this.logger.debug(
-          `LDAP login output: ${JSON.stringify(validLdapAuth)}`,
-        );
-      } catch (e) {
-        this.logger.error(errorForLog(e));
+      } catch {
+        this.logger.debug('LDAP verification failed');
       }
     }
 
@@ -525,12 +510,10 @@ export class MembersService implements OnModuleInit {
       member = await this.memberModel.create({
         type: 'ldap',
         blocked: false,
-        display: Array.isArray(
-          validLdapAuth[this.ldapConnection.displayAttribute],
-        )
-          ? validLdapAuth[this.ldapConnection.displayAttribute][0]
-          : validLdapAuth[this.ldapConnection.displayAttribute],
-        groups: this.ldapConnection.defaultGroups,
+        display: Array.isArray(validLdapAuth[ldapConnection.displayAttribute])
+          ? validLdapAuth[ldapConnection.displayAttribute][0]
+          : validLdapAuth[ldapConnection.displayAttribute],
+        groups: ldapConnection.defaultGroups,
         username: loginDto.username,
         newUser: false,
       });

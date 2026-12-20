@@ -25,12 +25,70 @@ Users sign in with their directory name and password. Their Tower account is cre
 
 ## Single sign-on
 
-Single sign-on is set with environment variables, not in **Settings**: an OpenID Connect provider, Google and GitHub, each with its own button on the sign-in page. See [Installing Tower](../operations/installation.md) for how to set them; `backend/.env_template` lists them, with comments.
+Tower stores registrations in MongoDB. Google, GitHub, tenant-specific Microsoft Entra ID and generic OpenID Connect (OIDC) each support multiple registrations. The existing sign-in page still uses the three imported methods. Additional registrations have their own sign-in paths in `GET /sso/methods`. Provider management is currently API-only.
 
-| Provider | Callback URL to register | Who can sign in |
+The first successful sign-in with a new identity creates an account with **no groups**. Grant access through [Users and groups](users-and-groups.md). Tower recognizes the verified subject within one registration. A username, display name or email cannot establish ownership. Two registrations cannot claim the same Tower username. Changing an issuer, tenant, type or client ID requires a separate registration and a separate review of grants.
+
+### Upgrade from environment settings
+
+1. Test the protected local administrator and change any temporary password. Use the new offline CLI’s `auth-status` command with the existing keyring to inventory legacy SSO technical accounts and permanent tokens by member ID only (`integrationMemberIds`). Create dedicated application accounts, review their groups and restrictions, switch clients and confirm access. With explicit operator approval revoke the old token through **Set as technical user** with the flag off. Tower does not silently convert users or revoke permanent credentials. Affected accounts cannot sign in through SSO while awaiting review.
+2. Stop all legacy writers together. Back up MongoDB, the matching `TOWER_MASTER_KEY` and the previous deployment configuration securely. Use the same configuration on every new instance. Keep the original client registrations through import. Legacy subjects omit the client ID, so verify this independently before cutover. Never mix old and new authentication writers.
+3. Set `TOWER_PUBLIC_URL` to the external HTTPS origin, for example `https://tower.example.org`. An explicit port and a trailing slash are allowed. Paths, userinfo, queries and fragments are rejected. HTTP is for loopback development only. Use HTTPS for cross-site OIDC form posts so the browser can return a Secure, SameSite=None cookie. Check the callback URLs below against the actual registrations. During cutover the old `OIDC_CALLBACK_HOST_OVERWRITE` takes precedence over `OIDC_CALLBACK_HOST` with TLS inferred from both certificate and key. A conflicting explicit origin stops startup. Review any non-loopback HTTP or subpath registration before changing it.
+4. For generic OIDC, set deployment-only `TOWER_IDP_TRUST` before the first start. Check the issuer against discovery exactly, including trailing slashes. List every origin used for discovery, authorization, tokens, JWKS and UserInfo. Example for an internal provider and a separate key endpoint follows.
+
+   ```json
+   [
+     {"origin":"https://login.example.org","privateCidrs":["10.20.0.0/16"]},
+     {"origin":"https://keys.example.org"}
+   ]
+   ```
+
+   Use exact HTTPS origins. The built-in adapters use fixed public endpoints. Outbound calls check the addresses actually used for each connection, keep TLS certificate verification and refuse redirects. An explicit range permits private answers only for its origin. Loopback, link-local, unspecified, mapped IPv6 and metadata addresses remain denied. Keep proxy access logs free of callback query strings, cookies and request bodies.
+5. On the **first** start supply the complete legacy sets below. A partial set, untrusted generic issuer, missing callback origin for an import, or inconsistent migration state stops startup. Verify any file path and certificate before starting. Structural validation occurs locally. Provider availability and remote credentials require a sign-in check.
+
+| Imported method | Registration path | Inputs to remove after verification |
 |---|---|---|
-| OpenID Connect | `<callback host>/sso/callback` | Users the provider lets sign in to the application |
-| Google | `<callback host>/sso/google/callback` | Users of the domains in `SSO_GOOGLE_ALLOWED_DOMAINS` |
-| GitHub | `<callback host>/sso/github/callback` | Members of the organizations in `SSO_GITHUB_ALLOWED_ORGANIZATIONS` |
+| OIDC | `/sso/callback` | `OIDC_CLIENT_ID`, `OIDC_ISSUER_BASE_URL`, `OIDC_USERNAME_SOURCE_FIELD`, `OIDC_SECRET`, `OIDC_SECRET_PRIVATE_KEY` |
+| Google | `/sso/google/callback` | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET`, `SSO_GOOGLE_ALLOWED_DOMAINS` |
+| GitHub | `/sso/github/callback` | `SSO_GITHUB_CLIENT_ID`, `SSO_GITHUB_CLIENT_SECRET`, `SSO_GITHUB_ALLOWED_ORGANIZATIONS` |
 
-The Tower account of a single sign-on user is created at the first sign-in, **in no group**: they can sign in, but see nothing until an administrator adds them to groups. Their password is kept by the provider.
+A successful first start records completion **even when no provider was configured**. Later environment values cannot add, replace or restore registrations. After checking local access, sign-in for each provider, member IDs and groups, remove the import inputs. Remove the two old host variables once the explicit origin is verified. Keep the public URL and trust policy in the deployment. If import fails, fix the configuration and restart. Never delete the completion marker to force an import. For rollback, stop new writers and restore the coordinated backup, original key and deployment together. Account for changes made since the backup.
+
+### Provider API
+
+Use an expiring Tower administrator session. `GET /authenticationProviders` returns the providers, revisions, callback URLs, configured flags and accounts awaiting review. It never returns stored credentials. For credential changes, tests, activation, disablement, deletion and association, first send the current local administrator's password in the JSON body of `POST /authenticationProviders/reauthenticate` under `password`. Proof lasts five minutes on that session. An SSO session alone cannot provide this proof. Never put passwords in URLs.
+
+Create a disabled draft with `POST /authenticationProviders`. This example leaves the secret unset.
+
+```json
+{
+  "revision": 0,
+  "identity": {"type":"google","clientId":"fictional-client"},
+  "configuration": {"name":"Example workspace","allowed":["example.org"]}
+}
+```
+
+For subsequent actions use `POST /authenticationProviders/{id}/{action}`. Include the current numeric `revision` on every request. Reload after changes or HTTP 409. Never automatically resubmit a stale draft.
+
+- **draft** replaces the non-secret `configuration`. Include `name` and the fields below. Omit a credential to keep it, send a nonempty string to replace it, or null to clear it. A draft can be incomplete. Changes invalidate its test.
+- **test** returns a URL and sets a short-lived HttpOnly cookie. Open that URL in the same browser using the registered Tower origin. A successful callback records the tested revision without provisioning a user or signing in to Tower. Reload to check `tested`. The current sign-in configuration stays active until explicit activation.
+- **activate** promotes the tested draft. **disable** keeps the registration. To enable it again, submit and test a draft. **delete** removes the registration and credentials. Activation, disablement and deletion end that provider's expiring sessions. Prefer disablement for reversible changes. Deletion leaves historical member links tied to the retired ID. Recreating the registration cannot take them over.
+- **associate** is for quarantined legacy accounts only. Independently verify the person, the intended registration, their immutable subject at the provider and the original Tower grants. Supply `memberId` and `verifiedSubject` (the provider's raw stable subject, without the issuer prefix). For GitHub use the numeric account ID as a string. Never infer this value from a username or email. Resolve technical status and permanent tokens first. The next sign-in must prove that precise subject. Accounts with duplicate or missing subjects require individual review.
+
+| Type | Additional identity fields | Configuration beyond name |
+|---|---|---|
+| `google` | None | `allowed` workspace domains and `credentials.clientSecret` |
+| `github` | None | `allowed` organization names and `credentials.clientSecret` |
+| `entra` | `tenantId` as a GUID | `usernameClaim` and `credentials.clientSecret` |
+| `oidc` | `issuer` | `usernameClaim`, `algorithm` (RS256 or HS256), `credentials.transactionSecret` of at least 32 characters and, for HS256, `credentials.clientSecret` |
+
+Choose a unique, issuer-controlled username claim. Register the exact generated URL. Generic OIDC uses ID token form post. The other methods use authorization code with PKCE. Entra here authenticates a user without Graph group resolution.
+
+### Offline recovery
+
+With authorized infrastructure access, set the original database URL and master key in a protected environment. From the backend directory use `node dist/cli/keys.js auth-status` to inspect IDs and state. Stop all Tower instances and wait for heartbeats to expire before making changes.
+
+- `node dist/cli/keys.js auth-reset-admin` prompts twice on a terminal, unblocks the protected local administrator and invalidates their sessions.
+- `node dist/cli/keys.js auth-disable-provider <id>` disables one registration and ends its expiring sessions.
+
+Neither command accepts a heartbeat override. Check the audit and status before restarting. If interrupted during maintenance, confirm the operation has stopped, inspect keyring status and use the existing offline maintenance abort procedure before retrying. No recovery password or provider credentials are printed.

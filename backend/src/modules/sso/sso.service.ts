@@ -1,8 +1,8 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { decode, JwtPayload } from 'jsonwebtoken';
 import { Model } from 'mongoose';
-import * as process from 'process';
+import { Provider } from './provider';
+import { ProvidersService } from './providers.service';
 import { saveAudit } from '../../helpers/auditHelper';
 import { AccessTokenService } from '../access-token/access-token.service';
 import { Audit, AuditDocument } from '../audits/audits.schema';
@@ -16,65 +16,30 @@ export class SsoService {
     @InjectModel(Audit.name) private readonly auditModel: Model<AuditDocument>,
     private readonly accessTokenService: AccessTokenService,
     private readonly membersService: MembersService,
+    private readonly providers: ProvidersService,
   ) {}
 
-  /**
-   * Creates a Tower token for the owner of the ID token.
-   *
-   * @param {string} idToken - ID token, which has to be already verified.
-   * @return Tower access token and its time to live in seconds.
-   */
-  async login(idToken: string) {
-    const claims = decode(idToken) as JwtPayload;
-    const field = process.env.OIDC_USERNAME_SOURCE_FIELD;
-    const username = claims[field];
-
-    if (typeof username !== 'string' || !username) {
-      throw new UnauthorizedException(
-        'SSO username is missing, check OIDC_USERNAME_SOURCE_FIELD',
-      );
-    }
-
-    if (field === 'email' && claims.email_verified === false) {
-      throw new UnauthorizedException('SSO email is not verified');
-    }
-
-    const ttl = Math.max(claims.exp - Math.floor(Date.now() / 1000), 1);
-
-    return this.createSession(
-      `${claims.iss}|${claims.sub}`,
-      username,
-      ttl,
-      true,
-    );
-  }
-
-  /**
-   * Creates a Tower token for an SSO account.
-   *
-   * @param {string} ssoSubject - The unique ID of the SSO account.
-   * @param {string} username - The username provided by the SSO.
-   * @param {number} ttl - Time to live of the token, in seconds.
-   * @param {boolean} bindExisting - See MembersService.findOrCreateSsoMember.
-   */
   async createSession(
-    ssoSubject: string,
+    p: Provider,
+    subject: string,
     username: string,
     ttl: number,
-    bindExisting = false,
   ) {
-    const member = await this.membersService.findOrCreateSsoMember(
-      ssoSubject,
-      username,
-      bindExisting,
-    );
-
-    const token = await this.accessTokenService.createAccessToken(
-      ttl,
-      member.id,
-    );
-
-    return { token, ttl, userId: member.id as string };
+    return this.providers.login(p, async (session) => {
+      const member = await this.membersService.findOrCreateSsoMember(
+        subject,
+        username,
+        p._id,
+        session,
+      );
+      const token = await this.accessTokenService.createAccessToken(
+        ttl,
+        member.id,
+        p._id,
+        session,
+      );
+      return { token, ttl, userId: member.id as string };
+    });
   }
 
   /**
@@ -86,7 +51,12 @@ export class SsoService {
    */
   async audit(
     provider: string,
-    result: { userId?: string; username?: string; error?: unknown },
+    result: {
+      userId?: string;
+      username?: string;
+      error?: unknown;
+      method?: string;
+    },
   ) {
     const pathname =
       provider === 'sso' ? '/sso/callback' : `/sso/${provider}/callback`;
@@ -96,7 +66,7 @@ export class SsoService {
       this.logger,
       {
         _parsedUrl: { pathname },
-        method: provider === 'sso' ? 'POST' : 'GET',
+        method: result.method ?? (provider === 'sso' ? 'POST' : 'GET'),
         query: {},
         body: result.username ? { username: result.username } : undefined,
         // The name is the user's only when signing in succeeded

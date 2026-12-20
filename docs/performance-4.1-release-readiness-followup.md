@@ -1,10 +1,51 @@
 # Tower 4.1 release-readiness follow-up
 
-## Authentication and system settings — M1
+## Authentication and system settings — M2
 
-The [M0 decisions and M1 boundaries](authentication-4.1.md) extend the scope
-of the unreleased 4.1. M1 is ready for owner review. No authentication
-migration, new public API or change to delivery behavior is active.
+M1 and the two deployment contracts were approved. M2 is ready for review.
+See [authentication architecture](authentication-4.1.md) and the
+[coordinated cutover](administration/sign-in.md#upgrade-from-environment-settings).
+Provider management is API-only. No UI, external memberships, Graph,
+delivery policy or additional runtime setting migration is included.
+
+### M2 verification
+
+The final standard backend run passed **64 suites / 1,107 tests** in 87.1 s
+on a fresh disposable replica set with the CI options excluding performance
+tests and forcing Jest exit. The separate focused rerun exited normally.
+Backend type checking, lint and build passed. Generated OpenAPI and environment
+checks passed for 137 operations and 41 settings. The documentation build
+passed with the existing chunk warning and 66 pages had no internal link errors.
+Two production-mode starts with the updated dependency tree verified the
+original Google callback, stable provider ID and ignored client-ID override
+without contacting Google.
+
+Tests used fictional credentials, a disposable MongoDB 8 replica set and
+Node 26.15.0. Two independent Nest modules verified concurrent import,
+revision conflicts, required audit rollback, association review, preservation
+of permanent integrations and revocation of provider sessions. HTTP tests
+covered a one-use draft callback without a Tower login. Local and simulated
+providers exercised OIDC signatures and claims, Entra tenant checks and code
+exchange, Google domain and GitHub organization restrictions. The offline
+recovery tests covered key verification, heartbeat refusal and audited reset
+and disablement. LDAP disablement and diagnostic redaction used mocks.
+
+An initial regression exposed an overstrict member type check, corrected
+without changing the existing hardening assertion. One delivery assertion
+observed pending before refusal. A focused rerun of deliveries, hardening
+and providers passed 90 tests without forced exit. No delivery code changed.
+A later repeat exhausted the reused database container's 2,048 open files.
+Use a fresh disposable replica set for each complete run. The test did not
+require changing database limits or test timeouts.
+
+No live tenant, browser or production migration is claimed. Verify the
+original client registrations at cutover. The historical subject does not
+record the client ID. Rehearse large identity inventories before deployment.
+M3–M7 require separate approval. The primary final upgrade remains Tower
+4.0.4 to final 4.1. The accepted performance implementation remains the
+comparison baseline.
+
+### M1 verification (accepted)
 
 The standard backend regression run passed **62 suites / 1,084 tests**
 on a disposable MongoDB 8 replica set using Node 26.15.0, fictional
@@ -18,10 +59,7 @@ Two independent Nest modules used separate pools in one process. The
 keyring CLI rotated both synthetic credential locations successfully.
 Backend lint, type checking, build, environment and OpenAPI checks passed.
 
-No live identity provider, browser, migration or performance testing is
-claimed for M1. M2–M7 require separate approval. The primary final upgrade
-is 4.0.4 to final 4.1 and the accepted performance implementation remains
-the comparison baseline. Earlier results below cover the performance work.
+Earlier verification below applies to the performance work.
 
 ## Performance verification
 

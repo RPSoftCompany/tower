@@ -4,7 +4,9 @@
 
 ### Authentication and system settings
 
-- M1 adds internal typed, versioned storage with conflict detection, transactional security auditing, session-bound local administrator reauthentication and keyring support for active and draft credentials. Existing sign-in, delivery, environment settings and API routes are unchanged. No migration or operator action is required. See the [architecture and milestone boundaries](docs/authentication-4.1.md).
+- M1 adds typed, versioned settings with conflict detection, transactional security auditing, session-bound local administrator reauthentication and keyring support for active and draft credentials.
+- M2 moves OIDC, Google and GitHub registrations to MongoDB, preserves legacy callbacks and adds multiple registrations, tenant-specific Entra ID, isolated draft tests and offline recovery. Provider management is API-only. LDAP stays under Connections and respects disablement at the next login.
+- **Coordinated upgrade required.** Review [sign-in migration](docs/administration/sign-in.md#upgrade-from-environment-settings) before first startup. Configure `TOWER_PUBLIC_URL` and review `TOWER_IDP_TRUST` for generic OIDC. Legacy inputs import once. Ambiguous users need verified association review. Human SSO users cannot receive new technical tokens. Explicitly cut over existing integrations. See the [milestone boundaries](docs/authentication-4.1.md).
 
 ### Changed
 

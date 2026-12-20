@@ -1,26 +1,16 @@
-import { INestApplication, Logger } from '@nestjs/common';
 import axios from 'axios';
-import { createHash, randomBytes } from 'crypto';
-import { Request, Response } from 'express';
 import { decode, JwtPayload } from 'jsonwebtoken';
-import * as process from 'process';
-import { setSessionCookie } from '../../auth/sessionCookie';
-import { getBaseUrl, getUiUrl } from './sso.urls';
-import { SsoService } from './sso.service';
-import { messageForLog } from '../../helpers/errorForLog';
-import { tokenTtl } from '../../helpers/settings';
+import { transport } from './trust';
+import { readCredential } from '../../crypto/settingsCredentials';
+import type { Configuration, Provider as Registration } from './provider';
 
-const logger = new Logger('SSO');
-
-const COOKIE = 'tower_sso';
-const TIMEOUT = 10000;
-
-interface Account {
+export interface Account {
   // Never changes, unlike the username
   subject: string;
   username: string;
   // Is it allowed to log in
   allowed: boolean;
+  ttl?: number;
 }
 
 interface Provider {
@@ -46,8 +36,7 @@ const getGithub = (path: string, token: string) =>
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
     },
-    timeout: TIMEOUT,
-    maxRedirects: 0,
+    ...transport(GITHUB_API + path, 'github'),
     // Organization which the user cannot see
     validateStatus: (status) => status === 200 || [403, 404].includes(status),
   });
@@ -68,7 +57,8 @@ export const providers: Record<string, Provider> = {
       const claims = decode(tokens.id_token) as JwtPayload;
 
       if (
-        !claims?.sub ||
+        typeof claims?.sub !== 'string' ||
+        !claims.sub ||
         claims.aud !== clientId ||
         !['https://accounts.google.com', 'accounts.google.com'].includes(
           claims.iss,
@@ -102,7 +92,11 @@ export const providers: Record<string, Provider> = {
     async getAccount(tokens, allowed) {
       const user = await getGithub('/user', tokens.access_token);
 
-      if (!Number.isInteger(user.data?.id) || !user.data.login) {
+      if (
+        user.status !== 200 ||
+        !Number.isSafeInteger(user.data?.id) ||
+        !user.data.login
+      ) {
         throw new Error('GitHub did not return the user');
       }
 
@@ -130,163 +124,35 @@ export const providers: Record<string, Provider> = {
   },
 };
 
-const getAllowed = (provider: Provider) =>
-  (process.env[provider.env.allowed] ?? '')
-    .split(',')
-    .map((el) => el.trim().toLowerCase())
-    .filter((el) => el);
-
-const isConfigured = (provider: Provider) =>
-  !!(
-    process.env[provider.env.id] &&
-    process.env[provider.env.secret] &&
-    getAllowed(provider).length > 0 &&
-    getBaseUrl()
+export async function exchange(
+  p: Registration,
+  c: Configuration,
+  redirectUri: string,
+  code: string,
+  verifier: string,
+) {
+  const adapter = providers[p.type];
+  if (p.type !== 'google' && p.type !== 'github')
+    throw new Error('Invalid provider');
+  const tokens = await axios.post(
+    adapter.tokenUrl,
+    new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri,
+      client_id: p.clientId,
+      client_secret: readCredential(p, c.credentials, 'clientSecret'),
+      code_verifier: verifier,
+    }),
+    {
+      headers: { Accept: 'application/json' },
+      ...transport(adapter.tokenUrl, p.type),
+    },
   );
-
-export const getOAuthProviders = () =>
-  Object.keys(providers).filter((name) => isConfigured(providers[name]));
-
-const getCookie = (req: Request) =>
-  new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)\\.([\\w-]+)(?:;|$)`).exec(
-    req.headers.cookie ?? '',
-  );
-
-/**
- * Registers the login with Google and GitHub (authorization code flow with PKCE).
- * It has to be called before the static file serving is configured.
- */
-export const setupOAuth = (app: INestApplication) => {
-  for (const [name, provider] of Object.entries(providers)) {
-    const { id, secret, allowed } = provider.env;
-
-    if (!isConfigured(provider)) {
-      if (process.env[id] || process.env[secret]) {
-        logger.error(
-          `Login with ${name} is disabled: ${id}, ${secret}, ${allowed} and OIDC_CALLBACK_HOST or OIDC_CALLBACK_HOST_OVERWRITE have to be set`,
-        );
-      }
-      continue;
-    }
-
-    const baseUrl = getBaseUrl();
-    const secure = baseUrl.startsWith('https://');
-    const redirectUri = `${baseUrl}/sso/${name}/callback`;
-    const cookieOptions = {
-      httpOnly: true,
-      // The provider is another website, so it cannot be strict
-      sameSite: 'lax' as const,
-      secure,
-      path: `/sso/${name}`,
-    };
-
-    const login = (_req: Request, res: Response) => {
-      const state = randomBytes(32).toString('base64url');
-      const verifier = randomBytes(32).toString('base64url');
-
-      res.cookie(COOKIE, `${state}.${verifier}`, {
-        ...cookieOptions,
-        maxAge: 10 * 60 * 1000,
-      });
-      res.setHeader('Cache-Control', 'no-store');
-      res.redirect(
-        `${provider.authorizeUrl}?${new URLSearchParams({
-          ...provider.params,
-          response_type: 'code',
-          client_id: process.env[id],
-          redirect_uri: redirectUri,
-          state,
-          code_challenge: createHash('sha256')
-            .update(verifier)
-            .digest('base64url'),
-          code_challenge_method: 'S256',
-        })}`,
-      );
-    };
-
-    const callback = async (req: Request, res: Response) => {
-      const ssoService = app.get(SsoService);
-      const fail = (reason: string) =>
-        res.redirect(`${getUiUrl()}/login?ssoError=${reason}`);
-      let account: Account | undefined;
-
-      const cookie = getCookie(req);
-      res.clearCookie(COOKIE, cookieOptions);
-      res.setHeader('Cache-Control', 'no-store');
-
-      try {
-        const { state, code, error } = req.query;
-
-        // The login was not started in this browser
-        if (!cookie || state !== cookie[1]) {
-          return fail('failed');
-        }
-
-        if (error || typeof code !== 'string') {
-          await ssoService.audit(name, {
-            error: `Login failed: ${error ?? 'no code received'}`,
-          });
-          return fail(error === 'access_denied' ? 'cancelled' : 'failed');
-        }
-
-        const tokens = await axios.post(
-          provider.tokenUrl,
-          new URLSearchParams({
-            grant_type: 'authorization_code',
-            code,
-            redirect_uri: redirectUri,
-            client_id: process.env[id],
-            client_secret: process.env[secret],
-            code_verifier: cookie[2],
-          }),
-          {
-            headers: { Accept: 'application/json' },
-            timeout: TIMEOUT,
-            maxRedirects: 0,
-          },
-        );
-
-        // GitHub responds with the status 200 also when it fails
-        if (!tokens.data?.access_token) {
-          throw new Error(`no token received: ${tokens.data?.error}`);
-        }
-
-        account = await provider.getAccount(
-          tokens.data,
-          getAllowed(provider),
-          process.env[id],
-        );
-
-        if (!account.allowed) {
-          await ssoService.audit(name, {
-            username: account.username,
-            error: 'This account is not allowed to log in',
-          });
-          return fail('notAllowed');
-        }
-
-        const { token, ttl, userId } = await ssoService.createSession(
-          account.subject,
-          account.username,
-          tokenTtl(),
-        );
-        await ssoService.audit(name, { userId, username: account.username });
-
-        setSessionCookie(res, token, ttl, secure);
-        res.redirect(`${getUiUrl()}/sso/callback`);
-      } catch (e) {
-        // Only the message, the error contains also the client secret
-        logger.error(`Login with ${name} failed: ${messageForLog(e)}`);
-        // Only its class and code are saved, never its message
-        await ssoService.audit(name, {
-          username: account?.username,
-          error: e,
-        });
-        fail('failed');
-      }
-    };
-
-    app.getHttpAdapter().get(`/sso/${name}/login`, login);
-    app.getHttpAdapter().get(`/sso/${name}/callback`, callback);
-  }
-};
+  if (
+    typeof tokens.data?.access_token !== 'string' ||
+    !tokens.data.access_token
+  )
+    throw new Error('Missing access token');
+  return adapter.getAccount(tokens.data, c.allowed, p.clientId);
+}

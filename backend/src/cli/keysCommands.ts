@@ -1,3 +1,5 @@
+import { hashPassword, passwordBytes } from '../crypto/passwords';
+import { SANITIZER_VERSION } from '../helpers/auditSanitizer';
 import { randomBytes } from 'crypto';
 import { readFile, stat } from 'fs/promises';
 import { mongo } from 'mongoose';
@@ -73,6 +75,9 @@ Reads DATABASE_URL and TOWER_MASTER_KEY from the environment (or .env).
 Commands that change the keyring need every instance of Tower stopped.
 
 Commands:
+  auth-status               Provider IDs and local admin state, no credentials
+  auth-reset-admin          Reset protected local admin password at terminal
+  auth-disable-provider <id> Disable one provider and end its human sessions
   status                    Keys, their use, maintenance, running instances
   verify [--all]            Unwraps every key, decrypts a sample (or all) of
                             the stored secrets
@@ -1402,7 +1407,146 @@ const abort = async ({ db, client }: Context): Promise<Result> => {
   };
 };
 
+// Recovery uses the same key verification, heartbeat and maintenance fence
+// as key administration. There is deliberately no assume-stopped override.
+const recovery =
+  (command: string) =>
+  async (ctx: Context): Promise<Result> => {
+    const { db, args, io, client, options } = ctx;
+    const disable = command === 'auth-disable-provider';
+    if (
+      Object.keys(options).some((k) => k !== 'json') ||
+      args.length !== (disable ? 1 : 0)
+    )
+      throw new CliError('Invalid recovery arguments');
+    const { material, state } = await openWithMasterKey(db, io);
+    material.kek.fill(0);
+    const providers = db.collection<any>('authenticationProvider');
+    const admin = { isAdmin: true, type: 'local' };
+    if (command === 'auth-status') {
+      const local = await db.collection('member').findOne(admin, {
+        projection: { blocked: 1, temporaryBlocked: 1, newUser: 1 },
+      });
+      const registrations = await providers
+        .find({}, { projection: { type: 1, revision: 1, enabled: 1 } })
+        .toArray();
+      const review = await db
+        .collection('externalIdentity')
+        .countDocuments({ review: true });
+      // Also usable before the cutover, when no identity rows exist yet.
+      const permanent = await db
+        .collection('AccessToken')
+        .distinct('userId', { ttl: -1 });
+      const mixed = await db
+        .collection('member')
+        .find(
+          {
+            type: 'openId',
+            $or: [{ technicalUser: true }, { _id: { $in: permanent } }],
+          },
+          { projection: { _id: 1 } },
+        )
+        .toArray();
+      const json = {
+        local,
+        providers: registrations,
+        review,
+        integrationMemberIds: mixed.map((m) => m._id),
+      };
+      return { json, lines: [JSON.stringify(json)] };
+    }
+    if (state.maintenance)
+      throw new CliError('Complete or abort existing maintenance first');
+    let password: string;
+    if (!disable) {
+      if (!io.readSecret)
+        throw new CliError('An interactive terminal is required');
+      const value = await io.readSecret('New administrator password: ');
+      if (
+        !value ||
+        !passwordBytes(value) ||
+        value !== (await io.readSecret('Repeat password: '))
+      )
+        throw new CliError('Invalid or mismatched passwords');
+      password = await hashPassword(value);
+    }
+    const { id } = await beginMaintenance(ctx, command + '-' + operationId());
+    try {
+      await inTransaction(client, async (session) => {
+        const fence = await db
+          .collection<any>(STATE)
+          .findOne(
+            { _id: STATE_ID, 'maintenance.operationId': id },
+            { session },
+          );
+        if (!fence || fence.revision !== Number(state.revision ?? 0) + 1)
+          throw new CliError('Keyring changed. Retry recovery');
+        const tokens = db.collection('AccessToken');
+        if (disable) {
+          const result = await providers.updateOne(
+            { _id: args[0], schemaVersion: 1 },
+            { $set: { enabled: false }, $inc: { revision: 1 } },
+            { session },
+          );
+          if (!result.matchedCount) throw new CliError('Unknown provider');
+          await tokens.deleteMany(
+            { providerId: args[0], ttl: { $gt: 0 } },
+            { session },
+          );
+        } else {
+          const account = await db.collection('member').findOneAndUpdate(
+            admin,
+            {
+              $set: {
+                password,
+                blocked: false,
+                temporaryBlocked: false,
+                invalidLoginAttempts: 0,
+                newUser: false,
+              },
+              $unset: { lastInvalidLoginAttemptDate: '' },
+            },
+            { session },
+          );
+          if (!account) throw new CliError('Missing local administrator');
+          await tokens.deleteMany({ userId: account._id }, { session });
+        }
+        // Only fixed metadata and an existing provider ID enter this event.
+        await db.collection('audit').insertOne(
+          {
+            entity: 'authenticationProviders',
+            method: 'CLI',
+            username: 'offline-recovery',
+            url: '/authenticationProviders/' + command,
+            query: '{}',
+            body: JSON.stringify(disable ? { providerId: args[0] } : {}),
+            status: 'SUCCESS',
+            statusCode: 200,
+            date: new Date(),
+            redaction: {
+              version: SANITIZER_VERSION,
+              url: false,
+              body: false,
+              query: false,
+              errorDescription: false,
+            },
+          },
+          { session },
+        );
+        if (!(await endMaintenance(db, id, session)).matchedCount)
+          throw new CliError('Maintenance ownership lost');
+      });
+    } catch (error) {
+      await endMaintenance(db, id);
+      throw error;
+    }
+    return { json: { completed: command }, lines: [command + ' completed'] };
+  };
+
 const COMMANDS: Record<string, (context: Context) => Promise<Result>> = {
+  'auth-status': recovery('auth-status'),
+  'auth-reset-admin': recovery('auth-reset-admin'),
+  'auth-disable-provider': recovery('auth-disable-provider'),
   status,
   verify,
   'rotate-master-key': rotateMasterKey,

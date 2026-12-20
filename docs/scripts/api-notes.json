@@ -62,6 +62,11 @@
       "title": "Roles",
       "text": "See [Roles](roles.md)."
     },
+    "Authentication providers": {
+      "order": 13.5,
+      "title": "Authentication providers",
+      "text": "Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for draft fields, revisions, callback tests, step-up verification and migration."
+    },
     "SSO": {
       "order": 13,
       "title": "Single sign-on",
@@ -160,7 +165,16 @@
     "GET /roles/findOne": "The first role that matches `filter`, a JSON filter.",
     "GET /roles/{id}": "One role, by its id.",
     "GET /roles/{id}/exists": "`{ \"exists\": true }` when a role with this id exists, otherwise `false`.",
-    "GET /sso/available": "`true` when signing in with an OpenID Connect provider is set up.",
+    "GET /authenticationProviders": "Provider revisions, active and draft settings, configured flags, generated URLs and members awaiting review. No credentials.",
+    "POST /authenticationProviders": "Create a disabled draft with revision 0, identity and configuration.",
+    "POST /authenticationProviders/reauthenticate": "Verify the current local administrator password for five minutes on this session.",
+    "POST /authenticationProviders/{id}/test": "Start a one-use browser test of a draft revision. Returns a redirect URL and sets a transaction cookie.",
+    "POST /authenticationProviders/{id}/{action}": "Submit the current revision for draft, activate, disable, delete or associate. Refresh on conflict.",
+    "GET /sso/methods": "Enabled methods, their names and sign-in paths, including additional instances.",
+    "GET /sso/{provider}/login": "Start sign-in using an imported alias or a provider ID.",
+    "GET /sso/{provider}/callback": "Browser return for an authorization code exchange.",
+    "POST /sso/{provider}/callback": "Form post for a generic OIDC registration.",
+    "GET /sso/available": "`true` when the imported generic OIDC sign-in route is enabled.",
     "GET /sso/login": "Starts signing in with the OpenID Connect provider. 404 when it is not set up.",
     "GET /sso/providers": "The sign-in methods besides passwords, for the sign-in page: `sso`, `google` and `github`, those that are set up.",
     "GET /v1/{path}": "The configuration of the path, rendered by the first endpoint that matches it: see [Configuration resolution](../introduction/resolution.md). `path` is the rest of the URL, such as `PROD/eu-west/billing-api`; `?version=` asks for an earlier version.",

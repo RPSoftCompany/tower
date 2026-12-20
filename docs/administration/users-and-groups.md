@@ -31,6 +31,8 @@ A user who is in no group can sign in, but sees nothing.
 
 ### Technical users
 
+Human SSO accounts cannot become technical accounts. Review existing integrations before [migrating single sign-on](sign-in.md#upgrade-from-environment-settings).
+
 Applications and scripts read configurations as **technical users**. **Set as technical user** gives the account an **access token** that never expires: **Show token** and **Copy token** show it. Setting or revoking the technical user replaces the token, and the previous one stops working.
 
 Give each application its own technical user, in a group with only the permissions it needs: usually **View configurations** and the permissions of the values it reads. See [Your first application integration](../getting-started/first-integration.md).

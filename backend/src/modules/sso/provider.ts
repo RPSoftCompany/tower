@@ -1,0 +1,245 @@
+import { BadRequestException } from '@nestjs/common';
+import { createPublicKey, randomUUID } from 'crypto';
+import { existsSync, readFileSync } from 'fs';
+import {
+  CredentialTarget,
+  publicCredentials,
+  updateCredentials,
+} from '../../crypto/settingsCredentials';
+import { providers } from './oauth';
+import { callbackUrl, getBaseUrl, route } from './sso.urls';
+import { destination } from './trust';
+
+export interface Configuration {
+  name: string;
+  usernameClaim?: string;
+  algorithm?: 'RS256' | 'HS256';
+  allowed?: string[];
+  credentials: ReturnType<typeof updateCredentials>;
+}
+export interface Provider extends CredentialTarget {
+  schemaVersion: 1;
+  revision: number;
+  enabled: boolean;
+  alias?: 'google' | 'github' | 'sso';
+  draft?: Configuration;
+  tested?: boolean;
+  active?: Configuration;
+}
+
+export function check(value: unknown): asserts value {
+  if (!value) throw new BadRequestException();
+}
+export function fields(
+  value: unknown,
+  keys: string[],
+): asserts value is Record<string, any> {
+  check(
+    value &&
+      typeof value === 'object' &&
+      Object.getPrototypeOf(value) === Object.prototype &&
+      Object.keys(value).every((key) => keys.includes(key)),
+  );
+}
+function required(value: unknown): string {
+  check(
+    typeof value === 'string' &&
+      value.trim() &&
+      value === value.trim() &&
+      !/[\x00-\x1f]/.test(value),
+  );
+  return value;
+}
+
+export function newProvider(input: unknown): Provider {
+  fields(input, ['type', 'issuer', 'clientId', 'tenantId']);
+  const { type, tenantId } = input;
+  const provider: Provider = {
+    _id: randomUUID(),
+    schemaVersion: 1,
+    revision: 0,
+    enabled: false,
+    type,
+    clientId: required(input.clientId),
+    issuer: '',
+  };
+  check(type === 'entra' || tenantId === undefined);
+  check(type === 'oidc' || input.issuer === undefined);
+  switch (type) {
+    case 'oidc':
+      provider.issuer = required(input.issuer);
+      check(!/[?#|]/.test(provider.issuer));
+      try {
+        destination(provider.issuer);
+      } catch {
+        throw new BadRequestException();
+      }
+      break;
+    case 'entra':
+      check(
+        /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(required(tenantId)),
+      );
+      provider.tenantId = tenantId.toLowerCase();
+      provider.issuer =
+        'https://login.microsoftonline.com/' + provider.tenantId + '/v2.0';
+      break;
+    case 'google':
+      provider.issuer = 'https://accounts.google.com';
+      break;
+    case 'github':
+      provider.issuer = 'https://github.com';
+      break;
+    default:
+      throw new BadRequestException();
+  }
+  return provider;
+}
+
+// A draft replaces all non-secret fields. Only omitted credentials carry over.
+export function configuration(p: Provider, input: unknown): Configuration {
+  const oidc = p.type === 'oidc';
+  const social = p.type === 'google' || p.type === 'github';
+  fields(input, [
+    'name',
+    'credentials',
+    ...(social ? ['allowed'] : ['usernameClaim']),
+    ...(oidc ? ['algorithm'] : []),
+  ]);
+  const changes = input.credentials === undefined ? {} : input.credentials;
+  fields(
+    changes,
+    oidc ? ['clientSecret', 'transactionSecret'] : ['clientSecret'],
+  );
+  for (const secret of Object.values(changes))
+    check(secret === null || (typeof secret === 'string' && secret.length > 0));
+  if (changes.transactionSecret) check(changes.transactionSecret.length >= 32);
+  const old = p.draft ?? p.active;
+  const result: Configuration = {
+    name: required(input.name),
+    credentials: updateCredentials(
+      p,
+      changes,
+      old && { target: p, credentials: old.credentials },
+    ),
+  };
+  if (social) {
+    check(Array.isArray(input.allowed) && input.allowed.length);
+    result.allowed = input.allowed.map((s: unknown) => {
+      const value = required(s).toLowerCase();
+      check(
+        p.type === 'github'
+          ? /^[a-z0-9-]+$/.test(value)
+          : /^[a-z0-9.-]+$/.test(value),
+      );
+      return value;
+    });
+  } else {
+    result.usernameClaim = required(input.usernameClaim);
+    if (oidc) {
+      check(['HS256', 'RS256'].includes(input.algorithm));
+      result.algorithm = input.algorithm;
+    }
+  }
+  return result;
+}
+
+export function complete(p: Provider, c: Configuration) {
+  check(c && getBaseUrl());
+  if (p.type === 'oidc') {
+    destination(p.issuer);
+    check(c.credentials.transactionSecret);
+    if (c.algorithm === 'RS256') return;
+  }
+  check(c.credentials.clientSecret);
+}
+const describe = (c?: Configuration) =>
+  c && {
+    name: c.name,
+    allowed: c.allowed,
+    usernameClaim: c.usernameClaim,
+    algorithm: c.algorithm,
+    ...publicCredentials(c.credentials),
+  };
+export const description = (p: Provider) => ({
+  id: p._id,
+  type: p.type,
+  clientId: p.clientId,
+  issuer: p.issuer,
+  tenantId: p.tenantId,
+  revision: p.revision,
+  enabled: p.enabled,
+  callbackUrl: callbackUrl(p),
+  loginPath: route(p) + '/login',
+  active: describe(p.active),
+  draft: describe(p.draft),
+  tested: p.tested === true,
+});
+
+const oidcKeys = [
+  'OIDC_SECRET_PRIVATE_KEY',
+  'OIDC_SECRET',
+  'OIDC_USERNAME_SOURCE_FIELD',
+  'OIDC_CLIENT_ID',
+  'OIDC_ISSUER_BASE_URL',
+];
+export const legacyKeys = [
+  ...oidcKeys,
+  ...Object.values(providers).flatMap((p) => Object.values(p.env)),
+];
+
+export function legacyProviders() {
+  const env = process.env;
+  const result: Provider[] = [];
+  function add(p: Provider, alias: Provider['alias'], values: unknown) {
+    p.alias = alias;
+    p.active = configuration(p, values);
+    complete(p, p.active);
+    p.enabled = true;
+    p.revision = 1;
+    result.push(p);
+  }
+  if (oidcKeys.some((key) => env[key])) {
+    const p = newProvider({
+      type: 'oidc',
+      clientId: env.OIDC_CLIENT_ID,
+      issuer: env.OIDC_ISSUER_BASE_URL,
+    });
+    let key = env.OIDC_SECRET_PRIVATE_KEY;
+    check(key?.trim());
+    if (existsSync(key)) key = readFileSync(key, 'utf8');
+    else
+      check(
+        !/^(?:\/|\.\.?\/|[a-z]:\\)/i.test(key) || key.includes('-----BEGIN'),
+      );
+    check(key.trim());
+    let algorithm = 'HS256';
+    try {
+      createPublicKey(key);
+      algorithm = 'RS256';
+    } catch {
+      check(!key.includes('-----BEGIN'));
+    }
+    add(p, 'sso', {
+      name: 'SSO',
+      usernameClaim: env.OIDC_USERNAME_SOURCE_FIELD,
+      algorithm,
+      credentials: {
+        transactionSecret: env.OIDC_SECRET,
+        ...(algorithm === 'HS256' ? { clientSecret: key } : {}),
+      },
+    });
+  }
+  for (const type of ['google', 'github'] as const) {
+    const { id, secret, allowed } = providers[type].env;
+    if (!env[id] && !env[secret] && !env[allowed]) continue;
+    add(newProvider({ type, clientId: env[id] }), type, {
+      name: type === 'google' ? 'Google' : 'GitHub',
+      allowed: required(env[allowed]?.trim())
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      credentials: { clientSecret: env[secret] },
+    });
+  }
+  return result;
+}

@@ -21,7 +21,6 @@ import {
   securityHeaders,
   UI_POLICY,
 } from './helpers/securityHeaders';
-import { setupSso } from './modules/sso/sso.config';
 import { loadKeyring, startupErrorOf } from './crypto/startup';
 import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
 import { errorForLog } from './helpers/errorForLog';
@@ -142,13 +141,18 @@ async function bootstrap() {
     });
   }
 
-  // Configure OpenID Connect (OIDC) authentication if all required environment variables are present
-  setupSso(app);
-
   // Configure a static file serving for the production environment
   if (process.env.NODE_ENV === 'production') {
     app.use(
       history({
+        // Browser redirects to authentication endpoints must reach Nest.
+        // GET /sso/callback itself remains a client-side route.
+        rewrites: [
+          {
+            from: /^\/sso\/(?:login|[^/]+\/(?:login|callback))$/,
+            to: ({ request }) => request.url,
+          },
+        ],
         htmlAcceptHeaders: ['text/html', 'application/xhtml+xml'],
       }),
     );

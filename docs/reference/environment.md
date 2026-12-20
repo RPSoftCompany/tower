@@ -67,19 +67,21 @@ For each setting: its value in the template, so in the Docker image, and what To
 
 | Setting | In the template | When not set |
 |---|---|---|
-| `OIDC_ISSUER_BASE_URL`<br>OIDC provider base URL | Not set | OpenID Connect is off. |
-| `OIDC_CLIENT_ID`<br>OIDC client Id | Not set | OpenID Connect is off. |
-| `OIDC_SECRET_PRIVATE_KEY`<br>OIDC secret or a path to the certificate | Not set | OpenID Connect is off. The client secret (signing HS256), or a PEM public key or the path of one (RS256). |
-| `OIDC_SECRET`<br>OIDC random string, at least 32 characters, used to sign the cookies of the login. Generate it, for example with: openssl rand -base64 32 | Not set | OpenID Connect is off. |
-| `OIDC_CALLBACK_HOST`<br>OIDC callback host | Not set | Single sign-on is off, unless `OIDC_CALLBACK_HOST_OVERWRITE` is set. `https` is used when `SSL_KEY_PATH` and `SSL_CERT_PATH` are set. |
-| `OIDC_CALLBACK_HOST_OVERWRITE`<br>OIDC base URL, overwrites the callback host /sso/callback is added automatically | Not set | The URL is made from `OIDC_CALLBACK_HOST`. |
-| `OIDC_USERNAME_SOURCE_FIELD`<br>OIDC username source field. Use a claim that is unique and that users cannot edit | Not set | **Required for OpenID Connect**: signing in fails with `SSO username is missing`. With `email`, unverified addresses are refused. |
-| `SSO_GOOGLE_CLIENT_ID`<br>Login with Google. All 3 variables and the OIDC callback host have to be set. Callback URL: &lt;callback host>/sso/google/callback | Not set | Signing in with Google is off. |
-| `SSO_GOOGLE_CLIENT_SECRET`<br>Login with Google. All 3 variables and the OIDC callback host have to be set. Callback URL: &lt;callback host>/sso/google/callback | Not set | Signing in with Google is off. |
-| `SSO_GOOGLE_ALLOWED_DOMAINS`<br>Comma separated Google Workspace domains whose users can log in | Not set | Signing in with Google is off. |
-| `SSO_GITHUB_CLIENT_ID`<br>Login with GitHub. All 3 variables and the OIDC callback host have to be set. Callback URL: &lt;callback host>/sso/github/callback | Not set | Signing in with GitHub is off. |
-| `SSO_GITHUB_CLIENT_SECRET`<br>Login with GitHub. All 3 variables and the OIDC callback host have to be set. Callback URL: &lt;callback host>/sso/github/callback | Not set | Signing in with GitHub is off. |
-| `SSO_GITHUB_ALLOWED_ORGANIZATIONS`<br>Comma separated GitHub organizations whose members can log in | Not set | Signing in with GitHub is off. |
+| `TOWER_PUBLIC_URL`<br>Public HTTPS origin for SSO redirects. HTTP only on loopback. | Not set | Fall back to the legacy callback host settings. Without either origin, SSO is unavailable. |
+| `TOWER_IDP_TRUST`<br>Exact HTTPS identity provider origins and optional private network ranges. | Not set | Only built-in endpoints. Generic OIDC requires explicit trust for each origin, including during import. |
+| `OIDC_ISSUER_BASE_URL`<br>OIDC provider base URL | Not set | Required only for legacy OIDC import. |
+| `OIDC_CLIENT_ID`<br>OIDC client Id | Not set | Required only for legacy OIDC import. |
+| `OIDC_SECRET_PRIVATE_KEY`<br>One-time legacy OIDC import. Shared secret or path to a PEM certificate. | Not set | Required only for legacy OIDC import. Selects HS256 (shared secret) or RS256 (PEM). |
+| `OIDC_SECRET`<br>Legacy OIDC transaction secret, at least 32 characters | Not set | Required only for legacy OIDC import. |
+| `OIDC_CALLBACK_HOST`<br>OIDC callback host | Not set | No legacy host fallback. TLS is inferred from SSL_KEY_PATH and SSL_CERT_PATH. |
+| `OIDC_CALLBACK_HOST_OVERWRITE`<br>OIDC base URL, overwrites the callback host /sso/callback is added automatically | Not set | Use OIDC_CALLBACK_HOST for the legacy origin. |
+| `OIDC_USERNAME_SOURCE_FIELD`<br>OIDC username source field. Use a claim that is unique and that users cannot edit | Not set | Required only for legacy OIDC import. Use a unique claim controlled by the issuer. |
+| `SSO_GOOGLE_CLIENT_ID`<br>One-time import for Google. All 3 variables and the public origin have to be set. Callback URL: &lt;callback host>/sso/google/callback | Not set | Required only for legacy Google import. |
+| `SSO_GOOGLE_CLIENT_SECRET`<br>One-time import for Google. All 3 variables and the public origin have to be set. Callback URL: &lt;callback host>/sso/google/callback | Not set | Required only for legacy Google import. |
+| `SSO_GOOGLE_ALLOWED_DOMAINS`<br>Comma separated Google Workspace domains whose users can log in | Not set | Required only for legacy Google import. |
+| `SSO_GITHUB_CLIENT_ID`<br>One-time import for GitHub. All 3 variables and the public origin have to be set. Callback URL: &lt;callback host>/sso/github/callback | Not set | Required only for legacy GitHub import. |
+| `SSO_GITHUB_CLIENT_SECRET`<br>One-time import for GitHub. All 3 variables and the public origin have to be set. Callback URL: &lt;callback host>/sso/github/callback | Not set | Required only for legacy GitHub import. |
+| `SSO_GITHUB_ALLOWED_ORGANIZATIONS`<br>Comma separated GitHub organizations whose members can log in | Not set | Required only for legacy GitHub import. |
 
 ## Set by the environment
 
