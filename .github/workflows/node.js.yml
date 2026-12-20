@@ -105,9 +105,57 @@ jobs:
           path: ui/test-results
           if-no-files-found: ignore
 
+  # Layout and use from 320 px to a desktop, in Chrome and in WebKit (the
+  # engine of Safari, not Safari on an iPhone): see ui/test/responsive
+  test-responsive:
+
+    runs-on: ubuntu-22.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: backend/.nvmrc
+      - name: Start MongoDB
+        run: |
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          timeout 60 sh -c 'until docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 })"; do sleep 1; done'
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+        working-directory: backend
+      - run: npx --yes yarn@1.22.22 install --frozen-lockfile
+        working-directory: ui
+      - name: Install WebKit
+        run: npx playwright install --with-deps webkit
+        working-directory: ui
+      - name: Build
+        run: |
+          npm run build:backend
+          npm run build:ui
+          rm -rf backend/client
+          cp -r ui/dist/spa backend/client
+      - run: npm run test:responsive -- --shard=${{ matrix.shard }}/2
+        working-directory: ui
+        env:
+          MONGO_URL: mongodb://127.0.0.1:27017/?replicaSet=rs0
+      - name: Save screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-responsive-${{ matrix.shard }}
+          path: ui/test-results
+          if-no-files-found: ignore
+
   build:
 
-    needs: [test, test-ui]
+    needs: [test, test-ui, test-responsive]
 
     runs-on: ubuntu-22.04
 

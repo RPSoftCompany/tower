@@ -10,6 +10,7 @@
 		"lint": "eslint .",
 		"format": "prettier --write \"**/*.{js,ts,vue,scss,html,md,json}\" --ignore-path .gitignore",
 		"test": "playwright test",
+		"test:responsive": "playwright test -c playwright.responsive.config.js",
 		"start": "quasar dev",
 		"build": "quasar build",
 		"postinstall": "quasar prepare"

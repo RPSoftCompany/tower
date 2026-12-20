@@ -1,0 +1,1023 @@
+{
+	"behaviour": {
+		"a list has room at 320x256": [
+			"chromium",
+			"webkit"
+		],
+		"a list has room at 667x375": [
+			"chromium",
+			"webkit"
+		],
+		"a new variable can be typed and added": [
+			"chromium",
+			"webkit"
+		],
+		"a password can be revealed": [
+			"chromium",
+			"webkit"
+		],
+		"a value is wide enough to edit": [
+			"chromium",
+			"webkit"
+		],
+		"an entity has room above the keyboard": [
+			"chromium",
+			"webkit"
+		],
+		"an entity has room in landscape": [
+			"chromium",
+			"webkit"
+		],
+		"Back returns to the list, and Forward to the entity": [
+			"chromium",
+			"webkit"
+		],
+		"every settings area can be seen or opened by name": [
+			"chromium",
+			"webkit"
+		],
+		"fields have text of 16 px in configuration": [
+			"chromium",
+			"webkit"
+		],
+		"fields have text of 16 px in findVariable": [
+			"chromium",
+			"webkit"
+		],
+		"fields have text of 16 px in settings": [
+			"chromium",
+			"webkit"
+		],
+		"keeping the changes shows them again": [
+			"chromium",
+			"webkit"
+		],
+		"leaving a user offers to save the changes": [
+			"chromium",
+			"webkit"
+		],
+		"navigation is named and reachable in landscape": [
+			"chromium",
+			"webkit"
+		],
+		"navigation is named and reachable in portrait": [
+			"chromium",
+			"webkit"
+		],
+		"reloading asks before it drops changes": [
+			"chromium",
+			"webkit"
+		],
+		"reloading keeps the opened entity": [
+			"chromium",
+			"webkit"
+		],
+		"returning to the list mentions the changes": [
+			"chromium",
+			"webkit"
+		],
+		"the focus moves into the opened entity": [
+			"chromium",
+			"webkit"
+		],
+		"the focus returns to the entity in the list": [
+			"chromium",
+			"webkit"
+		],
+		"the history is inside the window": [
+			"chromium",
+			"webkit"
+		],
+		"the save bar can be reached above the keyboard": [
+			"chromium",
+			"webkit"
+		]
+	},
+	"layout": {
+		"chromium": {
+			"archive": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"430x932": [
+					"clipped",
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"audit": {
+				"320x667": [
+					"clipped",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"squeezed"
+				],
+				"430x932": [
+					"clipped",
+					"squeezed"
+				],
+				"667x375": [
+					"clipped",
+					"squeezed"
+				],
+				"768x1024": [
+					"clipped"
+				]
+			},
+			"authentication": {
+				"320x667": [
+					"squeezed"
+				],
+				"375x667": [
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"crushed"
+				],
+				"430x932": [
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"authentication, list": {
+				"320x667": [
+					"squeezed"
+				],
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"base models": {
+				"320x667": [
+					"overlap",
+					"target"
+				]
+			},
+			"base models, new": {
+				"320x667": [
+					"clipped",
+					"overflow",
+					"target"
+				]
+			},
+			"base values": {
+				"320x667": [
+					"narrow",
+					"squeezed"
+				],
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"configuration": {
+				"320x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"430x932": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"configuration, history": {
+				"1100x900": [
+					"squeezed"
+				],
+				"1440x900": [
+					"squeezed"
+				],
+				"320x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"430x932": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"768x1024": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"900x900": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				]
+			},
+			"configuration, new variable": {
+				"320x667": [
+					"clipped",
+					"narrow",
+					"overlap"
+				],
+				"375x667": [
+					"clipped",
+					"narrow",
+					"overlap",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"430x932": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"narrow",
+					"squeezed"
+				]
+			},
+			"constant variables": {
+				"320x667": [
+					"clipped",
+					"narrow"
+				],
+				"375x667": [
+					"clipped",
+					"narrow"
+				],
+				"390x844": [
+					"clipped",
+					"narrow"
+				],
+				"430x932": [
+					"clipped",
+					"narrow"
+				],
+				"667x375": [
+					"clipped",
+					"narrow"
+				],
+				"768x1024": [
+					"clipped",
+					"narrow"
+				],
+				"900x900": [
+					"narrow"
+				]
+			},
+			"custom permissions": {
+				"320x667": [
+					"clipped"
+				],
+				"375x667": [
+					"clipped"
+				],
+				"390x844": [
+					"clipped"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"custom permissions, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"deliveries": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed"
+				],
+				"430x932": [
+					"crushed"
+				],
+				"667x375": [
+					"crushed",
+					"squeezed"
+				],
+				"768x1024": [
+					"crushed"
+				]
+			},
+			"endpoints and templates": {
+				"320x667": [
+					"clipped"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"endpoints and templates, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"find variable": {
+				"1100x900": [
+					"target"
+				],
+				"320x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"430x932": [
+					"clipped",
+					"crushed"
+				],
+				"667x375": [
+					"crushed"
+				]
+			},
+			"groups": {
+				"320x667": [
+					"crushed",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"groups, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"hooks": {
+				"320x667": [
+					"clipped",
+					"overlap"
+				],
+				"375x667": [
+					"clipped",
+					"overlap"
+				],
+				"390x844": [
+					"clipped",
+					"overlap"
+				],
+				"430x932": [
+					"clipped"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"hooks, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Key Vault": {
+				"320x667": [
+					"clipped",
+					"narrow",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Kubernetes": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"430x932": [
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Kubernetes, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"LDAP": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"promotions": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"promotions, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"SCP": {
+				"320x667": [
+					"crushed",
+					"narrow",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Secrets Manager": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"narrow",
+					"overlap"
+				],
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"time archive": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"crushed",
+					"squeezed"
+				],
+				"430x932": [
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"users": {
+				"320x667": [
+					"clipped",
+					"crushed"
+				],
+				"375x667": [
+					"clipped",
+					"crushed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed"
+				],
+				"430x932": [
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"users, list": {
+				"320x667": [
+					"squeezed"
+				],
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Vault": {
+				"320x667": [
+					"clipped",
+					"crushed",
+					"overflow",
+					"overlap",
+					"squeezed"
+				],
+				"375x667": [
+					"clipped",
+					"overflow",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"overflow"
+				],
+				"430x932": [
+					"clipped",
+					"overflow"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			}
+		},
+		"webkit": {
+			"archive": {
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"audit": {
+				"375x667": [
+					"clipped",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"squeezed"
+				],
+				"667x375": [
+					"clipped",
+					"squeezed"
+				]
+			},
+			"authentication": {
+				"375x667": [
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"authentication, list": {
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"base values": {
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"configuration": {
+				"375x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"narrow",
+					"squeezed"
+				]
+			},
+			"configuration, history": {
+				"375x667": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"clipped",
+					"narrow",
+					"squeezed"
+				]
+			},
+			"configuration, new variable": {
+				"375x667": [
+					"clipped",
+					"narrow",
+					"overlap",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"narrow",
+					"overlap",
+					"squeezed",
+					"target"
+				],
+				"667x375": [
+					"narrow",
+					"squeezed"
+				]
+			},
+			"constant variables": {
+				"375x667": [
+					"clipped",
+					"narrow"
+				],
+				"390x844": [
+					"clipped",
+					"narrow"
+				],
+				"667x375": [
+					"clipped",
+					"narrow"
+				]
+			},
+			"custom permissions": {
+				"375x667": [
+					"clipped"
+				],
+				"390x844": [
+					"clipped"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"custom permissions, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"deliveries": {
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed"
+				],
+				"667x375": [
+					"crushed",
+					"squeezed"
+				]
+			},
+			"endpoints and templates": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"endpoints and templates, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"find variable": {
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"667x375": [
+					"clipped",
+					"crushed"
+				]
+			},
+			"groups": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"groups, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"hooks": {
+				"375x667": [
+					"clipped",
+					"overlap"
+				],
+				"390x844": [
+					"clipped",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"hooks, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Key Vault": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Kubernetes": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Kubernetes, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"LDAP": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"promotions": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"promotions, list": {
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"SCP": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Secrets Manager": {
+				"375x667": [
+					"crushed",
+					"overlap"
+				],
+				"390x844": [
+					"crushed",
+					"overlap"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"time archive": {
+				"375x667": [
+					"clipped",
+					"crushed",
+					"squeezed"
+				],
+				"390x844": [
+					"crushed",
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"users": {
+				"375x667": [
+					"clipped",
+					"crushed"
+				],
+				"390x844": [
+					"clipped",
+					"crushed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"users, list": {
+				"375x667": [
+					"squeezed"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			},
+			"Vault": {
+				"375x667": [
+					"clipped",
+					"overflow",
+					"overlap",
+					"squeezed"
+				],
+				"390x844": [
+					"clipped",
+					"overflow"
+				],
+				"667x375": [
+					"squeezed"
+				]
+			}
+		}
+	}
+}

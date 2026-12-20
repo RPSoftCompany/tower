@@ -25,7 +25,8 @@ to test a change, and what a pull request needs.
 - Yarn 1.22.22: `npx --yes yarn@1.22.22` runs it without installing it.
 - MongoDB 8 as a **replica set**: Tower uses transactions. Docker is the
   simplest way.
-- Google Chrome, for the browser tests.
+- Google Chrome, for the browser tests, and the WebKit of Playwright for
+  those of small windows: `npx playwright install webkit` in `ui/`.
 
 ## Running Tower from the source
 
@@ -77,6 +78,7 @@ to test a change, and what a pull request needs.
 | Backend tests | `backend/` | `npm test` |
 | One test file | `backend/` | `npm test -- test/configurations` |
 | Browser tests | main folder | `MONGO_URL="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm run test:ui` |
+| Small windows and WebKit, after `test:ui` | `ui/` | `MONGO_URL="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm run test:responsive` |
 | Documentation | main folder | `npm run docs:build` |
 
 Formatting differs: tabs in `ui/`, two spaces in `backend/`.
