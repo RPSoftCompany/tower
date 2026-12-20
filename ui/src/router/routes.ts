@@ -103,6 +103,11 @@ const routes: RouteRecordRaw[] = [
 						component: () => import('pages/settings/GroupsPage.vue'),
 					},
 					{
+						name: 'Authentication',
+						path: 'authentication',
+						component: () => import('pages/settings/AuthenticationPage.vue'),
+					},
+					{
 						name: 'Permissions',
 						path: 'permissions',
 						component: () => import('pages/settings/PermissionsPage.vue'),

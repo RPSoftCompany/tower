@@ -79,8 +79,8 @@ const handlers = {
 				{
 					iss: 'https://accounts.google.com',
 					aud: 'google-id',
-					sub: '123',
-					email: 'alice@example.com',
+					sub: state.subject ?? '123',
+					email: state.email ?? 'alice@example.com',
 					email_verified: true,
 					hd: state.domain ?? 'example.com',
 				},

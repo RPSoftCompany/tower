@@ -62,6 +62,12 @@ export default defineConfig({
 			// Empty, so that they are not read from backend/.env
 			SSL_KEY_PATH: '',
 			SSL_CERT_PATH: '',
+			TOWER_PUBLIC_URL: url,
+			TOWER_IDP_TRUST: '[]',
+			OIDC_CLIENT_ID: '',
+			OIDC_SECRET: '',
+			OIDC_ISSUER_BASE_URL: '',
+			OIDC_USERNAME_SOURCE_FIELD: '',
 			OIDC_SECRET_PRIVATE_KEY: '',
 			OIDC_CALLBACK_HOST_OVERWRITE: '',
 			OIDC_CALLBACK_HOST: `localhost:${port}`,

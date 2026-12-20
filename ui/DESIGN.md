@@ -319,8 +319,9 @@ Appearance too). Their one action is a full-width button in the container.
   a submit button and keeps the focus in the field when clicked.
 - **Sign in**: the full-width primary button, 40 px. While waiting it reads
   "Signing in…" with a spinner, the same size, and a second submit is
-  ignored. Providers follow a divider "or" only when there are any: "Sign in
-  with SSO / Google / GitHub", secondary buttons. Local sign-in cannot be
+  ignored. Enabled registrations follow the "or" divider as equal secondary
+  buttons. Show "Sign in with" and the configured name as text, with a
+  provider-type icon. Key each button by registration ID. Local sign-in cannot be
   turned off, so there is no SSO-only layout.
 - **Messages** sit at the top of the container until the next attempt: errors
   as `role="alert"` (border and soft background of the error color, an icon,
@@ -1406,3 +1407,20 @@ the table and the inspector, with the original UTC time beside it.
 
 **Limitations.** Counts are exact, so a very large unfiltered range counts
 many documents.
+
+## Authentication settings
+
+Under Users and permissions, Authentication uses the shared settings list,
+detail panel, section headings, credential fields, unsaved-changes dialog
+and sticky save bar. At 1100 px and wider the list occupies 16 rem and
+the editor takes the remaining width. On smaller screens use one panel
+and an All providers action. Wrap redirect URIs and keep editable long
+identifiers within their fields.
+
+The local administrator entry is informational. External registrations show
+the persisted name, provider type and saved enabled state. Unsaved providers
+are identified separately. Keep the test result in a polite status region,
+separate from field validation and operational status. Return focus to the
+test action when the external sign-in completes. Keep unsaved fields in the
+editor while prompting for the administrator password. A conflict leaves
+the edits visible and requires an explicit reload before retrying.

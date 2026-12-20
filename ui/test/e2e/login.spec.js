@@ -28,7 +28,7 @@ test('rejects a wrong password, keeping the username', async ({ page }) => {
 });
 
 test('shows the sign-in page with its labels and actions', async ({ page }) => {
-	await page.route('**/sso/providers', (route) => route.fulfill({ json: [] }));
+	await page.route('**/sso/methods', (route) => route.fulfill({ json: [] }));
 	await page.goto('/login');
 	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 	await expect(page.getByText('Sign in to your Tower account.')).toBeVisible();

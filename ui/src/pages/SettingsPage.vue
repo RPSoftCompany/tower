@@ -95,6 +95,7 @@ const usersAndPermissions: Array<Tab> = [
 		url: 'permissions',
 		icon: 'sym_o_admin_panel_settings',
 	},
+	{ label: 'Authentication', url: 'authentication', icon: 'sym_o_passkey' },
 ];
 
 const configurationSettings: Array<Tab> = [
