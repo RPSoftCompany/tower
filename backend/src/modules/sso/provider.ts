@@ -22,9 +22,7 @@ export interface Provider extends CredentialTarget {
   revision: number;
   enabled: boolean;
   alias?: 'google' | 'github' | 'sso';
-  draft?: Configuration;
-  tested?: boolean;
-  active?: Configuration;
+  configuration?: Configuration;
 }
 
 export function check(value: unknown): asserts value {
@@ -95,7 +93,7 @@ export function newProvider(input: unknown): Provider {
   return provider;
 }
 
-// A draft replaces all non-secret fields. Only omitted credentials carry over.
+// A save replaces non-secret fields. Only omitted credentials carry over.
 export function configuration(p: Provider, input: unknown): Configuration {
   const oidc = p.type === 'oidc';
   const social = p.type === 'google' || p.type === 'github';
@@ -113,7 +111,7 @@ export function configuration(p: Provider, input: unknown): Configuration {
   for (const secret of Object.values(changes))
     check(secret === null || (typeof secret === 'string' && secret.length > 0));
   if (changes.transactionSecret) check(changes.transactionSecret.length >= 32);
-  const old = p.draft ?? p.active;
+  const old = p.configuration;
   const result: Configuration = {
     name: required(input.name),
     credentials: updateCredentials(
@@ -170,9 +168,7 @@ export const description = (p: Provider) => ({
   enabled: p.enabled,
   callbackUrl: callbackUrl(p),
   loginPath: route(p) + '/login',
-  active: describe(p.active),
-  draft: describe(p.draft),
-  tested: p.tested === true,
+  configuration: describe(p.configuration),
 });
 
 const oidcKeys = [
@@ -192,8 +188,8 @@ export function legacyProviders() {
   const result: Provider[] = [];
   function add(p: Provider, alias: Provider['alias'], values: unknown) {
     p.alias = alias;
-    p.active = configuration(p, values);
-    complete(p, p.active);
+    p.configuration = configuration(p, values);
+    complete(p, p.configuration);
     p.enabled = true;
     p.revision = 1;
     result.push(p);
@@ -242,4 +238,19 @@ export function legacyProviders() {
     });
   }
   return result;
+}
+
+// The name and enabled toggle do not affect a provider exchange.
+export function securitySettings(p: Provider) {
+  const c = p.configuration;
+  return JSON.stringify([
+    p.type,
+    p.clientId,
+    p.tenantId,
+    p.issuer,
+    callbackUrl(p),
+    c.allowed,
+    c.usernameClaim,
+    c.algorithm,
+  ]);
 }

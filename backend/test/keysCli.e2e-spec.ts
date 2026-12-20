@@ -202,7 +202,7 @@ describe('tower-keys', () => {
       schemaVersion: 1,
       revision: 1,
       enabled: true,
-      active: { credentials: { clientSecret: 'kc-password-1' } },
+      configuration: { credentials: { clientSecret: 'kc-password-1' } },
     });
     const sessions = db.collection('AccessToken');
     await sessions.insertMany([
@@ -594,7 +594,7 @@ describe('tower-keys', () => {
     );
   };
 
-  it('rotates both active and draft authentication credentials', async () => {
+  it('rotates both authentication credentials', async () => {
     const { connection, db, run, masterKey } = await setUp();
     installKeys(await openKeyring(connection.getClient(), db, masterKey));
     const target = {
@@ -606,11 +606,9 @@ describe('tower-keys', () => {
     const providers = db.collection<any>('authenticationProvider');
     await providers.insertOne({
       ...target,
-      active: {
-        credentials: updateCredentials(target, { clientSecret: SECRETS[1] }),
-      },
-      draft: {
+      configuration: {
         credentials: updateCredentials(target, {
+          clientSecret: SECRETS[1],
           transactionSecret: SECRETS[2],
         }),
       },
@@ -625,10 +623,14 @@ describe('tower-keys', () => {
     installKeys(await openKeyring(connection.getClient(), db, masterKey));
     const saved = await providers.findOne({});
     expect(
-      readCredential(target, saved.active.credentials, 'clientSecret'),
+      readCredential(target, saved.configuration.credentials, 'clientSecret'),
     ).toBe(SECRETS[1]);
     expect(
-      readCredential(target, saved.draft.credentials, 'transactionSecret'),
+      readCredential(
+        target,
+        saved.configuration.credentials,
+        'transactionSecret',
+      ),
     ).toBe(SECRETS[2]);
   });
 

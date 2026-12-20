@@ -20,6 +20,7 @@ describe('database-managed authentication', () => {
   const env = { ...process.env };
   const name = 'tower_provider_' + randomUUID();
   const modules: TestingModule[] = [];
+  let receiver: INestApplication;
   const issuer = 'https://accounts.google.com';
   const password = 'fictional-local-password';
   const clientSecret = 'fictional-google-credential';
@@ -42,6 +43,7 @@ describe('database-managed authentication', () => {
       .findOne({ _id: 'authenticationMigration' });
   const create = {
     revision: 0,
+    enabled: true,
     identity: { type: 'google', clientId: 'client2' },
     configuration: {
       name: 'Second',
@@ -115,6 +117,7 @@ describe('database-managed authentication', () => {
     try {
       if (db?.databaseName === name) await db.dropDatabase();
     } finally {
+      await receiver?.close();
       await Promise.all(modules.map((m) => m.close()));
     }
   });
@@ -148,7 +151,7 @@ describe('database-managed authentication', () => {
     expect(await store().countDocuments()).toBe(3);
     expect(await db.collection('audit').countDocuments()).toBe(1);
     const p = await first.lookup('google');
-    expect(readCredential(p, p.active.credentials, 'clientSecret')).toBe(
+    expect(readCredential(p, p.configuration.credentials, 'clientSecret')).toBe(
       clientSecret,
     );
     const publicData = await first.list(req);
@@ -170,7 +173,7 @@ describe('database-managed authentication', () => {
     ])
       expect(records).not.toContain(secret);
     expect(JSON.stringify(publicData)).not.toContain(
-      p.active.credentials.clientSecret,
+      p.configuration.credentials.clientSecret,
     );
     process.env.OIDC_SECRET_PRIVATE_KEY = '/missing/path';
     delete process.env.SSO_GOOGLE_CLIENT_SECRET;
@@ -203,7 +206,9 @@ describe('database-managed authentication', () => {
     expect(await marker()).toBeNull();
     await other.onModuleInit();
     await verify();
-    await failAudit(() => first.change(req, 'draft', null, create));
+    await failAudit(() =>
+      first.change(req, 'save', randomUUID(), { ...create, enabled: false }),
+    );
     expect(await store().countDocuments()).toBe(1);
   });
   it('preserves verified subjects, IDs, groups and integration tokens, quarantines collisions and requires review', async () => {
@@ -278,78 +283,71 @@ describe('database-managed authentication', () => {
           .createSession(updated, issuer + '|1', 'renamed', 180)
       ).userId,
     ).toBe(String(legacy));
-    await other.change(req, 'disable', p._id, { revision: 2 });
+    await other.change(req, 'save', p._id, {
+      revision: 2,
+      enabled: false,
+      configuration: { name: 'Google', allowed: ['example.com'] },
+    });
     expect(await tokens().countDocuments({ providerId: p._id })).toBe(0);
     expect(await tokens().countDocuments({ _id: 'permanent' })).toBe(1);
     await expect(login('0', 'verified')).rejects.toThrow();
   });
-  it('preserves active versions, requires proof and a successful test, enforces revisions and identity boundaries', async () => {
+  it('allows disabled saves, guards enablement, credentials, identity and stale edits independently', async () => {
     await first.onModuleInit();
+    const { id } = await first.prepare(req);
+    const save = (data: unknown) => other.change(req, 'save', id, data);
+    await expect(save(create)).rejects.toMatchObject({ status: 403 });
+    await verify();
+    await expect(save(create)).rejects.toMatchObject({ status: 422 });
+    await expect(save({ ...create, enabled: false })).resolves.toMatchObject({
+      revision: 1,
+      enabled: false,
+      configuration: { clientSecretConfigured: true },
+    });
+    const old = await first.lookup(id);
+    const edit = {
+      revision: 1,
+      enabled: true,
+      configuration: { name: 'Edited', allowed: ['example.com'] },
+    };
+    await expect(save(edit)).rejects.toMatchObject({ status: 422 });
+    await expect(
+      save({ ...edit, identity: create.identity }),
+    ).rejects.toMatchObject({ status: 400 });
+    await save({ ...edit, enabled: false });
+    expect((await first.lookup(id)).configuration.credentials).toEqual(
+      old.configuration.credentials,
+    );
+    await expect(save(edit)).rejects.toMatchObject({ status: 409 });
     const p = await first.lookup('google');
     await expect(
-      first.change(req, 'draft', null, create),
+      first.change(req, 'save', p._id, {
+        ...edit,
+        configuration: create.configuration,
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    await tokens().updateOne(
+      { _id: req.__accessToken },
+      { $unset: { localReauthenticatedAt: 1 } },
+    );
+    await first.change(req, 'save', p._id, edit);
+    expect((await other.lookup('google')).configuration.name).toBe('Edited');
+    await expect(
+      first.change(req, 'delete', id, { revision: 2 }),
     ).rejects.toMatchObject({ status: 403 });
-    const draft = await first.change(req, 'draft', p._id, {
-      revision: 1,
-      configuration: { name: 'changed', allowed: ['example.com'] },
-    });
-    expect(draft).toMatchObject({
-      tested: false,
-      active: { name: 'Google' },
-      draft: { clientSecretConfigured: true },
-    });
-    await verify();
-    await expect(
-      other.change(req, 'activate', p._id, { revision: 2 }),
-    ).rejects.toThrow();
-    await expect(first.change(req, 'draft', p._id, create)).rejects.toThrow();
-    await expect(
-      other.change(req, 'disable', p._id, { revision: 1 }),
-    ).rejects.toMatchObject({ status: 409 });
-    const added = await first.change(req, 'draft', null, create);
-    const second = await store().findOne({
-      type: 'google',
-      clientId: 'client2',
-    });
-    expect(added).toMatchObject({
-      enabled: false,
-      callbackUrl: 'https://tower.example.com/sso/' + second._id + '/callback',
-    });
-    await other.tested(second, userId);
-    await first.change(req, 'activate', second._id, { revision: 2 });
-    const login = modules[1].get(SsoService);
-    const one = await login.createSession(
-      await first.lookup('google'),
-      issuer + '|1',
-      'one',
-      3600,
-    );
-    const two = await login.createSession(
-      await first.lookup(second._id),
-      issuer + '|1',
-      'two',
-      3600,
-    );
-    expect(one.userId).not.toBe(two.userId);
-    const created = await members().findOne({ username: 'two' });
-    expect(created).toMatchObject({
-      type: 'openId',
-      groups: [],
-      technicalUser: false,
-    });
-    await first.change(req, 'delete', second._id, { revision: 3 });
-    expect(await tokens().countDocuments({ providerId: second._id })).toBe(0);
-    expect(await tokens().countDocuments({ providerId: p._id })).toBe(1);
-    await first.onModuleInit();
-    expect(await store().countDocuments()).toBe(1);
   });
 
-  it('tests a draft over HTTP without issuing a session, refuses replay and activates across instances', async () => {
+  it('isolates unsaved HTTP tests, binds the proposal to one session and revision, and saves across instances', async () => {
     await first.onModuleInit();
     const app: INestApplication = modules[1].createNestApplication({
       logger: false,
     });
-    await app.listen(0, '127.0.0.1');
+    receiver = modules[0].createNestApplication({ logger: false });
+    await Promise.all([
+      app.listen(0, '127.0.0.1'),
+      receiver.listen(0, '127.0.0.1'),
+    ]);
+    const callbackOrigin = await receiver.getUrl();
     const url = await app.getUrl();
     const token = await modules[0]
       .get(AccessTokenService)
@@ -364,15 +362,57 @@ describe('database-managed authentication', () => {
         body: JSON.stringify(data),
       });
     try {
-      expect((await post('', create)).status).toBe(403);
+      const { id } = await first.prepare(req);
+      const base = '/' + id;
+      const auth = {
+        ...req,
+        __accessToken: (
+          modules[0].get(AccessTokenService).verifyJWTToken(token) as {
+            nonce: string;
+          }
+        ).nonce,
+      };
+      expect((await post(base + '/test', create)).status).toBe(403);
       expect((await post('/reauthenticate', { password })).status).toBe(200);
-      const response = await post('', create);
-      expect(response.status).toBe(200);
-      const { id } = (await response.json()) as any;
-      const test = await post('/' + id + '/test', { revision: 1 });
-      expect(test.status).toBe(200);
-      const cookie = test.headers.get('set-cookie').split(';')[0];
-      const target = new URL(((await test.json()) as any).url);
+      const attempts = db.collection<any>('ssoTransaction');
+      expect(await attempts.indexes()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ expireAfterSeconds: 0 }),
+        ]),
+      );
+      const begin = async (data: unknown) => {
+        const test = await post(base + '/test', data);
+        expect(test.status).toBe(200);
+        const cookie = test.headers.get('set-cookie').split(';')[0];
+        expect(cookie).toMatch(/^tower_sso_test=/);
+        const { url: location, testId } = (await test.json()) as any;
+        expect(new URL(location).searchParams.get('state')).toBe(testId);
+        expect(
+          JSON.stringify(await attempts.findOne({ _id: testId })),
+        ).not.toContain(clientSecret);
+        expect(await first.testResult(auth, id, { testId })).toEqual({
+          status: 'pending',
+        });
+        return {
+          testId,
+          callback: () =>
+            fetch(
+              callbackOrigin +
+                '/sso/' +
+                id +
+                '/callback?code=fictional&state=' +
+                testId,
+              { headers: { cookie }, redirect: 'manual' },
+            ),
+        };
+      };
+      const expired = await begin(create);
+      await attempts.updateOne(
+        { _id: expired.testId },
+        { $set: { expires: new Date(0) } },
+      );
+      expect((await expired.callback()).status).toBe(404);
+      const { callback, testId } = await begin(create);
       const fake = jest.spyOn(axios, 'post').mockResolvedValue({
         data: {
           access_token: 'fictional',
@@ -390,25 +430,139 @@ describe('database-managed authentication', () => {
           ),
         },
       });
-      const callback = () =>
-        fetch(
-          url +
-            '/sso/' +
-            id +
-            '/callback?code=fictional&state=' +
-            target.searchParams.get('state'),
-          { headers: { cookie }, redirect: 'manual' },
-        );
+      expect((await first.testProvider(testId))?._id).toBe(id);
       const success = await callback();
       expect(success.status).toBe(200);
       expect(success.headers.get('set-cookie')).not.toContain('tower_session');
-      expect((await callback()).status).toBe(302);
+      expect((await callback()).status).toBe(404);
       expect(fake).toHaveBeenCalledTimes(1);
       expect(await members().countDocuments({ type: 'openId' })).toBe(0);
-      expect((await post('/' + id + '/activate', { revision: 2 })).status).toBe(
-        200,
+      expect(await store().countDocuments()).toBe(1);
+      expect(await tokens().countDocuments()).toBe(2);
+      expect(await first.testResult(auth, id, { testId })).toEqual({
+        status: 'verified',
+      });
+      await verify();
+      expect(await first.testResult(req, id, { testId })).toEqual({
+        status: 'invalidated',
+      });
+      await expect(
+        first.change(req, 'save', id, { ...create, testId }),
+      ).rejects.toMatchObject({ status: 422 });
+      expect(
+        (
+          await post(base + '/save', {
+            ...create,
+            testId,
+            identity: { type: 'google', clientId: 'other-id' },
+          })
+        ).status,
+      ).toBe(422);
+      expect(await members().findOne({ _id: userId })).toMatchObject({
+        type: 'local',
+        isAdmin: true,
+        groups: [],
+      });
+      expect(await db.collection('externalIdentity').countDocuments()).toBe(0);
+      for (const changes of [
+        { allowed: ['another.com'] },
+        { credentials: { clientSecret: 'other' } },
+      ]) {
+        expect(
+          (
+            await post(base + '/save', {
+              ...create,
+              testId,
+              configuration: { ...create.configuration, ...changes },
+            })
+          ).status,
+        ).toBe(422);
+      }
+      await first.change(auth, 'save', id, {
+        ...create,
+        testId,
+        configuration: { ...create.configuration, name: 'New name' },
+      });
+      expect(await attempts.findOne({ _id: testId })).toBeNull();
+      const p = await first.lookup(id);
+      const edit = {
+        revision: 1,
+        enabled: true,
+        configuration: {
+          ...create.configuration,
+          credentials: { clientSecret: 'replacement' },
+        },
+      };
+      const fail = await begin(edit);
+      fake.mockRejectedValueOnce(new Error('secret response'));
+      const rejected = await fail.callback();
+      expect(rejected.status).toBe(400);
+      expect(await rejected.text()).not.toContain('secret response');
+      expect(await first.testResult(auth, id, { testId: fail.testId })).toEqual(
+        { status: 'failed' },
       );
-      expect((await first.lookup(id)).enabled).toBe(true);
+      const replacement = await begin(edit);
+      expect((await replacement.callback()).status).toBe(200);
+      expect(await first.lookup(id)).toEqual(p);
+      expect(
+        JSON.stringify(await db.collection('audit').find().toArray()),
+      ).not.toContain('replacement');
+      await first.change(req, 'save', id, {
+        ...edit,
+        configuration: { name: 'Concurrent', allowed: ['example.com'] },
+      });
+      expect(
+        await first.testResult(auth, id, { testId: replacement.testId }),
+      ).toEqual({ status: 'invalidated' });
+      expect(
+        (await post(base + '/save', { ...edit, testId: replacement.testId }))
+          .status,
+      ).toBe(409);
+      const retry = await begin({ ...edit, revision: 2 });
+      expect((await retry.callback()).status).toBe(200);
+      const submitted = fake.mock.calls[
+        fake.mock.calls.length - 1
+      ][1] as URLSearchParams;
+      expect(submitted.get('client_secret') === 'replacement').toBe(true);
+      expect(
+        (
+          await post(base + '/save', {
+            ...edit,
+            revision: 2,
+            testId: retry.testId,
+          })
+        ).status,
+      ).toBe(200);
+      const updated = await other.lookup(id);
+      expect(
+        readCredential(
+          updated,
+          updated.configuration.credentials,
+          'clientSecret',
+        ) === 'replacement',
+      ).toBe(true);
+      const login = modules[1].get(SsoService);
+      const one = await login.createSession(
+        await first.lookup('google'),
+        issuer + '|1',
+        'one',
+        3600,
+      );
+      const two = await login.createSession(
+        await first.lookup(id),
+        issuer + '|1',
+        'two',
+        3600,
+      );
+      expect(one.userId).not.toBe(two.userId);
+      expect(await members().findOne({ username: 'two' })).toMatchObject({
+        type: 'openId',
+        groups: [],
+        technicalUser: false,
+      });
+      await first.change(req, 'delete', id, { revision: 3 });
+      expect(await tokens().countDocuments({ providerId: id })).toBe(0);
+      expect(await store().countDocuments()).toBe(1);
     } finally {
       jest.restoreAllMocks();
       await app.close();

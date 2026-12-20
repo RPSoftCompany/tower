@@ -1,5 +1,5 @@
 import { legacyProviders } from '../src/modules/sso/provider';
-import { LoginAttempt } from '../src/modules/sso/providers.service';
+import { LoginAttempt } from '../src/modules/sso/providerTest';
 import { useTestKeys } from './testKeys';
 
 export function providerFixture(disabled = false) {

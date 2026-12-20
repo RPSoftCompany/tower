@@ -1,5 +1,5 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
-import { createHash, createHmac, randomBytes } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import { Request, Response } from 'express';
 import { setSessionCookie } from '../../auth/sessionCookie';
 import { readCredential } from '../../crypto/settingsCredentials';
@@ -7,11 +7,11 @@ import { tokenTtl } from '../../helpers/settings';
 import { exchange, providers } from './oauth';
 import { discover, verifyOidc } from './oidc';
 import { complete, Configuration, Provider } from './provider';
-import { ProvidersService, LoginAttempt } from './providers.service';
+import { ProvidersService } from './providers.service';
 import { callbackUrl, getUiUrl, route } from './sso.urls';
 import { SsoService } from './sso.service';
 
-const random = () => randomBytes(32).toString('base64url');
+import { LoginAttempt, random, seal, TestOwner } from './providerTest';
 function challenge(p: Provider, c: Configuration, verifier: string) {
   const hash =
     p.type === 'oidc'
@@ -36,10 +36,10 @@ export async function start(
   store: ProvidersService,
   p: Provider,
   res: Response,
-  tester?: LoginAttempt['tester'],
+  test?: { owner: TestOwner; replaced: string[] },
 ) {
   try {
-    const c = tester ? p.draft : p.active;
+    const c = p.configuration;
     complete(p, c);
     const verifier = random();
     const tx: LoginAttempt = {
@@ -49,8 +49,12 @@ export async function start(
       expires: new Date(Date.now() + 600000),
       providerId: p._id,
       revision: p.revision,
-      ...(tester ? { tester } : {}),
     };
+    if (test) {
+      tx.owner = test.owner;
+      tx.status = 'pending';
+      tx.proposal = seal(tx, p, test.replaced);
+    }
     const adapter = providers[p.type];
     const location = new URL(
       adapter
@@ -75,11 +79,14 @@ export async function start(
     for (const [key, value] of Object.entries(params))
       location.searchParams.set(key, value);
     await store.remember(tx);
-    res.cookie('tower_sso', (tester ? 'test.' : '') + tx._id + '.' + verifier, {
+    res.cookie(test ? 'tower_sso_test' : 'tower_sso', tx._id + '.' + verifier, {
       ...options(p),
       maxAge: 600000,
     });
-    return location.href;
+    return {
+      url: location.href,
+      ...(test ? { testId: tx._id, expiresAt: tx.expires } : {}),
+    };
   } catch {
     throw new BadRequestException();
   }
@@ -102,7 +109,15 @@ export async function handle(
       ? res.sendStatus(status)
       : res.redirect(getUiUrl() + '/login?ssoError=' + reason);
   try {
-    const p = await store.lookup(key);
+    const data = req.method === 'POST' ? req.body : req.query;
+    const cookies = req.headers.cookie ?? '';
+    const testing = /(?:^|;\s*)tower_sso_test=([\w-]+)\.([\w-]+)(?:;|$)/.exec(
+      cookies,
+    );
+    const test = !login && !!testing && testing[1] === data?.state;
+    const p = test
+      ? await store.testProvider(testing[1])
+      : await store.lookup(key);
     if (
       !p ||
       !callbackUrl(p) ||
@@ -112,25 +127,22 @@ export async function handle(
     oidc = p.type === 'oidc';
     if (login) {
       if (!p.enabled) return res.sendStatus(404);
-      return res.redirect(await start(store, p, res));
+      return res.redirect((await start(store, p, res)).url);
     }
     if (oidc !== (req.method === 'POST')) return res.sendStatus(404);
-    const data = oidc ? req.body : req.query;
-    const cookie =
-      /(?:^|;\s*)tower_sso=(test\.)?([\w-]+)\.([\w-]+)(?:;|$)/.exec(
-        req.headers.cookie ?? '',
-      );
-    res.clearCookie('tower_sso', options(p));
-    if (!cookie || cookie[2] !== data?.state) return fail();
-    const test = !!cookie[1];
-    const c = test ? p.draft : p.active;
-    if (!c || (!test && !p.enabled)) return fail();
+    const cookie = test
+      ? testing
+      : /(?:^|;\s*)tower_sso=([\w-]+)\.([\w-]+)(?:;|$)/.exec(cookies);
+    res.clearCookie(test ? 'tower_sso_test' : 'tower_sso', options(p));
+    if (!cookie || cookie[1] !== data?.state || (!test && !p.enabled))
+      return fail();
+    const c = p.configuration;
     complete(p, c);
-    tx = await store.consume(p, cookie[2], challenge(p, c, cookie[3]));
-    // The database decides purpose. A cookie may only select a slot.
-    if (!tx || !!tx.tester !== test) return fail();
+    tx = await store.consume(p, cookie[1], challenge(p, c, cookie[2]), test);
+    if (!tx || !!tx.owner !== test) return fail();
     const value = oidc ? data.id_token : data.code;
     if (data.error || typeof value !== 'string' || !value) {
+      if (test) throw new BadRequestException();
       await service.audit(key, {
         method: req.method,
         error: new Error('Provider login failed'),
@@ -145,11 +157,12 @@ export async function handle(
             callbackUrl(p),
             tx._id,
             tx.nonce,
-            cookie[3],
+            cookie[2],
             value,
           )
-        : await exchange(p, c, callbackUrl(p), value, cookie[3]);
+        : await exchange(p, c, callbackUrl(p), value, cookie[2]);
     if (!account.allowed) {
+      if (test) throw new BadRequestException();
       await service.audit(key, {
         method: req.method,
         username: account.username,
@@ -157,9 +170,14 @@ export async function handle(
       });
       return fail('notAllowed');
     }
-    if (tx.tester) {
-      await store.tested(p, tx.tester);
-      return res.sendStatus(200);
+    if (test) {
+      await store.finish(tx, true);
+      return res
+        .status(200)
+        .type('text')
+        .send(
+          'Authentication verified. No changes were saved. Return to Tower.',
+        );
     }
     const { token, ttl, userId } = await service.createSession(
       p,
@@ -175,6 +193,15 @@ export async function handle(
     setSessionCookie(res, token, ttl, options(p).secure);
     return res.redirect(getUiUrl() + '/sso/callback');
   } catch (error) {
+    if (tx?.owner) {
+      await store.finish(tx, false).catch(() => undefined);
+      return res
+        .status(400)
+        .type('text')
+        .send(
+          'Authentication test failed. Return to Tower to review the settings.',
+        );
+    }
     if (tx)
       await service.audit(key, {
         method: req.method,

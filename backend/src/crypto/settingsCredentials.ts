@@ -2,8 +2,6 @@ import { aadOf } from './aad';
 import { encryptSecret, decryptSecret } from './keys';
 import type { StoredSecret } from './storedSecrets';
 
-// Only the storage contract for credentials. Provider activation and login
-// remain outside this module. Active and draft share an identity boundary.
 const fields = ['clientSecret', 'transactionSecret'] as const;
 type Field = (typeof fields)[number];
 export interface CredentialTarget {
@@ -14,7 +12,6 @@ export interface CredentialTarget {
   clientId: string;
 }
 type Credentials = Partial<Record<Field, string>>;
-type Slot = 'active' | 'draft';
 
 export function settingCredentialAad(target: CredentialTarget, field: Field) {
   return aadOf(
@@ -29,7 +26,7 @@ export function settingCredentialAad(target: CredentialTarget, field: Field) {
 }
 
 // Undefined keeps a value only under the same authenticated context.
-// Domain validation decides whether a cleared field is allowed at activation.
+// Domain validation decides whether a cleared field is allowed when enabled.
 export function updateCredentials(
   target: CredentialTarget,
   changes: Partial<Record<Field, string | null>>,
@@ -78,21 +75,16 @@ export const readCredential = (
 ) => decryptSecret(settingCredentialAad(target, field), credentials[field]);
 
 export function settingSecrets(
-  doc: CredentialTarget & Partial<Record<Slot, { credentials?: Credentials }>>,
+  doc: CredentialTarget & { configuration?: { credentials?: Credentials } },
 ): StoredSecret[] {
-  const found: StoredSecret[] = [];
-  for (const slot of ['active', 'draft'] as const) {
-    const credentials = doc[slot]?.credentials;
-    if (!credentials) continue;
-    for (const field of fields) {
-      if (credentials[field] === undefined) continue;
-      found.push({
-        path: slot + '.credentials.' + field,
-        label: slot + ' credential ' + field,
-        aad: settingCredentialAad(doc, field),
-        value: credentials[field],
-      });
-    }
-  }
-  return found;
+  const credentials = doc.configuration?.credentials;
+  if (!credentials) return [];
+  return fields
+    .filter((field) => credentials[field] !== undefined)
+    .map((field) => ({
+      path: 'configuration.credentials.' + field,
+      label: 'provider credential ' + field,
+      aad: settingCredentialAad(doc, field),
+      value: credentials[field],
+    }));
 }

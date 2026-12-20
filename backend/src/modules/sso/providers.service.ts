@@ -6,9 +6,10 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, Model, Types } from 'mongoose';
+import { ClientSession, Connection, Model } from 'mongoose';
 import { writeAudit } from '../../helpers/auditHelper';
 import { Audit } from '../audits/audits.schema';
 import {
@@ -31,19 +32,13 @@ import {
   legacyProviders,
   newProvider,
   Provider,
+  securitySettings,
 } from './provider';
-import { getBaseUrl, route } from './sso.urls';
+import { callbackUrl, getBaseUrl, route } from './sso.urls';
 import { deploymentTrust } from './trust';
 
-export interface LoginAttempt {
-  _id: string;
-  challenge: string;
-  nonce: string;
-  expires: Date;
-  providerId: string;
-  revision: number;
-  tester?: Types.ObjectId;
-}
+import { randomUUID } from 'crypto';
+import { live, LoginAttempt, matches, ownerOf, open } from './providerTest';
 const marker = { _id: 'authenticationMigration' };
 @Injectable()
 export class ProvidersService implements OnModuleInit {
@@ -151,6 +146,8 @@ export class ProvidersService implements OnModuleInit {
           if (!(await done())) throw error;
         }
       }
+      // Do not silently interpret an unreleased two-slot development record.
+      check(!(await this.store.findOne({ configuration: { $exists: false } })));
       const remaining = legacyKeys.filter((k) => process.env[k]);
       if (remaining.length)
         this.logger.warn(
@@ -172,13 +169,13 @@ export class ProvidersService implements OnModuleInit {
     const rows = await this.store
       .find(
         { enabled: true, schemaVersion: 1 },
-        { projection: { alias: 1, 'active.name': 1, type: 1 } },
+        { projection: { alias: 1, 'configuration.name': 1, type: 1 } },
       )
       .toArray();
     return rows.map((p) => ({
       id: p._id,
       type: p.type,
-      name: p.active.name,
+      name: p.configuration.name,
       alias: p.alias,
       loginPath: route(p) + '/login',
     }));
@@ -207,50 +204,105 @@ export class ProvidersService implements OnModuleInit {
     await this.auth.verifyLocal(req, body.password);
     return { verified: true };
   }
-  async change(
-    req: AdminRequest,
-    action: string,
-    id: string | null,
-    body: unknown,
-  ) {
-    const draft = action === 'draft';
-    const bind = action === 'associate';
+  async prepare(req: AdminRequest) {
+    await this.auth.requireAdmin(req);
+    const _id = randomUUID();
+    return { id: _id, callbackUrl: callbackUrl({ _id }) };
+  }
+
+  private async proposed(id: string, body: unknown, session?: ClientSession) {
     fields(body, [
       'revision',
-      ...(!id ? ['identity'] : []),
-      ...(draft ? ['configuration'] : []),
-      ...(bind ? ['memberId', 'verifiedSubject'] : []),
+      'identity',
+      'configuration',
+      'enabled',
+      'testId',
     ]);
-    check(Number.isSafeInteger(body.revision) && body.revision >= 0);
+    check(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id));
+    check(
+      Number.isSafeInteger(body.revision) &&
+        body.revision >= 0 &&
+        typeof body.enabled === 'boolean',
+    );
+    const saved = await this.store.findOne(
+      { _id: id, schemaVersion: 1 },
+      { session },
+    );
+    if ((saved?.revision ?? 0) !== body.revision) throw new ConflictException();
+    if (saved) check(body.identity === undefined);
+    else if (await identities(this.db).findOne({ providerId: id }, { session }))
+      throw new ConflictException();
+    const p = saved ? { ...saved } : { ...newProvider(body.identity), _id: id };
+    p.configuration = configuration(p, body.configuration);
+    p.enabled = body.enabled;
+    const replaced = Object.keys(body.configuration.credentials ?? {}).sort();
+    const sensitive =
+      !saved ||
+      securitySettings(saved) !== securitySettings(p) ||
+      replaced.length > 0;
+    return {
+      p,
+      replaced,
+      mandatory: p.enabled && (!saved?.enabled || sensitive),
+      protectedChange: sensitive || saved.enabled !== p.enabled,
+    };
+  }
+  async change(req: AdminRequest, action: string, id: string, body: unknown) {
+    check(['save', 'associate', 'delete'].includes(action));
     return this.transaction(async (session) => {
       const actor = await this.auth.requireAdmin(
         req,
         session,
-        !draft || body.configuration?.credentials !== undefined,
+        action !== 'save',
       );
-      const p = id
-        ? await this.store.findOne({ _id: id, schemaVersion: 1 }, { session })
-        : newProvider(body.identity);
-      if (!p || p.revision !== body.revision) throw new ConflictException();
-      const previous = p.revision++;
-      switch (action) {
-        case 'draft':
-          p.draft = configuration(p, body.configuration);
-          p.tested = false;
-          break;
-        case 'activate':
-          check(p.draft && p.tested);
-          complete(p, p.draft);
-          p.active = p.draft;
-          delete p.draft;
-          delete p.tested;
-          p.enabled = true;
-          break;
-        case 'disable':
-        case 'delete':
-          p.enabled = false;
-          break;
-        case 'associate':
+      let p: Provider;
+      let revoke = false;
+      let details: object = {};
+      if (action === 'save') {
+        const proposed = await this.proposed(id, body, session);
+        p = proposed.p;
+        if (proposed.protectedChange)
+          await this.auth.requireAdmin(req, session, true);
+        if (p.enabled) complete(p, p.configuration);
+        if (proposed.mandatory) {
+          fields(body, [
+            'revision',
+            'identity',
+            'configuration',
+            'enabled',
+            'testId',
+          ]);
+          if (typeof body.testId !== 'string')
+            throw new UnprocessableEntityException();
+          const proof = await this.attempts.findOne(
+            {
+              _id: body.testId,
+              providerId: id,
+              revision: p.revision,
+              owner: ownerOf(req),
+              status: 'verified',
+              ...live,
+            },
+            { session },
+          );
+          if (!proof || !matches(proof, p, proposed.replaced))
+            throw new UnprocessableEntityException();
+        }
+        revoke = proposed.protectedChange;
+        details = { enabled: p.enabled, replaced: proposed.replaced };
+      } else {
+        fields(
+          body,
+          action === 'associate'
+            ? ['revision', 'memberId', 'verifiedSubject']
+            : ['revision'],
+        );
+        p = await this.store.findOne(
+          { _id: id, schemaVersion: 1 },
+          { session },
+        );
+        if (!p || p.revision !== body.revision) throw new ConflictException();
+        if (action === 'associate') {
           await associate(
             this.db,
             p,
@@ -258,74 +310,111 @@ export class ProvidersService implements OnModuleInit {
             body.verifiedSubject,
             session,
           );
-          break;
-        default:
-          check(false);
+          details = { memberId: body.memberId };
+        } else revoke = true;
       }
-      if (!draft && !bind)
+      const previous = p.revision++;
+      if (revoke)
         await this.db
           .collection('AccessToken')
-          .deleteMany({ providerId: p._id, ttl: { $gt: 0 } }, { session });
-      if (!id) await this.store.insertOne(p, { session });
-      else {
-        const filter = { _id: id, revision: previous };
-        if (action === 'delete') {
-          if (!(await this.store.deleteOne(filter, { session })).deletedCount)
-            throw new ConflictException();
-        } else if (
-          !(await this.store.replaceOne(filter, p, { session })).matchedCount
-        )
+          .deleteMany({ providerId: id, ttl: { $gt: 0 } }, { session });
+      const filter = { _id: id, revision: previous };
+      if (!previous) await this.store.insertOne(p, { session });
+      else if (action === 'delete') {
+        if (!(await this.store.deleteOne(filter, { session })).deletedCount)
           throw new ConflictException();
-      }
+      } else if (
+        !(await this.store.replaceOne(filter, p, { session })).matchedCount
+      )
+        throw new ConflictException();
+      await this.attempts.deleteMany({ providerId: id }, { session });
       await this.event(session, action, actor, {
-        providerId: p._id,
+        providerId: id,
         revision: p.revision,
-        ...(bind ? { memberId: body.memberId } : {}),
-        ...(draft ? { fields: Object.keys(body.configuration) } : {}),
+        ...details,
       });
       return action === 'delete' ? { deleted: true } : description(p);
     });
   }
 
   async forTest(req: AdminRequest, id: string, body: unknown) {
-    fields(body, ['revision']);
-    const actor = await this.auth.requireAdmin(req, undefined, true);
-    const p = await this.store.findOne({ _id: id, schemaVersion: 1 });
-    if (!p || p.revision !== body.revision) throw new ConflictException();
-    complete(p, p.draft);
-    return { p, tester: actor._id };
+    await this.auth.requireAdmin(req, undefined, true);
+    const { p, replaced } = await this.proposed(id, body);
+    complete(p, p.configuration);
+    return { p, owner: ownerOf(req), replaced };
   }
-  async tested(p: Provider, tester: Types.ObjectId) {
+  private async unchanged(tx: LoginAttempt, session?: ClientSession) {
+    const row = await this.store.findOne(
+      { _id: tx.providerId },
+      { projection: { revision: 1 }, session },
+    );
+    return (row?.revision ?? 0) === tx.revision;
+  }
+  async testResult(req: AdminRequest, id: string, body: unknown) {
+    await this.auth.requireAdmin(req);
+    fields(body, ['testId']);
+    check(typeof body.testId === 'string');
+    const tx = await this.attempts.findOne({
+      _id: body.testId,
+      providerId: id,
+      owner: ownerOf(req),
+      ...live,
+    });
+    if (!tx || !(await this.unchanged(tx))) return { status: 'invalidated' };
+    return { status: tx.status === 'checking' ? 'pending' : tx.status };
+  }
+  async testProvider(state: string) {
+    const tx = await this.attempts.findOne({
+      _id: state,
+      status: 'pending',
+      ...live,
+    });
+    if (!tx || !(await this.unchanged(tx))) return null;
+    return open(tx).provider;
+  }
+  async finish(tx: LoginAttempt, success: boolean) {
     await this.transaction(async (session) => {
-      const result = await this.store.updateOne(
-        { _id: p._id, revision: p.revision, 'draft.name': { $exists: true } },
-        { $set: { tested: true }, $inc: { revision: 1 } },
+      if (!(await this.unchanged(tx, session))) throw new ConflictException();
+      const updated = await this.attempts.updateOne(
+        { _id: tx._id, status: 'checking', ...live },
+        success
+          ? { $set: { status: 'verified' } }
+          : { $set: { status: 'failed' }, $unset: { proposal: '' } },
         { session },
       );
-      if (!result.matchedCount) throw new ConflictException();
+      if (!updated.matchedCount) throw new ConflictException();
       await this.event(
         session,
         'test',
-        { _id: tester },
-        { providerId: p._id, revision: p.revision + 1 },
+        { _id: tx.owner.member },
+        { providerId: tx.providerId, revision: tx.revision, verified: success },
       );
     });
   }
   async remember(attempt: LoginAttempt) {
     await this.attempts.insertOne(attempt);
   }
-  consume(p: Provider, state: string, challenge: string) {
-    return this.attempts.findOneAndDelete({
+  consume(p: Provider, state: string, challenge: string, test: boolean) {
+    const filter = {
       _id: state,
       challenge,
       providerId: p._id,
       revision: p.revision,
-      $expr: { $gt: ['$expires', '$$NOW'] },
-    });
+      ...live,
+    };
+    return test
+      ? this.attempts.findOneAndUpdate(
+          { ...filter, status: 'pending' },
+          { $set: { status: 'checking' } },
+        )
+      : this.attempts.findOneAndDelete({
+          ...filter,
+          owner: { $exists: false },
+        });
   }
   async login<T>(p: Provider, work: (session: ClientSession) => Promise<T>) {
     return this.transaction(async (session) => {
-      // Serialize issuance with disable/delete/activation. Never issue from
+      // Serialize issuance with disable/delete/save. Never issue from
       // an outdated callback after the revocation transaction has committed.
       const current = await this.store.updateOne(
         { _id: p._id, revision: p.revision, enabled: true },

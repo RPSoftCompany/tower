@@ -89,11 +89,22 @@ export class AuthenticationProvidersController {
   verify(@Req() req: AdminRequest, @Body() data: unknown) {
     return this.store.reauthenticate(req, data);
   }
-  @Post()
+  @Get('new')
+  @Roles(['admin'])
+  @Header('Cache-Control', 'no-store')
+  prepare(@Req() req: AdminRequest) {
+    return this.store.prepare(req);
+  }
+  @Post(':id/test-result')
   @Roles(['admin'])
   @HttpCode(200)
-  create(@Req() req: AdminRequest, @Body() data: unknown) {
-    return this.store.change(req, 'draft', null, data);
+  @Header('Cache-Control', 'no-store')
+  result(
+    @Req() req: AdminRequest,
+    @Param('id') id: string,
+    @Body() data: unknown,
+  ) {
+    return this.store.testResult(req, id, data);
   }
   @Post(':id/test')
   @Roles(['admin'])
@@ -105,8 +116,8 @@ export class AuthenticationProvidersController {
     @Body() data: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { p, tester } = await this.store.forTest(req, id, data);
-    return { url: await start(this.store, p, res, tester) };
+    const proposed = await this.store.forTest(req, id, data);
+    return start(this.store, proposed.p, res, proposed);
   }
   @Post(':id/:action')
   @Roles(['admin'])
