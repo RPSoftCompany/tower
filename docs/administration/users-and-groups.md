@@ -54,6 +54,8 @@ Then the custom permissions of values, if any. Giving or removing **Administrato
 
 Deleting a group removes its permissions from its members; the users are not deleted.
 
+**External group mappings** give the group to users who are in a group of their identity provider. Each mapping is saved immediately, separately from the permissions. See [External group membership](sign-in.md#external-group-membership).
+
 ## Custom permissions
 
 By default, every user with **View configurations** sees the configurations of every value. To hide a value, such as `Application: billing-api`, from everyone but some groups:

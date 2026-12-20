@@ -2072,6 +2072,41 @@
         "x-tower-roles": []
       }
     },
+    "/members/{id}/access": {
+      "get": {
+        "operationId": "MembersController_access",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
     "/members/{id}/exists": {
       "get": {
         "operationId": "MembersController_checkIfExists",
@@ -5073,6 +5108,29 @@
     "/authenticationProviders": {
       "get": {
         "operationId": "AuthenticationProvidersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/mappings": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_mappings",
         "parameters": [],
         "responses": {
           "200": {

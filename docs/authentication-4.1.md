@@ -318,6 +318,38 @@ provider revision, mappings and Tower permissions. Pre-upgrade SSO jobs
 without verified references cannot acquire external grants. Manual retries
 use the new initiator. Constant hooks also recheck permissions before sending.
 
+### M5 administration of external membership
+
+M5 adds the interface for M4 and changes no authorization rule or write
+operation. Authentication edits how memberships are resolved, Groups edits
+which external groups are mapped, and Users explains the result.
+
+Two administrator reads support it, both with `Cache-Control: no-store`.
+`GET /authenticationProviders/mappings` returns the mappings of all providers
+with their revisions in one snapshot, without user memberships. A null
+`groupName` marks a mapping whose Tower group was deleted.
+`GET /members/:id/access` returns the provider, the latest successful
+resolution and the open sessions of one single sign-on account. Groups and
+permissions of a session come from the `effective()` function that also
+authorizes requests. It additionally reports which of those groups come from
+a mapping. Expired and refused sessions are left out. Neither response
+contains session IDs, tokens, subjects or grant references. The sign-in time
+tells sessions apart. Other account types get 400, since their groups alone
+decide and they have no session-specific grants.
+
+The existing mapping operations persist independently of group roles. The
+interface says so and uses no client-side transaction. Every mapping write,
+including a new label, needs step-up, advances the provider revision and
+drops pending tests. Duplicates and stale revisions both return 409. The
+interface reloads the mappings and reports a duplicate only when it finds
+one, otherwise a general conflict. Group deletion does not cascade. Orphaned
+mappings are inert because grants resolve by group ID, and can be removed
+in Authentication.
+
+Failed lookups have no per-user record. A failure leaves `latest` unchanged
+and is found in Audit. The interface distinguishes never resolved, resolved
+without matches and a failed request.
+
 ### Verification boundaries
 
 Provider-dependent tests use fictional credentials, simulated OAuth and a
@@ -326,7 +358,7 @@ fixture only in the protocol tests. Production trust validation has independent
 tests. No real tenant, private network, enterprise proxy or browser cookie
 compatibility result is implied. Five-minute step-up currently uses a local
 administrator session. SSO sessions alone cannot change protected fields.
-Mapping UI and migration of other application settings remain deferred. Before release,
+Migration of other application settings remains deferred. Before release,
 exercise all four providers against real registrations, including callback
 cookies, replacement secrets, failed restrictions and the local recovery path.
 

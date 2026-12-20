@@ -795,6 +795,16 @@ The signed-in user: `username`, `type`, `display`, `groups` and `roles`.
 
 **Roles:** Any signed-in user
 
+### <span v-pre>GET /members/{id}/access</span>
+
+Where the permissions of a single sign-on account come from: its provider and membership policy, the last successful external lookup (`latest`, null when there has never been one) and, for each open session, its groups and effective permissions now. Sessions have no identifiers. 400 for other accounts.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
 ### <span v-pre>GET /members/{id}/exists</span>
 
 `{ "exists": true }` when a user with this id exists, otherwise `false`.
@@ -1105,6 +1115,12 @@ Requires an expiring Tower administrator session. See [Sign-in methods](../admin
 ### <span v-pre>GET /authenticationProviders</span>
 
 Provider revisions, saved settings, configured flags, generated URLs and members awaiting review. No credentials.
+
+**Roles:** `admin`
+
+### <span v-pre>GET /authenticationProviders/mappings</span>
+
+Every external group mapping, with the provider it belongs to and that provider's revision. `groupName` is null when the Tower group was deleted: the mapping then grants nothing. No user memberships, and no request to an identity provider.
 
 **Roles:** `admin`
 

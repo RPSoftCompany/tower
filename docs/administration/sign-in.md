@@ -96,11 +96,30 @@ Use `POST /authenticationProviders/{id}/{action}` for these operations.
 
 Choose a unique, issuer-controlled username claim. Register the exact generated URL. Generic OIDC uses ID token form post by default. UserInfo and the other methods use authorization code with PKCE. Entra does not query Graph unless configured below.
 
+### External group membership
+
+Microsoft Entra ID and generic OpenID Connect registrations can give users Tower groups from the groups they have at the provider. Google and GitHub cannot. Memberships are resolved at each sign-in and never in between.
+
+1. In **Authentication**, open the registration and turn on **Grant Tower groups from external groups**.
+   - Entra asks **Microsoft Graph** and needs the delegated `User.Read` permission. Group claims in tokens are not used.
+   - For OpenID Connect choose **ID token claim** or **UserInfo claim**, and name the claim that contains the list of groups.
+2. Choose the **Membership policy**. With **Combined**, groups assigned in Tower and external groups both grant permissions. With **External only**, groups assigned in Tower stay assigned but grant nothing.
+3. Save a new registration **disabled**. Mappings need a saved registration.
+4. In **Groups**, open the Tower group and choose **Add mapping**. Enter the group's Object ID for Entra, or the exact value of the claim for OpenID Connect. The descriptive name is only for recognizing it. Several external groups can map to one Tower group.
+5. Back in **Authentication**, choose **Test authentication**. Without mappings an Entra test does not contact Microsoft Graph, and Tower says that the groups were not checked. Add a mapping and test again.
+6. Turn on **Enable provider** and save. Later changes to an enabled registration, other than its name, end its open sessions. Tower asks first.
+
+Mapping changes are saved immediately, separately from **Save changes** and **Discard** of the group. They need the local administrator password, like other protected changes, and end a pending authentication test. Removing a mapping or changing its identifier takes the access away from the next request. Access from a new mapping starts at the next sign-in.
+
+Deleting a Tower group keeps its mappings, which then grant nothing. A new group with the same name does not restore them. **Authentication** lists them under the registration, with **Remove**.
+
+**Users** shows a single sign-on user's provider and policy, the groups of the last successful sign-in, and the effective permissions of each open session. Sessions can differ: each keeps the external groups verified when it started. A failed sign-in leaves the last successful result unchanged. Look for failures in **Audit**.
+
 ### External membership (administrative API)
 
-Use the API for this feature. Keep a working local administrator. First save a disabled registration. A provider ID identifies one issuer or tenant and client registration. Create separate mappings for each registration.
+The steps above use this API. Keep a working local administrator. First save a disabled registration. A provider ID identifies one issuer or tenant and client registration. Create separate mappings for each registration.
 
-1. Read `GET /authenticationProviders/{id}/mappings` as an administrator. Keep the returned revision. Review the target Tower group's permissions and use its database ID. A label never grants access.
+1. Read `GET /authenticationProviders/mappings` as an administrator for the mappings of every provider, or `GET /authenticationProviders/{id}/mappings` for one with its latest resolutions. Keep the provider's revision. Review the target Tower group's permissions and use its database ID. A label never grants access.
 2. Confirm the local administrator password via `POST /authenticationProviders/reauthenticate`. Within five minutes, POST to `/authenticationProviders/{id}/mapping`, for example with `{"revision":1,"externalId":"engineering","groupId":"65dd6c2a0000000000000001","displayName":"Engineering"}`. Entra requires the group's object GUID. Multiple distinct pairs are allowed. Include the existing `mappingId` to replace a pair. To remove it, POST `revision` and `mappingId` to `/authenticationProviders/{id}/removeMapping`. Refresh the revision after every change. Review conflicts before retrying.
 3. Include `membership` in the proposed provider configuration for the existing test and save endpoints. For generic OIDC use e.g. `{"source":"token","claim":"groups","policy":"combined"}` or change the source to `userinfo`. An optional `scope` requests one extra provider scope. Use a complete array of stable string IDs. UserInfo requires discovery, a trusted endpoint, a client secret and transaction secret, authorization code with PKCE, form post and a subject matching the verified ID token.
 4. For Entra use `{"source":"graph","policy":"externalOnly"}`. Consent to delegated User.Read. [Microsoft Graph checkMemberGroups](https://learn.microsoft.com/en-us/graph/api/directoryobject-checkmembergroups?view=graph-rest-1.0) checks transitive membership for up to 20 IDs per request. Tower checks only configured IDs and ignores JWT group claims and overage links. Without mappings no Graph request is needed, so test with representative mappings before enabling. Hidden or otherwise invisible memberships may be omitted without an error. Verify actual grants with representative accounts. Tower never infers missing grants or requests broader directory permissions.
@@ -108,7 +127,7 @@ Use the API for this feature. Keep a working local administrator. First save a d
 
 Omission preserves saved membership settings. New registrations default to manual groups only. Explicit `null` disables resolution and restores manual permissions, so review assignments first. Google and GitHub retain manual groups. **Combined** adds verified mappings to manual groups. **External only** ignores manual assignments. An empty successful result can therefore leave a user able only to sign out. A missing or malformed required claim or failed batch prevents sign-in even in Combined. Check provider consent, availability, trust settings and claim shape before retrying.
 
-Directory changes take effect at the next sign-in for that session. Existing sessions remain independent. For urgent revocation block the account or remove the relevant Tower grants. Current Tower roles apply immediately on subsequent checks. Mapping deletion or reassignment removes the old grant. New grants require another sign-in. A deleted group cannot be replaced by reusing its name. Review mappings after group removal. The administrator inventory's `latest` entries describe the last successful resolution per member, including historical mapping references. They are not a list of active permissions.
+Directory changes take effect at the next sign-in for that session. Existing sessions remain independent. For urgent revocation block the account or remove the relevant Tower grants. Current Tower roles apply immediately on subsequent checks. Mapping deletion or reassignment removes the old grant. New grants require another sign-in. A deleted group cannot be replaced by reusing its name. Review mappings after group removal. The administrator inventory's `latest` entries describe the last successful resolution per member, including historical mapping references. They are not a list of active permissions. `GET /members/{id}/access` evaluates the open sessions of one user with the same rules as requests.
 
 ### Offline recovery
 

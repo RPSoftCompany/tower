@@ -1,5 +1,55 @@
 # Tower 4.1 release-readiness follow-up
 
+## Authentication and system settings — M5 external membership interface
+
+Authentication, Groups and Users now administer and explain the M4 backend.
+See the [guide](administration/sign-in.md#external-group-membership) and the
+[design](authentication-4.1.md#m5-administration-of-external-membership).
+Authorization rules, stored data and write operations did not change. Two
+administrator reads were added, `GET /members/:id/access` and
+`GET /authenticationProviders/mappings`.
+
+### M5 verification
+
+The backend suite passed **65 suites / 1,136 tests** and the browser suite
+**188 tests** with two opt-in performance profiles skipped. The 13 tutorial
+tests passed. Suites ran in parallel parts, each with its own MongoDB 8
+replica set, Tower server and database, from the final source. The backend
+ran from a copy of the source files without local settings.
+
+Earlier runs of this milestone failed for these reasons, all resolved:
+a split that separated one endpoint test from data another file creates,
+a missing administrator password in the test script, an existing test that
+did not expect the new confirmation before sessions end, and an error
+message missing from the audit list, which was removed.
+
+Ten new browser tests and two backend cases cover resolution methods, both
+policies, validation, pre-save tests, mapping changes, duplicates, conflicts,
+deleted groups and providers, reauthentication, unsaved edits, several
+sessions, missing matches, failed lookups, keyboard use and stale responses.
+Layouts were checked without horizontal overflow at 1440, 1100, 900 and
+390 px in both themes. Lint, backend type checking, production builds,
+OpenAPI (141 operations), environment reference (41 settings) and links of
+66 pages passed. The documentation build passed. A supplemental
+vue-tsc 3.4.4 check reported the same number of errors, 15, as before M5,
+none in changed files.
+
+### M5 limitations
+
+- Entra, Graph and OpenID Connect were **simulated**. The simulation also
+  replaces the outbound trust policy, which has separate backend tests. It
+  is not evidence about a real provider.
+- A test result does not say how many mapped groups matched. Verify access
+  with a real sign-in, then in Users.
+- Failed lookups are not recorded per user. They are found in Audit.
+- Duplicate mappings and stale revisions share HTTP 409. The interface
+  reloads and reports a duplicate only when it finds one.
+- Deleting a Tower group keeps its mappings. They grant nothing.
+- Accessibility checks are automated. No screen reader was used.
+
+**Required before release:** the live Entra and generic OpenID Connect checks
+under M4 *Pending verification* below, now also through this interface.
+
 ## Authentication and system settings — M4 backend
 
 External membership is opt-in. See the [API and setup](administration/sign-in.md#external-membership-administrative-api)
@@ -65,8 +115,7 @@ Before release verify actual Entra delegated consent, direct and nested
 groups, hidden memberships, overage and revocation, plus a real generic
 OIDC UserInfo code exchange and token claim sign-in. Check effective
 permissions and isolated tests against actual registrations. Retain the
-provider cutover and final upgrade checks below. M5 requires separate
-approval.
+provider cutover and final upgrade checks below.
 
 ## Authentication and system settings — M2 revision and M3 (accepted)
 

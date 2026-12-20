@@ -704,10 +704,9 @@ state "No configurations selected".
 
 Deviations from the Users specification:
 
-- The authentication label for single sign-on (Google, GitHub, OpenID
-  Connect) is "Single sign-on": Tower stores these accounts as one type and
-  does not record which provider they came from, so "OpenID Connect" would be
-  wrong for Google and GitHub accounts. LDAP accounts say "LDAP".
+- The authentication label for single sign-on (Google, GitHub, Entra, OpenID
+  Connect) is "Single sign-on" in the list, which loads accounts without
+  their provider. The details name the provider. LDAP accounts say "LDAP".
 - "Add user" is in the list header. Before, it appeared only after typing a
   name that did not exist in the user picker; it creates the same local
   account with a temporary password.
@@ -1424,3 +1423,36 @@ separate from field validation and operational status. Return focus to the
 test action when the external sign-in completes. Keep unsaved fields in the
 editor while prompting for the administrator password. A conflict leaves
 the edits visible and requires an explicit reload before retrying.
+
+### External group membership
+
+Three pages, each with its own question, and no page of its own:
+
+- **Authentication** (`membershipFields.vue`): how groups are resolved. The
+  fields appear only when the switch is on. The policy is a `fieldset` of
+  native radio buttons, each described. Below them a summary names the mapped
+  Tower groups as links to Groups. It is not a second editor: only mappings
+  of deleted groups can be removed there, since Groups cannot show them.
+- **Groups** (`groupMappings.vue`): which external groups give the group. Add,
+  Edit and Remove are dialogs that save immediately. The section says that
+  Save changes and Discard do not concern them, and the save bar never counts
+  them. Edit states whether access changes, or only the descriptive name.
+- **Users** (`externalAccess.vue`): what a user got. Read-only, from the
+  server. The latest resolution and the permissions of each open session are
+  separate sections, as one set for the whole user would be wrong. Groups
+  assigned in Tower keep their editor, with a note when the External only
+  policy makes them inactive.
+
+Never resolved, resolved without a match and not loaded are three different
+texts. Effective is green; Inactive is neutral, with its reason in words.
+
+A test that did not ask Microsoft Graph, because nothing is mapped, says
+"Authentication successful, groups not checked", not plain success.
+
+The password prompt is `reauthenticationDialog.vue`. Its `run()` sends a
+change, asks for the password on 403 and sends it once more. It opens over the
+dialog or editor it belongs to, which keeps everything typed. Saving an
+enabled provider, except for its name, is confirmed because it ends sessions.
+
+External names and identifiers are plain text. Identifiers are in mono and
+wrap; they are never cut, as the end can be what differs.
