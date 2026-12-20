@@ -1,8 +1,7 @@
 # Tower 4.1 responsive layout: M5.1 investigation and proposal
 
-Status: **approved; phase 1 of 6 (tests and desktop references) complete,
-awaiting approval of phase 2**. No production code was changed. M6 stays
-paused. Branch `feat/performance-4.1-optimization`; investigated at `fda1907`
+Status: **approved; phases 1 (tests and desktop references) and 2 (shell) of
+6 complete, phase 2 awaiting approval**. M6 stays paused. Branch `feat/performance-4.1-optimization`; investigated at `fda1907`
 on 2026-12-20.
 
 Tower stays a desktop-first tool. This report covers what happens on tablets
@@ -376,6 +375,144 @@ sizes.
 - The kinds of defects are recorded, not each element: a new narrow field on
   a page that has one at that size already is not noticed.
 
+## Phase 2: shell, navigation and page scrolling
+
+### What changed
+
+| Width | Before | Now |
+| --- | --- | --- |
+| From 1280 px | Sidebar with names | Unchanged |
+| 768 to 1279 px | Icons only; names only as tooltips of single links | Icons, each named for assistive technology, with a tooltip for every item (groups and the account included) and a bar marking the page shown |
+| Below 768 px | The same icon sidebar, taking 64 px of the screen | A header with the menu button and Tower, and a navigation drawer with names |
+
+- **One navigation for every width.** `components/drawer/navigation.ts`
+  defines the main areas, the Archive group and the bases. The sidebar and the
+  drawer both render it, through the same component (`mainNavigation.vue`), so
+  that Settings is shown under the same rule (`hasAdminRights`) everywhere.
+- **The drawer** is a dialog, named Navigation. It opens with the focus on the
+  page shown and closes with Escape, its close button, the backdrop, a link,
+  or Back. Back closes it without leaving the page. The focus then returns to
+  the menu button. The menu button is 44 px, and says whether the drawer is
+  open.
+- **Settings below 768 px** shows a selector instead of the two rows of tabs.
+  It names the section shown and its category, and opens a list of all 15
+  sections grouped by category, with the current one marked. The sections and
+  categories are defined once (`components/settings/settingsNavigation.ts`),
+  and the tabs from 768 px are built from the same list. Routes are unchanged.
+- **Page scrolling.** Below 768 px wide or 500 px high, the page scrolls as a
+  whole instead of each panel within a fixed height. This is what made lists
+  and editors 0 to 25 px high on a phone in landscape, with a keyboard, or
+  zoomed. The detail panel keeps its own sideways scrolling for content wider
+  than it. Above those sizes nothing changes.
+- **Viewport.** `viewport-fit=cover` with padding for the safe areas (notch,
+  rounded corners, home indicator), and `interactive-widget=resizes-content`,
+  so the keyboard makes the page shorter instead of covering it. Zoom is not
+  limited. On touch screens, field text is 16 px, so that Safari does not zoom
+  in when a field gets the focus.
+- **Unsaved changes.** Inside Tower, the existing dialog (Keep editing,
+  Discard, Save) still asks, also from the drawer and the section selector.
+  For reload, closing the tab and leaving Tower, the browser's own question is
+  registered only while there are unsaved changes, and removed when they are
+  saved or discarded. Opening the drawer, resizing and turning the phone keep
+  the editor and its changes.
+
+### Results
+
+All 184 responsive tests pass in Chrome and WebKit, with the new
+`shell.spec.js` (12 tests, both engines). The existing browser suite passes
+too: 188 tests, 2 optional profiles skipped, and 13 tutorials.
+
+**Fixed: 12 of the 23 behaviours that failed in phase 1**, removed from
+`known-defects.json` because they now pass in both engines:
+
+- Navigation is named and reachable, in portrait and in landscape.
+- Every settings area can be found by name.
+- Reloading asks before it drops changes.
+- Field text is 16 px in configuration, Find variable and Settings.
+- An entity has room above the keyboard and in landscape; a list has room at
+  667×375 and at 320×256 (400% zoom of 1280×1024).
+- The save bar can be reached above the keyboard.
+
+**Layout defects:** 259 → 160 entries in Chrome, 140 → 66 in WebKit.
+
+| Kind | Chrome | WebKit |
+| --- | --- | --- |
+| Panel too small to read (squeezed) | 69 → 12 | 49 → 5 |
+| Controls cut off (clipped) | 60 → 45 | 29 → 21 |
+| Crushed text | 52 → 41 | 26 → 13 |
+| Overlap | 34 → 22 | 19 → 9 |
+| Narrow fields | 28 → 22 | 12 → 10 |
+| Page wider than the window | 5 → 4 | 2 → 2 |
+| Targets under 24 px | 11 → 14 | 3 → 6 |
+
+Ten page sizes gained a kind of defect. Each is a control that was not
+measured before, because its panel could not be scrolled to. On the
+configuration page at 375 and 320 px, the list of variables used to be 25 px
+high. Now it can be scrolled, and its rows show their own defects: the 8 px
+Show value button, and the masked value crushed to 8 lines. In Authentication
+and Key Vault at 320 px, the credential rows can now be read, and their text is
+crushed. These rows are the subject of phases 3 and 4.
+
+**Remaining for later phases** (11 behaviours, all in both engines unless
+noted):
+
+| Phase | Behaviours | Pages with most layout entries |
+| --- | --- | --- |
+| 3. Shared pieces | The focus moves into the opened entity and back to the list; Back returns to the list and Forward to the entity; reloading keeps the opened entity; returning to the list mentions the changes; Keep editing shows them again; leaving a user offers to save | Settings editors and lists: users, groups, Hooks, Vault, connections |
+| 4. Configuration | A value is wide enough to edit; a password can be revealed; a new variable can be typed and added; History is inside the window | Configuration with History (42), configuration (20), new variable (16), constants (13) |
+| 5. Data pages | — | Audit (11), Find variable (9), Archive (7), Deliveries (7), Time Archive (4) |
+
+### Desktop
+
+The geometry references at 1100 and 1440 px match in both themes, without
+being regenerated. The phase 1 images match at 1440 px. At 1100 px, each
+image differs in one place only: a bar of 3×22 px at the left edge, beside
+the item of the page shown. This is the intentional selection marker of the
+icon sidebar (requirement 2): before, the page shown was marked only by a
+background of low contrast. The references and images were not regenerated.
+
+### Screenshots
+
+Before is commit `eb44b61` (phase 1), after is this phase, with the same data
+and Chrome. Emulated, not on a phone.
+
+![375×667, dark: Settings before, Settings now, the drawer and the section selector](images/tower-4.1-responsive-phase2-375-dark.png)
+
+![375×667, light: the same](images/tower-4.1-responsive-phase2-375-light.png)
+
+![375×667: configuration before and now (light), a user before and now (dark)](images/tower-4.1-responsive-phase2-375-pages.png)
+
+![768×1024: before and now, unchanged](images/tower-4.1-responsive-phase2-768.png)
+
+![1100×900: before and now, with the selection marker](images/tower-4.1-responsive-phase2-1100.png)
+
+![1440×900: before and now, unchanged](images/tower-4.1-responsive-phase2-1440.png)
+
+### Test runs
+
+- Each run makes its own database and drops it at the end. A database left by
+  a run stopped before its end is now dropped by the next run after 12 hours.
+  Only names of the form `tower_ui_test_<13 digits>` are dropped; this was
+  checked against a database in memory holding other names.
+- Runs in parallel parts can update `known-defects.json` together: they take
+  turns with a lock.
+- On this machine, each part ran with its own MongoDB in memory (no Docker
+  volume) and its own network namespace. The database, the processes and the
+  container are removed on exit, on Ctrl+C and on SIGTERM; this was checked by
+  interrupting runs, which cleaned up within half a second. That script is
+  local and not part of the repository. Disk space was checked before each
+  large run.
+- CI still installs WebKit with `npx playwright install --with-deps webkit`.
+  The copied libraries and `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`
+  described under phase 1 are needed on this machine only (CachyOS), and are
+  not used in CI or anywhere else.
+
+### Not covered by phase 2
+
+- A physical phone, a real keyboard and a screen reader (see below).
+- Browser zoom itself: 400% is simulated with the window size it gives
+  (320×256 for 1280×1024).
+
 ## Physical device verification
 
 To be done on the release candidate, on a Tower with fictional data like that
@@ -400,8 +537,10 @@ for each: passed, failed with a screenshot, or not possible.
 6. In Settings, choose Users, open the long user, reset the password, then
    turn the phone: the change must remain. Return to the list: the change must
    be mentioned. Discard it from the question.
-7. With unsaved changes: use Back of the browser, a link in the menu, and
-   reload. Each must ask, with Keep editing, Discard changes and Save changes.
+7. With unsaved changes: use Back of the browser and a link in the menu. Each
+   must ask, with Keep editing, Discard changes and Save changes. Reload and
+   closing the tab must show the browser's own question; without changes,
+   and after saving or discarding, they must not.
 8. With the keyboard open in an editor: the field being typed in and the save
    bar must be visible, and the page must not jump when the keyboard closes.
 9. Open a link to an entity (`?item=`), reload, use Back and Forward.

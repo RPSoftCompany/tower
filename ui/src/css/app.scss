@@ -1018,6 +1018,161 @@ textarea:-webkit-autofill {
 	}
 }
 
+// The drawer of small windows shows every label, with touch-sized rows
+.tower-nav--labels {
+	.tower-nav-label {
+		display: block;
+	}
+
+	.tower-nav-item.q-item {
+		justify-content: flex-start;
+		gap: 0.625rem;
+		min-height: 2.75rem;
+		padding: 0 0.625rem;
+	}
+
+	.tower-nav-group {
+		margin-left: 1.1875rem;
+		padding-left: 0.5rem;
+		border-left: 1px solid var(--tower-border-strong);
+	}
+}
+
+// Only icons, from 768 to 1279 px: the page shown is also marked on the edge
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+	.tower-sidebar .tower-nav-item.q-item.tower-nav-item--active::before {
+		position: absolute;
+		top: 0.375rem;
+		bottom: 0.375rem;
+		left: -0.75rem;
+		width: 3px;
+		border-radius: 0 3px 3px 0;
+		background-color: var(--tower-text);
+		content: '';
+	}
+}
+
+/**
+	The shell of small windows: a header, and the navigation in a drawer.
+	Safe areas keep content away from notches and rounded corners.
+ */
+.tower-shell.tower-shell--mobile {
+	flex-direction: column;
+
+	> .q-page-container {
+		padding: 1rem max(1rem, env(safe-area-inset-right))
+			max(1rem, env(safe-area-inset-bottom))
+			max(1rem, env(safe-area-inset-left));
+	}
+}
+
+.tower-mobile-header {
+	position: sticky;
+	top: 0;
+	z-index: 2000;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	min-height: calc(3rem + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) max(0.25rem, env(safe-area-inset-right)) 0
+		max(0.25rem, env(safe-area-inset-left));
+	border-bottom: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-sidebar);
+}
+
+.tower-mobile-header__menu.q-btn {
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
+.tower-mobile-header__brand {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	padding: 0 0.5rem;
+	border-radius: var(--tower-radius-control);
+	color: var(--tower-text);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.tower-navigation-drawer {
+	display: flex;
+	flex-direction: column;
+	width: min(20rem, 85vw);
+	height: 100vh;
+	height: 100dvh;
+	max-height: none !important;
+	padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom)
+		env(safe-area-inset-left);
+	border-right: 1px solid var(--tower-border);
+	border-radius: 0 !important;
+	background-color: var(--tower-surface-sidebar);
+	color: var(--tower-text);
+}
+
+.tower-navigation-drawer__head {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.75rem 0.5rem 1rem 1rem;
+}
+
+/**
+	The page scrolls as a whole below 768 px wide or 500 px high: its panels
+	grow with their content instead of scrolling in what is left of the window
+ */
+html.tower-page-scrolls #q-app {
+	max-height: none;
+}
+
+.tower-shell.tower-shell--scroll {
+	height: auto;
+	min-height: 100vh;
+	min-height: 100dvh;
+
+	> .q-page-container {
+		height: auto;
+	}
+
+	// The sidebar stays in view
+	> .tower-sidebar {
+		position: sticky;
+		top: 0;
+		height: 100vh;
+		height: 100dvh;
+	}
+
+	.q-page-container > *,
+	.tower-master-detail {
+		height: auto;
+		max-height: none;
+	}
+
+	.q-page-container > *,
+	.tower-entity-list__items {
+		overflow: visible;
+	}
+
+	// Content wider than an entity still scrolls in it, not with the page
+	.tower-detail {
+		overflow: auto;
+	}
+}
+
+// Fields with smaller text make iOS zoom in when they get the focus
+@media (pointer: coarse) {
+	.q-field__native,
+	.q-field__input,
+	input:not([type='checkbox']):not([type='radio']),
+	textarea,
+	select {
+		font-size: 1rem;
+	}
+}
+
 /**
 	Bar with unsaved changes
  */
@@ -2687,6 +2842,92 @@ button.tower-path-segment__open {
 		flex-direction: row;
 		flex-wrap: wrap;
 	}
+}
+
+// The section of Settings, on small windows: opens the list of all of them
+.tower-settings-selector {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	width: 100%;
+	min-height: 3rem;
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--tower-border-control);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover {
+		background-color: var(--tower-surface-hover);
+	}
+}
+
+.tower-settings-selector__text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.25;
+}
+
+.tower-settings-selector__category {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-settings-selector__section {
+	font-weight: 600;
+}
+
+.tower-settings-sheet {
+	width: 100vw;
+	max-width: 40rem;
+	max-height: 85vh;
+	max-height: 85dvh;
+	overflow: auto;
+	padding: 0 max(1rem, env(safe-area-inset-right))
+		max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+}
+
+.tower-settings-sheet__head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.75rem 0 0.5rem;
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-settings-sheet__title {
+	margin: 0;
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+}
+
+.tower-settings-sheet__group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-settings-sheet__category {
+	margin: 0 0 0.25rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-context-nav__item.tower-settings-sheet__item {
+	min-height: 2.75rem;
 }
 
 .tower-context-nav {

@@ -25,8 +25,11 @@
 		role="button"
 		@click="opened = !opened"
 	>
+		<q-tooltip v-if="collapsed" anchor="center right" self="center left">
+			{{ label }}: {{ opened ? 'hide' : 'show' }} pages
+		</q-tooltip>
 		<q-icon :name="icon" size="1.125rem" />
-		<div class="tw:hidden tw:xl:block tw:grow">{{ label }}</div>
+		<div class="tower-nav-label tw:hidden tw:xl:block tw:grow">{{ label }}</div>
 		<q-icon
 			:class="{ 'rotate-90': opened }"
 			class="tw:transition-transform tw:duration-150 tw:text-secondary"
@@ -53,12 +56,16 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, PropType, ref, watch } from 'vue';
-import { LinkProps } from 'components/drawer/types';
+import { computed, inject, PropType, ref, watch } from 'vue';
+import { LinkProps, NAVIGATION_LABELS } from 'components/drawer/types';
 import DrawerLink from 'components/drawer/drawerLink.vue';
 import { useRoute } from 'vue-router';
+import { useQuasar } from 'quasar';
 
 const route = useRoute();
+const $q = useQuasar();
+const labels = inject(NAVIGATION_LABELS, false);
+const collapsed = computed(() => !labels && $q.screen.width < 1280);
 
 /**
  * Props

@@ -1,5 +1,11 @@
 import { test } from '@playwright/test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmdirSync,
+	writeFileSync,
+} from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /*
@@ -23,11 +29,31 @@ const sorted = (value) =>
 					.map(([key, el]) => [key, sorted(el)]),
 			);
 
-const write = (change) => {
-	const known = read();
-	change(known);
-	writeFileSync(file, `${JSON.stringify(sorted(known), null, '\t')}\n`);
+// One writer at a time: runs in parts (--shard) update it together
+const locked = (run) => {
+	const lock = `${file}.lock`;
+	for (let attempt = 0; ; attempt++) {
+		try {
+			mkdirSync(lock);
+			break;
+		} catch (error) {
+			if (error.code !== 'EEXIST' || attempt > 2000) throw error;
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+		}
+	}
+	try {
+		run();
+	} finally {
+		rmdirSync(lock);
+	}
 };
+
+const write = (change) =>
+	locked(() => {
+		const known = read();
+		change(known);
+		writeFileSync(file, `${JSON.stringify(sorted(known), null, '\t')}\n`);
+	});
 
 /** Compares the kinds of defects of a page at a size with the known ones. */
 export const knownLayout = (project, name, size, defects) => {

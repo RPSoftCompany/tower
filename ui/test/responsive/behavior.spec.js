@@ -29,6 +29,24 @@ const button = (scope, name) =>
 const saveBar = (page) => page.locator('.tower-save-bar');
 const detail = (page) => page.getByRole('region', { name: 'User details' });
 const users = (page) => page.getByRole('list', { name: 'Users' });
+// Every section of Settings
+const SECTIONS = [
+	'Users',
+	'Groups',
+	'Custom permissions',
+	'Authentication',
+	'Base models',
+	'Promotions',
+	'Hooks',
+	'Endpoints and templates',
+	'LDAP',
+	'Vault',
+	'SCP',
+	'Secrets Manager',
+	'Key Vault',
+	'Kubernetes',
+	'Logs',
+];
 const unsaved = (page) =>
 	page.getByRole('dialog').filter({ hasText: 'Unsaved changes' });
 const reachable = (locator) =>
@@ -52,9 +70,16 @@ const seen = (locator) =>
 	});
 
 // With links, so that going back stays in Tower
+// A link of the navigation: on a phone, in the drawer
+const linkTo = async (page, path) => {
+	const menu = page.getByRole('button', { name: 'Open navigation' });
+	if (await menu.isVisible()) await menu.click();
+	await page.locator(`a[href="${path}"]`).first().click();
+};
+
 const openUsers = async (page) => {
 	await loginAsAdmin(page);
-	await page.locator('a[href="/settings"]').click();
+	await linkTo(page, '/settings');
 	await expect(users(page)).toBeVisible();
 };
 
@@ -346,7 +371,7 @@ test('unsaved changes are never left without a question', async ({ page }) => {
 		await expect(detail(page)).toContainText('A temporary password will be');
 	};
 
-	await page.locator('a[href="/deliveries"]').click();
+	await linkTo(page, '/deliveries');
 	await expect(unsaved(page)).toBeVisible();
 	await must('leaving a user offers to save the changes', () =>
 		expect(button(unsaved(page), 'Save changes')).toBeVisible(SOON),
@@ -395,7 +420,7 @@ test('discarding and saving from the question', async ({ page }) => {
 		.click();
 	const name = page.getByLabel('Display name', { exact: true });
 	await name.fill('Partner sign-in changed');
-	await page.locator('a[href="/deliveries"]').click();
+	await linkTo(page, '/deliveries');
 	for (const action of ['Keep editing', 'Discard changes', 'Save changes']) {
 		await reachable(button(unsaved(page), action));
 	}
@@ -438,6 +463,8 @@ test('the result of an authentication test can be read', async ({ page }) => {
 test('every area can be opened in both directions', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/deliveries');
+	// Loaded, so that the menu button is there to be found
+	await expect(page.getByRole('heading', { name: 'Deliveries' })).toBeVisible();
 	for (const [name, size] of Object.entries({
 		portrait: PHONE,
 		landscape: LANDSCAPE,
@@ -452,6 +479,8 @@ test('every area can be opened in both directions', async ({ page }) => {
 				await label.scrollIntoViewIfNeeded(SOON);
 				await reachable(label);
 			}
+			// Closed again, so that it does not cover the menu button
+			if (await menu.count()) await page.keyboard.press('Escape');
 		});
 	}
 });
@@ -462,6 +491,18 @@ test('settings areas can be chosen without hidden tabs', async ({ page }) => {
 		const tabs = page.getByRole('tab');
 		for (let index = 0; index < (await tabs.count()); index++) {
 			await reachable(tabs.nth(index));
+		}
+		// Without tabs: a selector with every section
+		const selector = page.getByRole('button', { name: /^Settings section/ });
+		if (!(await tabs.count())) {
+			await selector.click(SOON);
+			const sections = page.getByRole('dialog', { name: 'Settings sections' });
+			for (const name of SECTIONS) {
+				const item = sections.getByRole('button', { name, exact: true });
+				await item.scrollIntoViewIfNeeded(SOON);
+				await reachable(item);
+			}
+			await page.keyboard.press('Escape');
 		}
 	});
 });

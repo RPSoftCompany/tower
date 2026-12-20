@@ -16,6 +16,11 @@
  * along with Tower. If not, see http:www.gnu.org/licenses/gpl-3.0.html.
  */
 
+import { InjectionKey } from 'vue';
+
+// true in the drawer of small windows, which always shows labels
+export const NAVIGATION_LABELS: InjectionKey<boolean> = Symbol('labels');
+
 export interface LinkProps {
 	title: string;
 	caption?: string;

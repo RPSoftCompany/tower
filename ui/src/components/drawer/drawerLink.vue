@@ -29,12 +29,15 @@
 			{{ title }}
 		</q-tooltip>
 		<q-icon v-if="icon" :name="icon" size="1.125rem" />
-		<div class="tw:hidden tw:xl:block tw:truncate">{{ title }}</div>
+		<div class="tower-nav-label tw:hidden tw:xl:block tw:truncate">
+			{{ title }}
+		</div>
 	</q-item>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
+import { NAVIGATION_LABELS } from 'components/drawer/types';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
 
@@ -65,6 +68,7 @@ const props = withDefaults(defineProps<LinkProps>(), {
  */
 const active = computed(() => props.checkRegEx.test(route.path));
 
-// The same width as in the classes of Tailwind (xl)
-const collapsed = computed(() => $q.screen.width < 1280);
+// Only icons, below the width of xl in Tailwind, except in the drawer
+const labels = inject(NAVIGATION_LABELS, false);
+const collapsed = computed(() => !labels && $q.screen.width < 1280);
 </script>

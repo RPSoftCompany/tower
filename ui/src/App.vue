@@ -39,7 +39,7 @@
 <script lang="ts" setup>
 import { navigationStore, PendingNavigation } from 'stores/navigation';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
-import { computed, onBeforeMount } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { applyAppearance } from 'components/basic/appearance';
@@ -83,6 +83,25 @@ const proceed = async (pending: PendingNavigation | null) => {
 };
 
 const discard = () => proceed(navigationSt.pending);
+
+// Reloading, closing the tab or leaving Tower: the browser asks, only while
+// there are unsaved changes
+const onBeforeUnload = (event: BeforeUnloadEvent) => {
+	event.preventDefault();
+	// Older browsers ask only with a value
+	event.returnValue = '';
+};
+watch(
+	() => navigationSt.canNavigate,
+	(can) => {
+		if (can) window.removeEventListener('beforeunload', onBeforeUnload);
+		else window.addEventListener('beforeunload', onBeforeUnload);
+	},
+	{ immediate: true },
+);
+onBeforeUnmount(() =>
+	window.removeEventListener('beforeunload', onBeforeUnload),
+);
 
 // When saving fails, the changes and what is shown stay, with the error the
 // editor shows

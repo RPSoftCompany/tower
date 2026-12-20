@@ -11,15 +11,19 @@ MONGO_URL="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm run test:responsive
 ```
 
 `--project=chromium` or `--project=webkit` runs one engine, and
-`--shard=1/2` half of the tests. Playwright's WebKit is the engine of Safari
+`--shard=1/2` half of the tests. Each run makes its own database,
+`tower_ui_test_<time>`, and drops it at the end; one left by a run that was
+stopped before its end is dropped by a later run after 12 hours. Runs in parts
+may update `known-defects.json` together: they take turns. Playwright's WebKit is the engine of Safari
 on Linux: it is not Safari, and not an iPhone. A phone has to be checked on a
 real one (see [the report](../../../docs/responsive-4.1.md)).
 
-| File                                   | What it checks                                                                                                                                                                                                                                                                            |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`layout.spec.js`](layout.spec.js)     | Each page at nine sizes (three in WebKit), with what it opens kept open while the window changes, and scrolled through: crushed text, narrow fields, controls that cannot be reached or that overlap, panels too small to read, page overflow and target sizes ([`layout.js`](layout.js)) |
-| [`behavior.spec.js`](behavior.spec.js) | What must work on a phone: editing values, passwords, adding a variable, History and restore, import and export, list and detail, Back, Forward and reload, turning the phone, saving above the keyboard, unsaved changes, navigation, field text size, signing in                        |
-| [`desktop.spec.js`](desktop.spec.js)   | The accepted desktop layouts at 1100 and 1440 px in both themes: place, size and color of every heading, control, field and panel, within 2 px of [`references/`](references)                                                                                                             |
+| File                                   | What it checks                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`layout.spec.js`](layout.spec.js)     | Each page at nine sizes (three in WebKit), with what it opens kept open while the window changes, and scrolled through: crushed text, narrow fields, controls that cannot be reached or that overlap, panels too small to read, page overflow and target sizes ([`layout.js`](layout.js))                                                                         |
+| [`behavior.spec.js`](behavior.spec.js) | What must work on a phone: editing values, passwords, adding a variable, History and restore, import and export, list and detail, Back, Forward and reload, turning the phone, saving above the keyboard, unsaved changes, navigation, field text size, signing in                                                                                                |
+| [`shell.spec.js`](shell.spec.js)       | The shell: the header and drawer of a phone, the settings section selector, Back and Forward, Settings only for administrators, focus, the sidebar's names and tooltips from 768 px, page scrolling down to 320×256, unsaved changes through the drawer, the selector, turning and resizing, and the browser's question on reload only while something is unsaved |
+| [`desktop.spec.js`](desktop.spec.js)   | The accepted desktop layouts at 1100 and 1440 px in both themes: place, size and color of every heading, control, field and panel, within 2 px of [`references/`](references)                                                                                                                                                                                     |
 
 ## Known defects
 
