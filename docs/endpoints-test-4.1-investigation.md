@@ -1,7 +1,7 @@
 # Endpoints browser test: GET /v1/qa/TEST answers 404 (4.1)
 
-Status: **unresolved**, the fix proposed below waits for approval. It is a
-defect of the test, not of Tower, and not related to the responsive work.
+Status: **fixed** in the test (see Resolution). It was a defect of the test,
+not of Tower, and not related to the responsive work.
 
 ## The failure
 
@@ -48,16 +48,29 @@ verification") already names "a split that separated one endpoint test from
 data another file creates" and lists it as resolved: what changed then was
 the way the suite was run, not the test, which still depends on another file.
 
-## Proposed resolution (not implemented)
+## Resolution
 
-Make the test self-contained, without weakening what it checks: ask for
-`GET /v1/qa/PROD`, the configuration the global setup saves, instead of
-`TEST`. The endpoint `qa/{Environment}` is the only one that matches
-`/v1/qa/PROD` (the saved `{Environment}` endpoint matches one segment only),
-and the template `qa-template` names no variable, so the expected answer is
-unchanged. Alternatively, the test may save a configuration for `TEST` through
-the API before it asks.
+Approved: the test makes itself self-contained, and asks for `/v1/qa/TEST`
+as before, with the same assertions. Nothing in the backend changed.
 
-No change to the backend is needed. The test is not removed, skipped or
-relaxed in the meantime: it keeps failing whenever the suite is split, and
-each report of a split run names it.
+- Before the test, when no configuration is saved at `TEST`, it saves one
+  through the API (`POST /configurations`, one variable). One saved already,
+  as by `configuration.spec.js`, is used and kept.
+- After the test, it removes the configuration it saved, and only that one,
+  from the `configuration` and `maxConfiguration` collections of the test
+  database (the API removes no configuration; `passwords.spec.js` reaches
+  the database the same way). `configuration.spec.js` expects no
+  configuration at `TEST`, so it passes also when the endpoints run first.
+
+Verified, each run with its own database:
+
+| Run | Result |
+| --- | --- |
+| The test alone | passed |
+| `endpoints.spec.js` before `configuration.spec.js` (a copy named to sort first) | 14 passed |
+| `configuration.spec.js` then `endpoints.spec.js` | 14 passed |
+| The complete browser suite, one run | 188 passed, 2 skipped (opt-in profiles) |
+| The suite in four parts (`--shard`) | 68, 33, 50 and 37 passed (1 skipped in two parts) |
+
+In the four parts `endpoints.spec.js` ran in the second, without
+`configuration.spec.js`.

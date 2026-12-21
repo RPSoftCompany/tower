@@ -1,5 +1,9 @@
+import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+
+// mongodb is a dependency of the backend
+const require = createRequire(new URL('../../../backend/', import.meta.url));
 
 // Other tests read /v1/{Environment}: the endpoints are put back after each test
 let originals = [];
@@ -41,6 +45,46 @@ const seed = async (urls) => {
 	}
 };
 
+/**
+ * A configuration saved at Environment TEST for the test, which /v1 renders:
+ * the global setup saves one only for PROD. One saved already, as by
+ * configuration.spec.js, is used and kept; one saved here is removed after the
+ * test (the API removes no configuration), so that TEST is again without one
+ * for the tests that expect so, whatever the order of the files
+ */
+const withTestConfiguration = async (use) => {
+	const { MongoClient } = require('mongodb');
+	const client = await new MongoClient(process.env.MONGO_URL).connect();
+	const db = client.db(process.env.TOWER_TEST_DATABASE);
+	const where = { Environment: 'TEST' };
+	const created =
+		(await db.collection('configuration').countDocuments(where)) === 0;
+	try {
+		if (created) {
+			await api(
+				'POST',
+				'/configurations',
+				{
+					Environment: 'TEST',
+					basedOnVersion: 0,
+					variables: [
+						{ name: 'greeting', type: 'string', value: 'hello-test' },
+					],
+				},
+				await getAdminToken(),
+			);
+		}
+		await use();
+	} finally {
+		if (created) {
+			for (const name of ['configuration', 'maxConfiguration']) {
+				await db.collection(name).deleteMany(where);
+			}
+		}
+		await client.close();
+	}
+};
+
 const saved = async () =>
 	(await api('GET', '/restConfigurations', null, await getAdminToken())).sort(
 		(a, b) => a.sequenceNumber - b.sequenceNumber,
@@ -71,67 +115,69 @@ const typeInEditor = async (page, text) => {
 };
 
 test('adds an endpoint, puts it first and saves it', async ({ page }) => {
-	await open(page);
-	await expect(item(page, '{Environment}')).toHaveAttribute(
-		'aria-current',
-		'true',
-	);
+	await withTestConfiguration(async () => {
+		await open(page);
+		await expect(item(page, '{Environment}')).toHaveAttribute(
+			'aria-current',
+			'true',
+		);
 
-	await page.getByRole('button', { name: 'Add endpoint' }).click();
-	await expect(urlInput(page)).toBeFocused();
-	// A new endpoint starts with the whole hierarchy, already used here
-	await expect(urlInput(page)).toHaveValue('{Environment}');
-	await expect(
-		page.getByText('Endpoint with such URL exists already'),
-	).toBeVisible();
-	await expect(saveBar(page)).toContainText(
-		'Fix the URL pattern of 1 endpoint',
-	);
-	// The saved endpoint keeps its URL: only the new one is wrong
-	await expect(item(page, '{Environment}').first()).not.toContainText(
-		'Has errors',
-	);
+		await page.getByRole('button', { name: 'Add endpoint' }).click();
+		await expect(urlInput(page)).toBeFocused();
+		// A new endpoint starts with the whole hierarchy, already used here
+		await expect(urlInput(page)).toHaveValue('{Environment}');
+		await expect(
+			page.getByText('Endpoint with such URL exists already'),
+		).toBeVisible();
+		await expect(saveBar(page)).toContainText(
+			'Fix the URL pattern of 1 endpoint',
+		);
+		// The saved endpoint keeps its URL: only the new one is wrong
+		await expect(item(page, '{Environment}').first()).not.toContainText(
+			'Has errors',
+		);
 
-	await urlInput(page).fill('qa/');
-	await page.getByRole('button', { name: 'Insert {Environment}' }).click();
-	await expect(urlInput(page)).toHaveValue('qa/{Environment}');
-	await expect(urlInput(page)).toBeFocused();
+		await urlInput(page).fill('qa/');
+		await page.getByRole('button', { name: 'Insert {Environment}' }).click();
+		await expect(urlInput(page)).toHaveValue('qa/{Environment}');
+		await expect(urlInput(page)).toBeFocused();
 
-	await page.getByLabel('Response type').click();
-	await page.getByRole('option', { name: 'Plain text' }).click();
-	await page.locator('.tower-template .ace_content').click();
-	await page.keyboard.press('Control+A');
-	await page.keyboard.type('qa-template');
+		await page.getByLabel('Response type').click();
+		await page.getByRole('option', { name: 'Plain text' }).click();
+		await page.locator('.tower-template .ace_content').click();
+		await page.keyboard.press('Control+A');
+		await page.keyboard.type('qa-template');
 
-	await page.getByRole('button', { name: 'Reorder endpoints' }).click();
-	await page
-		.getByRole('button', { name: 'Move /v1/qa/{Environment} up' })
-		.click();
-	await page.getByRole('button', { name: 'Finish reordering' }).click();
-	await expect(item(page, 'qa/{Environment}')).toContainText('01');
-	await expect(item(page, 'qa/{Environment}')).toContainText('New endpoint');
-	// Moved down only by the new endpoint: not a change of its own
-	await expect(item(page, '{Environment}')).toContainText('02');
-	await expect(item(page, '{Environment}')).not.toContainText(
-		'Position changed',
-	);
+		await page.getByRole('button', { name: 'Reorder endpoints' }).click();
+		await page
+			.getByRole('button', { name: 'Move /v1/qa/{Environment} up' })
+			.click();
+		await page.getByRole('button', { name: 'Finish reordering' }).click();
+		await expect(item(page, 'qa/{Environment}')).toContainText('01');
+		await expect(item(page, 'qa/{Environment}')).toContainText('New endpoint');
+		// Moved down only by the new endpoint: not a change of its own
+		await expect(item(page, '{Environment}')).toContainText('02');
+		await expect(item(page, '{Environment}')).not.toContainText(
+			'Position changed',
+		);
 
-	await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
-	await expect(page.getByText('Endpoints saved successfully')).toBeVisible();
-	await expect(saveBar(page)).toBeHidden();
+		await saveBar(page).getByRole('button', { name: 'Save changes' }).click();
+		await expect(page.getByText('Endpoints saved successfully')).toBeVisible();
+		await expect(saveBar(page)).toBeHidden();
 
-	const endpoints = await saved();
-	expect(endpoints.map((el) => [el.url, el.sequenceNumber])).toEqual([
-		['qa/{Environment}', 0],
-		['{Environment}', 1],
-	]);
-	expect(endpoints[0]).toMatchObject({
-		returnType: 'plain text',
-		template: 'qa-template',
+		const endpoints = await saved();
+		expect(endpoints.map((el) => [el.url, el.sequenceNumber])).toEqual([
+			['qa/{Environment}', 0],
+			['{Environment}', 1],
+		]);
+		expect(endpoints[0]).toMatchObject({
+			returnType: 'plain text',
+			template: 'qa-template',
+		});
+		expect(await api('GET', '/v1/qa/TEST', null, await getAdminToken())).toBe(
+			'qa-template',
+		);
 	});
-	expect(await api('GET', '/v1/qa/TEST', null, await getAdminToken())).toBe(
-		'qa-template',
-	);
 });
 
 test('inserts a placeholder in place of the selection', async ({ page }) => {

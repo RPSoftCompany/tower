@@ -23,6 +23,19 @@ a missing administrator password in the test script, an existing test that
 did not expect the new confirmation before sessions end, and an error
 message missing from the audit list, which was removed.
 
+The first of these was at first resolved only by the way the suite was run.
+The test, "adds an endpoint, puts it first and saves it" in
+`ui/test/e2e/endpoints.spec.js`, asks `GET /v1/qa/TEST`, and only
+`configuration.spec.js` saves a configuration at `TEST`: run alone or in
+another part of a split suite, it answered 404, on every version since 4.0.0
+(reproduced on 4.0.0 to 4.0.3, `master` and this branch). Tower answers
+correctly; the test depended on another file. It now saves the configuration
+it needs when there is none, and removes after itself only what it saved; the
+request and its assertions are unchanged. It passes alone, before and after
+`configuration.spec.js`, in the complete suite (188 passed, the two opt-in
+profiles skipped) and in each of four parts. See
+`endpoints-test-4.1-investigation.md`.
+
 Ten new browser tests and two backend cases cover resolution methods, both
 policies, validation, pre-save tests, mapping changes, duplicates, conflicts,
 deleted groups and providers, reauthentication, unsaved edits, several
