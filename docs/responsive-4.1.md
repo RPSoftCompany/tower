@@ -971,6 +971,105 @@ sides' wording are unchanged. Nothing outside History moved.
 
 ![History at 1440×900, dark: before and after](images/tower-4.1-history-comparison-1440-dark.png)
 
+## Phase 5: data-heavy workspaces
+
+Find variable, Deliveries, Audit and Vault, as proposed and approved. Base
+values had no defect at any size and is unchanged. SCP and Hooks reuse some
+of the token table's classes but have no such table and no defect: they are
+unchanged, and pass the layout checks in both browsers.
+
+### Find variable
+
+- **One panel at a time** when the results are under 40 rem: the hierarchy
+  at the full width; a context chosen opens its variables full screen, with
+  Back to results. Before, the splitter kept at least 260 px for the
+  hierarchy, leaving the variables about 80 px on a phone: names broke over
+  seven lines and Open configuration was cut off.
+- **Back returns to the results as they were**: the context stays chosen and
+  focused, and the page keeps its scroll position (restored exactly: giving
+  the focus back moved it by 10 px in WebKit). The context chosen already
+  opens again.
+- **The table is cards**, with Sort by and a direction button; all 270
+  results of the test data in pages of 50, as before.
+- **The hierarchy, the details, the counts, the password mask and the
+  virtual tree** are the same components in both layouts. The performance
+  profile with 1,000 contexts passes at 375×667 too, drawing about 300 DOM
+  nodes.
+- **Variable names are links of 24 px** at every width (17 px before).
+
+### Deliveries
+
+- **Each delivery is a card** under 50 rem, with every field: Time,
+  Configuration, Version, Destination, Outcome with its error, and Started
+  by. Errors are shown whole and wrap; nothing is truncated, so no separate
+  expanded view is needed. Filters, paging and the actions are unchanged.
+
+### Audit
+
+- **Filters**: the search, the time range, the quick filters, Reset filters
+  and Refresh stay in view. User, Entity, Method, Outcome and HTTP status
+  code moved to More filters, a dialog that counts those set. They are the
+  same controls, defined once, changing the same URL state as when wide; the
+  dialog stays open while the URL changes, and returns the focus to its
+  button.
+- **Events are cards**: time and outcome, method with the resource and its
+  path, the user, and Details, which opens the existing inspector full
+  screen. Sort by and a direction button sort as the headings do.
+- **The events scroll with the page.** Before, the filters filled the
+  window and the table scrolled in a box of 0 to 230 px, cut at both sides.
+
+### Vault
+
+- **Each token assignment is a card** under 36 rem: Base, Value, Token
+  (masked), Allowed secret paths, then Replace, paths and Remove on a line of
+  their own (44 px). The replacement and path editors open in the card. The
+  page no longer overflows (472 px in a 375 px window before).
+
+### Results
+
+- **`known-defects.json` is empty**: every defect recorded for these pages is
+  fixed, in Chromium at nine sizes and WebKit at three, and removed by update
+  runs. No new defect appeared on any page.
+- **New tests** (`workspaces.spec.js`, 6 in each browser, at 375×667 with
+  touch): Find variable's full-screen details by keyboard and touch, with the
+  selection, focus and scroll position kept; its table sorted and paged;
+  Deliveries' fields and whole error; Audit's More filters by keyboard, its
+  count, URL and Reset; Audit's Sort by and inspector; Vault's cards, their
+  masked token, Replace, Remove and Keep.
+- **Desktop references**: Vault at 1440 and Deliveries at 1100 and 1440 were
+  regenerated because their rows now carry `role="row"`, which the
+  measurement counts as elements; every other element is identical. Find
+  variable at 1100 and 1440 changed only in the height of the variable links
+  (17 to 24 px, approved). All other references pass unchanged.
+- **Runs**: responsive suite 294 passed (172 Chromium, 122 WebKit); browser
+  suite 188 passed, 2 opt-in profiles skipped (both Find variable profiles,
+  desktop and phone, passed when run). ESLint and Prettier clean.
+
+Not covered: physical devices and screen readers (see below).
+
+### Screenshots
+
+375×667 in Chrome, emulated; before is commit `f1d9c09`, after is this
+phase. Each pair is before, then after.
+
+Find variable: the hierarchy, a context's variables, the table.
+
+![Find variable, light](images/tower-4.1-responsive-phase5-find-light.png)
+
+![Find variable, dark](images/tower-4.1-responsive-phase5-find-dark.png)
+
+Audit: the page, its events, the filters (after: More filters).
+
+![Audit, light](images/tower-4.1-responsive-phase5-audit-light.png)
+
+![Audit, dark](images/tower-4.1-responsive-phase5-audit-dark.png)
+
+Deliveries, and Vault's token assignments.
+
+![Deliveries and Vault, light](images/tower-4.1-responsive-phase5-deliveries-vault-light.png)
+
+![Deliveries and Vault, dark](images/tower-4.1-responsive-phase5-deliveries-vault-dark.png)
+
 ## Physical device verification
 
 To be done on the release candidate, on a Tower with fictional data like that

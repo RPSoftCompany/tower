@@ -412,6 +412,15 @@ named after the action ("Delete value").
 - **Table**: Variable, Context, Type, Value and Open, sorted by any column
   (`aria-sort`), 50 rows a page. Passwords are not sorted by value: they
   come last.
+- **Narrow** (the results under 40 rem): one panel at a time. The hierarchy
+  has the whole width, its names wrapping, and scrolls with the page; a
+  context chosen, by click, Enter or Space, also the one chosen already,
+  opens its variables full screen (`findContextDetails.vue`, each a card)
+  with Back to results, which closes to the same context, focus and scroll
+  position. The table is cards, ordered by Sort by and a direction button,
+  50 a page as before. The tree (`findContextTree.vue`), its virtual rows,
+  the counts and the password mask are the same components as wide.
+- **Variable names** in results are links of at least 24 px (WCAG 2.5.8).
 - **Passwords** in results: a lock and `••••••••`, the same for every
   length, read as "Password, value hidden"; nothing to reveal or copy.
 - **Opening a result** goes to `/configuration/<path>?variable=<name>`: the
@@ -505,7 +514,8 @@ Tailwind 4 needs Chrome or Edge 111, Firefox 128 or Safari 16.4.
   a configuration or one save chosen by a link is a removable chip. The table
   (Time, Configuration linking to it, Version with the revision as its title,
   Destination with its integration, Outcome with the error, Started by with
-  the user) shows 50 at a time, the newest first, with Newer and Older.
+  the user) shows 50 at a time, the newest first, with Newer and Older;
+  under 50 rem each delivery is a card (see Narrow panels), its error whole.
   Outcomes follow while one runs.
 
 ## Save conflicts
@@ -834,6 +844,17 @@ window's, so that a panel next to a list behaves like a phone of that width.
   filling the rest of the line and Close. The form takes the focus when it
   appears, also when Add variable was pressed before the user's rights or
   the configuration were loaded, and comes into view whole.
+- **Tables of records become cards** (`.tower-stack-table` in a container
+  named `stack-table`, usually `.tower-stack-frame`; the rules are the mixin
+  `tower-stack-table`): Vault's token assignments under 36 rem, Deliveries
+  under 50 rem (six columns). A row is a card of its cells, each named by its
+  `data-label`, beside its value from 26 rem and above it on a phone; actions
+  on a line of their own with 44 px targets; a row's editor continues its
+  card. The cells keep their order and content: nothing is left out, and an
+  error is shown whole. The column headings stay for screen readers, and the
+  table carries explicit roles (`role="table"`, `row`, `cell`…), because a
+  display other than a table's drops them in WebKit. A table whose headings
+  sort takes its order from Sort by above it instead.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.
@@ -1457,6 +1478,16 @@ administrators only. A read-only view of recorded API requests.
 **Layout.** Heading and description; a filter card; the events card (count,
 "Times in <zone>", table, pagination); the inspector beside the table while an
 event is open.
+
+**Narrow** (the page under 48 rem). The search, the time range, the quick
+filters, Reset filters and Refresh stay in view; User, Entity, Method,
+Outcome and HTTP status code are in a dialog, More filters, which counts
+those set (full screen on a phone; the same controls, defined once, and the
+same URL state: it stays open while the URL changes, and Done returns the
+focus to its button). The events are cards: time and outcome, method,
+resource and path, user, and Details, which opens the same inspector. Sort by
+and a direction button take the place of the sorting headings. The events
+scroll with the page, not in a box of their own.
 
 **Filters** (`auditFilters.vue`, `basic/filterSelect.vue`). Row 1: search,
 Time range, User, Entity, Method, Outcome. Row 2: HTTP status code, the quick
