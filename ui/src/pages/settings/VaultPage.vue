@@ -274,25 +274,31 @@
 					<table
 						v-else-if="rows.length > 0"
 						aria-labelledby="tower-token-assignments-title"
-						class="tower-token-table"
+						class="tower-token-table tower-stack-table"
+						role="table"
 					>
-						<thead>
-							<tr>
-								<th scope="col">Base</th>
-								<th scope="col">Value</th>
-								<th scope="col">Token</th>
-								<th scope="col">Allowed secret paths</th>
-								<th scope="col"><span class="tw:sr-only">Actions</span></th>
+						<!-- The roles keep it a table when narrow, where its rows are
+						     cards: a display other than a table's drops them in WebKit -->
+						<thead role="rowgroup">
+							<tr role="row">
+								<th role="columnheader" scope="col">Base</th>
+								<th role="columnheader" scope="col">Value</th>
+								<th role="columnheader" scope="col">Token</th>
+								<th role="columnheader" scope="col">Allowed secret paths</th>
+								<th role="columnheader" scope="col">
+									<span class="tw:sr-only">Actions</span>
+								</th>
 							</tr>
 						</thead>
-						<tbody>
+						<tbody role="rowgroup">
 							<template v-for="row of rows" :key="row.key">
 								<tr
 									:class="{
 										'tower-token-table__row--removed': row.state === 'removed',
 									}"
+									role="row"
 								>
-									<td>
+									<td data-label="Base" role="cell">
 										<span class="tower-token-table__base">
 											<q-icon
 												:name="iconOf(row.base)"
@@ -302,8 +308,14 @@
 											<span>{{ row.base }}</span>
 										</span>
 									</td>
-									<td class="tower-token-table__value">{{ row.name }}</td>
-									<td>
+									<td
+										class="tower-token-table__value"
+										data-label="Value"
+										role="cell"
+									>
+										{{ row.name }}
+									</td>
+									<td data-label="Token" role="cell">
 										<span
 											v-if="row.token || row.tokenConfigured"
 											aria-label="Token configured"
@@ -323,13 +335,17 @@
 											>{{ STATE_TEXT[row.state] }}</span
 										>
 									</td>
-									<td class="tower-token-table__value">
+									<td
+										class="tower-token-table__value"
+										data-label="Allowed secret paths"
+										role="cell"
+									>
 										<span v-if="(row.prefixes ?? []).length > 0">{{
 											(row.prefixes ?? []).join(', ')
 										}}</span>
 										<span v-else class="tower-token-table__none">Any</span>
 									</td>
-									<td class="tower-token-table__actions">
+									<td class="tower-token-table__actions" role="cell">
 										<q-btn
 											v-if="row.state === 'removed'"
 											:aria-label="`Keep the Vault token for ${row.base}: ${row.name}`"
@@ -371,8 +387,9 @@
 								<tr
 									v-if="replacing === row.key"
 									class="tower-token-table__editor"
+									role="row"
 								>
-									<td colspan="5">
+									<td colspan="5" role="cell">
 										<form
 											class="tower-token-replace"
 											@keydown.esc="closeReplace"
@@ -405,8 +422,9 @@
 								<tr
 									v-if="editingPrefixes === row.key"
 									class="tower-token-table__editor"
+									role="row"
 								>
-									<td colspan="5">
+									<td colspan="5" role="cell">
 										<form
 											class="tower-token-replace"
 											@keydown.esc="closePrefixes"

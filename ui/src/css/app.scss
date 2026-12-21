@@ -5387,6 +5387,146 @@ button.tower-path-segment__open {
 	flex-direction: column;
 	gap: 0.75rem;
 	padding-top: 1rem;
+	container: stack-table / inline-size;
+}
+
+// A table of records that becomes cards when narrow (Vault's tokens,
+// Deliveries): in a container named stack-table
+.tower-stack-frame {
+	container: stack-table / inline-size;
+}
+
+// Narrow: each row a card of labelled lines (data-label), its actions on a
+// line of their own; the headings stay for screen readers, and explicit roles
+// keep the table one
+@mixin tower-stack-table {
+	border: 0;
+
+	thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	tbody {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	tr {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--tower-border);
+		border-radius: var(--tower-radius-control);
+	}
+
+	// The editor continues the card above it
+	tr.tower-token-table__editor {
+		margin-top: -0.5rem;
+		border-top: 0;
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
+
+	tr:has(+ tr.tower-token-table__editor) {
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+
+	tbody tr + tr td,
+	td {
+		display: grid;
+		grid-template-columns: 8.5rem minmax(0, 1fr);
+		gap: 0.5rem;
+		align-items: baseline;
+		height: auto;
+		padding: 0;
+		border-top: 0;
+	}
+
+	td[data-label]::before {
+		content: attr(data-label);
+		color: var(--tower-text-secondary);
+		font-family: var(--tower-font-sans);
+		font-size: var(--tower-text-label);
+	}
+
+	// Everything of a cell beside its label, one under another
+	td[data-label] > * {
+		grid-column: 2;
+	}
+
+	// A cell without a label (actions, the row's own heading): as it is
+	td:not([data-label]),
+	tbody th {
+		display: block;
+		height: auto;
+		padding: 0;
+		border: 0;
+	}
+
+	.tower-deliveries-table__time {
+		white-space: normal;
+	}
+
+	td[colspan] {
+		display: block;
+	}
+
+	.tower-token-table__state {
+		display: block;
+		margin: 0.25rem 0 0;
+	}
+
+	td.tower-token-table__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.25rem;
+		width: auto;
+		padding-top: 0.25rem;
+
+		> .q-btn {
+			min-width: 2.75rem !important;
+			min-height: 2.75rem !important;
+		}
+	}
+
+	// On a phone the label goes above its value, which has the whole width
+	@container stack-table (width < 26rem) {
+		td[data-label] {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+
+			> * {
+				grid-column: 1;
+			}
+		}
+
+		tr {
+			gap: 0.5rem;
+		}
+	}
+}
+
+@container stack-table (width < 36rem) {
+	// Both classes: the table's own rules come later
+	.tower-token-table.tower-stack-table {
+		@include tower-stack-table;
+	}
+}
+
+// Deliveries: six columns, cards already in the width of a tablet
+@container stack-table (width < 50rem) {
+	.tower-token-table.tower-deliveries-table {
+		@include tower-stack-table;
+	}
 }
 
 .tower-token-assignments__header {

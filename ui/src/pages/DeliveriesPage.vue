@@ -87,7 +87,7 @@
 					countText
 				}}</span>
 			</div>
-			<div class="tower-data-card__scroll">
+			<div class="tower-data-card__scroll tower-stack-frame">
 				<empty-state
 					v-if="error"
 					error
@@ -115,24 +115,31 @@
 				<table
 					v-else
 					:aria-busy="loading"
-					class="tower-token-table tower-deliveries-table"
+					class="tower-token-table tower-stack-table tower-deliveries-table"
+					role="table"
 				>
-					<thead>
-						<tr>
-							<th scope="col">Time</th>
-							<th scope="col">Configuration</th>
-							<th scope="col">Version</th>
-							<th scope="col">Destination</th>
-							<th scope="col">Outcome</th>
-							<th scope="col">Started by</th>
+					<!-- The roles keep it a table when narrow, where its rows are
+					     cards: a display other than a table's drops them in WebKit -->
+					<thead role="rowgroup">
+						<tr role="row">
+							<th role="columnheader" scope="col">Time</th>
+							<th role="columnheader" scope="col">Configuration</th>
+							<th role="columnheader" scope="col">Version</th>
+							<th role="columnheader" scope="col">Destination</th>
+							<th role="columnheader" scope="col">Outcome</th>
+							<th role="columnheader" scope="col">Started by</th>
 						</tr>
 					</thead>
-					<tbody>
-						<tr v-for="record of records" :key="record._id">
-							<td class="tower-deliveries-table__time">
+					<tbody role="rowgroup">
+						<tr v-for="record of records" :key="record._id" role="row">
+							<td
+								class="tower-deliveries-table__time"
+								data-label="Time"
+								role="cell"
+							>
 								{{ timeText(record.createdAt) }}
 							</td>
-							<td>
+							<td data-label="Configuration" role="cell">
 								<router-link
 									class="tower-link"
 									:to="configurationLink(record)"
@@ -141,12 +148,12 @@
 									}}</router-link
 								>
 							</td>
-							<td>
+							<td data-label="Version" role="cell">
 								<span :title="`Revision ${record.revision}`"
 									>#{{ record.version }}</span
 								>
 							</td>
-							<td>
+							<td data-label="Destination" role="cell">
 								<div>
 									{{ INTEGRATION[record.integration] ?? record.integration }}
 								</div>
@@ -154,7 +161,7 @@
 									{{ record.destination }}
 								</div>
 							</td>
-							<td>
+							<td data-label="Outcome" role="cell">
 								<span
 									:class="`tower-outcome--${record.outcome}`"
 									:title="OUTCOME_TEXT[record.outcome]"
@@ -165,7 +172,7 @@
 									{{ record.error }}
 								</div>
 							</td>
-							<td>
+							<td data-label="Started by" role="cell">
 								<div>{{ TRIGGER[record.trigger ?? ''] ?? record.trigger }}</div>
 								<div class="tower-deliveries__detail">{{ record.user }}</div>
 							</td>
