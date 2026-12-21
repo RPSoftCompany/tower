@@ -71,7 +71,10 @@
 				],
 				"375x667": [
 					"clipped",
-					"narrow"
+					"crushed",
+					"narrow",
+					"overlap",
+					"target"
 				],
 				"390x844": [
 					"clipped",
@@ -308,7 +311,9 @@
 			"configuration": {
 				"375x667": [
 					"clipped",
-					"narrow"
+					"narrow",
+					"overlap",
+					"target"
 				],
 				"390x844": [
 					"clipped",

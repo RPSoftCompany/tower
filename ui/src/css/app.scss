@@ -7512,3 +7512,33 @@ h1.tower-auth__title {
 		width: auto;
 	}
 }
+
+// The search toolbar in a narrow card (Configuration, Constants, Archive):
+// the filter has a line of its own, Show differences staying beside it;
+// the count goes before the buttons of the slot, which fill the rest; the
+// actions on everything shown share the last line, the menu keeping its size
+.tower-search-toolbar {
+	container: search-toolbar / inline-size;
+}
+
+@container search-toolbar (width < 30rem) {
+	.tower-search-toolbar__filter {
+		flex: 1 1 100%;
+		max-width: none;
+	}
+
+	.tower-search-toolbar__row:has(> .tower-search-toolbar__diff)
+		> .tower-search-toolbar__filter {
+		flex-basis: 12rem;
+	}
+
+	.tower-search-toolbar__row > .q-btn,
+	.tower-search-toolbar__actions > .q-btn:not(.q-btn--round, [aria-label='More actions']) {
+		flex: 1 1 auto;
+	}
+
+	.tower-search-toolbar__actions {
+		flex: 1 1 100%;
+		margin-left: 0;
+	}
+}

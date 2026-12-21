@@ -751,9 +751,11 @@ window's, so that a panel next to a list behaves like a phone of that width.
   share a line share its width. Chips that wrap (placeholders of an
   endpoint) keep their size. The same holds outside settings, each part
   measured by its own width: the configuration path (its actions, values and
-  Add to comparison) and the filters of Audit and Deliveries. A search field
-  beside a small toggle narrows (12 to 20 rem) so that the toggle stays
-  beside it.
+  Add to comparison) and the filters of Audit and Deliveries. In a narrow search
+  toolbar the filter has a line of its own (Show differences stays beside
+  it), the count precedes the buttons that fill the next line, and the
+  actions on everything shown share the last line, the menu keeping its
+  size.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.
