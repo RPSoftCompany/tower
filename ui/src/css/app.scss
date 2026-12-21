@@ -1814,6 +1814,13 @@ html.tower-page-scrolls #q-app {
 	font-size: 1rem;
 }
 
+// Its name is shown in the column heading, and beside it in a narrow table
+.tower-row__flag-label {
+	display: none;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
 // On/off settings of constant variables, one labelled column each
 .tower-row__flag {
 	display: flex;
@@ -7540,5 +7547,135 @@ h1.tower-auth__title {
 	.tower-search-toolbar__actions {
 		flex: 1 1 100%;
 		margin-left: 0;
+	}
+}
+
+// Variables in a narrow table (Configuration, Constants): the name above,
+// then the type and the row's buttons, then the value on a line of its own;
+// the column headings, which would not match, are left out
+.tower-variables {
+	container: variables / inline-size;
+}
+
+@mixin tower-variables-stacked {
+	.tower-table-header.tower-variable-grid {
+		display: none;
+	}
+
+	.tower-row.tower-variable-grid {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0.25rem;
+	}
+
+	.tower-row__controls {
+		flex-wrap: wrap;
+		gap: 0.5rem 0;
+	}
+
+	.tower-row__controls > .tower-row__actions {
+		margin-left: auto;
+	}
+
+	.tower-row__controls > .tower-row__value {
+		flex: 1 1 100%;
+		order: 1;
+		margin: 0;
+	}
+
+	// The switches of a constant, under its value, each named beside it
+	.tower-row__controls > .tower-row__flag {
+		order: 2;
+		justify-content: flex-start;
+		width: auto;
+		margin-right: 1.5rem;
+	}
+
+	.tower-row__flag-label {
+		display: inline;
+	}
+}
+
+@container variables (width < 34rem) {
+	@include tower-variables-stacked;
+
+	// Save and Discard under the text, as in a narrow settings panel
+	.tower-save-bar {
+		flex-wrap: wrap;
+		row-gap: 0.5rem;
+		width: 100%;
+		padding: 0.625rem;
+	}
+
+	.tower-save-bar__text {
+		flex: 1 1 calc(100% - 2rem);
+		min-width: 0;
+	}
+
+	.tower-save-bar .tower-save-bar__discard.q-btn,
+	.tower-save-bar .tower-save-bar__action.q-btn {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 2.75rem;
+		margin-left: 0;
+	}
+}
+
+// Constants have two more columns, so their table stacks sooner
+@container variables (width < 50rem) {
+	.tower-variables--constants {
+		@include tower-variables-stacked;
+	}
+}
+
+// History and Deliveries beside the variables, at their own width; in a
+// narrow frame (no room for both) above them, under the button that opened
+// them, at the full width and three quarters of the window's height
+.tower-variables-frame {
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	container: variables-frame / inline-size;
+}
+
+.tower-variables-layout {
+	> .tower-variables {
+		min-width: 0;
+	}
+
+	> .tower-history {
+		max-width: 100%;
+	}
+}
+
+@container variables-frame (width < 40rem) {
+	.tower-variables-layout {
+		flex-wrap: wrap;
+	}
+
+	// Its rows are drawn once in view: it needs room of its own to show any
+	.tower-variables-layout > .tower-variables {
+		flex: 1 1 100%;
+		min-height: 24rem;
+	}
+
+	.tower-variables-layout > .tower-history {
+		order: -1;
+		flex: 1 1 100%;
+		width: auto !important;
+		min-width: 0;
+		height: 75vh;
+		overflow-y: auto;
+		border-bottom: 1px solid var(--tower-border);
+		border-left: 0;
+
+		// It scrolls as a whole: its versions and comparison keep their height
+		> * {
+			flex: none;
+			max-height: none;
+			overflow: visible;
+		}
+	}
+
+	.tower-variables-layout .tower-history__resize {
+		display: none;
 	}
 }

@@ -79,7 +79,10 @@
 					</div>
 				</div>
 			</div>
-			<div v-if="!deleted" class="tw:flex tw:self-center tw:items-center">
+			<div
+				v-if="!deleted"
+				class="tower-row__controls tw:flex tw:self-center tw:items-center"
+			>
 				<!-- Type -->
 				<type-select
 					v-model="localType"

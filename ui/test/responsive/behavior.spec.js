@@ -159,7 +159,7 @@ test('the value of a variable can be read and edited', async ({
 	await value.fill('changed');
 	await reachable(button(page, 'Save changes'));
 	await button(page, 'Save changes').click();
-	await expect(page.getByText('Version #3')).toBeVisible();
+	await expect(page.getByText('Version #3', { exact: true })).toBeVisible();
 });
 
 test('a password can be revealed and replaced', async ({ page }, info) => {

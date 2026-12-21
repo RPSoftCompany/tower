@@ -756,6 +756,15 @@ window's, so that a panel next to a list behaves like a phone of that width.
   it), the count precedes the buttons that fill the next line, and the
   actions on everything shown share the last line, the menu keeping its
   size.
+- **Variables in a narrow table** (Configuration under 34 rem of the
+  table's width, Constants, with two more columns, under 50 rem): the name,
+  then the type and the row's buttons, then the value on a line of its own;
+  the column headings are left out, and the switches of a constant are named
+  beside them under the value. The save bar puts Save and Discard under its
+  text, as in a narrow settings panel. History and Deliveries go above the
+  table when there is no room for both side by side (under 40 rem), at the
+  full width and three quarters of the window's height, and scroll as a
+  whole.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.

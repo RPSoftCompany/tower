@@ -17,207 +17,215 @@
   -->
 
 <template>
-	<div class="tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full">
-		<q-card
-			class="tower-data-card__body tw:bg-workspace tw:text-ink tw:flex tw:items-start tw:flex-col tw:justify-between tw:grow tw:overflow-hidden tw:max-h-full"
-			flat
+	<div
+		class="tower-variables-frame tw:flex-1 tw:min-h-0 tw:min-w-0 tw:max-h-full"
+	>
+		<div
+			class="tower-variables-layout tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full"
 		>
-			<q-inner-loading :showing="loading">
-				<q-spinner-clock color="secondary" size="3em" />
-				<div class="tw:mt-3">Please wait, loading...</div>
-			</q-inner-loading>
-			<conflict-notice
-				v-if="conflict"
-				:conflict="conflict"
-				:saving="loading"
-				class="tw:w-full tw:flex-none"
-				@keep-mine="saveConstantVariables(conflict.current)"
-				@load-theirs="loadNewerVersion"
-			/>
-			<new-constant-variable-panel
-				v-if="userCanModify && !loading && adding"
-				ref="newVariablePanel"
-				:existing-variable-names="constVariableNames"
-				class="tw:w-full tw:flex-none"
-				@addNewConstantVariable="addNewConstantVariable"
-				@close="adding = false"
-			/>
-			<empty-state
-				v-if="loadError && !loading"
-				error
-				icon="sym_o_error"
-				text="Nothing was changed. Check your connection and try again."
-				title="The constant variables could not be loaded"
+			<q-card
+				class="tower-data-card__body tower-variables tower-variables--constants tw:bg-workspace tw:text-ink tw:flex tw:items-start tw:flex-col tw:justify-between tw:grow tw:overflow-hidden tw:max-h-full"
+				flat
 			>
-				<q-btn
-					class="tower-btn-secondary"
-					flat
-					icon="sym_o_refresh"
-					label="Try again"
-					@click="getConstantVariables"
+				<q-inner-loading :showing="loading">
+					<q-spinner-clock color="secondary" size="3em" />
+					<div class="tw:mt-3">Please wait, loading...</div>
+				</q-inner-loading>
+				<conflict-notice
+					v-if="conflict"
+					:conflict="conflict"
+					:saving="loading"
+					class="tw:w-full tw:flex-none"
+					@keep-mine="saveConstantVariables(conflict.current)"
+					@load-theirs="loadNewerVersion"
 				/>
-			</empty-state>
-			<empty-state
-				v-else-if="isEmpty && !adding && !loading"
-				:text="
-					userCanModify
-						? 'Constant variables set here are added to, or override, every configuration below this level.'
-						: 'Nothing is set at this level, and you cannot add variables here.'
-				"
-				title="No constant variables yet"
-			>
-				<q-btn
-					v-if="userCanModify"
-					class="tw:bg-action"
-					flat
-					icon="sym_o_add"
-					label="Add first variable"
-					@click="startAdding"
+				<new-constant-variable-panel
+					v-if="userCanModify && !loading && adding"
+					ref="newVariablePanel"
+					:existing-variable-names="constVariableNames"
+					class="tw:w-full tw:flex-none"
+					@addNewConstantVariable="addNewConstantVariable"
+					@close="adding = false"
 				/>
-			</empty-state>
-			<div
-				v-if="
-					constVariablesWithCurrentArchive.length > 0 && !loading && !loadError
-				"
-				class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
-			>
-				<div>Name</div>
-				<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
-					<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
-					<div class="tw:pl-2.5 tw:flex-1">Value</div>
-					<div class="tower-row__flag">
-						Forced
-						<info-tip
-							label="Forced"
-							text="Replaces the value and type of this variable in every configuration below this level that defines it. Those configurations cannot change it."
-						/>
-					</div>
-					<div class="tower-row__flag">
-						Add if missing
-						<info-tip
-							label="Add if missing"
-							text="Adds this variable to every configuration below this level that does not define it. Configurations that define it keep their own value unless Forced is on."
-						/>
-					</div>
-					<div class="tower-row__actions">
-						<span class="sr-only">Actions</span>
-					</div>
-				</div>
-			</div>
-			<div
-				v-if="!loading && !loadError && constVariables?.variables"
-				class="tw:w-full tw:flex tw:grow tw:max-h-full tw:overflow-auto"
-			>
 				<empty-state
+					v-if="loadError && !loading"
+					error
+					icon="sym_o_error"
+					text="Nothing was changed. Check your connection and try again."
+					title="The constant variables could not be loaded"
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_refresh"
+						label="Try again"
+						@click="getConstantVariables"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="isEmpty && !adding && !loading"
+					:text="
+						userCanModify
+							? 'Constant variables set here are added to, or override, every configuration below this level.'
+							: 'Nothing is set at this level, and you cannot add variables here.'
+					"
+					title="No constant variables yet"
+				>
+					<q-btn
+						v-if="userCanModify"
+						class="tw:bg-action"
+						flat
+						icon="sym_o_add"
+						label="Add first variable"
+						@click="startAdding"
+					/>
+				</empty-state>
+				<div
 					v-if="
-						(!constVariablesWithCurrentArchive ||
-							constVariablesWithCurrentArchive.length === 0) &&
+						constVariablesWithCurrentArchive.length > 0 &&
 						!loading &&
-						!filter &&
-						constVariablesArchive.length > 0
+						!loadError
 					"
-					text="Every constant variable was removed in the latest version. Earlier versions are in the history."
-					title="No constant variables in the latest version"
+					class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
 				>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						icon="sym_o_history"
-						label="Open history"
-						@click="toggleHistory"
-					/>
-				</empty-state>
-				<div class="tw:flex-1 tw:overflow-auto tw:max-h-full">
-					<q-intersection
-						v-for="constVar of constVariablesWithCurrentArchive"
-						:key="constVar.name"
-						:class="{ 'tower-row-highlight': highlighted === constVar.name }"
-						:data-variable="constVar.name"
-						once
-						class="tower-configuration-row"
-						transition="fade"
-					>
-						<constant-variable-row
-							v-model:add-if-absent="constVar.addIfAbsent"
-							v-model:forced="constVar.forced"
-							v-model:type="constVar.type"
-							v-model:value="constVar.value"
-							v-model:value-key="constVar.valueKey"
-							:current-archive="
-								constVariableArchiveVersion(constVar.name, latestIndex)
-							"
-							:current-version="
-								constVariableArchiveVersion(constVar.name, latestIndex)
-							"
-							:deleted="constVar.deleted"
-							:disable="!userCanModify"
-							:grid="2"
-							:is-new="constVar.isNew"
-							:name="constVar.name"
-							:source="constVar.source"
-							:value-state="constVar.valueState"
-							@addVariable="addNewConstantVariable"
-							@removeVariable="removeConstantVariable"
-						/>
-					</q-intersection>
+					<div>Name</div>
+					<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+						<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
+						<div class="tw:pl-2.5 tw:flex-1">Value</div>
+						<div class="tower-row__flag">
+							Forced
+							<info-tip
+								label="Forced"
+								text="Replaces the value and type of this variable in every configuration below this level that defines it. Those configurations cannot change it."
+							/>
+						</div>
+						<div class="tower-row__flag">
+							Add if missing
+							<info-tip
+								label="Add if missing"
+								text="Adds this variable to every configuration below this level that does not define it. Configurations that define it keep their own value unless Forced is on."
+							/>
+						</div>
+						<div class="tower-row__actions">
+							<span class="sr-only">Actions</span>
+						</div>
+					</div>
 				</div>
-				<empty-state
-					v-if="
-						constVariablesWithCurrentArchive.length === 0 &&
-						filter &&
-						constVariables?.variables.length > 0
-					"
-					:title="`No variables match “${filter}”`"
-					icon="sym_o_search_off"
-					text="Try another filter, or clear it to see every variable."
+				<div
+					v-if="!loading && !loadError && constVariables?.variables"
+					class="tw:w-full tw:flex tw:grow tw:max-h-full tw:overflow-auto"
 				>
-					<q-btn
-						class="tower-btn-secondary"
-						flat
-						label="Clear filter"
-						@click="emit('clearFilter')"
-					/>
-				</empty-state>
-			</div>
-			<div v-if="userCanModify" class="tw:w-full">
-				<transition
-					enter-active-class="animated fadeIn"
-					leave-active-class="animated fadeOut"
-				>
-					<save-panel
+					<empty-state
 						v-if="
-							(constVariables?.variables &&
-								constVariables?.variables.length > 0) ||
-							allDeleted
+							(!constVariablesWithCurrentArchive ||
+								constVariablesWithCurrentArchive.length === 0) &&
+							!loading &&
+							!filter &&
+							constVariablesArchive.length > 0
 						"
-						:blocked-text="blockedText"
-						:save-enabled="isDifferent && !loading && !blockedText"
-						@saveClicked="saveConstantVariables"
-					/>
-				</transition>
-			</div>
-		</q-card>
-		<history-panel
-			v-if="historyOpen"
-			v-model="version"
-			:can-modify="userCanModify"
-			:current-variables="constVariables?.variables ?? []"
-			:flags="[
-				{ key: 'forced', label: 'forced' },
-				{ key: 'addIfAbsent', label: 'add if missing' },
-			]"
-			:loading="historyLoading"
-			:error="historyError"
-			:restorable="differentThanShownVersion"
-			:versions="constVariablesArchive"
-			class="tw:flex-none"
-			:context-label="contextLabel"
-			:unsaved="isDifferent"
-			@close="historyOpen = false"
-			@locate="locateVariable"
-			@retry="loadVersion(version)"
-			@restore="fullRevert"
-		/>
+						text="Every constant variable was removed in the latest version. Earlier versions are in the history."
+						title="No constant variables in the latest version"
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_history"
+							label="Open history"
+							@click="toggleHistory"
+						/>
+					</empty-state>
+					<div class="tw:flex-1 tw:overflow-auto tw:max-h-full">
+						<q-intersection
+							v-for="constVar of constVariablesWithCurrentArchive"
+							:key="constVar.name"
+							:class="{ 'tower-row-highlight': highlighted === constVar.name }"
+							:data-variable="constVar.name"
+							once
+							class="tower-configuration-row"
+							transition="fade"
+						>
+							<constant-variable-row
+								v-model:add-if-absent="constVar.addIfAbsent"
+								v-model:forced="constVar.forced"
+								v-model:type="constVar.type"
+								v-model:value="constVar.value"
+								v-model:value-key="constVar.valueKey"
+								:current-archive="
+									constVariableArchiveVersion(constVar.name, latestIndex)
+								"
+								:current-version="
+									constVariableArchiveVersion(constVar.name, latestIndex)
+								"
+								:deleted="constVar.deleted"
+								:disable="!userCanModify"
+								:grid="2"
+								:is-new="constVar.isNew"
+								:name="constVar.name"
+								:source="constVar.source"
+								:value-state="constVar.valueState"
+								@addVariable="addNewConstantVariable"
+								@removeVariable="removeConstantVariable"
+							/>
+						</q-intersection>
+					</div>
+					<empty-state
+						v-if="
+							constVariablesWithCurrentArchive.length === 0 &&
+							filter &&
+							constVariables?.variables.length > 0
+						"
+						:title="`No variables match “${filter}”`"
+						icon="sym_o_search_off"
+						text="Try another filter, or clear it to see every variable."
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							label="Clear filter"
+							@click="emit('clearFilter')"
+						/>
+					</empty-state>
+				</div>
+				<div v-if="userCanModify" class="tw:w-full">
+					<transition
+						enter-active-class="animated fadeIn"
+						leave-active-class="animated fadeOut"
+					>
+						<save-panel
+							v-if="
+								(constVariables?.variables &&
+									constVariables?.variables.length > 0) ||
+								allDeleted
+							"
+							:blocked-text="blockedText"
+							:save-enabled="isDifferent && !loading && !blockedText"
+							@saveClicked="saveConstantVariables"
+						/>
+					</transition>
+				</div>
+			</q-card>
+			<history-panel
+				v-if="historyOpen"
+				v-model="version"
+				:can-modify="userCanModify"
+				:current-variables="constVariables?.variables ?? []"
+				:flags="[
+					{ key: 'forced', label: 'forced' },
+					{ key: 'addIfAbsent', label: 'add if missing' },
+				]"
+				:loading="historyLoading"
+				:error="historyError"
+				:restorable="differentThanShownVersion"
+				:versions="constVariablesArchive"
+				class="tw:flex-none"
+				:context-label="contextLabel"
+				:unsaved="isDifferent"
+				@close="historyOpen = false"
+				@locate="locateVariable"
+				@retry="loadVersion(version)"
+				@restore="fullRevert"
+			/>
+		</div>
 	</div>
 </template>
 

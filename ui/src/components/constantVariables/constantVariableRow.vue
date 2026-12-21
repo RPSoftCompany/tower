@@ -56,7 +56,10 @@
 			>
 				{{ localName }}
 			</div>
-			<div v-if="!deleted" class="tw:flex tw:self-center tw:items-center">
+			<div
+				v-if="!deleted"
+				class="tower-row__controls tw:flex tw:self-center tw:items-center"
+			>
 				<!-- Type -->
 				<type-select
 					class="tower-row__type tw:flex-none"
@@ -64,7 +67,7 @@
 					:disable="disable"
 				/>
 				<!-- value -->
-				<div class="tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
+				<div class="tower-row__value tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
 					<span
 						v-if="(wasModified || isNew) && !deleted"
 						class="tower-modified"
@@ -204,6 +207,7 @@
 				</div>
 				<!-- Forced and Add if missing: switches in labelled columns -->
 				<div class="tower-row__flag">
+					<span aria-hidden="true" class="tower-row__flag-label">Forced</span>
 					<q-toggle
 						v-model="localForced"
 						:aria-label="`Forced: ${localName}`"
@@ -212,6 +216,9 @@
 					/>
 				</div>
 				<div class="tower-row__flag">
+					<span aria-hidden="true" class="tower-row__flag-label"
+						>Add if missing</span
+					>
 					<q-toggle
 						v-model="localAddIfAbsent"
 						:aria-label="`Add if missing: ${localName}`"

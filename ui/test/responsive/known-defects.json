@@ -8,10 +8,6 @@
 			"chromium",
 			"webkit"
 		],
-		"a value is wide enough to edit": [
-			"chromium",
-			"webkit"
-		],
 		"the history is inside the window": [
 			"chromium",
 			"webkit"
@@ -61,36 +57,6 @@
 					"clipped"
 				]
 			},
-			"configuration": {
-				"320x667": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
-				],
-				"375x667": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
-				],
-				"390x844": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
-				],
-				"430x932": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
-				]
-			},
 			"configuration, history": {
 				"1100x900": [
 					"squeezed"
@@ -99,58 +65,19 @@
 					"squeezed"
 				],
 				"320x667": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"squeezed",
-					"target"
+					"clipped"
 				],
 				"375x667": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"squeezed",
-					"target"
-				],
-				"390x844": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
-				],
-				"430x932": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"target"
+					"clipped"
 				],
 				"667x375": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"squeezed",
 					"target"
 				],
 				"768x1024": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"squeezed",
-					"target"
+					"squeezed"
 				],
 				"900x900": [
-					"clipped",
-					"crushed",
-					"narrow",
-					"overlap",
-					"squeezed",
-					"target"
+					"squeezed"
 				]
 			},
 			"configuration, new variable": {
@@ -166,46 +93,12 @@
 				],
 				"390x844": [
 					"clipped",
-					"crushed",
 					"narrow",
-					"overlap",
-					"target"
+					"overlap"
 				],
 				"430x932": [
-					"clipped",
-					"crushed",
 					"narrow",
-					"overlap",
-					"target"
-				]
-			},
-			"constant variables": {
-				"320x667": [
-					"clipped",
-					"narrow"
-				],
-				"375x667": [
-					"clipped",
-					"narrow"
-				],
-				"390x844": [
-					"clipped",
-					"narrow"
-				],
-				"430x932": [
-					"clipped",
-					"narrow"
-				],
-				"667x375": [
-					"clipped",
-					"narrow"
-				],
-				"768x1024": [
-					"clipped",
-					"narrow"
-				],
-				"900x900": [
-					"narrow"
+					"overlap"
 				]
 			},
 			"deliveries": {
@@ -308,39 +201,14 @@
 					"squeezed"
 				]
 			},
-			"configuration": {
-				"375x667": [
-					"clipped",
-					"narrow",
-					"overlap",
-					"target"
-				],
-				"390x844": [
-					"clipped",
-					"narrow",
-					"overlap",
-					"target"
-				]
-			},
 			"configuration, history": {
 				"375x667": [
-					"clipped",
-					"narrow",
-					"overlap",
-					"squeezed",
-					"target"
+					"clipped"
 				],
 				"390x844": [
-					"clipped",
-					"narrow",
-					"overlap",
-					"target"
+					"clipped"
 				],
 				"667x375": [
-					"clipped",
-					"narrow",
-					"overlap",
-					"squeezed",
 					"target"
 				]
 			},
@@ -353,22 +221,7 @@
 				"390x844": [
 					"clipped",
 					"narrow",
-					"overlap",
-					"target"
-				]
-			},
-			"constant variables": {
-				"375x667": [
-					"clipped",
-					"narrow"
-				],
-				"390x844": [
-					"clipped",
-					"narrow"
-				],
-				"667x375": [
-					"clipped",
-					"narrow"
+					"overlap"
 				]
 			},
 			"deliveries": {

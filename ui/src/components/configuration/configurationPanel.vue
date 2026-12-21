@@ -156,290 +156,296 @@
 			</q-card-actions>
 		</q-card>
 	</q-dialog>
-	<div class="tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full">
-		<q-card
-			class="tower-data-card__body tw:flex tw:flex-col tw:flex-1 tw:min-h-0 tw:max-h-full"
-			flat
+	<div
+		class="tower-variables-frame tw:flex-1 tw:min-h-0 tw:min-w-0 tw:max-h-full"
+	>
+		<div
+			class="tower-variables-layout tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full"
 		>
-			<q-inner-loading :showing="loading">
-				<q-spinner-clock color="secondary" size="3em" />
-				<div class="tw:mt-3">Please wait, loading...</div>
-			</q-inner-loading>
-			<conflict-notice
-				v-if="conflict"
-				:conflict="conflict"
-				:saving="saving"
-				@keep-mine="saveConfiguration(conflict.current)"
-				@load-theirs="loadNewerVersion"
-			/>
-			<delivery-notice
-				v-if="delivery"
-				:deliveries="delivery.items"
-				:version="delivery.version"
-				@dismiss="delivery = null"
-			/>
-			<empty-state
-				v-if="loadError && !loading"
-				error
-				icon="sym_o_error"
-				text="Nothing was changed. Check your connection and try again."
-				title="This configuration could not be loaded"
+			<q-card
+				class="tower-data-card__body tower-variables tw:flex tw:flex-col tw:flex-1 tw:min-h-0 tw:max-h-full"
+				flat
 			>
-				<q-btn
-					class="tower-btn-secondary"
-					flat
-					icon="sym_o_refresh"
-					label="Try again"
-					@click="getConfiguration"
+				<q-inner-loading :showing="loading">
+					<q-spinner-clock color="secondary" size="3em" />
+					<div class="tw:mt-3">Please wait, loading...</div>
+				</q-inner-loading>
+				<conflict-notice
+					v-if="conflict"
+					:conflict="conflict"
+					:saving="saving"
+					@keep-mine="saveConfiguration(conflict.current)"
+					@load-theirs="loadNewerVersion"
 				/>
-			</empty-state>
-			<empty-state
-				v-else-if="
-					isEmpty &&
-					!adding &&
-					!filter &&
-					configurationWithCurrentArchive.length === 0
-				"
-				:text="
-					userCanModify
-						? 'This configuration does not contain any variables.'
-						: 'This configuration does not contain any variables, and you cannot add them.'
-				"
-				title="No variables yet"
-			>
-				<q-btn
-					v-if="userCanModify"
-					class="tw:bg-action"
-					flat
-					icon="sym_o_add"
-					label="Add first variable"
-					@click="startAdding"
+				<delivery-notice
+					v-if="delivery"
+					:deliveries="delivery.items"
+					:version="delivery.version"
+					@dismiss="delivery = null"
 				/>
-			</empty-state>
-			<empty-state
-				v-else-if="
-					configurationWithCurrentArchive.length === 0 && !loading && filter
-				"
-				:title="`No variables match “${filter}”`"
-				icon="sym_o_search_off"
-				text="Try another filter, or clear it to see every variable."
-			>
-				<q-btn
-					class="tower-btn-secondary"
-					flat
-					label="Clear filter"
-					@click="emit('clearFilter')"
-				/>
-			</empty-state>
-			<div
-				v-if="
-					!loading &&
-					!loadError &&
-					(configurationWithCurrentArchive.length > 0 ||
-						configurationVariablesArchive.length > 0 ||
-						adding)
-				"
-				:class="{
-					'tw:flex-1':
-						configurationWithCurrentArchive.length > 0 ||
-						configurationVariablesArchive.length > 0 ||
-						!!filter,
-				}"
-				class="tw:w-full tw:flex tw:flex-col tw:min-h-0"
-			>
-				<new-configuration-variable-panel
-					v-if="userCanModify && adding"
-					ref="newVariablePanel"
-					:existing-variable-names="configurationVariableNames as string[]"
-					class="tw:flex-none"
-					@addNewVariable="addNewVariable"
-					@close="adding = false"
-				/>
-				<!-- Validation summary: the current state, until every error is fixed -->
-				<div
-					v-if="invalidRows.length > 0 && !loading"
-					aria-label="Validation errors"
-					class="tower-validation-summary"
-					role="region"
-				>
-					<div class="tw:flex tw:items-center tw:gap-2">
-						<q-icon class="tw:flex-none" name="sym_o_error" size="1.125rem" />
-						<div aria-live="polite" class="tw:flex-1 tw:min-w-0">
-							<span class="tw:font-semibold">{{ errorCountText }}</span>
-							<span class="tower-validation-summary__text">
-								· Fix before saving.</span
-							>
-						</div>
-						<q-btn
-							v-if="invalidRows.length === 1"
-							class="tower-validation-summary__link"
-							flat
-							icon-right="sym_o_arrow_downward"
-							label="Go to error"
-							no-caps
-							padding="xs sm"
-							@click="goToError(0)"
-						/>
-						<template v-else>
-							<span class="tw:text-xs"
-								>{{ errorPosition + 1 }} of {{ invalidRows.length }}</span
-							>
-							<q-btn
-								aria-label="Previous error"
-								class="tower-validation-summary__btn"
-								flat
-								icon="sym_o_keyboard_arrow_up"
-								padding="2px"
-								round
-								@click="goToError(errorPosition - 1)"
-							/>
-							<q-btn
-								aria-label="Next error"
-								class="tower-validation-summary__btn"
-								flat
-								icon="sym_o_keyboard_arrow_down"
-								padding="2px"
-								round
-								@click="goToError(errorPosition + 1)"
-							/>
-						</template>
-					</div>
-					<div
-						v-if="invalidRows.length > 1"
-						class="tw:flex tw:items-center tw:gap-3 tw:mt-1 tw:pl-6.5"
-					>
-						<span class="tower-validation-summary__text tw:flex-1 tw:min-w-0">
-							<template v-if="visitedError">
-								Selected error:
-								<span class="tower-mono">{{ visitedError }}</span>
-							</template>
-						</span>
-						<q-toggle
-							v-model="onlyInvalid"
-							dense
-							label="Show only invalid variables"
-						/>
-					</div>
-				</div>
-				<div
-					v-if="configurationWithCurrentArchive.length > 0"
-					class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
-				>
-					<div>Name</div>
-					<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
-						<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
-						<div class="tw:pl-2.5 tw:flex-1">Value</div>
-						<div class="tower-row__actions">
-							<span class="sr-only">Actions</span>
-						</div>
-					</div>
-				</div>
 				<empty-state
-					v-if="
-						configurationWithCurrentArchive.length === 0 &&
-						configurationVariablesArchive.length > 0 &&
-						!loading &&
-						!filter &&
-						!adding
-					"
-					text="Every variable was removed in the latest version. Earlier versions are in the history."
-					title="No variables in the latest version"
+					v-if="loadError && !loading"
+					error
+					icon="sym_o_error"
+					text="Nothing was changed. Check your connection and try again."
+					title="This configuration could not be loaded"
 				>
 					<q-btn
 						class="tower-btn-secondary"
 						flat
-						icon="sym_o_history"
-						label="Open history"
-						@click="toggleHistory"
+						icon="sym_o_refresh"
+						label="Try again"
+						@click="getConfiguration"
 					/>
 				</empty-state>
-				<q-intersection
-					class="tw:overflow-auto tw:flex-1 tw:min-h-0"
-					:aria-busy="saving"
-					:inert="saving"
-					transition="fade"
-					v-else
+				<empty-state
+					v-else-if="
+						isEmpty &&
+						!adding &&
+						!filter &&
+						configurationWithCurrentArchive.length === 0
+					"
+					:text="
+						userCanModify
+							? 'This configuration does not contain any variables.'
+							: 'This configuration does not contain any variables, and you cannot add them.'
+					"
+					title="No variables yet"
 				>
+					<q-btn
+						v-if="userCanModify"
+						class="tw:bg-action"
+						flat
+						icon="sym_o_add"
+						label="Add first variable"
+						@click="startAdding"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="
+						configurationWithCurrentArchive.length === 0 && !loading && filter
+					"
+					:title="`No variables match “${filter}”`"
+					icon="sym_o_search_off"
+					text="Try another filter, or clear it to see every variable."
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						label="Clear filter"
+						@click="emit('clearFilter')"
+					/>
+				</empty-state>
+				<div
+					v-if="
+						!loading &&
+						!loadError &&
+						(configurationWithCurrentArchive.length > 0 ||
+							configurationVariablesArchive.length > 0 ||
+							adding)
+					"
+					:class="{
+						'tw:flex-1':
+							configurationWithCurrentArchive.length > 0 ||
+							configurationVariablesArchive.length > 0 ||
+							!!filter,
+					}"
+					class="tw:w-full tw:flex tw:flex-col tw:min-h-0"
+				>
+					<new-configuration-variable-panel
+						v-if="userCanModify && adding"
+						ref="newVariablePanel"
+						:existing-variable-names="configurationVariableNames as string[]"
+						class="tw:flex-none"
+						@addNewVariable="addNewVariable"
+						@close="adding = false"
+					/>
+					<!-- Validation summary: the current state, until every error is fixed -->
+					<div
+						v-if="invalidRows.length > 0 && !loading"
+						aria-label="Validation errors"
+						class="tower-validation-summary"
+						role="region"
+					>
+						<div class="tw:flex tw:items-center tw:gap-2">
+							<q-icon class="tw:flex-none" name="sym_o_error" size="1.125rem" />
+							<div aria-live="polite" class="tw:flex-1 tw:min-w-0">
+								<span class="tw:font-semibold">{{ errorCountText }}</span>
+								<span class="tower-validation-summary__text">
+									· Fix before saving.</span
+								>
+							</div>
+							<q-btn
+								v-if="invalidRows.length === 1"
+								class="tower-validation-summary__link"
+								flat
+								icon-right="sym_o_arrow_downward"
+								label="Go to error"
+								no-caps
+								padding="xs sm"
+								@click="goToError(0)"
+							/>
+							<template v-else>
+								<span class="tw:text-xs"
+									>{{ errorPosition + 1 }} of {{ invalidRows.length }}</span
+								>
+								<q-btn
+									aria-label="Previous error"
+									class="tower-validation-summary__btn"
+									flat
+									icon="sym_o_keyboard_arrow_up"
+									padding="2px"
+									round
+									@click="goToError(errorPosition - 1)"
+								/>
+								<q-btn
+									aria-label="Next error"
+									class="tower-validation-summary__btn"
+									flat
+									icon="sym_o_keyboard_arrow_down"
+									padding="2px"
+									round
+									@click="goToError(errorPosition + 1)"
+								/>
+							</template>
+						</div>
+						<div
+							v-if="invalidRows.length > 1"
+							class="tw:flex tw:items-center tw:gap-3 tw:mt-1 tw:pl-6.5"
+						>
+							<span class="tower-validation-summary__text tw:flex-1 tw:min-w-0">
+								<template v-if="visitedError">
+									Selected error:
+									<span class="tower-mono">{{ visitedError }}</span>
+								</template>
+							</span>
+							<q-toggle
+								v-model="onlyInvalid"
+								dense
+								label="Show only invalid variables"
+							/>
+						</div>
+					</div>
+					<div
+						v-if="configurationWithCurrentArchive.length > 0"
+						class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
+					>
+						<div>Name</div>
+						<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+							<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
+							<div class="tw:pl-2.5 tw:flex-1">Value</div>
+							<div class="tower-row__actions">
+								<span class="sr-only">Actions</span>
+							</div>
+						</div>
+					</div>
+					<empty-state
+						v-if="
+							configurationWithCurrentArchive.length === 0 &&
+							configurationVariablesArchive.length > 0 &&
+							!loading &&
+							!filter &&
+							!adding
+						"
+						text="Every variable was removed in the latest version. Earlier versions are in the history."
+						title="No variables in the latest version"
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_history"
+							label="Open history"
+							@click="toggleHistory"
+						/>
+					</empty-state>
 					<q-intersection
-						v-for="row of configurationWithCurrentArchive"
-						:key="row.name"
-						:class="{ 'tower-row-highlight': highlighted === row.name }"
-						:data-variable="row.name"
-						once
-						class="tower-configuration-row"
+						class="tw:overflow-auto tw:flex-1 tw:min-h-0"
+						:aria-busy="saving"
+						:inert="saving"
+						transition="fade"
+						v-else
 					>
-						<configuration-variable-row
-							v-model:type="row.type"
-							v-model:value="row.value"
-							v-model:value-key="row.valueKey"
-							:allow-delete="!row.addIfAbsent && userCanModify"
-							:current-archive="
-								configurationArchiveVersion(row.name, latestIndex)
-							"
-							:deleted="row.deleted"
-							:error="row.error"
-							:constant-forced="!!row.forced"
-							:forced="row.forced || !userCanModify"
-							:grid="2"
-							:is-constant-variable="row.constantVariable"
-							:name="row.name"
-							:source-base="row.sourceBase"
-							:source-model="row.sourceModel"
-							:source="row.source"
-							:reveal-source="row.revealSource"
-							:value-state="row.valueState"
-							@addVariable="addNewVariable"
-							@password-unreadable="markPasswordUnreadable"
-							@removeVariable="removeVariable"
-						/>
+						<q-intersection
+							v-for="row of configurationWithCurrentArchive"
+							:key="row.name"
+							:class="{ 'tower-row-highlight': highlighted === row.name }"
+							:data-variable="row.name"
+							once
+							class="tower-configuration-row"
+						>
+							<configuration-variable-row
+								v-model:type="row.type"
+								v-model:value="row.value"
+								v-model:value-key="row.valueKey"
+								:allow-delete="!row.addIfAbsent && userCanModify"
+								:current-archive="
+									configurationArchiveVersion(row.name, latestIndex)
+								"
+								:deleted="row.deleted"
+								:error="row.error"
+								:constant-forced="!!row.forced"
+								:forced="row.forced || !userCanModify"
+								:grid="2"
+								:is-constant-variable="row.constantVariable"
+								:name="row.name"
+								:source-base="row.sourceBase"
+								:source-model="row.sourceModel"
+								:source="row.source"
+								:reveal-source="row.revealSource"
+								:value-state="row.valueState"
+								@addVariable="addNewVariable"
+								@password-unreadable="markPasswordUnreadable"
+								@removeVariable="removeVariable"
+							/>
+						</q-intersection>
 					</q-intersection>
-				</q-intersection>
-				<div v-if="userCanModify">
-					<transition
-						enter-active-class="animated fadeIn"
-						leave-active-class="animated fadeOut"
-					>
-						<save-panel
-							v-if="!loading"
-							:blocked-text="blockedText"
-							:loading="saving"
-							:change-count="changeCount"
-							:save-enabled="isDifferent && !loading && !saving"
-							@saveClicked="
-								commentNeeded ? showCommentsDialog() : saveConfiguration()
-							"
-						/>
-					</transition>
+					<div v-if="userCanModify">
+						<transition
+							enter-active-class="animated fadeIn"
+							leave-active-class="animated fadeOut"
+						>
+							<save-panel
+								v-if="!loading"
+								:blocked-text="blockedText"
+								:loading="saving"
+								:change-count="changeCount"
+								:save-enabled="isDifferent && !loading && !saving"
+								@saveClicked="
+									commentNeeded ? showCommentsDialog() : saveConfiguration()
+								"
+							/>
+						</transition>
+					</div>
 				</div>
-			</div>
-		</q-card>
-		<history-panel
-			v-if="historyOpen"
-			v-model="version"
-			:can-modify="userCanModify"
-			:current-variables="configurationVariables?.variables ?? []"
-			:loading="historyLoading"
-			:error="historyError"
-			:restorable="differentThanShownVersion"
-			:show-promote="true"
-			:versions="configurationVariablesArchive"
-			class="tw:flex-none"
-			:context-label="contextLabel"
-			:unsaved="isDifferent"
-			@close="historyOpen = false"
-			@locate="locateVariable"
-			@retry="versionChanged(version)"
-			@promote="promoteConfiguration"
-			@restore="fullRevert"
-		/>
-		<deliveries-panel
-			v-if="deliveriesOpen"
-			:bases="deliveryBases"
-			:can-redeliver="userCanModify"
-			:version="versionSummary?.version"
-			class="tw:flex-none"
-			@close="deliveriesOpen = false"
-		/>
+			</q-card>
+			<history-panel
+				v-if="historyOpen"
+				v-model="version"
+				:can-modify="userCanModify"
+				:current-variables="configurationVariables?.variables ?? []"
+				:loading="historyLoading"
+				:error="historyError"
+				:restorable="differentThanShownVersion"
+				:show-promote="true"
+				:versions="configurationVariablesArchive"
+				class="tw:flex-none"
+				:context-label="contextLabel"
+				:unsaved="isDifferent"
+				@close="historyOpen = false"
+				@locate="locateVariable"
+				@retry="versionChanged(version)"
+				@promote="promoteConfiguration"
+				@restore="fullRevert"
+			/>
+			<deliveries-panel
+				v-if="deliveriesOpen"
+				:bases="deliveryBases"
+				:can-redeliver="userCanModify"
+				:version="versionSummary?.version"
+				class="tw:flex-none"
+				@close="deliveriesOpen = false"
+			/>
+		</div>
 	</div>
 </template>
 
@@ -2079,7 +2085,7 @@ const markPasswordUnreadable = (
 	} else {
 		const variable = configurationVariables.value?.variables.find(
 			(candidate) => candidate.name === name,
-	);
+		);
 		if (variable) variable.valueState = 'unreadable';
 	}
 };
