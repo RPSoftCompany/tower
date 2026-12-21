@@ -5601,7 +5601,9 @@ button.tower-path-segment__open {
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
+	container: credential / inline-size;
 }
+
 
 .tower-credential__configured {
 	display: flex;
@@ -5633,6 +5635,26 @@ button.tower-path-segment__open {
 .tower-credential__text {
 	color: var(--tower-text-secondary);
 	font-size: var(--tower-text-label);
+}
+
+// Narrow: the icon, the text and the buttons in a column, so that the text
+// keeps the whole width instead of sharing a line with the buttons
+@container credential (width < 26rem) {
+	.tower-credential__configured {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+
+	.tower-credential__configured > .tower-flow-text {
+		flex: none;
+		align-self: stretch;
+	}
+
+	.tower-credential__actions {
+		margin-left: 0;
+	}
 }
 
 .tower-credential__replace {

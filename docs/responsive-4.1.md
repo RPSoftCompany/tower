@@ -583,6 +583,9 @@ and Chrome. Emulated, not on a phone.
   window, also with a keyboard (Quasar), and they scroll inside it. Focus
   trapping, labels, confirmations and the administrator's reauthentication
   are unchanged.
+- **Credentials narrower than 26 rem** put their icon, text and buttons in
+  a column, aligned left, instead of one line where the text was left a few
+  words wide.
 - **Credentials** are unchanged in what they do: write-only, the saved value
   is never sent to the browser, Replace opens an empty field, Cancel
   replacement keeps the saved one.

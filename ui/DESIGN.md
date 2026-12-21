@@ -750,7 +750,9 @@ window's, so that a panel next to a list behaves like a phone of that width.
   indicator, and never cover the last field: the page ends below them.
 - **Credentials** stay write-only: a saved one says that it is configured,
   with Replace (and, while replacing, Cancel replacement); its value is never
-  sent to the browser.
+  sent to the browser. When the credential is narrower than 26 rem, its icon,
+  text and buttons form a column, aligned left, so that the text keeps the
+  whole width.
 - **Dialogs** keep Quasar's 24 px margin, or the safe area when it is larger,
   and scroll inside the window; their focus stays within them.
 
