@@ -18,12 +18,18 @@
 
 <template>
 	<div
-		:class="`tw-grid-cols-${configs ? configs?.length * 2 + 1 : 1} ${
-			hasScroll ? 'tw:mr-[0.65rem]' : ''
-		}`"
+		:class="[
+			scroll
+				? 'tower-compare--scroll'
+				: `tw-grid-cols-${configs ? configs?.length * 2 + 1 : 1} ${
+						hasScroll ? 'tw:mr-[0.65rem]' : ''
+					}`,
+			{ 'tower-compare-header--compact': compact },
+		]"
+		:style="columns"
 		class="tower-table-header tw:grid tw:gap-3 tw:sticky tw:px-2 tw:top-0 tw:z-10 tw:bg-workspace tw:overflow-auto tw:max-h-full"
 	>
-		<div class="tw:self-center">Name</div>
+		<div class="tower-compare-name tw:self-center">Name</div>
 		<q-card
 			v-for="config of configs"
 			:id="config.id"
@@ -46,7 +52,23 @@
 			<q-inner-loading :showing="config.loading">
 				<q-spinner-clock color="secondary" size="2rem" />
 			</q-inner-loading>
-			<template v-if="!config.loading">
+			<!-- A narrow window: the letter and the path; the version and the
+			     actions are in the summary above -->
+			<div
+				v-if="compact && !config.loading"
+				class="tower-compare-header__compact"
+			>
+				<span aria-hidden="true" class="tower-compare-reference">{{
+					config.reference
+				}}</span>
+				<span aria-hidden="true" class="tower-path-text">{{
+					config.path
+				}}</span>
+				<span class="sr-only">{{
+					describe(config, configs?.indexOf(config) ?? 0)
+				}}</span>
+			</div>
+			<template v-else-if="!config.loading">
 				<div class="tw:flex tw:flex-1 tw:justify-center tw:self-center">
 					<slot name="header" v-bind="config">
 						<div class="tw:self-center">
@@ -158,11 +180,18 @@
 	</div>
 	<div
 		ref="contentRef"
-		:class="`tw-grid-cols-${configs ? configs.length * 2 + 1 : 1}`"
+		:class="
+			scroll
+				? 'tower-compare--scroll'
+				: `tw-grid-cols-${configs ? configs.length * 2 + 1 : 1}`
+		"
+		:style="columns"
 		class="tw:grid tw:gap-x-3 tw:max-h-full tw:px-2"
 	>
 		<template v-for="variableName of filteredVariables" :key="variableName">
-			<div class="tower-compare-cell tw:self-stretch fullWordWrap tower-mono">
+			<div
+				class="tower-compare-cell tower-compare-name tw:self-stretch fullWordWrap tower-mono"
+			>
 				{{ variableName }}
 			</div>
 			<q-intersection
@@ -207,7 +236,13 @@
 						<template v-else-if="index > 0">
 							<!-- Password values stay masked and are not compared. -->
 							<template
-								v-if="passwordComparisonUnavailable(variableName, config)"
+								v-if="
+									passwordComparisonUnavailable(
+										variableName,
+										config,
+										configs?.[0],
+									)
+								"
 							>
 								<div class="tw:self-center tw:flex tw:gap-2 tw:flex-wrap">
 									<span>{{
@@ -216,9 +251,7 @@
 											variablesOf(config),
 										)
 									}}</span>
-									<span class="tw:text-muted tw:font-sans"
-										>Not compared</span
-									>
+									<span class="tw:text-muted tw:font-sans">Not compared</span>
 								</div>
 							</template>
 							<!-- One text, the parts inline: a part with a line break must
@@ -292,13 +325,17 @@
 
 <script lang="ts" setup>
 import { ArchiveConfig } from 'components/basic/basics';
-import { ConfigurationVariable } from 'components/configuration/configuration';
+import { valueAsString } from 'components/constantVariables/constantVariable';
 import {
-	ConfigurationVariableType,
-	valueAsString,
-	valueConverter,
-} from 'components/constantVariables/constantVariable';
-import { diffChars } from 'diff';
+	describe,
+	diffStrings,
+	filterVariables,
+	getVariableFromConfiguration,
+	passwordComparisonUnavailable,
+	TABLE,
+	tableWidth,
+	variablesOf,
+} from 'components/comparison/comparison';
 import { computed, ref } from 'vue';
 
 //====================================================
@@ -309,6 +346,10 @@ interface CompareTable {
 	configs?: Array<ArchiveConfig>;
 	showDiff?: boolean;
 	filter?: string;
+	/** Readable column widths, scrolled sideways when wider than the window */
+	scroll?: boolean;
+	/** Headers with the letter and the path only: the summary has the rest */
+	compact?: boolean;
 }
 
 //====================================================
@@ -349,67 +390,22 @@ const emit = defineEmits([
  *
  * @type {ComputedRef<Array<string>>} - A reactive reference that contains the filtered list of variables.
  */
-// Variables of the version a column shows
-const variablesOf = (config?: ArchiveConfig): Array<ConfigurationVariable> =>
-	config?.configuration?.[config.version ?? 0]?.variables ?? [];
 
-/**
- * Whether the same variable is a password in both columns, whose values
- * cannot be compared while masked.
- */
-const passwordComparisonUnavailable = (
-	variableName: string,
-	config: ArchiveConfig,
-) => {
-	const find = (column?: ArchiveConfig) =>
-		variablesOf(column).find((el) => el.name === variableName);
-	const now = find(config);
-	const first = find(props.configs?.[0]);
-	return (
-		now?.type === ConfigurationVariableType.PASSWORD &&
-		first?.type === ConfigurationVariableType.PASSWORD
-	);
-};
+const filteredVariables = computed(() =>
+	filterVariables(props.variables, props.configs, props.filter),
+);
 
-const filteredVariables = computed(() => {
-	if (!props.filter) {
-		return props.variables;
-	}
-
-	const lowerFilter = props.filter.toLowerCase();
-
-	return props.variables?.filter((el) => {
-		if (props.configs) {
-			if (el.toLowerCase().includes(lowerFilter)) {
-				return true;
+// Readable widths: the names stay in sight when the table scrolls sideways
+const columns = computed(() =>
+	props.scroll
+		? {
+				gridTemplateColumns: `${TABLE.name}rem repeat(${
+					(props.configs?.length ?? 0) * 2
+				}, minmax(0, 1fr))`,
+				width: `${tableWidth(props.configs?.length ?? 0)}rem`,
 			}
-
-			let exists = false;
-			for (let config of props.configs) {
-				if (
-					config?.configuration &&
-					config?.configuration[config.version ?? 0]?.variables
-				) {
-					const variable = getVariableFromConfiguration(
-						el,
-						config?.configuration[config.version ?? 0]?.variables ?? [],
-					);
-
-					const stringVariable = valueConverter(
-						variable,
-						ConfigurationVariableType.STRING,
-					) as string;
-					if (stringVariable.toLowerCase().includes(lowerFilter)) {
-						exists = true;
-						break;
-					}
-				}
-			}
-
-			return exists;
-		}
-	});
-});
+		: undefined,
+);
 
 /**
  * A computed property that determines if the referenced content element has a vertical scroll.
@@ -434,39 +430,6 @@ const hasScroll = computed(() => {
 //====================================================
 // Methods
 //====================================================
-/**
- * Retrieves the value of a specific variable from a given configuration.
- *
- * This function searches through an array of configuration variables to find a
- * variable that matches the provided name. If found, it converts and returns
- * the value of the variable into a string format using a value converter. If
- * the variable is not found, it returns undefined.
- *
- * @param {string} variableName - The name of the variable to retrieve from the configuration.
- * @param {Array<ConfigurationVariable>} variables - An array of configuration variables to search within.
- * @returns {string | undefined} The value of the matching variable as a string if found, or undefined if not found.
- */
-const getVariableFromConfiguration = (
-	variableName: string,
-	variables: Array<ConfigurationVariable>,
-) => {
-	const variable = variables.find((el) => {
-		return el.name === variableName;
-	});
-
-	if (variable) {
-		// Values of passwords are not loaded, and not compared
-		if (variable.type === ConfigurationVariableType.PASSWORD) {
-			return variable.valueState === 'unreadable'
-				? 'Password (cannot be decrypted)'
-				: '••••••••';
-		}
-
-		return valueConverter(variable.value, ConfigurationVariableType.STRING);
-	}
-
-	return undefined;
-};
 
 /**
  * Retrieves the username associated with a given configuration.
@@ -503,22 +466,6 @@ const getUsernameForConfig = (config: ArchiveConfig) => {
  */
 const removeConfiguration = (configId: string) => {
 	emit('removeConfiguration', configId);
-};
-
-/**
- * Computes the character-level differences between two strings.
- *
- * This function compares two strings, `current` and `archive`, and
- * identifies the differences at the character level. It leverages the
- * `diffChars` method to calculate these differences.
- *
- * @param {string} current - The current version of the string.
- * @param {string} archive - The archived or older version of the string.
- * @returns {Array} An array representing the differences between the two strings.
- * Each difference object may contain properties such as `added`, `removed`, and `value`.
- */
-const diffStrings = (current: string, archive: string) => {
-	return diffChars(archive, current);
 };
 
 /**

@@ -667,6 +667,48 @@ state "No configurations selected".
   opened or added. Pinned and recent levels of constants are not listed
   there, and stay in the user's lists.
 
+### The comparison workspace
+
+Both pages are `comparison/comparisonWorkspace.vue`, with the page's own
+version or time in its `when` slot. The comparison itself is
+`comparison/comparison.ts`, shared by both views: the statuses, the letters,
+the masked values and the minimum widths come from there only.
+
+- **Two views of the same data.** Table (`compareTable.vue`): one column per
+  configuration. Stacked (`compareStacked.vue`): one block per variable with
+  its name, type, status and one line per configuration. Only one is
+  rendered; changing views, or the window, keeps the configurations, the
+  filter and Show differences, and loads nothing.
+- **View: Auto, Table or Stacked.** Auto shows the table when the card holds
+  it at readable widths (name 8rem, each configuration 11rem, `TABLE`), and
+  Stacked otherwise; it is measured on the workspace, not on the window. A
+  choice is kept in `localStorage` (`tower.comparison.view`); Auto removes it.
+  The choice appears only where it matters: when the table does not fit, or
+  once something other than Auto was chosen. So desktop pages look as before.
+- **A table that does not fit scrolls sideways in its card**, with the name
+  column fixed at the left. Columns are never narrower than their minimum.
+- **Letters.** Each configuration keeps its letter (A–D) while it is
+  compared: reordering does not change it, and adding takes the first free
+  one. The first configuration is the baseline. Every value is named by its
+  letter and path for screen readers ("B: EU-WEST-1 / STAGING / web, version
+  2").
+- **Statuses**, against the baseline: Same; Different; Different types (40
+  and "40"); Missing in B, C; Not compared (passwords); joined by "·". Same
+  only when every configuration was compared and none differs: a password is
+  never Same, and "Not compared: B" names what was left out.
+- **Compared** (`comparisonSummary.vue`): in a narrow workspace, and with the
+  Stacked view, the configurations are listed with their letter, full path,
+  Baseline, and their version (Archive, with previous and next) or time (Time
+  archive). Each has a menu: Set as baseline, Move up, Move down, Remove
+  configuration. The action runs once the menu has closed, and the focus
+  returns to that configuration's button wherever it moved (after a removal,
+  to the next one, else Add configuration). Dragging columns stays on the
+  desktop table.
+- **Add configuration** (narrow): the path bar in a dialog, with Cancel and
+  Add to comparison; Cancel changes nothing and returns the focus. At four
+  the button is disabled and says why. Archive adds the latest version, Time
+  archive the current time, as on the desktop.
+
 ## Settings
 
 - **Frame** (`SettingsPage.vue`): title, description, primary tabs (text,

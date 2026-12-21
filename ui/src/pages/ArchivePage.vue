@@ -22,53 +22,66 @@
 		<p class="tower-page-description tw:flex-none">
 			Compare saved versions of up to four configurations, side by side.
 		</p>
-		<comparison-navigator
-			:count="archiveConfigs.length"
-			class="tw:flex-none"
+		<comparison-workspace
+			:configs="archiveConfigs"
+			:variables="currentVariables as string[]"
+			empty-text="Select configurations to compare their saved versions: up to four, each at the version you choose."
+			title="Archive"
 			@add="addArchiveConfig"
-		/>
-		<section aria-label="Comparison" class="tower-data-card">
-			<search-toolbar
-				v-if="archiveConfigs.length > 0"
-				v-model:filter="filter"
-				v-model:showDiff="showDiff"
-				:export-enabled="false"
-				:import-enabled="false"
-				:show-title="false"
-				class="tower-data-card__header"
-				filter-label="Filter variables"
-				title="Archive"
-			></search-toolbar>
-			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
-				<compare-table
-					:configs="archiveConfigs"
-					:filter="filter"
-					:showDiff="showDiff"
-					:variables="currentVariables as string[]"
-					@removeConfiguration="removeConfiguration"
-					@switchPlaces="switchPlaces"
-					@versionChanged="versionChanged"
-				></compare-table>
-			</div>
-			<empty-state
-				v-else
-				icon="sym_o_compare_arrows"
-				text="Select configurations to compare their saved versions: up to four, each at the version you choose."
-				title="No configurations selected"
-			/>
-		</section>
+			@remove-configuration="removeConfiguration"
+			@switch-places="switchPlaces"
+			@version-changed="versionChanged"
+		>
+			<!-- The version of a configuration, in the summary of a narrow window -->
+			<template #when="config">
+				<div class="tower-comparison-when">
+					<q-btn
+						:aria-label="`Previous version of ${config.path}`"
+						:disable="!config.version"
+						flat
+						icon="sym_o_chevron_left"
+						padding="xs"
+						@click="changeVersion(config, -1)"
+					/>
+					<span class="tower-comparison-when__text"
+						>Version #{{ versionOf(config).number }}</span
+					>
+					<q-btn
+						:aria-label="`Next version of ${config.path}`"
+						:disable="
+							config.version === undefined ||
+							!config.configuration ||
+							config.version >= config.configuration.length - 1
+						"
+						flat
+						icon="sym_o_chevron_right"
+						padding="xs"
+						@click="changeVersion(config, 1)"
+					/>
+				</div>
+				<div class="tower-comparison-when__meta">
+					{{ versionOf(config).created
+					}}<template v-if="versionOf(config).by">
+						· {{ versionOf(config).by }}</template
+					>
+				</div>
+				<div
+					v-if="versionOf(config).comment"
+					class="tower-comparison-when__comment"
+				>
+					{{ versionOf(config).comment }}
+				</div>
+			</template>
+		</comparison-workspace>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import ComparisonNavigator, {
-	ComparisonPath,
-} from 'components/navigator/comparisonNavigator.vue';
-import EmptyState from 'components/basic/emptyState.vue';
+import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
+import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
+import { nextReference, versionOf } from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
-import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
-import CompareTable from 'components/basic/compareTable.vue';
 import {
 	ArchiveConfig,
 	SwitchPlacesEvent,
@@ -87,9 +100,6 @@ const $q = useQuasar();
 // Data
 //====================================================
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
-
-const filter = ref('');
-const showDiff = ref(true);
 
 //====================================================
 // Methods
@@ -113,6 +123,7 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 		id: Math.random().toString(),
 		loading: true,
 		path: selected.text,
+		reference: nextReference(archiveConfigs.value) as string,
 		where: selected.where,
 	});
 
@@ -176,7 +187,15 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
  *
  * @param {number} configId - The unique identifier of the configuration to remove.
  */
-const removeConfiguration = (configId: number) => {
+/** The previous or the next version of a configuration, from the summary */
+const changeVersion = (config: ArchiveConfig, step: number) =>
+	versionChanged({
+		configId: config.id as unknown as number,
+		version: (config.version ?? 0) + step,
+		comment: '',
+	});
+
+const removeConfiguration = (configId: number | string) => {
 	archiveConfigs.value = archiveConfigs.value.filter((el) => {
 		return el.id !== configId.toString();
 	});

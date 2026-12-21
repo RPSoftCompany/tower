@@ -24,6 +24,8 @@ export interface ArchiveConfig {
 	version?: number;
 	effectiveDate?: Date;
 	path: string;
+	// A, B, C or D: kept until the entry is removed, whatever its place
+	reference?: string;
 	// Which configuration: values of every base, null where it has none.
 	// Kept with the entry, whatever is selected later.
 	where?: Record<string, unknown>;

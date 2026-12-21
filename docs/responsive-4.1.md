@@ -733,6 +733,96 @@ each page is shown.
 - Configuration workspaces, History, data tables (Vault tokens included) and
   the other pages of phases 4 and 5.
 
+## Archive and Time archive
+
+### What changed
+
+Before, at 375 px the comparison had 199 px: one or two characters a line,
+the second column out of sight. Now both pages are one workspace
+(`ui/src/components/comparison/`, described in `ui/DESIGN.md`, "The
+comparison workspace"):
+
+- Two views of the same comparison, **Table** and **Stacked**, and **Auto**,
+  the default, which takes the table when the card holds it with a name of
+  8rem and 11rem a configuration, and Stacked otherwise. At 1100 and 1440
+  that is the table as before, with no new control. A choice of view is kept
+  in `localStorage` and can be returned to Auto.
+- A table that does not fit scrolls sideways inside its card, its name column
+  fixed, instead of being compressed.
+- Letters A–D stay with their configurations; the first free one is reused.
+- Per variable: Same, Different, Different types, Missing in …, Not
+  compared, from one shared function. Passwords stay masked and are never
+  Same, also next to compared values ("Different · Not compared: B").
+- In a narrow workspace, **Compared** lists the configurations with letter,
+  full path, Baseline and version or time, and a menu: Set as baseline, Move
+  up, Move down, Remove configuration. **Add configuration** opens the path
+  bar in a dialog (Cancel, Add to comparison), disabled at four with the
+  reason.
+- The comparison logic moved out of `compareTable.vue` unchanged
+  (`comparison.ts`); `ArchiveConfig` gained its `reference`.
+
+### Results
+
+- **Fixed in `known-defects.json`**, found fixed by the layout test and
+  removed: Archive clipped and crushed at 320, 375 and 390 and crushed at
+  430 (Chromium), clipped and crushed at 375 and 390 (WebKit); Time archive
+  crushed at 320–430 (Chromium) and its WebKit entries. Nothing was added.
+- **New tests**, `ui/test/responsive/comparison.spec.js`, 16 in each of
+  Chromium and WebKit, on a Region of its own with four configurations (long
+  names and URLs, a list, JSON text, a number in one and a text in another, a
+  variable missing in one, an empty value, passwords in all and in some):
+  - Auto: the table at 1440, Stacked at 375×667, 667×375 and 390×844; a
+    resize keeps the configurations and the filter and makes no request.
+  - Each status, the type line, the accessible name of each value, multi-line
+    text kept, no password value anywhere in the page.
+  - Letters through remove, add, Move up, Set as baseline and Move down; the
+    baseline follows; the menus by keyboard too, the focus back on the
+    configuration.
+  - Add configuration: focus in the dialog, Cancel changes nothing and gives
+    the focus back, Add to comparison disabled for a partial path, at four the
+    button disabled with its reason; changing a version changes the statuses.
+  - Table, Stacked and Auto: by keyboard arrows, kept in `localStorage`, Auto
+    again from a wide window; the table scrolls in its card with readable
+    widths and the names in sight; no request.
+  - Time archive: the times, Change the time, statuses.
+  - At 320×568, 375×667, 390×844, 430×932, 667×375, 375×330, 768×1024,
+    900×900, 1100×900 and 1440×900: nothing wider than the window, values at
+    least 10rem, names at least 12rem, or table columns at their minimum;
+    every configuration reachable.
+- **Desktop**: the references at 1100 and 1440 are unchanged and pass.
+
+### Screenshots
+
+Before is commit `84fa4c2`, after is this change, same data, Chrome,
+emulated. At 375 px: Archive before, Archive (Auto: Stacked), Archive with
+Table chosen, Time archive before, Time archive after. Values below the
+window are drawn as they come into view, so the full-page captures leave them
+out.
+
+![375×667, light](images/tower-4.1-responsive-comparison-375-light.png)
+
+![375×667, dark](images/tower-4.1-responsive-comparison-375-dark.png)
+
+![768×1024: Archive before and after (Auto: the table), Time archive after](images/tower-4.1-responsive-comparison-768.png)
+
+![1100×900, dark: before and after, unchanged](images/tower-4.1-responsive-comparison-1100.png)
+
+### Not covered
+
+- No grouping of variables and no differences-only filter: the filter and
+  Show differences are as before (owner decision 2).
+- The desktop table header has no letters or menu; reordering there is still
+  by dragging. The menus are in Compared, shown in a narrow workspace and
+  with the Stacked view.
+- The View choice is shown only when the table does not fit, or a choice
+  other than Auto was made.
+- A Quasar menu takes the focus itself when it opens; Tab reaches its
+  actions, as in every menu of Tower.
+- A screen reader and a phone, as in the earlier phases.
+- `endpoints.spec.js`, "adds an endpoint, puts it first and saves it", fails
+  in this checkout at the call of the saved endpoint (`GET /v1/qa/TEST`: 404)
+  after the page saved it correctly; not related to these pages.
+
 ## Physical device verification
 
 To be done on the release candidate, on a Tower with fictional data like that

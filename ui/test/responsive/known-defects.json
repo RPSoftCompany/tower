@@ -15,23 +15,6 @@
 	},
 	"layout": {
 		"chromium": {
-			"archive": {
-				"320x667": [
-					"clipped",
-					"crushed"
-				],
-				"375x667": [
-					"clipped",
-					"crushed"
-				],
-				"390x844": [
-					"clipped",
-					"crushed"
-				],
-				"430x932": [
-					"crushed"
-				]
-			},
 			"audit": {
 				"320x667": [
 					"clipped",
@@ -143,20 +126,6 @@
 					"crushed"
 				]
 			},
-			"time archive": {
-				"320x667": [
-					"crushed"
-				],
-				"375x667": [
-					"crushed"
-				],
-				"390x844": [
-					"crushed"
-				],
-				"430x932": [
-					"crushed"
-				]
-			},
 			"Vault": {
 				"320x667": [
 					"clipped",
@@ -177,16 +146,6 @@
 			}
 		},
 		"webkit": {
-			"archive": {
-				"375x667": [
-					"clipped",
-					"crushed"
-				],
-				"390x844": [
-					"clipped",
-					"crushed"
-				]
-			},
 			"audit": {
 				"375x667": [
 					"clipped",
@@ -242,14 +201,6 @@
 				],
 				"390x844": [
 					"clipped",
-					"crushed"
-				]
-			},
-			"time archive": {
-				"375x667": [
-					"crushed"
-				],
-				"390x844": [
 					"crushed"
 				]
 			},
