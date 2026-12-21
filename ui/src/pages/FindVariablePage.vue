@@ -176,6 +176,7 @@
 		</form>
 
 		<section
+			ref="results"
 			:aria-busy="loading"
 			aria-labelledby="tower-find-results"
 			class="tower-find__results"
@@ -245,6 +246,26 @@
 				title="No matching variables"
 			/>
 
+			<!-- Narrow: the hierarchy alone; a context chosen opens its variables
+			     full screen, Back returns to it, as it was -->
+			<div
+				v-else-if="view === 'hierarchy' && narrow"
+				class="tower-find__single"
+				@click="openFromTree"
+				@keydown.enter="openFromTree"
+				@keydown.space="openFromTree"
+			>
+				<h3 id="tower-find-contexts" class="tower-find__pane-title">
+					Matching contexts
+				</h3>
+				<find-context-tree
+					v-model:expanded="expanded"
+					v-model:selected="selectedId"
+					:large="contexts.length >= 100"
+					:tree="tree"
+				/>
+			</div>
+
 			<q-splitter
 				v-else-if="view === 'hierarchy'"
 				v-model="treeWidth"
@@ -257,53 +278,12 @@
 						<h3 id="tower-find-contexts" class="tower-find__pane-title">
 							Matching contexts
 						</h3>
-						<q-tree
+						<find-context-tree
 							v-model:expanded="expanded"
 							v-model:selected="selectedId"
-							:nodes="tree"
-							:virtual-scroll="contexts.length >= 100"
-							:no-transition="contexts.length >= 100"
-							:class="{
-								'tower-find__tree--virtual': contexts.length >= 100,
-							}"
-							aria-labelledby="tower-find-contexts"
-							children-key="children"
-							class="tower-tree tower-find__tree"
-							label-key="label"
-							no-selection-unset
-							node-key="id"
-						>
-							<template #default-header="{ node }">
-								<div class="tower-find__node">
-									<q-icon
-										:name="node.icon"
-										aria-hidden="true"
-										class="tower-find__node-icon"
-										size="1rem"
-									/>
-									<span
-										:class="{ 'tower-find__empty': node.name === EMPTY }"
-										class="tower-find__node-label"
-									>
-										<span class="tw:sr-only">{{ node.base.name }}:</span>
-										{{ node.label }}
-									</span>
-									<span
-										v-if="node.directCount > 0"
-										class="tower-find__count"
-										:title="`${node.directCount} defined here`"
-										>{{ node.directCount }}
-										<span class="tw:sr-only">defined here</span></span
-									>
-									<span
-										v-if="node.belowCount > 0"
-										class="tower-find__below"
-										:title="`${node.belowCount} below`"
-										>{{ node.belowCount }} below</span
-									>
-								</div>
-							</template>
-						</q-tree>
+							:large="contexts.length >= 100"
+							:tree="tree"
+						/>
 					</div>
 				</template>
 				<template #after>
@@ -315,106 +295,57 @@
 						<h3 id="tower-find-variables" class="tower-find__pane-title">
 							Matching variables
 						</h3>
-						<p v-if="!selected" class="tower-find__note">
-							Choose a context to see its matching variables.
-						</p>
-						<template v-else-if="selected.direct.length === 0">
-							<p class="tower-find__path tower-mono">
-								{{ selectedPath }}
-							</p>
-							<p class="tower-find__note">
-								No matching variable is defined at this level itself.
-								{{ selected.belowCount }} matching
-								{{
-									selected.belowCount === 1 ? 'variable is' : 'variables are'
-								}}
-								defined below it: expand it to see where.
-							</p>
-						</template>
-						<div
-							v-for="found of selected?.direct ?? []"
-							:key="found.id"
-							class="tower-find__context"
-						>
-							<div class="tower-find__context-head">
-								<div>
-									<div class="tower-find__kind">{{ kindText(found.kind) }}</div>
-									<div class="tower-find__path tower-mono">
-										{{ contextText(found) }}
-									</div>
-									<div class="tower-find__meta">
-										{{ found.variables.length }} matching
-										{{
-											found.variables.length === 1 ? 'variable' : 'variables'
-										}}
-									</div>
-								</div>
-								<q-btn
-									:to="linkOf(found)"
-									class="tower-btn-secondary"
-									flat
-									icon="sym_o_open_in_new"
-									:label="
-										found.kind === 'configuration'
-											? 'Open configuration'
-											: 'Open constants'
-									"
-									no-caps
-								/>
-							</div>
-							<table class="tower-token-table tower-find__table">
-								<caption class="tw:sr-only">
-									Matching variables of
-									{{
-										contextText(found)
-									}}
-								</caption>
-								<thead>
-									<tr>
-										<th scope="col">Name</th>
-										<th scope="col">Type</th>
-										<th scope="col">Value</th>
-									</tr>
-								</thead>
-								<tbody>
-									<tr v-for="variable of found.variables" :key="variable.name">
-										<th class="tower-find__name" scope="row">
-											<router-link
-												:aria-label="`${variable.name}, open in ${contextText(found)}`"
-												:to="linkOf(found, variable.name)"
-												class="tower-link tower-mono"
-												>{{ variable.name }}</router-link
-											>
-										</th>
-										<td>{{ typeText(variable.type) }}</td>
-										<td class="tower-find__value">
-											<password-mask v-if="variable.type === 'password'" />
-											<span v-else class="tower-mono">{{
-												valueText(variable)
-											}}</span>
-										</td>
-									</tr>
-								</tbody>
-							</table>
-						</div>
+						<find-context-details :path="selectedPath" :selected="selected" />
 					</div>
 				</template>
 			</q-splitter>
 
-			<div v-else class="tower-find__flat">
-				<table class="tower-token-table tower-find__table">
+			<div
+				v-else
+				:class="{ 'tower-find__flat--cards tower-stack-frame': narrow }"
+				class="tower-find__flat"
+			>
+				<!-- Cards have no column headings: their order is chosen here -->
+				<div v-if="narrow" class="tower-find__sort-by">
+					<filter-select
+						:model-value="sort.key"
+						:options="SORT_OPTIONS"
+						icon="sym_o_sort"
+						label="Sort by"
+						@update:model-value="sortOn($event as SortKey)"
+					/>
+					<q-btn
+						:aria-label="`Sort ${sort.descending ? 'ascending' : 'descending'}, now ${sort.descending ? 'descending' : 'ascending'}`"
+						:icon="
+							sort.descending ? 'sym_o_arrow_downward' : 'sym_o_arrow_upward'
+						"
+						class="tower-btn-secondary tower-find__direction"
+						flat
+						@click="sortBy(sort.key)"
+					/>
+				</div>
+				<table
+					:class="{ 'tower-stack-table': narrow }"
+					:role="narrow ? 'table' : undefined"
+					class="tower-token-table tower-find__table"
+				>
 					<caption class="tw:sr-only">
 						Matching variables
 					</caption>
-					<thead>
-						<tr>
+					<thead :role="narrow ? 'rowgroup' : undefined">
+						<tr :role="narrow ? 'row' : undefined">
 							<th
 								v-for="column of COLUMNS"
 								:key="column.key"
 								:aria-sort="ariaSortOf(column.key)"
+								:role="narrow ? 'columnheader' : undefined"
 								scope="col"
 							>
+								<!-- Cards: the heading for screen readers, the order from
+								     Sort by above them -->
+								<template v-if="narrow">{{ column.label }}</template>
 								<button
+									v-else
 									class="tower-find__sort"
 									type="button"
 									@click="sortBy(column.key)"
@@ -435,28 +366,50 @@
 									/>
 								</button>
 							</th>
-							<th scope="col"><span class="tw:sr-only">Open</span></th>
+							<th :role="narrow ? 'columnheader' : undefined" scope="col">
+								<span class="tw:sr-only">Open</span>
+							</th>
 						</tr>
 					</thead>
-					<tbody>
-						<tr v-for="row of pageRows" :key="row.key">
-							<th class="tower-find__name tower-mono" scope="row">
+					<tbody :role="narrow ? 'rowgroup' : undefined">
+						<tr
+							v-for="row of pageRows"
+							:key="row.key"
+							:role="narrow ? 'row' : undefined"
+						>
+							<th
+								:role="narrow ? 'rowheader' : undefined"
+								class="tower-find__name tower-mono"
+								scope="row"
+							>
 								{{ row.variable.name }}
 							</th>
-							<td>
+							<td
+								:data-label="narrow ? 'Context' : undefined"
+								:role="narrow ? 'cell' : undefined"
+							>
 								<div class="tower-find__kind">
 									{{ kindText(row.context.kind) }}
 								</div>
 								<div class="tower-mono">{{ contextText(row.context) }}</div>
 							</td>
-							<td>{{ typeText(row.variable.type) }}</td>
-							<td class="tower-find__value">
+							<td
+								:data-label="narrow ? 'Type' : undefined"
+								:role="narrow ? 'cell' : undefined"
+							>
+								{{ typeText(row.variable.type) }}
+							</td>
+							<td
+								:data-label="narrow ? 'Value' : undefined"
+								:role="narrow ? 'cell' : undefined"
+								class="tower-find__value"
+							>
 								<password-mask v-if="row.variable.type === 'password'" />
 								<span v-else class="tower-mono">{{
 									valueText(row.variable)
 								}}</span>
 							</td>
-							<td class="tower-find__open">
+							<td :role="narrow ? 'cell' : undefined" class="tower-find__open">
 								<q-btn
 									:aria-label="`Open ${row.variable.name} in ${contextText(row.context)}`"
 									:to="linkOf(row.context, row.variable.name)"
@@ -494,12 +447,46 @@
 				</div>
 			</div>
 		</section>
+
+		<!-- Narrow: the variables of the context chosen, full screen -->
+		<q-dialog
+			v-model="detailsOpen"
+			aria-labelledby="tower-find-sheet-title"
+			maximized
+			transition-hide="slide-right"
+			transition-show="slide-left"
+			@hide="restoreScroll"
+		>
+			<div class="tower-find-sheet" role="document">
+				<header class="tower-find-sheet__header">
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						icon="sym_o_arrow_back"
+						label="Back to results"
+						no-caps
+						@click="detailsOpen = false"
+					/>
+				</header>
+				<div class="tower-find-sheet__body tower-stack-frame">
+					<h2 id="tower-find-sheet-title" class="tower-find__results-title">
+						Matching variables
+					</h2>
+					<find-context-details
+						:path="selectedPath"
+						:selected="selected"
+						stacked
+					/>
+				</div>
+			</div>
+		</q-dialog>
 	</div>
 </template>
 
 <script lang="ts" setup>
 import {
 	computed,
+	nextTick,
 	onBeforeUnmount,
 	onMounted,
 	ref,
@@ -515,6 +502,9 @@ import FieldHelp from 'components/basic/fieldHelp.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
 import ConfigurationNavigator from 'components/navigator/configurationNavigator.vue';
 import PasswordMask from 'components/findVariable/passwordMask.vue';
+import FindContextDetails from 'components/findVariable/findContextDetails.vue';
+import FindContextTree from 'components/findVariable/findContextTree.vue';
+import FilterSelect, { FilterOption } from 'components/basic/filterSelect.vue';
 import {
 	EMPTY,
 	PathContext,
@@ -569,6 +559,11 @@ const COLUMNS: Array<{ key: SortKey; label: string }> = [
 	{ key: 'type', label: 'Type' },
 	{ key: 'value', label: 'Value' },
 ];
+
+const SORT_OPTIONS: FilterOption[] = COLUMNS.map(({ key, label }) => ({
+	value: key,
+	label,
+}));
 
 const PAGE_SIZE = 50;
 
@@ -760,6 +755,13 @@ const pageRows = computed(() =>
 	rows.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE),
 );
 
+// Chosen from the list: as its heading would, once
+const sortOn = (key: SortKey) => {
+	if (key !== sort.value.key) {
+		sortBy(key);
+	}
+};
+
 const sortBy = (key: SortKey) => {
 	sort.value =
 		sort.value.key === key
@@ -916,4 +918,67 @@ onBeforeUnmount(() => {
 	activeRequest?.abort();
 	activeRequest = null;
 });
+
+//====================================================
+// Narrow: one panel at a time
+//====================================================
+// Under this width of the results, the hierarchy and the variables do not
+// fit side by side: the variables open full screen, the table is cards
+const NARROW = 40 * 16;
+const results = ref<HTMLElement | null>(null);
+const narrow = ref(false);
+const detailsOpen = ref(false);
+const resultsObserver = new ResizeObserver(([entry]) => {
+	narrow.value = (entry?.contentRect.width ?? 0) < NARROW;
+});
+
+watch(results, (element, previous) => {
+	if (previous) {
+		resultsObserver.unobserve(previous);
+	}
+
+	if (element) {
+		narrow.value = element.clientWidth < NARROW;
+		resultsObserver.observe(element);
+	}
+});
+
+watch(narrow, (value) => {
+	if (!value) {
+		detailsOpen.value = false;
+	}
+});
+
+onBeforeUnmount(() => resultsObserver.disconnect());
+
+// A context chosen by the user (not its arrow): also the one chosen already,
+// which the tree does not report again. The tree selects it first.
+const openFromTree = (event: Event) => {
+	const target = event.target as Element;
+	if (
+		!target.closest('.q-tree__node-header') ||
+		target.closest('.q-tree__arrow')
+	) {
+		return;
+	}
+
+	void nextTick(() => {
+		if (selected.value) {
+			scroller = results.value?.closest('.tower-page-scrolls') ?? null;
+			scrolledTo = scroller?.scrollTop ?? 0;
+			detailsOpen.value = true;
+		}
+	});
+};
+
+// Back returns to the results where they were: the focus, given back to the
+// context, may otherwise move them to show it whole
+let scroller: Element | null = null;
+let scrolledTo = 0;
+const restoreScroll = () =>
+	requestAnimationFrame(() => {
+		if (scroller) {
+			scroller.scrollTop = scrolledTo;
+		}
+	});
 </script>

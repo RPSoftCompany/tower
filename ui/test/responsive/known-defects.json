@@ -1,39 +1,6 @@
 {
 	"layout": {
-		"chromium": {
-			"find variable": {
-				"1100x900": [
-					"target"
-				],
-				"320x667": [
-					"clipped",
-					"crushed"
-				],
-				"375x667": [
-					"clipped",
-					"crushed"
-				],
-				"390x844": [
-					"clipped",
-					"crushed"
-				],
-				"430x932": [
-					"clipped",
-					"crushed"
-				]
-			}
-		},
-		"webkit": {
-			"find variable": {
-				"375x667": [
-					"clipped",
-					"crushed"
-				],
-				"390x844": [
-					"clipped",
-					"crushed"
-				]
-			}
-		}
+		"chromium": {},
+		"webkit": {}
 	}
 }
