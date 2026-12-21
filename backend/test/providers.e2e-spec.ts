@@ -194,13 +194,75 @@ describe('database-managed authentication', () => {
     expect(await store().countDocuments()).toBe(0);
   });
 
+  it('says why it cannot start, naming settings and never their values', async () => {
+    const reasons: string[] = [];
+    const attempt = async () => {
+      try {
+        await first.onModuleInit();
+        reasons.push('started');
+      } catch (error) {
+        reasons.push(error.message);
+      }
+    };
+    process.env.TOWER_PUBLIC_URL =
+      'http://tower.internal.example:3000/secret-path';
+    await attempt();
+    process.env.TOWER_PUBLIC_URL = 'https://tower.example.com';
+    process.env.OIDC_CALLBACK_HOST_OVERWRITE = 'https://other.example.com';
+    await attempt();
+    delete process.env.OIDC_CALLBACK_HOST_OVERWRITE;
+    process.env.TOWER_IDP_TRUST = '[{"origin": secret-value';
+    await attempt();
+    process.env.TOWER_IDP_TRUST = '[{"origin":"http://secret-value.example"}]';
+    await attempt();
+    delete process.env.TOWER_IDP_TRUST;
+    Object.assign(process.env, {
+      OIDC_CLIENT_ID: 'secret-client',
+      OIDC_ISSUER_BASE_URL: 'https://id.example.com',
+      OIDC_SECRET: 'secret-transaction-value',
+    });
+    await attempt();
+    process.env.TOWER_IDP_TRUST = '[{"origin":"https://id.example.com"}]';
+    await attempt();
+    process.env.OIDC_SECRET_PRIVATE_KEY = '/secret/missing/key.pem';
+    await attempt();
+    expect(reasons).toEqual([
+      expect.stringContaining(
+        'Authentication cannot start: TOWER_PUBLIC_URL must be only a scheme',
+      ),
+      expect.stringContaining(
+        'TOWER_PUBLIC_URL and OIDC_CALLBACK_HOST / OIDC_CALLBACK_HOST_OVERWRITE give different addresses',
+      ),
+      'Authentication cannot start: TOWER_IDP_TRUST is not valid JSON.',
+      expect.stringContaining('TOWER_IDP_TRUST must be a JSON array'),
+      expect.stringContaining(
+        'OIDC_ISSUER_BASE_URL must be an https address without ?, # or |, and its origin must be listed in TOWER_IDP_TRUST',
+      ),
+      expect.stringContaining(
+        'OIDC_SECRET_PRIVATE_KEY is not set, but other OIDC_* settings are (set: OIDC_SECRET, OIDC_CLIENT_ID, OIDC_ISSUER_BASE_URL; not set: OIDC_SECRET_PRIVATE_KEY, OIDC_USERNAME_SOURCE_FIELD)',
+      ),
+      expect.stringContaining(
+        'OIDC_SECRET_PRIVATE_KEY looks like a file path, but there is no such file',
+      ),
+    ]);
+    for (const reason of reasons)
+      expect(reason).not.toMatch(
+        /secret-|internal\.example|example\.com\/|other\.example/,
+      );
+    expect(await marker()).toBeNull();
+  });
+
   it('aborts incomplete imports and failed audit commits, supports retry and refuses unmarked data', async () => {
     delete process.env.SSO_GOOGLE_ALLOWED_DOMAINS;
-    await expect(first.onModuleInit()).rejects.toThrow();
+    await expect(first.onModuleInit()).rejects.toThrow(
+      'The Google (SSO_GOOGLE_*) settings are incomplete or invalid (set: SSO_GOOGLE_CLIENT_ID, SSO_GOOGLE_CLIENT_SECRET; not set: SSO_GOOGLE_ALLOWED_DOMAINS)',
+    );
     expect(await marker()).toBeNull();
     process.env.SSO_GOOGLE_ALLOWED_DOMAINS = 'example.com';
     await store().insertOne({ _id: 'preserve' });
-    await expect(first.onModuleInit()).rejects.toThrow();
+    await expect(first.onModuleInit()).rejects.toThrow(
+      'this database has authenticationProvider records, but no record',
+    );
     expect(await marker()).toBeNull();
     expect(await store().deleteOne({ _id: 'preserve' })).toHaveProperty(
       'deletedCount',

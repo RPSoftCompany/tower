@@ -32,11 +32,12 @@ import {
   fields,
   legacyKeys,
   legacyProviders,
+  LegacySettingsError,
   newProvider,
   Provider,
   securitySettings,
 } from './provider';
-import { callbackUrl, getBaseUrl, route } from './sso.urls';
+import { callbackUrl, getBaseUrl, origin, route } from './sso.urls';
 import { deploymentTrust } from './trust';
 
 import { randomUUID } from 'crypto';
@@ -96,10 +97,59 @@ export class ProvidersService implements OnModuleInit {
     );
   }
 
+  /**
+   * Stops Tower with a message that says what to change. It names settings
+   * and database collections, never their values, which may be secrets.
+   */
   async onModuleInit() {
+    const stop = (reason: string): never => {
+      throw new Error(`Authentication cannot start: ${reason}`);
+    };
+    const databaseError = (error: unknown) =>
+      (error as { codeName?: string })?.codeName ??
+      (error as Error)?.name ??
+      'unknown error';
+
+    // Deployment settings, checked at every start
+    const publicUrl = process.env.TOWER_PUBLIC_URL;
+    if (publicUrl !== undefined) {
+      try {
+        origin(publicUrl, true);
+      } catch {
+        stop(
+          'TOWER_PUBLIC_URL must be only a scheme, a host and an optional port, ' +
+            'such as https://tower.example.com, without a path. ' +
+            'http:// is accepted only for localhost, 127.0.0.1 and [::1].',
+        );
+      }
+    }
     try {
       getBaseUrl();
+    } catch (error) {
+      stop(
+        error?.message === 'Conflicting Tower callback origins'
+          ? 'TOWER_PUBLIC_URL and OIDC_CALLBACK_HOST / OIDC_CALLBACK_HOST_OVERWRITE ' +
+              'give different addresses. Keep TOWER_PUBLIC_URL only, or make them ' +
+              'identical, port included.'
+          : 'OIDC_CALLBACK_HOST must be a host (with an optional port), and ' +
+              'OIDC_CALLBACK_HOST_OVERWRITE an address such as https://tower.example.com, ' +
+              'both without a path. Prefer TOWER_PUBLIC_URL.',
+      );
+    }
+    try {
       deploymentTrust();
+    } catch (error) {
+      stop(
+        error instanceof SyntaxError
+          ? 'TOWER_IDP_TRUST is not valid JSON.'
+          : 'TOWER_IDP_TRUST must be a JSON array of entries such as ' +
+              '{"origin": "https://id.example.com", "privateCidrs": ["10.0.0.0/8"]}: ' +
+              'each origin https, without a path, listed once, with valid CIDR ranges ' +
+              'and no other keys.',
+      );
+    }
+
+    try {
       await mappings(this.db).createIndex(
         { providerId: 1, externalId: 1, groupId: 1 },
         { unique: true },
@@ -116,17 +166,32 @@ export class ProvidersService implements OnModuleInit {
         { expires: 1 },
         { expireAfterSeconds: 0 },
       );
-      const settings = this.db.collection<{
-        _id: string;
-        schemaVersion: number;
-        completedAt: Date;
-      }>('systemSetting');
-      const done = async (session?: ClientSession) => {
-        const row = await settings.findOne(marker, { session });
-        if (row)
-          check(row.schemaVersion === 1 && row.completedAt instanceof Date);
-        return !!row;
-      };
+    } catch (error) {
+      stop(
+        `the database refused to create its indexes (${databaseError(error)}). ` +
+          'Check that DATABASE_URL points to a writable MongoDB.',
+      );
+    }
+
+    // The first start of a database with Tower 4.1 imports the old settings
+    const settings = this.db.collection<{
+      _id: string;
+      schemaVersion: number;
+      completedAt: Date;
+    }>('systemSetting');
+    const unknownMarker = () =>
+      stop(
+        'systemSetting holds an authenticationMigration record this version of ' +
+          'Tower does not understand. Was this database used by a newer Tower?',
+      );
+    const done = async (session?: ClientSession) => {
+      const row = await settings.findOne(marker, { session });
+      if (row && !(row.schemaVersion === 1 && row.completedAt instanceof Date))
+        unknownMarker();
+      return !!row;
+    };
+    let reason: string | undefined;
+    try {
       if (!(await done())) {
         try {
           await this.transaction(async (session) => {
@@ -136,11 +201,33 @@ export class ProvidersService implements OnModuleInit {
               { session },
             );
             // Never merge an unmarked database with legacy deployment inputs.
-            check(
-              !(await this.store.findOne({}, { session })) &&
-                !(await identities(this.db).findOne({}, { session })),
-            );
-            const imported = legacyProviders();
+            const unmarked = [
+              (await this.store.findOne({}, { session })) &&
+                'authenticationProvider',
+              (await identities(this.db).findOne({}, { session })) &&
+                'externalIdentity',
+            ].filter(Boolean);
+            if (unmarked.length) {
+              reason =
+                `this database has ${unmarked.join(' and ')} records, but no record ` +
+                'that Tower 4.1 imported its authentication settings ' +
+                '(systemSetting authenticationMigration). They were made by an ' +
+                'unreleased development build. Use a new database, or a backup ' +
+                'made before that build.';
+              check(false);
+            }
+            let imported: Provider[];
+            try {
+              imported = legacyProviders();
+            } catch (error) {
+              reason =
+                error instanceof LegacySettingsError
+                  ? `${error.message} They are imported once, when a database first ` +
+                    'starts with Tower 4.1: complete them, or remove them and add the ' +
+                    'provider in Settings, Authentication.'
+                  : 'the old sign-in settings cannot be imported.';
+              throw error;
+            }
             if (imported.length)
               await this.store.insertMany(imported, { session });
             const review = await migrateMembers(this.db, imported, session);
@@ -156,22 +243,28 @@ export class ProvidersService implements OnModuleInit {
           if (!(await done())) throw error;
         }
       }
-      // Do not silently interpret an unreleased two-slot development record.
-      check(!(await this.store.findOne({ configuration: { $exists: false } })));
-      const remaining = legacyKeys.filter((k) => process.env[k]);
-      if (remaining.length)
-        this.logger.warn(
-          'Imported settings are authoritative. Remove ' + remaining.join(', '),
-        );
-      if (await identities(this.db).findOne({ review: true }))
-        this.logger.warn(
-          'Legacy SSO associations require administrator review',
-        );
-    } catch {
-      throw new Error(
-        'Authentication startup failed. Check deployment trust, callback origin, legacy settings and migration state.',
+    } catch (error) {
+      if (error?.message?.startsWith('Authentication cannot start'))
+        throw error;
+      stop(
+        reason ??
+          'the database could not complete the import of the authentication ' +
+            'settings. MongoDB must run as a replica set, and be writable.',
       );
     }
+    // Do not silently interpret an unreleased two-slot development record.
+    if (await this.store.findOne({ configuration: { $exists: false } }))
+      stop(
+        'authenticationProvider holds records in the format of an unreleased ' +
+          'development build. Use a new database, or a backup made before that build.',
+      );
+    const remaining = legacyKeys.filter((k) => process.env[k]);
+    if (remaining.length)
+      this.logger.warn(
+        'Imported settings are authoritative. Remove ' + remaining.join(', '),
+      );
+    if (await identities(this.db).findOne({ review: true }))
+      this.logger.warn('Legacy SSO associations require administrator review');
   }
 
   async methods() {

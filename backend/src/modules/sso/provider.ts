@@ -213,9 +213,40 @@ export const legacyKeys = [
   ...Object.values(providers).flatMap((p) => Object.values(p.env)),
 ];
 
+/**
+ * Old deployment settings that cannot be imported. The message names the
+ * settings and what is wrong, never a value, so that it can be logged.
+ */
+export class LegacySettingsError extends Error {}
+
+const describeKeys = (keys: string[]) => {
+  const set = keys.filter((k) => process.env[k]);
+  const unset = keys.filter((k) => !process.env[k]);
+  return `set: ${set.join(', ') || 'none'}; not set: ${unset.join(', ') || 'none'}`;
+};
+
+function importing<T>(name: string, keys: string[], work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof LegacySettingsError) throw error;
+    const hint =
+      error?.message === 'Untrusted identity provider destination'
+        ? ' Its address must use https and, if private, be allowed by TOWER_IDP_TRUST.'
+        : '';
+    throw new LegacySettingsError(
+      `The ${name} settings are incomplete or invalid (${describeKeys(keys)}).${hint}`,
+    );
+  }
+}
+
 export function legacyProviders() {
   const env = process.env;
   const result: Provider[] = [];
+  const need = (value: unknown, problem: string) => {
+    if (!value)
+      throw new LegacySettingsError(`${problem} (${describeKeys(oidcKeys)}).`);
+  };
   function add(p: Provider, alias: Provider['alias'], values: unknown) {
     p.alias = alias;
     p.configuration = configuration(p, values);
@@ -224,48 +255,74 @@ export function legacyProviders() {
     p.revision = 1;
     result.push(p);
   }
-  if (oidcKeys.some((key) => env[key])) {
-    const p = newProvider({
-      type: 'oidc',
-      clientId: env.OIDC_CLIENT_ID,
-      issuer: env.OIDC_ISSUER_BASE_URL,
-    });
-    let key = env.OIDC_SECRET_PRIVATE_KEY;
-    check(key?.trim());
-    if (existsSync(key)) key = readFileSync(key, 'utf8');
-    else
-      check(
-        !/^(?:\/|\.\.?\/|[a-z]:\\)/i.test(key) || key.includes('-----BEGIN'),
+  if (oidcKeys.some((key) => env[key]))
+    importing('OpenID Connect (OIDC_*)', oidcKeys, () => {
+      need(env.OIDC_CLIENT_ID?.trim(), 'OIDC_CLIENT_ID is not set');
+      need(env.OIDC_ISSUER_BASE_URL?.trim(), 'OIDC_ISSUER_BASE_URL is not set');
+      let trusted = true;
+      try {
+        destination(env.OIDC_ISSUER_BASE_URL);
+      } catch {
+        trusted = false;
+      }
+      need(
+        trusted,
+        'OIDC_ISSUER_BASE_URL must be an https address without ?, # or |, and ' +
+          'its origin must be listed in TOWER_IDP_TRUST, such as ' +
+          '[{"origin": "https://id.example.com"}]',
       );
-    check(key.trim());
-    let algorithm = 'HS256';
-    try {
-      createPublicKey(key);
-      algorithm = 'RS256';
-    } catch {
-      check(!key.includes('-----BEGIN'));
-    }
-    add(p, 'sso', {
-      name: 'SSO',
-      usernameClaim: env.OIDC_USERNAME_SOURCE_FIELD,
-      algorithm,
-      credentials: {
-        transactionSecret: env.OIDC_SECRET,
-        ...(algorithm === 'HS256' ? { clientSecret: key } : {}),
-      },
+      let key = env.OIDC_SECRET_PRIVATE_KEY;
+      need(
+        key?.trim(),
+        'OIDC_SECRET_PRIVATE_KEY is not set, but other OIDC_* settings are',
+      );
+      if (existsSync(key)) key = readFileSync(key, 'utf8');
+      else
+        need(
+          !/^(?:\/|\.\.?\/|[a-z]:\\)/i.test(key) || key.includes('-----BEGIN'),
+          'OIDC_SECRET_PRIVATE_KEY looks like a file path, but there is no such file',
+        );
+      need(key.trim(), 'OIDC_SECRET_PRIVATE_KEY names an empty file');
+      let algorithm = 'HS256';
+      try {
+        createPublicKey(key);
+        algorithm = 'RS256';
+      } catch {
+        need(
+          !key.includes('-----BEGIN'),
+          'OIDC_SECRET_PRIVATE_KEY holds a key that cannot be read',
+        );
+      }
+      const p = newProvider({
+        type: 'oidc',
+        clientId: env.OIDC_CLIENT_ID,
+        issuer: env.OIDC_ISSUER_BASE_URL,
+      });
+      add(p, 'sso', {
+        name: 'SSO',
+        usernameClaim: env.OIDC_USERNAME_SOURCE_FIELD,
+        algorithm,
+        credentials: {
+          transactionSecret: env.OIDC_SECRET,
+          ...(algorithm === 'HS256' ? { clientSecret: key } : {}),
+        },
+      });
     });
-  }
   for (const type of ['google', 'github'] as const) {
     const { id, secret, allowed } = providers[type].env;
     if (!env[id] && !env[secret] && !env[allowed]) continue;
-    add(newProvider({ type, clientId: env[id] }), type, {
-      name: type === 'google' ? 'Google' : 'GitHub',
-      allowed: required(env[allowed]?.trim())
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      credentials: { clientSecret: env[secret] },
-    });
+    const name =
+      type === 'google' ? 'Google (SSO_GOOGLE_*)' : 'GitHub (SSO_GITHUB_*)';
+    importing(name, [id, secret, allowed], () =>
+      add(newProvider({ type, clientId: env[id] }), type, {
+        name: type === 'google' ? 'Google' : 'GitHub',
+        allowed: required(env[allowed]?.trim())
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        credentials: { clientSecret: env[secret] },
+      }),
+    );
   }
   return result;
 }
