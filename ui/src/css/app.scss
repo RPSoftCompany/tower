@@ -7478,6 +7478,15 @@ h1.tower-auth__title {
 		flex-basis: 100%;
 	}
 
+	// The value takes the room, so that its menu arrow sits at the right
+	.tower-path-segment__open {
+		flex: 1 1 auto;
+	}
+
+	.tower-path-segment__value {
+		max-width: none;
+	}
+
 	.tower-comparison__add {
 		margin-left: 0;
 	}
