@@ -1,31 +1,6 @@
 {
 	"layout": {
 		"chromium": {
-			"audit": {
-				"320x667": [
-					"clipped",
-					"squeezed"
-				],
-				"375x667": [
-					"clipped",
-					"squeezed"
-				],
-				"390x844": [
-					"clipped",
-					"squeezed"
-				],
-				"430x932": [
-					"clipped",
-					"squeezed"
-				],
-				"667x375": [
-					"clipped",
-					"squeezed"
-				],
-				"768x1024": [
-					"clipped"
-				]
-			},
 			"find variable": {
 				"1100x900": [
 					"target"
@@ -49,20 +24,6 @@
 			}
 		},
 		"webkit": {
-			"audit": {
-				"375x667": [
-					"clipped",
-					"squeezed"
-				],
-				"390x844": [
-					"clipped",
-					"squeezed"
-				],
-				"667x375": [
-					"clipped",
-					"squeezed"
-				]
-			},
 			"find variable": {
 				"375x667": [
 					"clipped",

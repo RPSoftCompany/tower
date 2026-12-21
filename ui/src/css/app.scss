@@ -7011,6 +7011,240 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	overflow-wrap: anywhere;
 }
 
+// More filters: the filters other than the search and the time, narrow
+.tower-audit-filters__active {
+	display: inline-grid;
+	place-items: center;
+	min-width: 1.25rem;
+	height: 1.25rem;
+	margin-left: 0.5rem;
+	padding: 0 0.25rem;
+	border-radius: 999px;
+	background-color: var(--tower-text);
+	color: var(--tower-surface-workspace);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-audit-more {
+	display: flex;
+	flex-direction: column;
+	width: min(26rem, 100vw);
+	max-height: calc(100vh - 2rem);
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+
+	.q-dialog__inner--maximized & {
+		width: 100vw;
+		max-height: none;
+		height: 100%;
+	}
+}
+
+.tower-audit-more__header,
+.tower-audit-more__footer {
+	display: flex;
+	flex: none;
+	gap: 0.5rem;
+	align-items: center;
+	padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+
+.tower-audit-more__header {
+	justify-content: space-between;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-audit-more__title {
+	margin: 0;
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.tower-audit-more__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 1rem;
+	overflow: auto;
+}
+
+.tower-audit-more__footer {
+	padding: 0.75rem 1rem;
+	border-top: 1px solid var(--tower-border);
+
+	> .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+// Narrow (under 48rem of the page): the search and the time, then More
+// filters, the quick filters and the actions; the events are cards, and the
+// page scrolls as a whole, the events with it
+.tower-audit--compact {
+	.tower-audit-filters__row {
+		align-items: stretch;
+	}
+
+	.tower-audit-filters__search {
+		flex: 1 1 100%;
+	}
+
+	.tower-audit-filters__row > .tower-filter-select,
+	.tower-audit-filters__time {
+		flex: 1 1 12rem;
+		width: auto;
+	}
+
+	.tower-audit-filters__more {
+		flex: 1 1 auto;
+		min-height: 2.75rem;
+	}
+
+	// The quick filters share the line evenly, and wrap evenly
+	.tower-audit-filters__quick {
+		display: flex;
+		flex: 1 1 100%;
+
+		.tower-segmented__option {
+			flex: 1 1 auto;
+			justify-content: center;
+			min-height: 2.5rem;
+		}
+	}
+
+	.tower-audit-filters__actions {
+		flex: 1 1 100%;
+		justify-content: space-between;
+		margin-left: 0;
+
+		> .q-btn {
+			min-height: 2.75rem;
+		}
+	}
+
+	.tower-audit__workspace {
+		flex: none;
+		height: auto;
+		min-height: 0;
+	}
+
+	.tower-audit__scroll {
+		overflow: visible;
+	}
+
+	.tower-audit__pages > .q-btn {
+		min-width: 2.75rem !important;
+		min-height: 2.75rem !important;
+	}
+}
+
+.tower-audit__sort {
+	display: flex;
+	flex: 1 1 100%;
+	gap: 0.5rem;
+	align-items: flex-end;
+
+	> .tower-filter-select {
+		flex: 1 1 auto;
+	}
+}
+
+.tower-audit__direction {
+	flex: none;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+}
+
+// An event a card: the time and the outcome, the method and the resource
+// with its path, the user; Details at the end of the first line
+.tower-audit--compact .tower-audit-table {
+	min-width: 0;
+
+	thead {
+		display: none;
+	}
+
+	tbody {
+		display: flex;
+		flex-direction: column;
+	}
+
+	tr {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto 2.75rem;
+		grid-template-areas:
+			'date date outcome details'
+			'method entity entity details'
+			'user user user details';
+		gap: 0.25rem 0.5rem;
+		align-items: baseline;
+		padding: 0.625rem 0.5rem 0.625rem 0.75rem;
+		border-bottom: 1px solid var(--tower-border);
+	}
+
+	td {
+		display: block;
+		width: auto;
+		height: auto;
+		padding: 0;
+		border: 0;
+	}
+
+	.tower-audit-table__date {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.5rem;
+		align-items: baseline;
+		grid-area: date;
+	}
+
+	.tower-audit-table__outcome {
+		grid-area: outcome;
+		justify-self: end;
+	}
+
+	.tower-audit-table__method {
+		grid-area: method;
+	}
+
+	.tower-audit-table__entity {
+		grid-area: entity;
+	}
+
+	.tower-audit-table__user {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.5rem;
+		align-items: baseline;
+		grid-area: user;
+	}
+
+	.tower-audit-table__details {
+		align-self: center;
+		grid-area: details;
+
+		// Its padding property sets the minimum to none inline
+		> .q-btn {
+			min-width: 2.75rem !important;
+			min-height: 2.75rem !important;
+		}
+	}
+
+	// Selected: the same line at the card's edge
+	.tower-audit-table__row--selected {
+		background-color: var(--tower-surface-selected);
+		box-shadow: inset 2px 0 0 var(--tower-selection);
+
+		td {
+			background-color: transparent;
+			box-shadow: none;
+		}
+	}
+}
+
 // The method is its text: neutral, as it says nothing about the outcome.
 // Methods that change data are in the primary text, reads are secondary
 .tower-method {
