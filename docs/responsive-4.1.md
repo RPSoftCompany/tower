@@ -1070,6 +1070,114 @@ Deliveries, and Vault's token assignments.
 
 ![Deliveries and Vault, dark](images/tower-4.1-responsive-phase5-deliveries-vault-dark.png)
 
+## Phase 6: verification
+
+Of the final implementation, phases 1 to 5 and the two fixes below. Every
+result here is automated, in emulated browsers on Linux: Chromium and
+WebKit (Playwright 1.66) with touch and a phone's user agent where it says
+so. Nothing here stands for a physical device or a screen reader; those
+checks are listed under Physical device verification and remain to be done.
+
+### Fixes
+
+- **Audit cards lost their column headings for assistive technology**
+  (introduced in phase 5). Compact, the table's headings had `display: none`:
+  Chromium exposed each event as a row of unlabelled cells with no column
+  headings, and nothing kept it a table in WebKit once its rows were grids.
+  The headings are now hidden visually only, as text (Sort by sorts), and the
+  table has explicit roles while compact. Wide, it is unchanged; its desktop
+  references pass as they were.
+- **Space did not open Find variable's details** although DESIGN.md said so.
+  Quasar's tree stops Space on a node to expand or collapse it, wide and
+  narrow, so the handler never ran. It is removed and the documentation says
+  click or Enter, which work, including for the context chosen already.
+
+### Automated results
+
+| Check                                                                       | Result                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Responsive suite at `7d963e2` (phase 5 as committed)                        | 294 passed (Chromium 172, WebKit 122)                                            |
+| Browser suite at `7d963e2`                                                  | 188 passed, 2 opt-in profiles skipped                                            |
+| Responsive suite after the fixes, with the new checks                       | 341 passed, 1 failed: Archive at 768×1024 in WebKit, a 30 s timeout under load   |
+| That failure again, alone: `comparison.spec.js` in WebKit, 3 times          | 63 passed; not reproduced                                                        |
+| Browser suite after the fixes                                               | 188 passed, 2 opt-in profiles skipped                                            |
+| Layout and desktop references of Audit and Find variable, after the fixes   | 8 passed, references unchanged                                                   |
+| `known-defects.json`                                                        | still empty: no known layout defect in either browser                            |
+| ESLint (`src`, `test`)                                                      | clean                                                                            |
+| Prettier (`src`, `test`)                                                    | no new warnings: 54 files, all flagged before phase 5 (56 then)                  |
+| `vue-tsc`                                                                   | 14 errors, identical to before phase 5; see `typescript-errors-4.1.md`           |
+
+The new checks are `ui/test/responsive/verification.spec.js`, 24 in each
+browser. Run against phase 5 as committed, its audit check failed (no column
+headings), which is how the first fix was found.
+
+**Assistive technology.** Read from Chromium's accessibility tree (through
+the DevTools protocol) and asserted with Playwright's roles:
+
+- Vault's tokens, Deliveries, Audit, Find variable's table and a context's
+  details, at 375×667: each is a table with named column headings, every card
+  a row with one cell or row heading per column, and nothing in the hidden
+  headings that the keyboard can reach. Find variable's tables are named
+  ("Matching variables", "Matching variables of EU-WEST-1 / DEV / web"); the
+  variable is each row's heading.
+- The labels drawn by CSS (`data-label`) are not the only label: the column
+  headings give the same name. Chromium includes the drawn label in a cell's
+  name too ("Base Application"), so a screen reader may say it twice; whether
+  it does is a manual check.
+- WebKit's tree cannot be read from Playwright. There, the checks show the
+  explicit roles that WebKit relies on once a table's rows are not drawn as a
+  table; what VoiceOver says is a manual check.
+- Deliveries' table has no name, wide or narrow, as before phase 5; it is
+  recorded, not changed.
+
+**Keyboard, focus, dialogs and scrolling** (375×667, both browsers):
+
+- Find variable: Enter opens a context's details, and the focus moves into
+  them; Escape and Back to results close them, the focus returns to the
+  context and the page to the same scroll position; Enter opens the same
+  context again.
+- Audit: More filters opens by keyboard and closes by Escape and by its
+  close button, the focus back on More filters each time. Details opens the
+  inspector; Escape and its close button return the focus to the card's
+  Details.
+- Vault: in a card, Replace, the paths and Remove follow in order, each with
+  a visible focus ring. Replace opens an empty password field in the card,
+  focused; Escape closes it.
+- Nothing is wider than the window in any of the states below.
+
+**Themes.** Light and dark, each at 375×667 and 768×1024, in both browsers:
+Vault, Deliveries, Audit with More filters open, Find variable's hierarchy,
+a context's details (phone) and table. Every text, the drawn labels included,
+measured against what is under it, after animations: 4.5:1, or 3:1 for large
+text and icons. No failure. Disabled controls and text hidden for screen
+readers are not measured, as WCAG allows.
+
+**Sensitive values and permissions:**
+
+- Find variable, at 375×667: passwords found by name show `••••••••` in the
+  cards and the details; the values are nowhere in the page or its address.
+- Vault: no token reaches the page; Replace starts from an empty password
+  field.
+- The same API requests at 375×667 and at 1440×900 for Find variable,
+  Deliveries, Audit and Vault: the narrow layouts ask for nothing more.
+- A user without administration sees Deliveries as cards. Audit and Vault
+  send them to Sign in, as the router does for any administration page, and
+  nothing is requested from the audit or connection API.
+- Phases 5 and 6 changed no API, backend, route or permission: only
+  components, styles and tests of the UI.
+
+### Not verified, manual
+
+- **Physical devices**: the steps below, on an iPhone (required) and an
+  Android phone, including those added for phase 5.
+- **Screen readers**: VoiceOver on iOS and macOS, TalkBack, and NVDA or JAWS
+  on Windows, reading the cards of Vault, Deliveries, Audit and Find variable:
+  that each value is announced with its column, whether the drawn label is
+  read twice, and that the full-screen details and More filters are announced
+  as dialogs and return the focus.
+- Real keyboards and switch control on a tablet, the zoom of iOS, and
+  contrast as seen on a real screen.
+
 ## Physical device verification
 
 To be done on the release candidate, on a Tower with fictional data like that
@@ -1109,5 +1217,12 @@ for each: passed, failed with a screenshot, or not possible.
 13. iPhone only: with VoiceOver, open the menu, a user and the save bar, and
     check that hidden panels are not read. With the notch or Dynamic Island in
     landscape, nothing is under it. Android: the same with TalkBack.
+14. Find variable: search, open a context, go Back: the same context and
+    place. Switch to Table, sort with Sort by, go to page 2. Landscape too.
+15. Audit: open More filters, set an outcome, Done; the count and the address
+    change; Reset filters. Open an event and close it.
+16. Vault (in Settings, Connections): read a token card, Replace and cancel,
+    change the paths and cancel, Remove and Keep. With VoiceOver and TalkBack,
+    each value of a card must be announced with its column.
 
 Emulated results, including WebKit on Linux, do not count for these steps.
