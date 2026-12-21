@@ -133,6 +133,7 @@
 						/>
 					</empty-state>
 					<audit-table
+						:compact="compact"
 						v-else
 						:events="events"
 						:loading="loading"

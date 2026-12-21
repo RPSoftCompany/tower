@@ -7163,8 +7163,14 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 .tower-audit--compact .tower-audit-table {
 	min-width: 0;
 
+	// Kept for screen readers: the cells' column headings
 	thead {
-		display: none;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	tbody {
