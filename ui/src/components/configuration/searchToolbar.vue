@@ -69,7 +69,7 @@
 			<search-field
 				v-model="localFilter"
 				:debounce="300"
-				class="tw:w-80 tw:max-w-full tw:min-w-0"
+				class="tower-search-toolbar__filter"
 				:label="filterLabel"
 				inline
 			/>

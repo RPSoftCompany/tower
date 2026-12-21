@@ -749,7 +749,11 @@ window's, so that a panel next to a list behaves like a phone of that width.
   rows, section headers, tests and credentials, and fields that have a
   fixed width on a desktop (HTTP method, Response type, Port). Buttons that
   share a line share its width. Chips that wrap (placeholders of an
-  endpoint) keep their size.
+  endpoint) keep their size. The same holds outside settings, each part
+  measured by its own width: the configuration path (its actions, values and
+  Add to comparison) and the filters of Audit and Deliveries. A search field
+  beside a small toggle narrows (12 to 20 rem) so that the toggle stays
+  beside it.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.

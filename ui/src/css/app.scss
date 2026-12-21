@@ -1844,6 +1844,7 @@ html.tower-page-scrolls #q-app {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-menu);
 	background-color: var(--tower-surface-workspace);
+	container: navigator / inline-size;
 }
 
 .tower-navigator > .tower-context-bar__footer {
@@ -6367,6 +6368,7 @@ button.tower-path-segment__open {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-menu);
 	background-color: var(--tower-surface-workspace);
+	container: filters / inline-size;
 }
 
 .tower-audit-filters__row {
@@ -7446,5 +7448,58 @@ h1.tower-auth__title {
 	.tower-endpoint__type,
 	.tower-scp__port {
 		flex: 1 1 100%;
+	}
+}
+
+// The filter beside the search's own controls: 20 rem, narrower when the
+// line has less room, so that Show differences stays beside it
+.tower-search-toolbar__filter {
+	flex: 1 1 12rem;
+	min-width: 0;
+	max-width: 20rem;
+}
+
+// The same rule outside settings: the configuration path (Configuration,
+// Constants, Archive, Time archive) and the filters of Audit and Deliveries
+@container navigator (width < 30rem) {
+	.tower-navigator__actions {
+		flex: 1 1 100%;
+	}
+
+	.tower-navigator__actions > *,
+	.tower-path__item,
+	.tower-path-segment,
+	.tower-path__item .q-btn.tower-path__extend,
+	.tower-comparison__add {
+		flex: 1 1 auto;
+	}
+
+	.tower-path__item {
+		flex-basis: 100%;
+	}
+
+	.tower-comparison__add {
+		margin-left: 0;
+	}
+}
+
+@container filters (width < 30rem) {
+	.tower-audit-filters__field,
+	.tower-audit-filters__time,
+	.tower-audit-filters__quick {
+		flex: 1 1 100%;
+		width: auto;
+	}
+}
+
+// The filters of Deliveries follow the width of their own row
+.tower-deliveries-filters {
+	container: deliveries / inline-size;
+}
+
+@container deliveries (width < 30rem) {
+	.tower-deliveries-filters__field {
+		flex: 1 1 100%;
+		width: auto;
 	}
 }

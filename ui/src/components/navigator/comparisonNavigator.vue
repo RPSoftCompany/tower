@@ -39,7 +39,7 @@
 				</span>
 				<q-btn
 					:disable="!canAdd"
-					class="tower-btn-secondary tw:ml-auto"
+					class="tower-btn-secondary tower-comparison__add tw:ml-auto"
 					flat
 					icon="sym_o_add"
 					label="Add to comparison"
