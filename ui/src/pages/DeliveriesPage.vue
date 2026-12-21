@@ -115,6 +115,7 @@
 				<table
 					v-else
 					:aria-busy="loading"
+					aria-label="Deliveries"
 					class="tower-token-table tower-stack-table tower-deliveries-table"
 					role="table"
 				>

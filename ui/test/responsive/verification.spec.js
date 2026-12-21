@@ -99,7 +99,7 @@ test.describe('assistive technology', () => {
 
 	test('deliveries: cards keep their headings and cells', async ({ page }) => {
 		await open(page, 'deliveries');
-		await expectTable(page.locator('table.tower-deliveries-table'), [
+		await expectTable(page.getByRole('table', { name: 'Deliveries' }), [
 			'Time',
 			'Configuration',
 			'Version',
