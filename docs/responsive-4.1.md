@@ -861,6 +861,65 @@ Archive, 111 px in Time archive at 1100 and 1440, 127 px for Time archive at
   in this checkout at the call of the saved endpoint (`GET /v1/qa/TEST`: 404)
   after the page saved it correctly; not related to these pages.
 
+## Phase 4: Configuration
+
+### What changed
+
+- **New variable** (Configuration and Constants): in a narrow table the
+  name, type and value each have a line of their own, then the switches of a
+  constant, Add filling the rest of the line and Close (44 px targets). Wide
+  tables keep their columns.
+- **The form takes the focus when it appears.** It appears only once the
+  user's rights (and for Constants the configuration) are known: pressing
+  Add variable before that left it open without the focus, below the part of
+  the page shown. Now the focus moves to its name when it appears, and the
+  whole form is brought into view. This was a keyboard bug at every size.
+- **History and Deliveries** open above the variables in a narrow frame;
+  opened out of view, they are brought into view, below the phone's header.
+  Beside the variables nothing moves. Mark for promotion and Restore version
+  take a line each there, so neither label is cut.
+- **Show and hide a saved password** is at least 24 px in a phone's window
+  (under 48 rem); its padding property set its minimum to none. The desktop
+  keeps its 21 px.
+
+### Results
+
+- **Fixed in `known-defects.json`**, found fixed by the tests and removed:
+  the new variable at 320–430 (narrow, clipped, overlap) in Chromium and
+  WebKit; History clipped at 320–390 and the 667×375 target; and the three
+  behaviour checks "a new variable can be typed and added", "a password can
+  be revealed" and "the history is inside the window", in both browsers.
+  Nothing was added.
+- **A test corrected.** "A password can be revealed" looked for the row of a
+  password that is drawn only once in view, and timed out before it was
+  drawn. It now brings the row's place into view first, as scrolling does;
+  the check itself is unchanged and passes in both browsers.
+- **Run 8 times in each browser**, "a variable can be added" passes every
+  time: before the focus fix it failed about one time in two.
+- **Desktop**: the references at 1100 and 1440 are unchanged and pass.
+- **Remaining for Configuration**: on a desktop, History's comparison has
+  about 200 px in sight at 768–1440 ("squeezed"). Changing it would change
+  the desktop layout, which needs a decision; it stays listed.
+
+### Screenshots
+
+Before is commit `a3dd884`, after is this phase, at 375×667 in Chrome,
+emulated: the new variable (before, after), a new constant (before, after)
+and History opened (before: out of view; after).
+
+![375×667, light](images/tower-4.1-responsive-phase4-375-light.png)
+
+![375×667, dark](images/tower-4.1-responsive-phase4-375-dark.png)
+
+### Test runs
+
+Responsive suite: 282 passed in Chromium and WebKit. E2E: all passed but
+`endpoints.spec.js`, "adds an endpoint, puts it first and saves it", which
+fails at the backend's answer (404) after the page saved it, as before this
+phase. A comparison test that waited for a lazily drawn block once timed
+out with six suites running at once; it now scrolls to the block again
+until it is drawn.
+
 ## Physical device verification
 
 To be done on the release candidate, on a Tower with fictional data like that

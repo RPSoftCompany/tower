@@ -7595,8 +7595,48 @@ h1.tower-auth__title {
 	}
 }
 
+// A new variable in a narrow table: its name, its type and its value each on
+// a line of its own, then its switches, Add filling the rest of the line and
+// Close
+// (in the panel: above the equal Tailwind classes of the wide layout)
+@mixin tower-new-variable-stacked {
+	.tower-new-variable .tower-new-variable__grid {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0.5rem;
+	}
+
+	.tower-new-variable .tower-new-variable__line {
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 0.5rem;
+
+		// Level with each other, no longer with the labels of fields beside
+		> *,
+		.tower-boolean {
+			margin-top: 0;
+		}
+
+		> .tower-new-variable__value {
+			flex: 1 1 100%;
+		}
+
+		> .q-btn.tower-btn-secondary {
+			flex: 1 1 auto;
+			min-height: 2.75rem;
+		}
+
+		// Its padding property sets the minimum size inline: that is
+		// overridden for a touch target in a narrow table only
+		> .q-btn[aria-label='Close'] {
+			min-width: 2.75rem !important;
+			min-height: 2.75rem !important;
+		}
+	}
+}
+
 @container variables (width < 34rem) {
 	@include tower-variables-stacked;
+	@include tower-new-variable-stacked;
 
 	// Save and Discard under the text, as in a narrow settings panel
 	.tower-save-bar {
@@ -7624,6 +7664,7 @@ h1.tower-auth__title {
 @container variables (width < 50rem) {
 	.tower-variables--constants {
 		@include tower-variables-stacked;
+		@include tower-new-variable-stacked;
 	}
 }
 
@@ -7658,6 +7699,8 @@ h1.tower-auth__title {
 	}
 
 	.tower-variables-layout > .tower-history {
+		// Brought into view when opened: below the phone's header
+		scroll-margin-top: 4rem;
 		order: -1;
 		flex: 1 1 100%;
 		width: auto !important;
@@ -8141,4 +8184,27 @@ h1.tower-auth__title {
 	max-height: 12rem;
 	overflow: auto;
 	white-space: pre-wrap;
+}
+
+// The actions on a version of History, each on a line of its own when the
+// history is above the variables: their labels are not cut
+@container variables-frame (width < 40rem) {
+	.tower-history__actions {
+		flex-wrap: wrap;
+
+		> .q-btn {
+			flex: 1 1 100%;
+			min-height: 2.75rem;
+		}
+	}
+}
+
+// Show and hide a saved password: at least 24 px, a target of its own (WCAG
+// 2.5.8), in the window of a phone (under the sidebar's 48rem); its padding
+// property sets the minimum to none inline. The desktop keeps its layout.
+@media (max-width: 47.99rem) {
+	.tower-password-saved > .q-btn:not(.tower-btn-secondary) {
+		min-width: 1.5rem !important;
+		min-height: 1.5rem !important;
+	}
 }

@@ -420,6 +420,7 @@
 			</q-card>
 			<history-panel
 				v-if="historyOpen"
+				ref="historyPanel"
 				v-model="version"
 				:can-modify="userCanModify"
 				:current-variables="configurationVariables?.variables ?? []"
@@ -439,6 +440,7 @@
 			/>
 			<deliveries-panel
 				v-if="deliveriesOpen"
+				ref="deliveriesPanel"
 				:bases="deliveryBases"
 				:can-redeliver="userCanModify"
 				:version="versionSummary?.version"
@@ -1954,13 +1956,38 @@ const isEmpty = computed(() => {
 });
 
 /**
- * Opens the form adding a variable and moves the focus to it
+ * Opens the form adding a variable; the focus moves to it when it appears
  */
 const startAdding = () => {
 	adding.value = true;
-	nextTick(() => {
-		newVariablePanel.value?.focus();
-	});
+};
+
+// The form appears once it may be shown (the user's rights known, the
+// configuration loaded), maybe after the button was pressed: focused then
+watch(newVariablePanel, (panel) => {
+	if (panel && adding.value) {
+		panel.focus();
+	}
+});
+
+const historyPanel = ref<{ $el: HTMLElement } | null>(null);
+const deliveriesPanel = ref<{ $el: HTMLElement } | null>(null);
+
+/**
+ * In a narrow frame History and Deliveries open above the variables, out of
+ * view when the page was scrolled: they are brought into it. Beside the
+ * variables they are in view already, and nothing moves.
+ */
+const reveal = async (panel: Ref<{ $el: HTMLElement } | null>) => {
+	await nextTick();
+	const el = panel.value?.$el;
+	if (!(el instanceof HTMLElement)) {
+		return;
+	}
+	const { top, bottom } = el.getBoundingClientRect();
+	if (top < 0 || bottom > window.innerHeight) {
+		el.scrollIntoView({ block: 'start' });
+	}
 };
 
 /**
@@ -1971,6 +1998,7 @@ const toggleHistory = () => {
 	if (historyOpen.value) {
 		deliveriesOpen.value = false;
 		version.value = latestIndex.value;
+		void reveal(historyPanel);
 	}
 };
 
@@ -1981,6 +2009,7 @@ const toggleDeliveries = () => {
 	deliveriesOpen.value = !deliveriesOpen.value;
 	if (deliveriesOpen.value) {
 		historyOpen.value = false;
+		void reveal(deliveriesPanel);
 	}
 };
 

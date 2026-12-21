@@ -172,10 +172,13 @@ const variable = (page, name) =>
 	stacked(page).getByRole('group', { name, exact: true });
 /** A variable of the stacked view, drawn once it is near the window */
 const reach = async (page, name) => {
-	await stacked(page)
-		.locator(`li[data-variable="${name}"]`)
-		.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-	await expect(variable(page, name)).toBeVisible(SOON);
+	// Scrolled to again until drawn: a busy machine may miss the first time
+	await expect(async () => {
+		await stacked(page)
+			.locator(`li[data-variable="${name}"]`)
+			.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await expect(variable(page, name)).toBeVisible({ timeout: 1000 });
+	}).toPass({ timeout: 10000 });
 	return variable(page, name);
 };
 

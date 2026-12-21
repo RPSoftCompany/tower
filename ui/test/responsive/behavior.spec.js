@@ -169,6 +169,9 @@ test('a password can be revealed and replaced', async ({ page }, info) => {
 	const secret = page.getByRole('group', { name: 'Value of secret' });
 	await expect(page.getByText('2 variables')).toBeVisible();
 	await must('a password can be revealed', async () => {
+		// Rows are drawn once in view: its place is brought into view first,
+		// as scrolling does
+		await page.locator('[data-variable="secret"]').scrollIntoViewIfNeeded(SOON);
 		const show = button(secret, 'Show value');
 		await show.scrollIntoViewIfNeeded(SOON);
 		await reachable(show);

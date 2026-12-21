@@ -18,13 +18,14 @@
 
 <template>
 	<div
-		class="tw:p-3 tw:mb-2 tw:rounded-lg tw:border tw:border-line tw:bg-subtle"
+		ref="root"
+		class="tower-new-variable tw:p-3 tw:mb-2 tw:rounded-lg tw:border tw:border-line tw:bg-subtle"
 		role="group"
 		aria-label="New constant variable"
 		@keyup.esc="emit('close')"
 	>
 		<div
-			class="tw:w-full tw:grid tw:grid-cols-[minmax(0,2fr)_9rem_minmax(0,3fr)] tw:gap-3 tw:items-start"
+			class="tower-new-variable__grid tw:w-full tw:grid tw:grid-cols-[minmax(0,2fr)_9rem_minmax(0,3fr)] tw:gap-3 tw:items-start"
 		>
 			<!-- Name -->
 			<q-input
@@ -48,8 +49,8 @@
 				:withLabel="true"
 			></type-select>
 			<!-- value -->
-			<div class="tw:flex tw:items-start tw:gap-2">
-				<div class="tw:grow tw:min-w-0">
+			<div class="tower-new-variable__line tw:flex tw:items-start tw:gap-2">
+				<div class="tower-new-variable__value tw:grow tw:min-w-0">
 					<!-- String -->
 					<template v-if="type?.value === ConfigurationVariableType.STRING">
 						<q-input
@@ -324,8 +325,16 @@ const addIfValid = () => {
 /**
  * Moves the focus to the name field
  */
+const root: Ref<HTMLElement | null> = ref(null);
+
+/**
+ * Focuses the name, the whole panel in view: on a phone it opens below the
+ * part of the page shown, and the field's own focus does not scroll
+ */
 const focus = () => {
 	nameRef.value?.focus();
+	// After whatever the focus scrolled, in the next frame
+	requestAnimationFrame(() => root.value?.scrollIntoView({ block: 'nearest' }));
 };
 
 defineExpose({

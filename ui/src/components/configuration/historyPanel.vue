@@ -315,7 +315,7 @@
 					modelValue === latest ? 'Latest' : 'Earlier version'
 				}}</span>
 			</div>
-			<div class="tw:flex tw:gap-2">
+			<div class="tower-history__actions tw:flex tw:gap-2">
 				<q-btn
 					v-if="showPromote"
 					:disable="!!selected.promoted"

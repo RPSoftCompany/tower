@@ -998,14 +998,19 @@ const isEmpty = computed(() => {
 });
 
 /**
- * Opens the form adding a variable and moves the focus to it
+ * Opens the form adding a variable; the focus moves to it when it appears
  */
 const startAdding = () => {
 	adding.value = true;
-	nextTick(() => {
-		newVariablePanel.value?.focus();
-	});
 };
+
+// The form appears once it may be shown (the user's rights known, the
+// configuration loaded), maybe after the button was pressed: focused then
+watch(newVariablePanel, (panel) => {
+	if (panel && adding.value) {
+		panel.focus();
+	}
+});
 
 /**
  * Opens or closes the history, showing the latest version first

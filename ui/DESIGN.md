@@ -822,7 +822,13 @@ window's, so that a panel next to a list behaves like a phone of that width.
   text, as in a narrow settings panel. History and Deliveries go above the
   table when there is no room for both side by side (under 40 rem), at the
   full width and three quarters of the window's height, and scroll as a
-  whole.
+  whole. Opened there out of view, they are brought into it; their actions
+  on a version (Mark for promotion, Restore version) take a line each.
+- **A new variable in a narrow table** (the same widths): its name, type
+  and value each on a line of its own, then the switches of a constant, Add
+  filling the rest of the line and Close. The form takes the focus when it
+  appears, also when Add variable was pressed before the user's rights or
+  the configuration were loaded, and comes into view whole.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.

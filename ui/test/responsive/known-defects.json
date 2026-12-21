@@ -1,18 +1,4 @@
 {
-	"behaviour": {
-		"a new variable can be typed and added": [
-			"chromium",
-			"webkit"
-		],
-		"a password can be revealed": [
-			"chromium",
-			"webkit"
-		],
-		"the history is inside the window": [
-			"chromium",
-			"webkit"
-		]
-	},
 	"layout": {
 		"chromium": {
 			"audit": {
@@ -47,41 +33,11 @@
 				"1440x900": [
 					"squeezed"
 				],
-				"320x667": [
-					"clipped"
-				],
-				"375x667": [
-					"clipped"
-				],
-				"667x375": [
-					"target"
-				],
 				"768x1024": [
 					"squeezed"
 				],
 				"900x900": [
 					"squeezed"
-				]
-			},
-			"configuration, new variable": {
-				"320x667": [
-					"clipped",
-					"narrow",
-					"overlap"
-				],
-				"375x667": [
-					"clipped",
-					"narrow",
-					"overlap"
-				],
-				"390x844": [
-					"clipped",
-					"narrow",
-					"overlap"
-				],
-				"430x932": [
-					"narrow",
-					"overlap"
 				]
 			},
 			"deliveries": {
@@ -158,29 +114,6 @@
 				"667x375": [
 					"clipped",
 					"squeezed"
-				]
-			},
-			"configuration, history": {
-				"375x667": [
-					"clipped"
-				],
-				"390x844": [
-					"clipped"
-				],
-				"667x375": [
-					"target"
-				]
-			},
-			"configuration, new variable": {
-				"375x667": [
-					"clipped",
-					"narrow",
-					"overlap"
-				],
-				"390x844": [
-					"clipped",
-					"narrow",
-					"overlap"
 				]
 			},
 			"deliveries": {
