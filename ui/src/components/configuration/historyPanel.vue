@@ -150,30 +150,40 @@
 			aria-labelledby="tower-history-comparison"
 			class="tower-history__comparison"
 		>
-			<h3 id="tower-history-comparison" class="tower-history__heading">
-				Comparison
-			</h3>
+			<!-- Compact, so that the changes have the room: the heading with its
+			     switch, then the two versions on one line -->
+			<div class="tower-history__heading-row">
+				<h3 id="tower-history-comparison" class="tower-history__heading">
+					Comparison
+				</h3>
+				<q-toggle
+					v-if="selected && !loading && !error"
+					v-model="onlyDifferences"
+					dense
+					label="Only differences"
+				/>
+			</div>
 			<div class="tower-history__sides">
-				<div>
-					<div class="tower-history__side-label">
-						{{ modelValue === latest ? 'Latest saved' : 'Historical' }}
-					</div>
-					<div class="tw:font-semibold">Version #{{ modelValue + 1 }}</div>
-				</div>
+				<span class="tower-history__side">
+					<span class="tower-history__side-label">{{
+						modelValue === latest ? 'Latest saved' : 'Historical'
+					}}</span>
+					<span class="tw:font-semibold">Version #{{ modelValue + 1 }}</span>
+				</span>
 				<q-icon
 					aria-label="compared with"
 					name="sym_o_arrow_forward"
 					role="img"
 				/>
-				<div>
-					<div class="tower-history__side-label">Current</div>
-					<div class="tw:font-semibold">
-						{{ unsaved ? 'Current values' : `Version #${latest + 1}` }}
-					</div>
-					<div v-if="unsaved" class="tower-history__side-label">
-						Includes unsaved changes
-					</div>
-				</div>
+				<span class="tower-history__side">
+					<span class="tower-history__side-label">Current</span>
+					<span class="tw:font-semibold">{{
+						unsaved ? 'Current values' : `Version #${latest + 1}`
+					}}</span>
+				</span>
+				<span v-if="unsaved" class="tower-history__side-label tw:basis-full">
+					Includes unsaved changes
+				</span>
 			</div>
 
 			<div v-if="loading" class="tower-history__state" role="status">
@@ -200,19 +210,11 @@
 			</div>
 			<template v-else>
 				<div class="tower-history__summary">
-					<div class="tw:flex tw:items-center">
-						<span class="tw:font-semibold">
+					<div class="tower-history__counts">
+						<span class="tower-history__total">
 							{{ changes.differences }}
 							{{ changes.differences === 1 ? 'difference' : 'differences' }}
 						</span>
-						<q-toggle
-							v-model="onlyDifferences"
-							class="tw:ml-auto"
-							dense
-							label="Only differences"
-						/>
-					</div>
-					<div class="tower-history__counts">
 						<span :class="{ 'tower-history__count--added': changes.added > 0 }"
 							>{{ changes.added }} added</span
 						>

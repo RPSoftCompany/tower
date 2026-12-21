@@ -1545,7 +1545,8 @@ html.tower-page-scrolls #q-app {
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	max-height: 40%;
+	// The comparison below has the most room: the list scrolls
+	max-height: 30%;
 	min-height: 6rem;
 	padding: 0.75rem 0.5rem 0.5rem;
 	border-bottom: 1px solid var(--tower-border);
@@ -1615,25 +1616,41 @@ html.tower-page-scrolls #q-app {
 	background-color: var(--tower-surface-workspace);
 }
 
+.tower-history__heading-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.75rem;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 0.375rem;
+}
+
 .tower-history__heading {
-	margin: 0 0 0.5rem;
+	margin: 0;
 	font-size: var(--tower-text-body);
 	font-weight: 600;
 	line-height: 1.25rem;
 }
 
 .tower-history__sides {
-	display: grid;
-	grid-template-columns: 1fr auto 1fr;
-	gap: 0.5rem;
-	align-items: end;
-	padding-bottom: 0.75rem;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.125rem 0.5rem;
+	align-items: center;
+	padding-bottom: 0.5rem;
 	border-bottom: 1px solid var(--tower-border);
 
 	.q-icon {
-		margin-bottom: 0.125rem;
 		color: var(--tower-text-muted);
 	}
+}
+
+// "Historical Version #2": the label before the version, on one line
+.tower-history__side {
+	display: inline-flex;
+	gap: 0.375rem;
+	align-items: baseline;
+	white-space: nowrap;
 }
 
 .tower-history__side-label {
@@ -1645,15 +1662,26 @@ html.tower-page-scrolls #q-app {
 	display: flex;
 	flex-direction: column;
 	gap: 0.25rem;
-	padding: 0.625rem 0;
+	padding: 0.5rem 0;
 	font-size: var(--tower-text-label);
 }
 
 // Counts: muted when zero, coloured only when there is something
 .tower-history__counts {
 	display: flex;
-	gap: 0.75rem;
+	flex-wrap: wrap;
+	gap: 0.125rem 0.75rem;
 	color: var(--tower-text-muted);
+
+	// A count is never split from its word
+	> span {
+		white-space: nowrap;
+	}
+}
+
+.tower-history__total {
+	color: var(--tower-text);
+	font-weight: 600;
 }
 
 .tower-history__count--added {

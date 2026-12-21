@@ -194,7 +194,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   pages sit on a guide line.
 - **History** of versioned data opens in a side panel
   (`components/configuration/historyPanel.vue`) on an inspector surface: a
-  48 px header, the versions (newest first, at most 40% of the height,
+  48 px header, the versions (newest first, at most 30% of the height,
   scrolling on their own; the list is virtualized and keeps the full history
   keyboard-reachable with Home, End and arrow keys), a comparison of the chosen version with the current
   values (summary counts, "Only differences", − old and + new lines, and
@@ -207,7 +207,12 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   highlights it. Restore is a secondary button that opens a confirmation
   (the only filled button), which says saving creates a new version. Passwords are
   compared without ever being shown. The table always compares with the latest
-  saved version.
+  saved version. The comparison's heading is compact, so that the changes
+  have the room: "Comparison" with "Only differences" beside it, the two
+  sides on one line, then the count of differences with the added, modified
+  and removed counts after it, wrapping as words, never inside one. At 900
+  px of height its scroll area shows about 250 px (198 px before), the
+  first change in view without scrolling.
 - **Rules** read as sentences (`.tower-rule`, `.tower-rule__line`): fixed
   words in secondary text on the left, choices and fields after them.
 - **Pre-login pages** use `components/basic/authPanel.vue` (see Sign in).

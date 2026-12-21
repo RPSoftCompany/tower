@@ -56,9 +56,9 @@
 {"what":"aside History","box":[1007,336,400,539],"colors":"rgb(255, 255, 255) rgb(36, 38, 36)"},
 {"what":"h2 History","box":[1024,348,343,22],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
 {"what":"button Close history","box":[1367,346,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"section VERSIONS 3 versions Version #3 Latest 1/","box":[1008,384,399,216],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
-{"what":"section Comparison Historical Version #2 arrow_f","box":[1008,600,399,198],"colors":"rgb(255, 255, 255) rgb(32, 34, 32)"},
-{"what":"h3 Comparison","box":[1024,612,367,20],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
+{"what":"section VERSIONS 3 versions Version #3 Latest 1/","box":[1008,384,399,162],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
+{"what":"section Comparison Only differences Historical V","box":[1008,546,399,252],"colors":"rgb(255, 255, 255) rgb(32, 34, 32)"},
+{"what":"h3 Comparison","box":[1024,568,82,20],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
 {"what":"button star Mark for promotion","box":[1024,833,180,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
 {"what":"button Restore this version","box":[1212,833,180,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"}
 ],
@@ -120,9 +120,9 @@
 {"what":"aside History","box":[1007,336,400,539],"colors":"rgb(36, 38, 36) rgb(250, 250, 249)"},
 {"what":"h2 History","box":[1024,348,343,22],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"button Close history","box":[1367,346,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"section VERSIONS 3 versions Version #3 Latest 1/","box":[1008,384,399,216],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"section Comparison Historical Version #2 arrow_f","box":[1008,600,399,198],"colors":"rgb(36, 38, 36) rgb(255, 255, 255)"},
-{"what":"h3 Comparison","box":[1024,612,367,20],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"section VERSIONS 3 versions Version #3 Latest 1/","box":[1008,384,399,162],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"section Comparison Only differences Historical V","box":[1008,546,399,252],"colors":"rgb(36, 38, 36) rgb(255, 255, 255)"},
+{"what":"h3 Comparison","box":[1024,568,82,20],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"button star Mark for promotion","box":[1024,833,180,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"button Restore this version","box":[1212,833,180,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"}
 ]}

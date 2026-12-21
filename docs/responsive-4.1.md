@@ -897,9 +897,9 @@ Archive, 111 px in Time archive at 1100 and 1440, 127 px for Time archive at
 - **Run 8 times in each browser**, "a variable can be added" passes every
   time: before the focus fix it failed about one time in two.
 - **Desktop**: the references at 1100 and 1440 are unchanged and pass.
-- **Remaining for Configuration**: on a desktop, History's comparison has
-  about 200 px in sight at 768–1440 ("squeezed"). Changing it would change
-  the desktop layout, which needs a decision; it stays listed.
+- **Remaining for Configuration**: on a desktop, History's comparison had
+  about 200 px in sight at 768–1440 ("squeezed"); corrected after the
+  review of this phase, see "History's comparison on a desktop".
 
 ### Screenshots
 
@@ -916,9 +916,60 @@ and History opened (before: out of view; after).
 Responsive suite: 282 passed in Chromium and WebKit. E2E: all passed but
 `endpoints.spec.js`, "adds an endpoint, puts it first and saves it", which
 fails at the backend's answer (404) after the page saved it, as before this
-phase. A comparison test that waited for a lazily drawn block once timed
+phase: a test that depends on data another file saves, failing whenever the
+suite is split (see `endpoints-test-4.1-investigation.md`). A comparison test that waited for a lazily drawn block once timed
 out with six suites running at once; it now scrolls to the block again
 until it is drawn.
+
+## History's comparison on a desktop
+
+Approved after phase 4 as an intentional change of the desktop layout,
+limited to History.
+
+### Cause
+
+Height, not width. History fills the workspace below the path and the
+toolbar: 539 px of a 900 px window. Before the changes it had, one under
+another, the header (48 px), the versions (216 px: at most 40% of the panel),
+the footer with the actions (77 px), and the comparison: 198 px, the only
+part that scrolls with the changes. Of those 198 px, the comparison's own
+heading took 171 px: the title, the two sides on two lines each, the count
+with its switch, and the added, modified and removed counts, each split over
+two lines in the panel's width. No change was in view without scrolling.
+The scroll areas were not nested; the versions and the comparison scroll
+each on its own, as before.
+
+### Change
+
+- "Only differences" beside the heading "Comparison", not on a line of its
+  own.
+- The sides on one line: "Historical **Version #2** → Current **Version
+  #3**" (Latest saved, Current values and Includes unsaved changes as
+  before).
+- The count of differences first in the line of counts, each count kept with
+  its word.
+- The versions at most 30% of the panel (40% before): two and a half
+  versions in view, the list scrolling and keyboard-reachable as before.
+
+The comparison's heading is now 123 px and its scroll area 252 px at
+1440×900 and 1100×900, 275 px at 768×1024; the first change is in view.
+Version selection, Restore version and Mark for promotion, the footer, the
+comparison, password masking ("password values not compared") and the
+sides' wording are unchanged. Nothing outside History moved.
+
+### Verification
+
+- "Squeezed" for History is fixed at 1440, 1100, 900 and 768 in Chromium, and
+  removed from `known-defects.json` by an update run; WebKit had not listed it.
+- The desktop references `configuration-history-1100` and `-1440` were
+  regenerated after review of the change: the only elements that differ are
+  History's versions section, its comparison section and the comparison's
+  heading. All 50 desktop references pass.
+- The browser tests of History, its profile and passwords pass (11).
+
+![History at 1440×900, light: before and after](images/tower-4.1-history-comparison-1440-light.png)
+
+![History at 1440×900, dark: before and after](images/tower-4.1-history-comparison-1440-dark.png)
 
 ## Physical device verification
 
