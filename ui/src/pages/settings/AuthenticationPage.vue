@@ -136,7 +136,7 @@
 						>
 						<div class="tower-entity-header__meta">{{ result.text }}</div>
 					</div>
-					<div>
+					<div class="tower-provider-test__actions">
 						<q-btn
 							ref="button"
 							class="tower-btn-secondary"

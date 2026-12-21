@@ -5653,7 +5653,12 @@ button.tower-path-segment__open {
 	}
 
 	.tower-credential__actions {
+		align-self: stretch;
 		margin-left: 0;
+	}
+
+	.tower-credential__actions > .q-btn {
+		flex: 1 1 auto;
 	}
 }
 
@@ -7412,4 +7417,34 @@ h1.tower-auth__title {
 .tower-auth__appearance-label {
 	color: var(--tower-text-secondary);
 	font-size: var(--tower-text-label);
+}
+
+// A control with a line of its own fills it in a narrow panel: buttons of
+// action rows, section headers, tests and credentials, and fields of a
+// fixed width on desktop
+@container panel (width < 30rem) {
+	.tower-action-row__action,
+	.tower-settings-section__actions,
+	.tower-provider-test__actions {
+		display: flex;
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-left: 0;
+	}
+
+	.tower-action-row__action > .q-btn,
+	.tower-settings-section__actions > .q-btn,
+	.tower-provider-test__actions > .q-btn,
+	.tower-connection-test__row > .q-btn {
+		flex: 1 1 auto;
+	}
+
+	.tower-connection-test__row > .q-btn,
+	.tower-hook__section-head > .q-btn,
+	.tower-hook__method-field,
+	.tower-endpoint__type,
+	.tower-scp__port {
+		flex: 1 1 100%;
+	}
 }

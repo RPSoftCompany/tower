@@ -745,6 +745,11 @@ window's, so that a panel next to a list behaves like a phone of that width.
   its own and Discard and Save side by side below it, each at least 44 px
   high; the Kubernetes context is one column; the Hooks header table gives
   each header a block with Header and Value labels of its own.
+- **A control with a line of its own fills it** under 30 rem: buttons of action
+  rows, section headers, tests and credentials, and fields that have a
+  fixed width on a desktop (HTTP method, Response type, Port). Buttons that
+  share a line share its width. Chips that wrap (placeholders of an
+  endpoint) keep their size.
 - **Save bars** stay at the bottom of the window when the page scrolls as a
   whole (narrow or short windows), above the safe area of the home
   indicator, and never cover the last field: the page ends below them.
