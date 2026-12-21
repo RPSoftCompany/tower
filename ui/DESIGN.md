@@ -414,8 +414,8 @@ named after the action ("Delete value").
   come last.
 - **Narrow** (the results under 40 rem): one panel at a time. The hierarchy
   has the whole width, its names wrapping, and scrolls with the page; a
-  context chosen, by click, Enter or Space, also the one chosen already,
-  opens its variables full screen (`findContextDetails.vue`, each a card)
+  context chosen, by click or Enter, also the one chosen already, opens its
+  variables full screen (Space expands or collapses it, as wide) (`findContextDetails.vue`, each a card)
   with Back to results, which closes to the same context, focus and scroll
   position. The table is cards, ordered by Sort by and a direction button,
   50 a page as before. The tree (`findContextTree.vue`), its virtual rows,

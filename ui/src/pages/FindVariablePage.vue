@@ -253,7 +253,6 @@
 				class="tower-find__single"
 				@click="openFromTree"
 				@keydown.enter="openFromTree"
-				@keydown.space="openFromTree"
 			>
 				<h3 id="tower-find-contexts" class="tower-find__pane-title">
 					Matching contexts
