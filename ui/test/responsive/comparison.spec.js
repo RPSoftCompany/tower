@@ -567,6 +567,24 @@ test('Archive: compact column headings, aligned, without the comment', async ({
 			Math.abs(name.y + name.height - boxes[0].bottom),
 		).toBeLessThanOrEqual(8);
 	}
+	// Scrolled down: the headings cover the top of the card, no row shows
+	// above them
+	const scroll = page.locator('.tower-data-card__scroll');
+	await scroll.evaluate((el) => (el.scrollTop = 300));
+	const covered = await scroll.evaluate((el) => {
+		const box = el.getBoundingClientRect();
+		const heading = el.querySelector('.tower-compare-header');
+		return [0.25, 0.5, 0.75].every((at) =>
+			[1, 4, 8].every((down) =>
+				heading.contains(
+					document.elementFromPoint(box.left + box.width * at, box.top + down),
+				),
+			),
+		);
+	});
+	expect(covered).toBe(true);
+	await scroll.evaluate((el) => (el.scrollTop = 0));
+
 	const header = page.locator('.tower-table-header');
 	await expect(header).not.toContainText('rotated the settlement');
 	await expect(header).not.toContainText('Raised the retries');

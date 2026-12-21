@@ -713,6 +713,8 @@ the masked values and the minimum widths come from there only.
   the same row of the others, and Name sits at the bottom. Neither the
   comment nor the author is shown: an ordinary heading is about 110–120 px,
   whatever the comment. A narrow table keeps the letter and the path only.
+  The headings stay at the very top of the scrolling card, over its
+  padding, so no row shows above them when scrolled.
 - **Version details** (`versionDetails.vue`): the number, path, time asked
   for (Time archive), save time, author and whole comment, from what the
   comparison loaded. A popover by its column, a dialog under 600 px; a long

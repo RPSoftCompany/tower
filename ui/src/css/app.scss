@@ -7994,6 +7994,14 @@ h1.tower-auth__title {
 	font-weight: 500;
 }
 
+// The headings stay at the very top of the scrolling card, over its
+// padding, so no row shows above them; laid out where they were
+.tower-compare-header.tower-table-header {
+	top: -0.5rem;
+	margin-top: -0.5rem;
+	padding-top: 0.5rem;
+}
+
 // Column headings of a wide comparison: the same rows in every column
 // (letter and remove, path, version or time, its date, details), so they
 // line up, and Name at the bottom. The comment is in Version details only.
