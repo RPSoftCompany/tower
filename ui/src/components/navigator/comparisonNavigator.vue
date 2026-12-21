@@ -1,9 +1,14 @@
 <template>
 	<!--
 		The configuration path of Archive and Time archive: it is chosen, then
-		added to the comparison; it stays chosen after it is added
+		added to the comparison; it stays chosen after it is added. The page's
+		attributes (its class) go to the navigator, not to the dialog beside it
 	-->
-	<configuration-navigator :selection="selection" @change="onChange">
+	<configuration-navigator
+		v-bind="$attrs"
+		:selection="selection"
+		@change="onChange"
+	>
 		<template #actions>
 			<pin-path-button v-if="complete" :path="values" />
 			<q-btn
@@ -93,6 +98,7 @@ const props = withDefaults(defineProps<{ count: number; max?: number }>(), {
 	max: 4,
 });
 
+defineOptions({ inheritAttrs: false });
 const emit = defineEmits<{ add: [path: ComparisonPath] }>();
 
 const baseSt = basesStore();
