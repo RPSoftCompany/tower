@@ -307,11 +307,15 @@ export const versionOf = (config: ArchiveConfig) => {
 	const shown = config.configuration?.[config.version ?? 0];
 	const by = shown?.createdBy;
 	return {
-		number: (config.version ?? 0) + 1,
+		// Archive counts the versions it loaded; Time archive has the one
+		// found at its time, with its own number
+		number: config.effectiveDate ? shown?.version : (config.version ?? 0) + 1,
 		// As History shows dates: in the user's language and time zone
 		created: shown?.effectiveDate
 			? new Date(shown.effectiveDate).toLocaleString()
 			: '',
+		// The time asked for, in Time archive
+		requested: config.effectiveDate?.toLocaleString() ?? '',
 		by: by ? (by.type === 'ldap' ? by.display : by.username) : '',
 		comment: shown?.comment ?? '',
 	};

@@ -27,7 +27,7 @@
 			{ 'tower-compare-header--compact': compact },
 		]"
 		:style="columns"
-		class="tower-table-header tw:grid tw:gap-3 tw:sticky tw:px-2 tw:top-0 tw:z-10 tw:bg-workspace tw:overflow-auto tw:max-h-full"
+		class="tower-compare-header tower-table-header tw:grid tw:gap-3 tw:sticky tw:px-2 tw:top-0 tw:z-10 tw:bg-workspace tw:overflow-auto tw:max-h-full"
 	>
 		<div class="tower-compare-name tw:self-center">Name</div>
 		<q-card
@@ -35,7 +35,7 @@
 			:id="config.id"
 			:key="config.id"
 			:draggable="configs ? configs.length > 1 : false"
-			class="tw:bg-transparent tw:content-center tw:h-full tw:text-secondary tw:text-xs tw:font-normal tw:py-1 tw:min-h-14 tw:col-span-2"
+			class="tower-compare-head tw:bg-transparent tw:h-full tw:text-secondary tw:text-xs tw:font-normal tw:py-1 tw:col-span-2"
 			:class="{ 'tw:cursor-grab': configs ? configs.length > 1 : false }"
 			flat
 			square
@@ -68,114 +68,14 @@
 					describe(config, configs?.indexOf(config) ?? 0)
 				}}</span>
 			</div>
-			<template v-else-if="!config.loading">
-				<div class="tw:flex tw:flex-1 tw:justify-center tw:self-center">
-					<slot name="header" v-bind="config">
-						<div class="tw:self-center">
-							<q-btn
-								:disable="config.version ? config.version <= 0 : true"
-								class="tw:flex-none"
-								flat
-								icon="sym_o_chevron_left"
-								aria-label="Previous version"
-								padding="xs"
-								@click="
-									versionChanged(
-										config.id,
-										config.version ? config.version - 1 : 0,
-									)
-								"
-							/>
-						</div>
-						<div
-							class="tw:grow tw:flex tw:justify-center"
-							v-if="
-								config.configuration &&
-								config.configuration[config.version ?? 0]
-							"
-						>
-							<div>
-								<div>
-									{{ config.path }}
-								</div>
-								<div>
-									Version #{{ config.version ? config.version + 1 : 1 }},
-									created
-									{{
-										createdAt(
-											config.configuration
-												? config?.configuration[
-														config?.version ? config?.version : 0
-													]?.effectiveDate
-												: undefined,
-										)
-									}}
-									<template
-										v-if="
-											config.configuration
-												? config.configuration[config.version as number]
-														?.comment
-												: false
-										"
-									>
-										<div class="tw:mt-1 tw:text-xs tw:font-medium tw:text-ink">
-											Comment:
-										</div>
-										<pre class="tw:mt-1 tw:text-xs tw:whitespace-pre-wrap">{{
-											config.configuration
-												? config.configuration[config.version as number]
-														?.comment
-												: ''
-										}}</pre>
-									</template>
-								</div>
-								<div class="tw:text-muted tw:text-xs">
-									created by
-									<span
-										class="tw:font-medium"
-										v-if="
-											config.configuration
-												? config.configuration[config.version as number]
-														?.createdBy?.username
-												: false
-										"
-										>{{ getUsernameForConfig(config) }}</span
-									>
-								</div>
-							</div>
-							<div class="tw:self-center tw:flex">
-								<q-btn
-									aria-label="Remove from comparison"
-									flat
-									icon="sym_o_close"
-									padding="xs"
-									@click="removeConfiguration(config.id)"
-								/>
-							</div>
-						</div>
-						<div class="tw:self-center">
-							<q-btn
-								:disable="
-									config.version !== undefined && config.configuration
-										? config.version >= config.configuration.length - 1
-										: true
-								"
-								class="tw:flex-none"
-								flat
-								icon="sym_o_chevron_right"
-								aria-label="Next version"
-								padding="xs"
-								@click="
-									versionChanged(
-										config.id,
-										config.version ? config.version + 1 : 1,
-									)
-								"
-							/>
-						</div>
-					</slot>
-				</div>
-			</template>
+			<comparison-header
+				v-else-if="!config.loading"
+				:config="config"
+				:index="configs?.indexOf(config) ?? 0"
+				@remove="removeConfiguration"
+			>
+				<template #when="when"><slot name="when" v-bind="when" /></template>
+			</comparison-header>
 		</q-card>
 	</div>
 	<div
@@ -336,6 +236,7 @@ import {
 	tableWidth,
 	variablesOf,
 } from 'components/comparison/comparison';
+import ComparisonHeader from 'components/comparison/comparisonHeader.vue';
 import { computed, ref } from 'vue';
 
 //====================================================
@@ -357,10 +258,6 @@ interface CompareTable {
 //====================================================
 const props = defineProps<CompareTable>();
 
-// As History shows dates: in the user's language and time zone
-const createdAt = (value?: string | Date) =>
-	new Date(value ?? Date.now()).toLocaleString();
-
 //====================================================
 // Data
 //====================================================
@@ -371,11 +268,7 @@ const contentRef = ref(null);
 //====================================================
 // Emits
 //====================================================
-const emit = defineEmits([
-	'removeConfiguration',
-	'versionChanged',
-	'switchPlaces',
-]);
+const emit = defineEmits(['removeConfiguration', 'switchPlaces']);
 
 //====================================================
 // Computed
@@ -432,33 +325,6 @@ const hasScroll = computed(() => {
 //====================================================
 
 /**
- * Retrieves the username associated with a given configuration.
- *
- * This function extracts the username from the `createdBy` field of the
- * supplied configuration object. If the `createdBy` field exists and
- * the type is 'ldap', it returns the `display` property; otherwise,
- * it returns the `username` property.
- *
- * If the configuration or `createdBy` field is not found, an empty
- * string is returned.
- *
- * @param {ArchiveConfig} config - The configuration object containing
- *                                 the necessary details to retrieve the
- *                                 username.
- * @returns {string} The extracted username or an empty string if not available.
- */
-const getUsernameForConfig = (config: ArchiveConfig) => {
-	if (config.configuration) {
-		const createdBy = config?.configuration[config.version ?? 0]?.createdBy;
-		if (createdBy) {
-			return createdBy.type === 'ldap' ? createdBy.display : createdBy.username;
-		}
-	}
-
-	return '';
-};
-
-/**
  * Removes a specified configuration by emitting an event.
  *
  * @param {string} configId - The unique identifier of the configuration to be removed.
@@ -466,19 +332,6 @@ const getUsernameForConfig = (config: ArchiveConfig) => {
  */
 const removeConfiguration = (configId: string) => {
 	emit('removeConfiguration', configId);
-};
-
-/**
- * Emits a 'versionChanged' event with the provided configuration ID and version.
- *
- * @param {string} configId - The unique identifier for the configuration whose version has changed.
- * @param {number} version - The updated version number of the configuration.
- */
-const versionChanged = (configId: string, version: number) => {
-	emit('versionChanged', {
-		configId,
-		version,
-	});
 };
 
 /**

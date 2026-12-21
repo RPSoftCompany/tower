@@ -704,6 +704,20 @@ the masked values and the minimum widths come from there only.
   returns to that configuration's button wherever it moved (after a removal,
   to the next one, else Add configuration). Dragging columns stays on the
   desktop table.
+- **Column headings** (`comparisonHeader.vue`, wide table): the letter,
+  Baseline and remove; the whole path, wrapping; the page's version or time
+  (`when`: Previous, Version #n and Next in Archive; As at and the time to
+  change in Time archive) and its date in secondary text (Time archive: the
+  version found and when it was saved, apart from the time asked for);
+  Version details. The columns are a CSS subgrid, so each row is level with
+  the same row of the others, and Name sits at the bottom. Neither the
+  comment nor the author is shown: an ordinary heading is about 110–120 px,
+  whatever the comment. A narrow table keeps the letter and the path only.
+- **Version details** (`versionDetails.vue`): the number, path, time asked
+  for (Time archive), save time, author and whole comment, from what the
+  comparison loaded. A popover by its column, a dialog under 600 px; a long
+  comment scrolls inside it, its lines kept. A missing comment or author is
+  left out, as in History. Also in Compared, under the version.
 - **Add configuration** (narrow): the path bar in a dialog, with Cancel and
   Add to comparison; Cancel changes nothing and returns the focus. At four
   the button is disabled and says why. Archive adds the latest version, Time

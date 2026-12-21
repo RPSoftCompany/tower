@@ -21,8 +21,12 @@
 {"what":"label Filter variables","box":[97,292,84,16],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
 {"what":"label search","box":[189,284,228,32],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
 {"what":"button Show differences","box":[425,284,32,32],"colors":"rgb(242, 241, 237) rgb(54, 56, 53)"},
-{"what":"button Remove from comparison","box":[569,355,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[937,355,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"}
+{"what":"button Remove A: EU-WEST-1 / PRODUCTION / web f","box":[642,341,24,24],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Change the time of EU-WEST-1 / PRODUCTIO","box":[330,387,146,15],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of A: EU-WEST-1 / PRODUC","box":[290,422,121,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
+{"what":"button Remove B: EU-WEST-1 / STAGING / web from","box":[1025,341,24,24],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Change the time of EU-WEST-1 / STAGING /","box":[712,387,146,15],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of B: EU-WEST-1 / STAGIN","box":[672,422,121,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"}
 ],
 "light": [
 {"what":"aside settings local_shipping archive chevron_","box":[0,0,64,900],"colors":"rgb(36, 38, 36) rgb(240, 239, 236)"},
@@ -47,6 +51,10 @@
 {"what":"label Filter variables","box":[97,292,84,16],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
 {"what":"label search","box":[189,284,228,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"button Show differences","box":[425,284,32,32],"colors":"rgb(36, 38, 36) rgb(229, 229, 225)"},
-{"what":"button Remove from comparison","box":[569,355,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[937,355,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"}
+{"what":"button Remove A: EU-WEST-1 / PRODUCTION / web f","box":[642,341,24,24],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Change the time of EU-WEST-1 / PRODUCTIO","box":[330,387,146,15],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of A: EU-WEST-1 / PRODUC","box":[290,422,121,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
+{"what":"button Remove B: EU-WEST-1 / STAGING / web from","box":[1025,341,24,24],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Change the time of EU-WEST-1 / STAGING /","box":[712,387,146,15],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of B: EU-WEST-1 / STAGIN","box":[672,422,121,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"}
 ]}

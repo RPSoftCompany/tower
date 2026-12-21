@@ -59,6 +59,20 @@ const variablesFor = (index) => [
 			},
 ];
 
+// The latest of A has a long comment of many lines; B a short one; the
+// others none
+const LONG_COMMENT = Array.from(
+	{ length: 14 },
+	(_, line) =>
+		`Line ${line + 1}: rotated the settlement credentials and raised the pool size for the reconciliation batch`,
+).join('\n');
+const commentOf = (index, version) =>
+	index === 0 && version === 1
+		? { comment: LONG_COMMENT }
+		: index === 1
+			? { comment: 'Raised the retries' }
+			: {};
+
 let region;
 let model;
 
@@ -88,6 +102,7 @@ test.beforeAll(async ({}, info) => {
 					Environment,
 					Application,
 					basedOnVersion: version,
+					...commentOf(index, version),
 					variables: variablesFor(index).map((el) =>
 						index === 0 && version === 0 && el.name === 'same.value'
 							? { ...el, value: 'first version' }
@@ -508,3 +523,187 @@ for (const [width, height] of [
 		}
 	});
 }
+
+/** The column headings of the wide table */
+const heads = (page) => page.locator('.tower-table-header .tower-compare-head');
+const details = (page, letter) =>
+	page.getByRole('button', {
+		name: new RegExp(`^Version details of ${letter}:`),
+	});
+
+test('Archive: compact column headings, aligned, without the comment', async ({
+	page,
+}) => {
+	await open(page);
+	await addWide(page, [0, 1]);
+	for (const width of [1440, 1100]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expect(heads(page)).toHaveCount(2);
+		const boxes = await heads(page).evaluateAll((list) =>
+			list.map((el) => {
+				const rows = [...el.children].filter(
+					(child) => getComputedStyle(child).position !== 'absolute',
+				);
+				return {
+					height: el.getBoundingClientRect().height,
+					rows: rows.map((child) =>
+						Math.round(child.getBoundingClientRect().top),
+					),
+					bottom: el.getBoundingClientRect().bottom,
+				};
+			}),
+		);
+		// A long comment of many lines makes no column taller: both are an
+		// ordinary heading
+		for (const box of boxes) {
+			expect(box.height, `heading at ${width}`).toBeLessThanOrEqual(120);
+		}
+		// Each row level with the same row of the other column
+		expect(boxes[0].rows).toEqual(boxes[1].rows);
+		const name = await page
+			.locator('.tower-table-header > .tower-compare-name')
+			.boundingBox();
+		expect(
+			Math.abs(name.y + name.height - boxes[0].bottom),
+		).toBeLessThanOrEqual(8);
+	}
+	const header = page.locator('.tower-table-header');
+	await expect(header).not.toContainText('rotated the settlement');
+	await expect(header).not.toContainText('Raised the retries');
+	await expect(header).not.toContainText('admin');
+	await expect(heads(page).first()).toContainText('Baseline');
+	await expect(heads(page).first()).toContainText('Version #2');
+	await expect(heads(page).nth(1)).toContainText('Version #1');
+
+	// Previous and Next, as before, beside the number
+	const previous = page.getByRole('button', {
+		name: `Previous version of ${pathOf(0)}`,
+	});
+	await expect(
+		page.getByRole('button', { name: `Next version of ${pathOf(0)}` }),
+	).toBeDisabled();
+	await previous.click();
+	await expect(heads(page).first()).toContainText('Version #1');
+	await expect(previous).toBeDisabled();
+	await page
+		.getByRole('button', { name: `Next version of ${pathOf(0)}` })
+		.click();
+	await expect(heads(page).first()).toContainText('Version #2');
+
+	// Remove, at the top right of its column
+	await addWide(page, [2]);
+	await expect(heads(page)).toHaveCount(3);
+	await page
+		.getByRole('button', { name: `Remove B: ${pathOf(1)} from comparison` })
+		.click();
+	await expect(heads(page)).toHaveCount(2);
+	await expect(heads(page).nth(1)).toContainText(pathOf(2));
+	await expect(
+		heads(page).nth(1).locator('.tower-compare-reference'),
+	).toHaveText('C');
+});
+
+test('Archive: Version details by mouse and keyboard', async ({ page }) => {
+	await open(page);
+	await addWide(page, [0, 1, 2]);
+	const popover = page.getByRole('dialog', { name: 'Version #2' });
+
+	// By keyboard: opens, has everything, Escape gives the focus back
+	await details(page, 'A').focus();
+	await page.keyboard.press('Enter');
+	await expect(popover).toBeVisible();
+	await expect(details(page, 'A')).toHaveAttribute('aria-expanded', 'true');
+	await expect(popover).toContainText(pathOf(0));
+	await expect(popover).toContainText('Saved');
+	await expect(popover).toContainText('Created by');
+	await expect(popover).toContainText('admin');
+	// The whole comment, its lines kept, scrolling inside
+	const comment = popover.locator('.tower-version-details__comment');
+	expect(await comment.innerText()).toBe(LONG_COMMENT);
+	expect(
+		await comment.evaluate((el) => el.scrollHeight > el.clientHeight),
+	).toBe(true);
+	const box = await popover.boundingBox();
+	expect(box.height).toBeLessThanOrEqual(28 * 16);
+	await page.keyboard.press('Escape');
+	await expect(popover).toBeHidden();
+	await expect(details(page, 'A')).toBeFocused();
+
+	// By mouse: the short comment of B, closed by its button
+	await details(page, 'B').click();
+	const second = page.getByRole('dialog', { name: 'Version #1' });
+	await expect(second).toContainText('Raised the retries');
+	await second.getByRole('button', { name: 'Close version details' }).click();
+	await expect(second).toBeHidden();
+
+	// No comment: none shown, nothing empty
+	await details(page, 'C').click();
+	const third = page.getByRole('dialog', { name: 'Version #1' });
+	await expect(third).toContainText(pathOf(2));
+	await expect(third.getByText('Comment', { exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(third).toBeHidden();
+});
+
+test('Archive: Version details on a phone is a dialog', async ({ page }) => {
+	await open(page, '/archive', { width: 375, height: 667 });
+	await addNarrow(page, 0);
+	await items(page).first().scrollIntoViewIfNeeded();
+	await expect(items(page).first()).not.toContainText('rotated the settlement');
+	await details(page, 'A').click();
+	const dialog = page.getByRole('dialog', { name: 'Version #2' });
+	await expect(dialog).toBeVisible();
+	const box = await dialog.boundingBox();
+	expect(box.x).toBeGreaterThanOrEqual(0);
+	expect(box.x + box.width).toBeLessThanOrEqual(375);
+	expect(box.y + box.height).toBeLessThanOrEqual(667);
+	await dialog.getByRole('button', { name: 'Close version details' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(details(page, 'A')).toBeFocused();
+});
+
+test.describe('by touch', () => {
+	test.use({ hasTouch: true });
+
+	test('Archive: Version details by touch', async ({ page }) => {
+		await open(page, '/archive', { width: 1100, height: 900 });
+		await addWide(page, [0]);
+		await details(page, 'A').tap();
+		const popover = page.getByRole('dialog', { name: 'Version #2' });
+		await expect(popover).toBeVisible();
+		await popover.getByRole('button', { name: 'Close version details' }).tap();
+		await expect(popover).toBeHidden();
+	});
+});
+
+test('Time archive: the time asked for and the version found', async ({
+	page,
+}) => {
+	await open(page, '/timeArchive');
+	await addWide(page, [0, 1]);
+	const first = heads(page).first();
+	await expect(first).toContainText('As at');
+	await expect(first).toContainText(/Version #\d+ · saved /);
+	await expect(page.locator('.tower-table-header')).not.toContainText(
+		'rotated the settlement',
+	);
+	const boxes = await heads(page).evaluateAll((list) =>
+		list.map((el) => el.getBoundingClientRect().height),
+	);
+	for (const height of boxes) expect(height).toBeLessThanOrEqual(120);
+	await first
+		.getByRole('button', {
+			name: new RegExp(`^Change the time of ${pathOf(0)}`),
+		})
+		.click();
+	await expect(
+		page.getByRole('dialog').getByText('Choose configuration date'),
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await details(page, 'A').click();
+	const popover = page.getByRole('dialog', { name: /^Version #\d+$/ });
+	await expect(popover).toContainText('Requested time');
+	await expect(popover).toContainText('Saved');
+	await page.keyboard.press('Escape');
+	await expect(popover).toBeHidden();
+});

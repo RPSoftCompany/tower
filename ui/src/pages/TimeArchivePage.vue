@@ -83,36 +83,8 @@
 			@remove-configuration="removeConfiguration"
 			@switch-places="switchPlaces"
 		>
-			<template #header="config">
-				<div
-					class="tw:grow tw:flex tw:justify-center tw:items-center tw:min-h-14"
-				>
-					<div>
-						<div>
-							{{ config.path }}
-						</div>
-						<div
-							class="tw:text-link tw:cursor-pointer tw:underline tw:text-xs"
-							role="button"
-							tabindex="0"
-							@click="showDateDialog(config)"
-							@keyup.enter="showDateDialog(config)"
-						>
-							{{ config.effectiveDate?.toLocaleString() }}
-						</div>
-					</div>
-					<div class="tw:self-center tw:flex tw:ml-3">
-						<q-btn
-							aria-label="Remove from comparison"
-							flat
-							icon="sym_o_close"
-							padding="xs"
-							@click="removeConfiguration(config.id)"
-						/>
-					</div>
-				</div>
-			</template>
-			<!-- The time of a configuration, in the summary of a narrow window -->
+			<!-- The time asked for, which can be changed, then the version found
+			     at that time and when it was saved: in its column and in Compared -->
 			<template #when="config">
 				<div class="tower-comparison-when">
 					<span class="tower-comparison-when__text">As at</span>
@@ -120,11 +92,17 @@
 						:aria-label="`Change the time of ${config.path}: ${config.effectiveDate?.toLocaleString()}`"
 						:label="config.effectiveDate?.toLocaleString()"
 						class="tower-link-btn"
+						dense
 						flat
 						no-caps
-						padding="xs"
+						padding="0 0.25rem"
 						@click="showDateDialog(config)"
 					/>
+				</div>
+				<div class="tower-comparison-when__meta">
+					<template v-if="versionOf(config).number !== undefined"
+						>Version #{{ versionOf(config).number }} · saved </template
+					>{{ versionOf(config).created }}
 				</div>
 			</template>
 		</comparison-workspace>
@@ -134,7 +112,7 @@
 <script lang="ts" setup>
 import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
 import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
-import { nextReference } from 'components/comparison/comparison';
+import { nextReference, versionOf } from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
 import { towerAxios } from 'boot/axios';
 import { ArchiveConfig, SwitchPlacesEvent } from 'components/basic/basics';

@@ -19,9 +19,9 @@
 <template>
 	<!--
 		The comparison workspace of Archive and Time archive. The pages load the
-		configurations and give their version or time controls ("when", and
-		"header" for the table); this chooses how they are shown, from its own
-		width:
+		configurations and give their version or time, with its date, in two
+		rows ("when": in each column heading and in Compared); this chooses how
+		they are shown, from its own width:
 		- wide: the configuration path, then the table;
 		- narrow (under 40 rem): what is compared, Add configuration opening the
 		  path in a dialog;
@@ -113,11 +113,10 @@
 					:variables="variables"
 					@removeConfiguration="emit('removeConfiguration', $event)"
 					@switchPlaces="emit('switchPlaces', $event)"
-					@versionChanged="emit('versionChanged', $event)"
 				>
-					<template v-if="$slots.header" #header="config">
-						<slot name="header" v-bind="config" />
-					</template>
+					<template #when="config"
+						><slot name="when" v-bind="config"
+					/></template>
 				</compare-table>
 				<compare-stacked
 					v-else
@@ -138,11 +137,7 @@
 </template>
 
 <script lang="ts" setup>
-import {
-	ArchiveConfig,
-	SwitchPlacesEvent,
-	VersionChangeEvent,
-} from 'components/basic/basics';
+import { ArchiveConfig, SwitchPlacesEvent } from 'components/basic/basics';
 import CompareTable from 'components/basic/compareTable.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
@@ -172,12 +167,10 @@ const emit = defineEmits<{
 	add: [path: ComparisonPath];
 	removeConfiguration: [id: string];
 	switchPlaces: [event: SwitchPlacesEvent];
-	versionChanged: [event: VersionChangeEvent];
 }>();
 
 defineSlots<{
 	when?: (config: ArchiveConfig) => unknown;
-	header?: (config: ArchiveConfig) => unknown;
 }>();
 
 const STORED = 'tower.comparison.view';

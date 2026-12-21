@@ -807,13 +807,51 @@ out.
 
 ![1100×900, dark: before and after, unchanged](images/tower-4.1-responsive-comparison-1100.png)
 
+### Column headings
+
+An approved change of the desktop: the headings showed the path, version,
+date, author, the whole comment and the arrows around all of it, so a long
+comment made every column tall. Now each column has its letter, Baseline
+and remove; the path; Previous, Version #n and Next together (Time archive:
+As at and the time to change); the date, secondary (Time archive: the
+version found and when it was saved); and Version details, which has the
+author and the whole comment. The rows line up across columns (a CSS
+subgrid) and Name is at the bottom. Measured with the test data: 119 px in
+Archive, 111 px in Time archive at 1100 and 1440, 127 px for Time archive at
+768, where its date wraps.
+
+- **Desktop references**: those of Archive and Time archive at 1100 and 1440
+  were written again, after checking that everything above the table is the
+  same as before and that the columns are the two configurations meant. The
+  others are unchanged. The `compare` helper of the tests could pick the
+  option of the previous search; it now waits for the results of what it
+  typed and for each configuration to be added.
+- **New tests** in `comparison.spec.js`, Chromium and WebKit: headings at
+  1440 and 1100 no taller than 120 px with a comment of 14 long lines, each
+  row level across columns, Name at the bottom, no comment or author in the
+  heading; Previous and Next with their disabled states; remove from the
+  heading; Version details by keyboard (Enter, Escape, the focus back), mouse
+  and touch, with the whole comment, its lines kept and scrolling inside, and
+  nothing for a missing comment; a dialog within the window at 375; Time
+  archive's time asked for, version found and Change the time.
+- Found on the way: Quasar's `padding` property on a button also removes its
+  minimum height, so Version details is padded in CSS to stay 24 px high.
+
+![1100×900, light: Archive before and after, Time archive before and after](images/tower-4.1-responsive-comparison-header-1100-light.png)
+
+![1100×900, dark: the same](images/tower-4.1-responsive-comparison-header-1100-dark.png)
+
+![Version details at 1100: Archive (dark), Time archive (light)](images/tower-4.1-responsive-comparison-details-1100.png)
+
+![375×667: Compared in light and dark, and Version details as a dialog](images/tower-4.1-responsive-comparison-details-375.png)
+
 ### Not covered
 
 - No grouping of variables and no differences-only filter: the filter and
   Show differences are as before (owner decision 2).
-- The desktop table header has no letters or menu; reordering there is still
-  by dragging. The menus are in Compared, shown in a narrow workspace and
-  with the Stacked view.
+- The desktop table heading has the letters but no menu: reordering there is
+  still by dragging. The menus are in Compared, shown in a narrow workspace
+  and with the Stacked view.
 - The View choice is shown only when the table does not fit, or a choice
   other than Auto was made.
 - A Quasar menu takes the focus itself when it opens; Tab reaches its

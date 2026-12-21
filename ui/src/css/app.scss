@@ -7844,13 +7844,6 @@ h1.tower-auth__title {
 	font-size: var(--tower-text-label);
 }
 
-.tower-comparison-when__comment {
-	color: var(--tower-text-secondary);
-	font-size: var(--tower-text-label);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-
 .tower-comparison__view {
 	display: flex;
 	flex-direction: column;
@@ -7999,4 +7992,145 @@ h1.tower-auth__title {
 	padding: 0.25rem 0;
 	color: var(--tower-text);
 	font-weight: 500;
+}
+
+// Column headings of a wide comparison: the same rows in every column
+// (letter and remove, path, version or time, its date, details), so they
+// line up, and Name at the bottom. The comment is in Version details only.
+.tower-compare-header:not(.tower-compare-header--compact) {
+	grid-template-rows: repeat(5, auto);
+	row-gap: 0.125rem;
+
+	> .tower-compare-name {
+		grid-row: 1 / span 5;
+		align-self: end;
+		padding-bottom: 0.25rem;
+	}
+
+	> .tower-compare-head {
+		display: grid;
+		grid-row: 1 / span 5;
+		grid-template-rows: subgrid;
+		row-gap: 0.125rem;
+		align-content: start;
+		min-width: 0;
+		padding: 0.25rem 0 0.125rem;
+	}
+}
+
+.tower-compare-head__top {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	min-width: 0;
+
+	> .q-btn.tower-compare-head__remove {
+		margin-left: auto;
+	}
+}
+
+.tower-compare-head__path {
+	color: var(--tower-text);
+	font-weight: 500;
+}
+
+.tower-compare-head .tower-comparison-when {
+	margin-left: 0;
+
+	// A chevron first: its icon in line with the path
+	&:has(> .q-btn:first-child) {
+		margin-left: -0.25rem;
+	}
+
+	.q-btn {
+		min-width: 1.75rem;
+		min-height: 1.75rem;
+	}
+}
+
+.tower-compare-head .tower-comparison-when__text {
+	font-weight: 600;
+}
+
+.tower-compare-head__details {
+	margin-left: -0.375rem;
+}
+
+// In Compared, under the version, its text in line with it
+.tower-comparison-summary__body > .q-btn.tower-version-details__open {
+	align-self: flex-start;
+	margin-left: -0.375rem;
+}
+
+.q-btn.tower-version-details__open {
+	// At least 24 px: a target of its own (WCAG 2.5.8). The padding is set
+	// here: Quasar's padding property also sets the minimum to none
+	min-height: 1.5rem;
+	padding: 0 0.375rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+// What a version is: beside its column, or a dialog on a phone. A long
+// comment scrolls inside, never in the heading.
+.tower-version-details {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	width: min(24rem, calc(100vw - 2rem));
+	max-height: min(28rem, calc(100vh - 4rem));
+	padding: 0.75rem 1rem 1rem;
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+}
+
+.tower-version-details--dialog {
+	border-radius: var(--tower-radius-menu);
+}
+
+.tower-version-details__head {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.tower-version-details__title {
+	margin: 0;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.tower-version-details__list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-height: 0;
+	margin: 0;
+
+	> div {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		min-height: 0;
+	}
+
+	dt {
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-version-details__comment {
+	max-height: 12rem;
+	overflow: auto;
+	white-space: pre-wrap;
 }

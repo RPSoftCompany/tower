@@ -62,7 +62,10 @@
 						Baseline
 					</div>
 					<div v-if="config.loading" class="tower-meta">Loading</div>
-					<slot v-else name="when" v-bind="config" />
+					<template v-else>
+						<slot name="when" v-bind="config" />
+						<version-details :config="config" />
+					</template>
 				</div>
 				<q-btn
 					:id="`${id}-actions-${config.id}`"
@@ -126,6 +129,7 @@
 <script lang="ts" setup>
 import { ArchiveConfig, SwitchPlacesEvent } from 'components/basic/basics';
 import { describe } from 'components/comparison/comparison';
+import VersionDetails from 'components/comparison/versionDetails.vue';
 import { nextTick, useId } from 'vue';
 
 const props = withDefaults(

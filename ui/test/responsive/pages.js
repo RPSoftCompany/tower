@@ -82,15 +82,21 @@ export const choosePath = async (page, values) => {
 	await page.getByRole('button', { name: /^Find path/ }).click();
 	const finder = page.getByRole('dialog', { name: 'Find path' });
 	await finder.getByRole('combobox').fill(values);
-	await finder.getByRole('option').first().click();
+	// The results of these values, not the ones still shown from before
+	const option = finder.getByRole('option').first();
+	for (const value of values.split(' ')) {
+		await expect(option).toContainText(value);
+	}
+	await option.click();
 	await expect(finder).toBeHidden();
 };
 
 const compare = async (page) => {
-	for (const values of ['PRODUCTION web', 'STAGING web']) {
+	for (const [index, values] of ['PRODUCTION web', 'STAGING web'].entries()) {
 		await choosePath(page, `EU-WEST-1 ${values}`);
 		const add = page.getByRole('button', { name: 'Add to comparison' });
 		await add.click();
+		await expect(page.getByText(`${index + 1} of 4`).first()).toBeVisible();
 	}
 	await expect(page.getByText('database.url').first()).toBeVisible();
 };

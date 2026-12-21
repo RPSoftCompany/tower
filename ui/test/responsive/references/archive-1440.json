@@ -21,12 +21,14 @@
 {"what":"label Filter variables","box":[289,292,84,16],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
 {"what":"label search","box":[381,284,228,32],"colors":"rgb(255, 255, 255) rgba(0, 0, 0, 0)"},
 {"what":"button Show differences","box":[617,284,32,32],"colors":"rgb(242, 241, 237) rgb(54, 56, 53)"},
-{"what":"button Previous version","box":[515,377,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[836,377,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Next version","box":[910,377,28,28],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
-{"what":"button Previous version","box":[950,377,28,28],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[1270,377,28,28],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Next version","box":[1345,377,28,28],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"}
+{"what":"button Remove A: EU-WEST-1 / PRODUCTION / web f","box":[914,341,24,24],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Previous version of EU-WEST-1 / PRODUCTI","box":[511,386,24,24],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Next version of EU-WEST-1 / PRODUCTION /","box":[606,386,24,24],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of A: EU-WEST-1 / PRODUC","box":[509,430,121,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
+{"what":"button Remove B: EU-WEST-1 / STAGING / web from","box":[1349,341,24,24],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
+{"what":"button Previous version of EU-WEST-1 / STAGING","box":[946,386,24,24],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
+{"what":"button Next version of EU-WEST-1 / STAGING / we","box":[1038,386,24,24],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of B: EU-WEST-1 / STAGIN","box":[944,430,121,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"}
 ],
 "light": [
 {"what":"aside Tower Configuration server settings Conf","box":[0,0,240,900],"colors":"rgb(36, 38, 36) rgb(240, 239, 236)"},
@@ -51,10 +53,12 @@
 {"what":"label Filter variables","box":[289,292,84,16],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
 {"what":"label search","box":[381,284,228,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"button Show differences","box":[617,284,32,32],"colors":"rgb(36, 38, 36) rgb(229, 229, 225)"},
-{"what":"button Previous version","box":[515,377,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[836,377,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Next version","box":[910,377,28,28],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
-{"what":"button Previous version","box":[950,377,28,28],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
-{"what":"button Remove from comparison","box":[1270,377,28,28],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Next version","box":[1345,377,28,28],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"}
+{"what":"button Remove A: EU-WEST-1 / PRODUCTION / web f","box":[914,341,24,24],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Previous version of EU-WEST-1 / PRODUCTI","box":[511,386,24,24],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Next version of EU-WEST-1 / PRODUCTION /","box":[606,386,24,24],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of A: EU-WEST-1 / PRODUC","box":[509,430,121,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
+{"what":"button Remove B: EU-WEST-1 / STAGING / web from","box":[1349,341,24,24],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
+{"what":"button Previous version of EU-WEST-1 / STAGING","box":[946,386,24,24],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
+{"what":"button Next version of EU-WEST-1 / STAGING / we","box":[1038,386,24,24],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
+{"what":"button Version details of B: EU-WEST-1 / STAGIN","box":[944,430,121,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"}
 ]}

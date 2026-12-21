@@ -30,9 +30,9 @@
 			@add="addArchiveConfig"
 			@remove-configuration="removeConfiguration"
 			@switch-places="switchPlaces"
-			@version-changed="versionChanged"
 		>
-			<!-- The version of a configuration, in the summary of a narrow window -->
+			<!-- The version of a configuration and its date: in its column and in
+			     Compared -->
 			<template #when="config">
 				<div class="tower-comparison-when">
 					<q-btn
@@ -40,7 +40,8 @@
 						:disable="!config.version"
 						flat
 						icon="sym_o_chevron_left"
-						padding="xs"
+						dense
+						padding="0.125rem"
 						@click="changeVersion(config, -1)"
 					/>
 					<span class="tower-comparison-when__text"
@@ -55,21 +56,13 @@
 						"
 						flat
 						icon="sym_o_chevron_right"
-						padding="xs"
+						dense
+						padding="0.125rem"
 						@click="changeVersion(config, 1)"
 					/>
 				</div>
 				<div class="tower-comparison-when__meta">
-					{{ versionOf(config).created
-					}}<template v-if="versionOf(config).by">
-						· {{ versionOf(config).by }}</template
-					>
-				</div>
-				<div
-					v-if="versionOf(config).comment"
-					class="tower-comparison-when__comment"
-				>
-					{{ versionOf(config).comment }}
+					{{ versionOf(config).created }}
 				</div>
 			</template>
 		</comparison-workspace>
