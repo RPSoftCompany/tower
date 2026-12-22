@@ -130,7 +130,12 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
 - **Save bar.** `savePanel.vue` floats at the bottom of the page only while
-  there are unsaved changes, errors or a save in progress.
+  there are unsaved changes, errors or a save in progress. Over the
+  configuration's variables it keeps no line of its own: the list uses the
+  whole card and ends at its last variable; while the bar is shown, the list
+  ends with room to scroll its last variable, or the focus, above the bar.
+  When the page scrolls as a whole, the card grows with the list and the
+  bar keeps its line after it, as before.
 - **Tabs.** `.tower-tabs` (underlined, first level) and `.tower-subtabs`
   (filled pill, second level).
 - **Settings panels.** `.tower-panel` with a `.tower-panel__title` heading:

@@ -8192,6 +8192,49 @@ h1.tower-auth__title {
 	}
 }
 
+// The save bar floats over the end of the variables instead of keeping a
+// line of its own under them: the list uses the whole card. While the bar
+// is shown, the list ends with room to scroll its last variable (or the
+// focus) above it.
+.tower-variables__save {
+	position: relative;
+	z-index: 2;
+	height: 0;
+
+	> * {
+		position: absolute;
+		inset: auto 0 0;
+		pointer-events: none;
+	}
+
+	.tower-save-bar {
+		pointer-events: auto;
+	}
+}
+
+.tower-variables__list--saving {
+	padding-bottom: 4.5rem;
+	scroll-padding-bottom: 4.5rem;
+}
+
+// When the page scrolls as a whole the card grows with the list, which
+// leaves no space under it: the bar keeps its own line after the list
+html.tower-page-scrolls {
+	.tower-variables__save {
+		height: auto;
+
+		> * {
+			position: static;
+			pointer-events: auto;
+		}
+	}
+
+	.tower-variables__list--saving {
+		padding-bottom: 0;
+		scroll-padding-bottom: 0;
+	}
+}
+
 // History and Deliveries beside the variables, at their own width; in a
 // narrow frame (no room for both) above them, under the button that opened
 // them, at the full width and three quarters of the window's height

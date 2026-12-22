@@ -359,6 +359,7 @@
 						/>
 					</empty-state>
 					<q-intersection
+						:class="{ 'tower-variables__list--saving': saveBarShown }"
 						class="tw:overflow-auto tw:flex-1 tw:min-h-0"
 						:aria-busy="saving"
 						:inert="saving"
@@ -399,7 +400,8 @@
 							/>
 						</q-intersection>
 					</q-intersection>
-					<div v-if="userCanModify">
+					<!-- Over the end of the list, which leaves room to scroll past it -->
+					<div v-if="userCanModify" class="tower-variables__save">
 						<transition
 							enter-active-class="animated fadeIn"
 							leave-active-class="animated fadeOut"
@@ -890,6 +892,15 @@ const configurationVariableNames = computed(() => {
 const isDifferent = computed(() => {
 	return isDifferentThan();
 });
+
+// As the save panel shows its bar: the list then leaves room to scroll its
+// end above it
+const saveBarShown = computed(
+	() =>
+		userCanModify.value &&
+		!loading.value &&
+		(saving.value || isDifferent.value),
+);
 
 /**
  * A computed property that evaluates whether the current version differs from the shown version.
