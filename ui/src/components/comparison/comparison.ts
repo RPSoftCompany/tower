@@ -31,6 +31,7 @@ import {
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import { diffChars } from 'diff';
+import { toRaw } from 'vue';
 
 /** At most four configurations are compared, each with a letter of its own */
 export const REFERENCES = ['A', 'B', 'C', 'D'] as const;
@@ -49,6 +50,26 @@ export const tableWidth = (count: number) =>
 	count * TABLE.configuration +
 	2 * count * TABLE.gap +
 	TABLE.padding;
+
+/**
+ * The columns of the table and of the tree: the names, then two tracks for
+ * each configuration. The names have a fifth of the width, or a third with one
+ * configuration, and never less than before with the button of the menu
+ * beside them. Scrolled sideways, they have room for the menu and the indent
+ * of the tree.
+ */
+export const columnsOf = (count: number, scroll?: boolean) => {
+	const configurations = `repeat(${count * 2}, minmax(0, 1fr))`;
+	const names = 12;
+	return scroll
+		? {
+				gridTemplateColumns: `${names}rem ${configurations}`,
+				width: `${tableWidth(count) + names - TABLE.name}rem`,
+			}
+		: {
+				gridTemplateColumns: `minmax(${TABLE.name + 2}rem, ${Math.max(1, count / 2)}fr) ${configurations}`,
+			};
+};
 
 /** The first letter that no configuration has */
 export const nextReference = (configs: Array<ArchiveConfig>) =>
@@ -70,8 +91,26 @@ export const variablesOf = (
 ): Array<ConfigurationVariable> =>
 	config?.configuration?.[config.version ?? 0]?.variables ?? [];
 
+// The variables of a version never change: they are indexed once, the first of
+// a name as before
+const indexes = new WeakMap<object, Map<string, ConfigurationVariable>>();
+const byName = (variables: Array<ConfigurationVariable>) => {
+	const list = toRaw(variables);
+	let index = indexes.get(list);
+	if (!index) {
+		index = new Map();
+		for (const variable of list) {
+			if (!index.has(variable.name)) {
+				index.set(variable.name, variable);
+			}
+		}
+		indexes.set(list, index);
+	}
+	return index;
+};
+
 export const findVariable = (name: string, config?: ArchiveConfig) =>
-	variablesOf(config).find((el) => el.name === name);
+	byName(variablesOf(config)).get(name);
 
 /**
  * The value of a variable as it is shown, or undefined when the variable is
@@ -82,9 +121,7 @@ export const getVariableFromConfiguration = (
 	variableName: string,
 	variables: Array<ConfigurationVariable>,
 ) => {
-	const variable = variables.find((el) => {
-		return el.name === variableName;
-	});
+	const variable = byName(variables).get(variableName);
 
 	if (variable) {
 		if (variable.type === ConfigurationVariableType.PASSWORD) {
@@ -302,6 +339,14 @@ export const compare = (
 		return { name, cells, types, ...statusOf(cells, types) };
 	});
 
+/** The menu of a variable: what is compared is only read */
+export const targetOf = (name: string) => ({
+	kind: 'variable' as const,
+	id: name,
+	name,
+	deleted: false,
+});
+
 /** The version a configuration shows: its number, date, author and comment */
 export const versionOf = (config: ArchiveConfig) => {
 	const shown = config.configuration?.[config.version ?? 0];
@@ -318,5 +363,18 @@ export const versionOf = (config: ArchiveConfig) => {
 		requested: config.effectiveDate?.toLocaleString() ?? '',
 		by: by ? (by.type === 'ldap' ? by.display : by.username) : '',
 		comment: shown?.comment ?? '',
+	};
+};
+
+/**
+ * Tells whether an answer is still the last one asked for: a column that is
+ * changed twice shows its second version, whichever arrives first.
+ */
+export const createRequests = () => {
+	const last = new Map<string, number>();
+	return (id: string) => {
+		const own = (last.get(id) ?? 0) + 1;
+		last.set(id, own);
+		return () => last.get(id) === own;
 	};
 };

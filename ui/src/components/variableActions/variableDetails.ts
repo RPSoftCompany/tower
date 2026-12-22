@@ -1,6 +1,6 @@
 import {
 	ConfigurationVariableType,
-	typeOptions,
+	typeLabel,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
 import { ConfigurationModelRuleConditionType } from 'components/configurationModel/configurationModel';
@@ -35,17 +35,38 @@ export interface DescribedRow extends SavedVariable {
 	sourceModel?: string | undefined;
 }
 
-/** What the dialog shows. A password is only said to be there or not. */
-export interface VariableDetails {
+/** A password is only said to be there or not. */
+export type DetailsValue =
+	| { kind: 'text'; text: string }
+	| { kind: 'list'; items: string[] }
+	| { kind: 'password'; state: string }
+	/** Saved without a value, which is not an empty text */
+	| { kind: 'none' };
+
+/** The variable in one of the versions compared. */
+export interface DetailsVersion {
+	id: string;
+	reference: string;
+	baseline: boolean;
+	path: string;
+	/** Which version, and when */
+	version: string;
+	/** None when the variable does not exist in it */
+	found:
+		{ type: string; value: DetailsValue; key: string | undefined } | undefined;
+}
+
+interface NamedDetails {
 	name: string;
-	type: string;
-	states: string[];
 	/** '' at the root; undefined while the names are not grouped */
 	group: string | undefined;
-	value:
-		| { kind: 'text'; text: string }
-		| { kind: 'list'; items: string[] }
-		| { kind: 'password'; state: string };
+}
+
+/** Of a row where it is edited. */
+export interface RowDetails extends NamedDetails {
+	type: string;
+	states: string[];
+	value: DetailsValue;
 	/** Of a secret with one */
 	key: string | undefined;
 	/** The constant a variable of a configuration comes from */
@@ -55,6 +76,14 @@ export interface VariableDetails {
 	error: string | undefined;
 	rules: Array<{ text: string; value: string }>;
 }
+
+/** Of each version compared, apart: none stands for the others. */
+export interface VersionsDetails extends NamedDetails {
+	versions: DetailsVersion[];
+}
+
+/** What the dialog shows. */
+export type VariableDetails = RowDetails | VersionsDetails;
 
 /** Whether a rule of the configuration model is about a variable. */
 export const ruleApplies = (
@@ -117,6 +146,49 @@ function statesOf(
 	return [isChanged(row, saved, flags) ? 'Changed, not saved yet' : 'Saved'];
 }
 
+/** Without the parts of a name after the last separator. */
+const groupOf = (name: string, separator: string | undefined) =>
+	separator === undefined
+		? undefined
+		: parseVariableName(name, separator).slice(0, -1).join('');
+
+const valueOf = (row: DescribedRow): DetailsValue =>
+	row.type === PASSWORD
+		? { kind: 'password', state: passwordState(row) }
+		: row.type === LIST && Array.isArray(row.value)
+			? { kind: 'list', items: row.value.map(String) }
+			: { kind: 'text', text: valueAsString(row.value) };
+
+const keyOf = (row: DescribedRow) =>
+	row.type === AWS && row.valueKey ? row.valueKey : undefined;
+
+/** The details of a variable in the versions compared, in their order. */
+export const describeVersions = (
+	name: string,
+	separator: string | undefined,
+	versions: ReadonlyArray<
+		Omit<DetailsVersion, 'baseline' | 'found'> & {
+			variable: SavedVariable | undefined;
+		}
+	>,
+): VersionsDetails => ({
+	name,
+	group: groupOf(name, separator),
+	versions: versions.map(({ variable, ...version }, index) => ({
+		...version,
+		baseline: versions.length > 1 && index === 0,
+		found: variable && {
+			type: typeLabel(variable.type),
+			value:
+				variable.type !== PASSWORD &&
+				(variable.value === null || variable.value === undefined)
+					? { kind: 'none' }
+					: valueOf(variable),
+			key: keyOf(variable),
+		},
+	})),
+});
+
 /** The details of a row, from what its page already holds. */
 export function describeVariable(
 	row: DescribedRow,
@@ -130,25 +202,17 @@ export function describeVariable(
 		/** Of the configuration model */
 		rules?: readonly ConfigurationModelRule[];
 	},
-): VariableDetails {
+): RowDetails {
 	const { saved, separator, flags = false, rules = [] } = context;
 	const forced = !!row.constantVariable && !!row.forced;
 
 	return {
 		name: row.name,
-		type: typeOptions.find((el) => el.value === row.type)?.label ?? row.type,
+		group: groupOf(row.name, separator),
+		type: typeLabel(row.type),
 		states: statesOf(row, saved, flags),
-		group:
-			separator === undefined
-				? undefined
-				: parseVariableName(row.name, separator).slice(0, -1).join(''),
-		value:
-			row.type === PASSWORD
-				? { kind: 'password', state: passwordState(row) }
-				: row.type === LIST && Array.isArray(row.value)
-					? { kind: 'list', items: row.value.map(String) }
-					: { kind: 'text', text: valueAsString(row.value) },
-		key: row.type === AWS && row.valueKey ? row.valueKey : undefined,
+		value: valueOf(row),
+		key: keyOf(row),
 		constant: row.constantVariable
 			? [row.sourceBase, row.sourceModel].filter((el) => !!el).join(' ') ||
 				undefined

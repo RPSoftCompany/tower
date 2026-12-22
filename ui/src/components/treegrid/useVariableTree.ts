@@ -149,6 +149,19 @@ export function useVariableTree(options: VariableTreeOptions) {
 		return true;
 	}
 
+	/** The groups a row is in, from the nearest. */
+	function groupsAbove(row: string | VariableGroup<string> | undefined) {
+		const ids: VariableGroupId[] = [];
+		let group =
+			typeof row === 'string'
+				? nodes.value.find((el) => el.id === row)?.parent
+				: row;
+		for (; group; group = group.parent) {
+			ids.push(group.id);
+		}
+		return ids;
+	}
+
 	return {
 		/** Of every variable, whatever the filter */
 		hierarchy,
@@ -158,6 +171,7 @@ export function useVariableTree(options: VariableTreeOptions) {
 		hasGroups: computed(() => groups.value.length > 0),
 		setExpanded,
 		expandTo,
+		groupsAbove,
 		expandAll: () =>
 			setExpanded(
 				groups.value.map(({ id }) => id),

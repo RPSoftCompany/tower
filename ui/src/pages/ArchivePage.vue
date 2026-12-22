@@ -26,6 +26,7 @@
 			:configs="archiveConfigs"
 			:variables="currentVariables as string[]"
 			empty-text="Select configurations to compare their saved versions: up to four, each at the version you choose."
+			page="archive"
 			title="Archive"
 			@add="addArchiveConfig"
 			@remove-configuration="removeConfiguration"
@@ -72,7 +73,11 @@
 <script lang="ts" setup>
 import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
 import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
-import { nextReference, versionOf } from 'components/comparison/comparison';
+import {
+	createRequests,
+	nextReference,
+	versionOf,
+} from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
 import { towerAxios } from 'boot/axios';
 import {
@@ -93,10 +98,16 @@ const $q = useQuasar();
 // Data
 //====================================================
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
+const ask = createRequests();
 
 //====================================================
 // Methods
 //====================================================
+/**
+ * An entry by its id: while something loads, others can be removed or moved.
+ */
+const entryOf = (id: string) => archiveConfigs.value.find((el) => el.id === id);
+
 /**
  * Adds the configuration selected to the comparison, with its last versions
  * (20 at first). The entry keeps which configuration it is, so the selection
@@ -112,15 +123,15 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 		limit: rowsLimit,
 	};
 
+	const id = Math.random().toString();
 	archiveConfigs.value.push({
-		id: Math.random().toString(),
+		id,
 		loading: true,
 		path: selected.text,
 		reference: nextReference(archiveConfigs.value) as string,
 		where: selected.where,
+		values: selected.path,
 	});
-
-	const place = archiveConfigs.value.length - 1;
 
 	try {
 		const response = await towerAxios.get(
@@ -142,12 +153,12 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 				];
 			}
 
-			if (archiveConfigs.value[place]) {
-				archiveConfigs.value[place].configuration = config;
-				archiveConfigs.value[place].version = version - 1;
-				archiveConfigs.value[place].loading = false;
-				archiveConfigs.value[place].comment =
-					response.data[response.data.length - 1].comment;
+			const entry = entryOf(id);
+			if (entry) {
+				entry.configuration = config;
+				entry.version = version - 1;
+				entry.loading = false;
+				entry.comment = response.data[response.data.length - 1].comment;
 			}
 		} else {
 			$q.notify({
@@ -157,7 +168,7 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 				message: "Configuration doesn't exist",
 			});
 
-			archiveConfigs.value.splice(place, 1);
+			removeConfiguration(id);
 		}
 	} catch (e) {
 		$q.notify({
@@ -167,7 +178,7 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 			message: 'Error collecting configuration data',
 		});
 
-		archiveConfigs.value.splice(place, 1);
+		removeConfiguration(id);
 	}
 };
 
@@ -207,58 +218,60 @@ const removeConfiguration = (configId: number | string) => {
  * including the configId, version, and any additional comments.
  */
 const versionChanged = async (data: VersionChangeEvent) => {
-	const configIndex = archiveConfigs.value.findIndex((el) => {
-		return el.id === data.configId.toString();
-	});
+	const entry = entryOf(data.configId.toString());
+	if (!entry) {
+		return;
+	}
+	const isLast = ask(entry.id);
+	if (entry.configuration?.[data.version]?.effectiveDate) {
+		entry.loading = false;
+		entry.version = data.version;
+		entry.comment = data.comment;
+		return;
+	}
 
-	if (configIndex >= 0) {
-		const config = archiveConfigs.value[configIndex]?.configuration;
-		if (config && config[data.version]?.effectiveDate) {
-			if (archiveConfigs.value[configIndex]) {
-				archiveConfigs.value[configIndex].version = data.version;
-				archiveConfigs.value[configIndex].comment = data.comment;
+	entry.loading = true;
+	const filter: any = {
+		include: ['member'],
+		// The entry's own configuration, not what is selected now
+		where: { ...entry.where, version: data.version + 1 },
+	};
+
+	try {
+		const response = await towerAxios.get(
+			`configurations?filter=${JSON.stringify(filter, null, '')}`,
+		);
+
+		if (!isLast()) {
+			return;
+		}
+		if (response.status === 200 && response.data.length > 0) {
+			if (entry.configuration !== undefined) {
+				entry.configuration[data.version] = response.data[0];
 			}
-		} else if (archiveConfigs.value[configIndex]) {
-			archiveConfigs.value[configIndex].loading = true;
-
-			const filter: any = {
-				include: ['member'],
-				// The entry's own configuration, not what is selected now
-				where: {
-					...archiveConfigs.value[configIndex].where,
-					version: data.version + 1,
-				},
-			};
-
-			try {
-				const response = await towerAxios.get(
-					`configurations?filter=${JSON.stringify(filter, null, '')}`,
-				);
-
-				if (response.status === 200 && response.data.length > 0) {
-					if (archiveConfigs.value[configIndex].configuration !== undefined) {
-						archiveConfigs.value[configIndex].configuration[data.version] =
-							response.data[0];
-					}
-					archiveConfigs.value[configIndex].version = data.version;
-					archiveConfigs.value[configIndex].loading = false;
-					archiveConfigs.value[configIndex].comment = response.data[0].comment;
-				} else {
-					$q.notify({
-						color: 'negative',
-						position: 'top',
-						icon: 'sym_o_error',
-						message: "Configuration doesn't exist",
-					});
-				}
-			} catch (e) {
-				$q.notify({
-					color: 'negative',
-					position: 'top',
-					icon: 'sym_o_error',
-					message: 'Error collecting configuration data',
-				});
-			}
+			entry.version = data.version;
+			entry.comment = response.data[0].comment;
+		} else {
+			$q.notify({
+				color: 'negative',
+				position: 'top',
+				icon: 'sym_o_error',
+				message: "Configuration doesn't exist",
+			});
+		}
+	} catch (e) {
+		if (isLast()) {
+			$q.notify({
+				color: 'negative',
+				position: 'top',
+				icon: 'sym_o_error',
+				message: 'Error collecting configuration data',
+			});
+		}
+	} finally {
+		// Also when it failed: the version shown before stays
+		if (isLast()) {
+			entry.loading = false;
 		}
 	}
 };

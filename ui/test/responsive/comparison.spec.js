@@ -137,13 +137,13 @@ const choose = async (page, index) => {
 		.getByRole('combobox')
 		.fill(`${region} ${PATHS[index].join(' ')}`);
 	// The option of this path, not the first one still shown, nor the same
-	// path of another worker's region
+	// path of another worker's region. Whole values: "web" is also in the
+	// region of WebKit, so in each of its options
 	const option = finder
 		.getByRole('option')
-		.filter({ hasText: region })
-		.filter({ hasText: PATHS[index][1] })
-		.filter({ hasText: PATHS[index][0] })
-		.first();
+		.filter({ has: page.getByText(region, { exact: true }) })
+		.filter({ has: page.getByText(PATHS[index][1], { exact: true }) })
+		.filter({ has: page.getByText(PATHS[index][0], { exact: true }) });
 	await option.click();
 	await expect(finder).toBeHidden();
 };
@@ -737,4 +737,126 @@ test('Time archive: the time asked for and the version found', async ({
 	await expect(popover).toContainText('Saved');
 	await page.keyboard.press('Escape');
 	await expect(popover).toBeHidden();
+});
+
+/** Chooses the Tree of the variables compared, with every group expanded */
+const showTree = async (page) => {
+	await page
+		.getByRole('radiogroup', { name: 'Variables' })
+		.getByText('Tree', { exact: true })
+		.click();
+	// Their names agree on nothing: grouped as asked
+	await page.getByRole('button', { name: /^Group by/ }).click();
+	await page.getByLabel('Custom separator').fill('.');
+	await page.getByRole('button', { name: 'Apply' }).click();
+	await page.getByRole('button', { name: 'Expand all groups' }).click();
+	return page.getByRole('treegrid', { name: 'Variables compared' });
+};
+
+/** Each cell drawn is under the heading of its configuration */
+const linedUp = async (tree) => {
+	const off = await tree.evaluate((grid) => {
+		const place = (el) => el.getBoundingClientRect();
+		const headings = [...grid.querySelectorAll('[role=columnheader]')].map(
+			place,
+		);
+		const rows = [...grid.querySelectorAll('[data-variable]')];
+		return {
+			rows: rows.length,
+			most: Math.max(
+				...rows.flatMap((row) =>
+					[...row.querySelectorAll('[role=gridcell]')].map((cell, index) =>
+						Math.max(
+							Math.abs(place(cell).x - headings[index + 1].x),
+							Math.abs(place(cell).width - headings[index + 1].width),
+						),
+					),
+				),
+			),
+		};
+	});
+	expect(off.rows).toBeGreaterThan(0);
+	expect(off.most).toBeLessThan(1);
+};
+
+for (const [width, height] of [
+	[320, 568],
+	[375, 667],
+	[667, 375],
+	[768, 1024],
+	[1100, 900],
+	[1440, 900],
+]) {
+	test(`Archive: the tree of four configurations at ${width}x${height}`, async ({
+		page,
+	}) => {
+		await open(page);
+		await addWide(page, [0, 1, 2, 3]);
+		await page.setViewportSize({ width, height });
+		await settled(page);
+		const tree = await showTree(page);
+		await noPageOverflow(page);
+		const isStacked = await page
+			.locator('.tower-compare-tree--stacked')
+			.count();
+		if (isStacked) {
+			const variable = tree.locator('.tower-stacked__variable').first();
+			await variable.scrollIntoViewIfNeeded();
+			await expect(variable.getByRole('gridcell')).toHaveCount(4);
+			const value = variable.locator('.tower-stacked__value').first();
+			expect((await value.boundingBox()).width).toBeGreaterThanOrEqual(
+				10 * REM,
+			);
+			// Its menu stays in the card
+			const card = await page.locator('.tower-data-card').boundingBox();
+			const menu = await variable.getByRole('button').last().boundingBox();
+			expect(menu.x + menu.width).toBeLessThanOrEqual(card.x + card.width);
+		} else {
+			await linedUp(tree);
+		}
+		// What is chosen for the comparison fits in the window
+		await page.getByRole('button', { name: /^Group by/ }).click();
+		const form = page.getByRole('form', { name: 'Grouping of variables' });
+		await expect(form).toBeVisible();
+		await settled(page);
+		expect(
+			await form.evaluate((el) => el.scrollWidth - el.clientWidth),
+		).toBeLessThanOrEqual(0);
+		// In a short window the menu scrolls
+		const apply = form.getByRole('button', { name: 'Apply' });
+		await apply.scrollIntoViewIfNeeded();
+		await expect(apply).toBeInViewport();
+	});
+}
+
+test('Archive: a tree wider than its card scrolls with its headings', async ({
+	page,
+}) => {
+	await open(page);
+	await addWide(page, [0, 1, 2, 3]);
+	await page.setViewportSize({ width: 900, height: 900 });
+	await settled(page);
+	await page
+		.getByRole('radiogroup', { name: 'View' })
+		.getByText('Table', { exact: true })
+		.click();
+	const tree = await showTree(page);
+	await noPageOverflow(page);
+	const scroller = tree.locator('.tower-treegrid__scroller');
+	const names = tree.locator('[data-variable] .tower-compare-name');
+	const left = (await names.first().boundingBox()).x;
+	for (const at of [250, 100000, 0]) {
+		await scroller.evaluate((el, to) => (el.scrollLeft = to), at);
+		await settled(page);
+		await linedUp(tree);
+		// The names stay where they were
+		expect(Math.abs((await names.first().boundingBox()).x - left)).toBeLessThan(
+			2,
+		);
+	}
+	// A heading that gets the focus brings its column with it
+	await page.getByRole('button', { name: /^Remove D:/ }).focus();
+	await settled(page);
+	await linedUp(tree);
+	expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });

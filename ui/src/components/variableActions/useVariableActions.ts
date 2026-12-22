@@ -8,8 +8,9 @@ import {
 	shallowRef,
 	watch,
 } from 'vue';
-import type { InjectionKey } from 'vue';
-import type { useVariableViews } from 'components/treegrid/useVariableViews';
+import type { InjectionKey, Ref } from 'vue';
+import type { useVariableTree } from 'components/treegrid/useVariableTree';
+import type { Treegrid } from 'components/treegrid/useVariableViews';
 import { detectVariableSeparator } from 'components/configuration/detectVariableSeparator';
 import { getGroupDescendants } from 'components/configuration/variableHierarchy';
 import type {
@@ -54,14 +55,17 @@ const OWNER: InjectionKey<MenuOwner> = Symbol('variable actions');
 
 export const useMenuOwner = () => inject(OWNER);
 
-type Views = Pick<
-	ReturnType<typeof useVariableViews>,
-	'grouping' | 'tree' | 'treegrid' | 'naming' | 'groupsAbove'
->;
+/** What useVariableViews gives, and useComparisonTree. */
+interface Views {
+	grouping: { separator: Readonly<Ref<string | undefined>> };
+	tree: Pick<ReturnType<typeof useVariableTree>, 'setExpanded' | 'groupsAbove'>;
+	treegrid: Readonly<Ref<Treegrid | null>>;
+	naming: { variables: Readonly<Ref<readonly { name: string }[]>> };
+}
 
 /**
- * The menu of the variables and groups of a page, Configuration or Constants,
- * and the details of a variable. There is one of each for all rows. The menu
+ * The menu of the variables and groups of a page, and the details of a
+ * variable. There is one of each for all rows. The menu
  * belongs to the button that opened it, and closes when the button is removed
  * or scrolled out of view. The details belong to the identity of a variable.
  */
@@ -72,6 +76,11 @@ export function useVariableActions<Row>(
 		locked(): boolean;
 		canAdd(): boolean;
 		addTo(group: VariableGroupId): void;
+		/**
+		 * What the variables are read from, when one name can stand for another
+		 * value: the versions compared. Menu and details close when it changes.
+		 */
+		context?(): string;
 		/** The row with an identity, while there is one */
 		row(id: string): Row | undefined;
 		describe(row: Row, separator: string | undefined): VariableDetails;
@@ -113,7 +122,9 @@ export function useVariableActions<Row>(
 			return;
 		}
 		// Focusable only now: otherwise each click in it would take the focus
-		const list = document.querySelector<HTMLElement>('.tower-variables');
+		const list = document.querySelector<HTMLElement>(
+			'.tower-variables, .tower-comparison > .tower-data-card',
+		);
 		if (list) {
 			list.tabIndex = -1;
 			list.addEventListener('blur', () => list.removeAttribute('tabindex'), {
@@ -175,8 +186,8 @@ export function useVariableActions<Row>(
 			anchor: button,
 			rows:
 				about.kind === 'group'
-					? [about.group.id, ...views.groupsAbove(about.group.parent)]
-					: [about.id, ...views.groupsAbove(about.id)],
+					? [about.group.id, ...views.tree.groupsAbove(about.group.parent)]
+					: [about.id, ...views.tree.groupsAbove(about.id)],
 		};
 		// The menu takes its new anchor first
 		await nextTick();
@@ -235,9 +246,14 @@ export function useVariableActions<Row>(
 	// Details
 	//====================================================
 	const detailsOpen = ref(false);
-	const detailsOf = shallowRef<{ id: string; from: Origin | undefined }>();
+	const context = () => page.context?.() ?? '';
+	const detailsOf = shallowRef<{
+		id: string;
+		from: Origin | undefined;
+		context: string;
+	}>();
 	const detailsRow = computed(() =>
-		detailsOf.value && !page.locked()
+		detailsOf.value && !page.locked() && detailsOf.value.context === context()
 			? page.row(detailsOf.value.id)
 			: undefined,
 	);
@@ -268,7 +284,7 @@ export function useVariableActions<Row>(
 	);
 
 	const showDetails = (id: string) => {
-		detailsOf.value = { id, from: origin };
+		detailsOf.value = { id, from: origin, context: context() };
 		detailsOpen.value = true;
 	};
 
@@ -285,6 +301,7 @@ export function useVariableActions<Row>(
 			void close();
 		}
 	});
+	watch(context, () => void close());
 	onBeforeUnmount(() => inView?.disconnect());
 
 	return {

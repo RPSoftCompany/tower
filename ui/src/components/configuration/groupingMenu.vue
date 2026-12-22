@@ -22,9 +22,11 @@
 			>
 				<p class="tower-grouping__text">
 					{{
-						detected === undefined
-							? 'No common separator was found in the names.'
-							: `Found in the names: “${detected}”`
+						saved !== undefined
+							? `Saved for every configuration compared: “${saved}”`
+							: detected === undefined
+								? 'No common separator was found in the names.'
+								: `Found in the names: “${detected}”`
 					}}
 				</p>
 				<q-input
@@ -38,8 +40,14 @@
 					spellcheck="false"
 				/>
 				<p class="tower-grouping__text">
-					Used exactly as typed, for {{ subject }}, in this browser. Names of
-					variables do not change.
+					<template v-if="temporary"
+						>Used exactly as typed, for {{ subject }} only, while it lasts. The
+						separators saved for its configurations do not change.</template
+					>
+					<template v-else
+						>Used exactly as typed, for {{ subject }}, in this browser. Names of
+						variables do not change.</template
+					>
 				</p>
 				<div class="tw:flex tw:flex-wrap tw:gap-2 tw:justify-end">
 					<q-btn
@@ -47,7 +55,7 @@
 						:disable="custom === undefined"
 						class="tower-btn-secondary"
 						flat
-						label="Use automatic"
+						:label="temporary ? 'Reset' : 'Use automatic'"
 						no-caps
 						type="button"
 						@click="emit('reset')"
@@ -74,6 +82,10 @@ const props = defineProps<{
 	detected: string | undefined;
 	/** Chosen by the user, used instead */
 	custom: string | undefined;
+	/** Saved for all of the configurations compared, used unless one is chosen */
+	saved?: string | undefined;
+	/** Chosen for a comparison: nothing is saved */
+	temporary?: boolean;
 	/** What it is used for, such as "this configuration" */
 	subject: string;
 }>();
@@ -84,10 +96,10 @@ const draft = ref('');
 const menu = useTemplateRef<{ hide(): void }>('menu');
 
 const summary = computed(() => {
-	const separator = props.custom ?? props.detected;
+	const separator = props.custom ?? props.saved ?? props.detected;
 	return separator === undefined
 		? 'No groups'
-		: `${props.custom === undefined ? 'Auto' : 'Custom'} “${separator}”`;
+		: `${props.custom !== undefined ? 'Custom' : props.saved !== undefined ? 'Saved' : 'Auto'} “${separator}”`;
 });
 
 function apply() {

@@ -17,6 +17,7 @@
  */
 
 import { Configuration } from 'components/configuration/configuration';
+import { PathValues } from 'stores/pathPreferences';
 
 export interface ArchiveConfig {
 	id: string;
@@ -29,6 +30,9 @@ export interface ArchiveConfig {
 	// Which configuration: values of every base, null where it has none.
 	// Kept with the entry, whatever is selected later.
 	where?: Record<string, unknown>;
+	// The same as the navigator gives it: what the browser keeps for this
+	// configuration is found with it
+	values?: PathValues;
 	configuration?: Array<Configuration>;
 	comment?: string;
 }

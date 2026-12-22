@@ -8350,6 +8350,23 @@ h1.tower-auth__title {
 	}
 }
 
+// What separates the groups in the names
+.tower-grouping {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	// Narrower where the menu has less room
+	width: 20rem;
+	max-width: 100%;
+	padding: 1rem;
+}
+
+.tower-grouping__text {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
 // The menu of a variable or a group: a quiet button at the end of its row
 .q-btn.tower-actions-button {
 	// Quasar writes both as 0 on the element, for its padding. More would make
@@ -8461,6 +8478,33 @@ h1.tower-auth__title {
 	overflow-y: auto;
 	border-radius: var(--tower-radius-control);
 	background-color: var(--tower-surface-subtle);
+}
+
+// Each version compared, by itself
+.tower-variable-details__version {
+	margin-top: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-variable-details__source {
+	display: flex;
+	gap: 0.625rem;
+	align-items: flex-start;
+	margin: 0 0 0.75rem;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+	line-height: 1.25rem;
+
+	.tower-path-text,
+	.tower-variable-details__note {
+		display: block;
+	}
+
+	.tower-variable-details__note {
+		font-size: var(--tower-text-label);
+		font-weight: 400;
+	}
 }
 
 .tower-variable-details__note {
@@ -8696,6 +8740,93 @@ html.tower-page-scrolls {
 	}
 }
 
+// The comparison as a tree: in the columns of its table, or in the lines of
+// its stacked view. The headings keep the room that the rows' scrollbar
+// takes, so that both have columns of the same width.
+.tower-data-card__scroll--tree {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.tower-data-card:has(.tower-compare-tree) {
+	min-height: 28rem;
+}
+
+.tower-compare-tree {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	container-type: inline-size;
+
+	.tower-treegrid__head {
+		overflow: hidden;
+	}
+
+	// The names share the width with every configuration
+	.tower-treegrid__row {
+		--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 4) * 0.5rem);
+	}
+
+	.tower-compare-header.tower-table-header {
+		margin-top: 0;
+		padding-top: 0;
+		padding-right: calc(0.5rem + var(--tower-treegrid-scrollbar));
+	}
+
+	.tower-compare-name {
+		align-self: stretch;
+	}
+
+	.tower-compare-header > .tower-compare-name {
+		align-self: end;
+	}
+}
+
+.tower-compare-tree--stacked {
+	@include tower-treegrid-stacked;
+
+	.tower-compare-tree__names {
+		display: flex;
+		padding: 0 0.5rem;
+	}
+
+	// The gap is of the row: a margin would not be measured with it
+	.tower-treegrid__row:not(.tower-treegrid__group) {
+		padding: 0.25rem 0 0.25rem var(--tower-treegrid-indent);
+	}
+}
+
+// Wider than the card: the rows scroll sideways with the headings, the names
+// and the groups staying in sight
+.tower-compare-tree--wide {
+	.tower-treegrid__scroller {
+		overflow: auto;
+	}
+
+	.tower-compare-header.tower-table-header {
+		min-width: calc(
+			var(--tower-compare-width) + var(--tower-treegrid-scrollbar)
+		);
+	}
+
+	// Where they start: the row's own padding
+	.tower-compare--scroll > .tower-compare-name {
+		left: 0.5rem;
+	}
+
+	.tower-treegrid__canvas {
+		width: var(--tower-compare-width);
+	}
+
+	.tower-treegrid__group-cell {
+		position: sticky;
+		left: 0;
+		width: calc(100cqi - 1rem);
+	}
+}
+
 // History and Deliveries beside the variables, at their own width; in a
 // narrow frame (no room for both) above them, under the button that opened
 // them, at the full width and three quarters of the window's height
@@ -8760,6 +8891,39 @@ html.tower-page-scrolls {
 	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+}
+
+// The name of a variable and its menu, which does not make the row higher
+.tower-compare-cell.tower-compare-name {
+	display: flex;
+	gap: 0.25rem;
+	align-items: flex-start;
+}
+
+.tower-compare-name__text {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.tower-compare-name__actions {
+	display: flex;
+	flex: none;
+	width: 2rem;
+	height: 1.25rem;
+
+	.tower-actions-button {
+		margin-top: -0.375rem;
+	}
+}
+
+.tower-stacked__top {
+	display: flex;
+	align-items: flex-start;
+}
+
+.tower-stacked__actions.q-btn {
+	flex: none;
+	margin: -0.375rem -0.5rem 0 0;
 }
 
 // A configuration's letter: the same in the summary, the table and the

@@ -87,8 +87,42 @@
 				class="tower-data-card__header"
 				filter-label="Filter variables"
 			>
-				<template v-if="choosable" #afterFilter>
+				<template #afterFilter>
 					<div class="tower-comparison__view">
+						<span
+							v-if="choosable"
+							aria-hidden="true"
+							class="tower-search__label"
+							>Variables</span
+						>
+						<segmented-control
+							:model-value="grouping.view.value"
+							:options="groupingOptions"
+							label="Variables"
+							@update:model-value="setGrouping"
+						/>
+					</div>
+					<div
+						v-if="grouping.view.value === 'tree'"
+						class="tower-comparison__view"
+					>
+						<span
+							v-if="choosable"
+							aria-hidden="true"
+							class="tower-search__label"
+							>Group by</span
+						>
+						<grouping-menu
+							:custom="single ? grouping.saved.value : grouping.override.value"
+							:detected="grouping.detected.value"
+							:saved="single ? undefined : grouping.saved.value"
+							:subject="single ? 'this configuration' : 'this comparison'"
+							:temporary="!single"
+							@reset="grouping.resetSeparator"
+							@save="grouping.saveSeparator"
+						/>
+					</div>
+					<div v-if="choosable" class="tower-comparison__view">
 						<span aria-hidden="true" class="tower-search__label">View</span>
 						<segmented-control
 							v-model="preference"
@@ -100,11 +134,30 @@
 			</search-toolbar>
 			<div
 				v-if="configs.length > 0"
-				:class="{ 'tower-data-card__scroll--stacked': view === 'stacked' }"
+				:class="{
+					'tower-data-card__scroll--stacked': view === 'stacked',
+					'tower-data-card__scroll--tree': grouping.view.value === 'tree',
+				}"
 				class="tower-data-card__scroll"
 			>
+				<template v-if="!grouping.ready.value" />
+				<compare-tree
+					v-else-if="grouping.view.value === 'tree'"
+					:compact="narrow"
+					:configs="configs"
+					:scroll="view === 'table' && !fits"
+					:showDiff="showDiff"
+					:stacked="view === 'stacked'"
+					:views="views"
+					@removeConfiguration="emit('removeConfiguration', $event)"
+					@switchPlaces="emit('switchPlaces', $event)"
+				>
+					<template #when="config"
+						><slot name="when" v-bind="config"
+					/></template>
+				</compare-tree>
 				<compare-table
-					v-if="view === 'table'"
+					v-else-if="view === 'table'"
 					:compact="narrow"
 					:configs="configs"
 					:filter="filter"
@@ -133,6 +186,7 @@
 				title="No configurations selected"
 			/>
 		</section>
+		<variable-actions :actions="actions" />
 	</div>
 </template>
 
@@ -143,11 +197,26 @@ import EmptyState from 'components/basic/emptyState.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
 import CompareStacked from 'components/comparison/compareStacked.vue';
 import ComparisonSummary from 'components/comparison/comparisonSummary.vue';
-import { tableWidth } from 'components/comparison/comparison';
+import CompareTree from 'components/comparison/compareTree.vue';
+import {
+	filterVariables,
+	findVariable,
+	tableWidth,
+	versionOf,
+} from 'components/comparison/comparison';
+import { useComparisonTree } from 'components/comparison/useComparisonTree';
+import GroupingMenu from 'components/configuration/groupingMenu.vue';
+import type {
+	GroupingPage,
+	GroupingView,
+} from 'components/configuration/groupingPreferences';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ComparisonNavigator, {
 	ComparisonPath,
 } from 'components/navigator/comparisonNavigator.vue';
+import { useVariableActions } from 'components/variableActions/useVariableActions';
+import VariableActions from 'components/variableActions/variableActions.vue';
+import { describeVersions } from 'components/variableActions/variableDetails';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 type Preference = 'auto' | 'table' | 'stacked';
@@ -158,6 +227,8 @@ const props = withDefaults(
 		variables: Array<string>;
 		title: string;
 		emptyText: string;
+		/** Which page: each remembers its Table or Tree */
+		page: GroupingPage;
 		max?: number;
 	}>(),
 	{ max: 4 },
@@ -239,6 +310,62 @@ const viewOptions = [
 	{ value: 'table', label: 'Table' },
 	{ value: 'stacked', label: 'Stacked' },
 ];
+
+const groupingOptions = [
+	{ value: 'table', label: 'Table' },
+	{ value: 'tree', label: 'Tree' },
+];
+
+//====================================================
+// Tree
+//====================================================
+const views = useComparisonTree({
+	page: props.page,
+	configs: () => props.configs,
+	names: () => props.variables,
+	matching: () =>
+		filterVariables(props.variables, props.configs, filter.value) ?? [],
+	filter: () => filter.value ?? '',
+});
+const { grouping } = views;
+const single = grouping.single;
+const setGrouping = (next: string) => grouping.setView(next as GroupingView);
+
+//====================================================
+// Menu and details of a variable
+//====================================================
+const actions = useVariableActions(views, {
+	locked: () => props.configs.some((el) => el.loading),
+	// Saved versions are only read
+	canAdd: () => false,
+	addTo: () => {},
+	context: () =>
+		JSON.stringify(
+			props.configs.map((el) => [el.id, el.version, el.effectiveDate]),
+		),
+	row: (name) => (props.variables.includes(name) ? name : undefined),
+	describe: (name: string, separator) =>
+		describeVersions(
+			name,
+			separator,
+			props.configs.map((config) => {
+				const { number, created, requested } = versionOf(config);
+				return {
+					id: config.id,
+					reference: config.reference ?? '',
+					path: config.path,
+					version: [
+						requested && `As at ${requested}`,
+						number !== undefined && `Version #${number}`,
+						created && `saved ${created}`,
+					]
+						.filter((el) => el)
+						.join(' · '),
+					variable: findVariable(name, config),
+				};
+			}),
+		),
+});
 
 const added = (path: ComparisonPath) => {
 	adding.value = false;

@@ -23,14 +23,21 @@
 		@input="!($event as InputEvent).isComposing && onCompositionEnd()"
 		@keydown="onKeydown"
 	>
-		<div aria-rowindex="1" class="tower-treegrid__head" role="row">
+		<div
+			ref="head"
+			:style="{ '--tower-treegrid-scrollbar': `${virtual.scrollbar.value}px` }"
+			aria-rowindex="1"
+			class="tower-treegrid__head"
+			role="row"
+			@scroll.passive="follow(scroller, head)"
+		>
 			<slot name="header" />
 		</div>
 		<div
 			ref="scroller"
 			class="tower-treegrid__scroller"
 			role="rowgroup"
-			@scroll.passive="virtual.update()"
+			@scroll.passive="onScroll"
 		>
 			<div :style="{ height: `${total}px` }" class="tower-treegrid__canvas">
 				<div :style="{ height: `${blockTop}px` }"></div>
@@ -161,6 +168,7 @@ const EDITOR =
 
 const grid = useTemplateRef<HTMLElement>('grid');
 const scroller = useTemplateRef<HTMLElement>('scroller');
+const head = useTemplateRef<HTMLElement>('head');
 
 // The row the keys continue from, also while it is not rendered
 const active = shallowRef<RowKey>();
@@ -168,6 +176,18 @@ const active = shallowRef<RowKey>();
 // rendered, and the rows stay as they are, until the composition ends:
 // removing or moving its input would end it with half of a word.
 const composing = shallowRef<RowKey>();
+
+// Columns wider than the grid: the headings scroll sideways with the rows, and
+// the rows with a heading that gets the focus
+const follow = (element: HTMLElement | null, other: HTMLElement | null) => {
+	if (element && other && element.scrollLeft !== other.scrollLeft) {
+		element.scrollLeft = other.scrollLeft;
+	}
+};
+const onScroll = () => {
+	virtual.update();
+	follow(head.value, scroller.value);
+};
 
 //====================================================
 // Rendered rows

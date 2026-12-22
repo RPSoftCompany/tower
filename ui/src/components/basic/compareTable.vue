@@ -17,82 +17,31 @@
   -->
 
 <template>
-	<div
-		:class="[
-			scroll
-				? 'tower-compare--scroll'
-				: `tw-grid-cols-${configs ? configs?.length * 2 + 1 : 1} ${
-						hasScroll ? 'tw:mr-[0.65rem]' : ''
-					}`,
-			{ 'tower-compare-header--compact': compact },
-		]"
-		:style="columns"
-		class="tower-compare-header tower-table-header tw:grid tw:gap-3 tw:sticky tw:px-2 tw:top-0 tw:z-10 tw:bg-workspace tw:overflow-auto tw:max-h-full"
+	<compare-header
+		v-model:dragged="dragged"
+		:compact="compact"
+		:configs="configs ?? []"
+		:scroll="scroll"
+		@remove-configuration="emit('removeConfiguration', $event)"
+		@switch-places="emit('switchPlaces', $event)"
 	>
-		<div class="tower-compare-name tw:self-center">Name</div>
-		<q-card
-			v-for="config of configs"
-			:id="config.id"
-			:key="config.id"
-			:draggable="configs ? configs.length > 1 : false"
-			class="tower-compare-head tw:bg-transparent tw:h-full tw:text-secondary tw:text-xs tw:font-normal tw:py-1 tw:col-span-2"
-			:class="{ 'tw:cursor-grab': configs ? configs.length > 1 : false }"
-			flat
-			square
-			@dragend="dragStarted = false"
-			@dragstart="onDragStart"
-			@drop="onDrop"
-		>
-			<div
-				v-if="dragStarted"
-				:id="config.id"
-				class="tw:absolute dropCover"
-				@dragover="allowDrop"
-			></div>
-			<q-inner-loading :showing="config.loading">
-				<q-spinner-clock color="secondary" size="2rem" />
-			</q-inner-loading>
-			<!-- A narrow window: the letter and the path; the version and the
-			     actions are in the summary above -->
-			<div
-				v-if="compact && !config.loading"
-				class="tower-compare-header__compact"
-			>
-				<span aria-hidden="true" class="tower-compare-reference">{{
-					config.reference
-				}}</span>
-				<span aria-hidden="true" class="tower-path-text">{{
-					config.path
-				}}</span>
-				<span class="sr-only">{{
-					describe(config, configs?.indexOf(config) ?? 0)
-				}}</span>
-			</div>
-			<comparison-header
-				v-else-if="!config.loading"
-				:config="config"
-				:index="configs?.indexOf(config) ?? 0"
-				@remove="removeConfiguration"
-			>
-				<template #when="when"><slot name="when" v-bind="when" /></template>
-			</comparison-header>
-		</q-card>
-	</div>
+		<template #when="when"><slot name="when" v-bind="when" /></template>
+	</compare-header>
 	<div
-		ref="contentRef"
-		:class="
-			scroll
-				? 'tower-compare--scroll'
-				: `tw-grid-cols-${configs ? configs.length * 2 + 1 : 1}`
-		"
+		:class="{ 'tower-compare--scroll': scroll }"
 		:style="columns"
 		class="tw:grid tw:gap-x-3 tw:max-h-full tw:px-2"
 	>
 		<template v-for="variableName of filteredVariables" :key="variableName">
 			<div
+				:data-variable="variableName"
 				class="tower-compare-cell tower-compare-name tw:self-stretch fullWordWrap tower-mono"
 			>
-				{{ variableName }}
+				<span class="tower-compare-name__text">{{ variableName }}</span>
+				<!-- Drawn once in view, as the values are -->
+				<q-intersection class="tower-compare-name__actions" once>
+					<actions-button :target="targetOf(variableName)" />
+				</q-intersection>
 			</div>
 			<q-intersection
 				once
@@ -106,116 +55,18 @@
 					flat
 					square
 				>
-					<q-inner-loading
-						:showing="
-							config.loading || (dragStarted && draggedId === `${config.id}`)
-						"
-					>
+					<q-inner-loading :showing="config.loading || dragged === config.id">
 						<span></span>
 					</q-inner-loading>
-					<template
-						v-if="
-							config &&
-							!config.loading &&
-							!(dragStarted && draggedId === `${config.id}`)
-						"
-					>
-						<template
-							v-if="
-								config.configuration &&
-								getVariableFromConfiguration(
-									variableName,
-									config.configuration[config.version ?? 0]?.variables ?? [],
-								) === undefined
-							"
-						>
-							<div class="tw:text-muted tw:self-center tw:font-sans">
-								Variable doesn't exist in this version
-							</div>
-						</template>
-						<template v-else-if="index > 0">
-							<!-- Password values stay masked and are not compared. -->
-							<template
-								v-if="
-									passwordComparisonUnavailable(
-										variableName,
-										config,
-										configs?.[0],
-									)
-								"
-							>
-								<div class="tw:self-center tw:flex tw:gap-2 tw:flex-wrap">
-									<span>{{
-										getVariableFromConfiguration(
-											variableName,
-											variablesOf(config),
-										)
-									}}</span>
-									<span class="tw:text-muted tw:font-sans">Not compared</span>
-								</div>
-							</template>
-							<!-- One text, the parts inline: a part with a line break must
-							     not become a block of its own -->
-							<div
-								v-else-if="showDiff"
-								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
-							>
-								<span
-									v-for="(diff, diffIndex) of diffStrings(
-										valueAsString(
-											getVariableFromConfiguration(
-												variableName,
-												config?.configuration?.[config.version ?? 0]
-													?.variables ?? [],
-											),
-										),
-										valueAsString(
-											getVariableFromConfiguration(
-												variableName,
-												configs?.[0]?.configuration?.[configs[0]?.version ?? 0]
-													?.variables ?? [],
-											),
-										),
-									)"
-									:key="diffIndex"
-									:class="{
-										'tower-diff-removed': diff.removed,
-										'tower-diff-added': diff.added,
-									}"
-									>{{ diff.value }}</span
-								>
-							</div>
-							<template v-else>
-								<div
-									class="tw:text-start tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
-								>
-									{{
-										getVariableFromConfiguration(
-											variableName,
-											config?.configuration?.[config.version ?? 0]?.variables ??
-												[],
-										)
-									}}
-								</div>
-							</template>
-						</template>
-						<template
-							v-else-if="!(dragStarted && draggedId === `${config.id}`)"
-						>
-							<div
-								class="tw:self-center tw:min-w-0 tw:w-full tw:whitespace-pre-wrap"
-							>
-								{{
-									getVariableFromConfiguration(
-										variableName,
-										config.configuration
-											? (config.configuration[config.version ?? 0]?.variables ??
-													[])
-											: [],
-									)
-								}}
-							</div>
-						</template>
+					<template v-if="config && !config.loading && dragged !== config.id">
+						<compare-cell
+							v-if="config.configuration"
+							:baseline="configs?.[0]"
+							:config="config"
+							:index="index"
+							:name="variableName"
+							:show-diff="showDiff"
+						/>
 					</template>
 				</q-card>
 			</q-intersection>
@@ -225,18 +76,14 @@
 
 <script lang="ts" setup>
 import { ArchiveConfig } from 'components/basic/basics';
-import { valueAsString } from 'components/constantVariables/constantVariable';
 import {
-	describe,
-	diffStrings,
+	columnsOf,
 	filterVariables,
-	getVariableFromConfiguration,
-	passwordComparisonUnavailable,
-	TABLE,
-	tableWidth,
-	variablesOf,
+	targetOf,
 } from 'components/comparison/comparison';
-import ComparisonHeader from 'components/comparison/comparisonHeader.vue';
+import CompareCell from 'components/comparison/compareCell.vue';
+import CompareHeader from 'components/comparison/compareHeader.vue';
+import ActionsButton from 'components/variableActions/actionsButton.vue';
 import { computed, ref } from 'vue';
 
 //====================================================
@@ -261,9 +108,7 @@ const props = defineProps<CompareTable>();
 //====================================================
 // Data
 //====================================================
-const draggedId = ref('-1');
-const dragStarted = ref(false);
-const contentRef = ref(null);
+const dragged = ref<string>();
 
 //====================================================
 // Emits
@@ -290,99 +135,6 @@ const filteredVariables = computed(() =>
 
 // Readable widths: the names stay in sight when the table scrolls sideways
 const columns = computed(() =>
-	props.scroll
-		? {
-				gridTemplateColumns: `${TABLE.name}rem repeat(${
-					(props.configs?.length ?? 0) * 2
-				}, minmax(0, 1fr))`,
-				width: `${tableWidth(props.configs?.length ?? 0)}rem`,
-			}
-		: undefined,
+	columnsOf(props.configs?.length ?? 0, props.scroll),
 );
-
-/**
- * A computed property that determines if the referenced content element has a vertical scroll.
- *
- * The computation checks:
- * - If the `contentRef` is defined and references a valid HTMLDivElement.
- * - If the `configs` property in `props` exists and has elements.
- * - It then evaluates whether the content's scroll height exceeds its client height,
- *   indicating the presence of vertical scrolling.
- *
- * Returns `true` if the content element has a vertical scroll, otherwise `false`.
- */
-const hasScroll = computed(() => {
-	if (contentRef.value && props.configs && props.configs.length > 0) {
-		const div = contentRef.value as HTMLDivElement;
-		return div.scrollHeight > div.clientHeight;
-	}
-
-	return false;
-});
-
-//====================================================
-// Methods
-//====================================================
-
-/**
- * Removes a specified configuration by emitting an event.
- *
- * @param {string} configId - The unique identifier of the configuration to be removed.
- * @fires removeConfiguration - Signals the removal of a configuration.
- */
-const removeConfiguration = (configId: string) => {
-	emit('removeConfiguration', configId);
-};
-
-/**
- * A callback function triggered when a drag operation starts.
- *
- * @param {DragEvent} data - The drag event containing information about the drag operation.
- */
-const onDragStart = (data: DragEvent) => {
-	dragStarted.value = true;
-	draggedId.value = (data.target as any).id;
-};
-
-/**
- * Handles the drop event triggered during a drag-and-drop operation.
- *
- * This function is invoked when a draggable item is dropped onto a valid target.
- * It prevents the default behavior of the drop event, resets the drag state,
- * and emits an event to switch positions of the dragged and target elements.
- *
- * @param {DragEvent} data - The drag event containing information about the drop action.
- */
-const onDrop = (data: DragEvent) => {
-	dragStarted.value = false;
-	data.preventDefault();
-
-	emit('switchPlaces', {
-		sourceId: draggedId.value,
-		targetId: (data.target as any).id,
-	});
-};
-
-/**
- * Determines whether a drop action is allowed during a drag-and-drop operation.
- * Prevents the default behavior if the target element's ID exists and is not
- * equal to the dragged element's ID.
- *
- * @param {DragEvent} data - The drag event object containing information about the drag-and-drop operation.
- */
-const allowDrop = (data: DragEvent) => {
-	if ((data.target as any).id && (data.target as any).id !== draggedId.value) {
-		data.preventDefault();
-	}
-};
 </script>
-
-<style scoped>
-.dropCover {
-	left: 0;
-	right: 0;
-	top: 0;
-	bottom: 0;
-	z-index: 2;
-}
-</style>

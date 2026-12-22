@@ -89,6 +89,7 @@ export function useVirtualRows<Row>(options: VirtualRowsOptions<Row>) {
 	const offsets = shallowRef<Float64Array>(new Float64Array(1));
 	const range = shallowRef<RowRange>({ from: 0, to: 0 });
 	const viewHeight = shallowRef(0);
+	const scrollbar = shallowRef(0);
 
 	const heights = new Map<RowKey, number>();
 	const indexes = new Map<RowKey, number>();
@@ -230,6 +231,7 @@ export function useVirtualRows<Row>(options: VirtualRowsOptions<Row>) {
 
 	function resized(element: HTMLElement) {
 		viewHeight.value = element.clientHeight;
+		scrollbar.value = element.offsetWidth - element.clientWidth;
 		if (element.clientWidth !== width) {
 			width = element.clientWidth;
 			heights.clear();
@@ -321,6 +323,8 @@ export function useVirtualRows<Row>(options: VirtualRowsOptions<Row>) {
 		range,
 		offsets,
 		viewHeight,
+		/** Width the scrollbar takes from the rows */
+		scrollbar,
 		setRows,
 		update,
 		setElement,

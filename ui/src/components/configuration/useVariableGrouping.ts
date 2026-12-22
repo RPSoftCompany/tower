@@ -12,7 +12,7 @@ import type {
 let current: { username: string; preferences: GroupingPreferences } | undefined;
 
 /** One for the time a user is signed in: it remembers what storage refused. */
-function preferencesOf(user: ReturnType<typeof userStore>) {
+export function preferencesOf(user: ReturnType<typeof userStore>) {
 	const { username } = user;
 	if (!username) {
 		return undefined;

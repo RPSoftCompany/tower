@@ -3,6 +3,9 @@ import type { SavedPath, PathValues } from '../../stores/pathPreferences';
 
 export type GroupingView = 'table' | 'tree';
 
+/** A page that remembers its own view. */
+export type GroupingPage = SavedPath['kind'] | 'archive' | 'timeArchive';
+
 export interface GroupingTarget {
 	readonly kind: SavedPath['kind'];
 	readonly path: readonly Readonly<PathValues[number]>[];
@@ -19,12 +22,9 @@ export interface GroupingPreferences {
 	readCustomSeparator(target: GroupingTarget): Promise<string | undefined>;
 	saveCustomSeparator(target: GroupingTarget, separator: string): Promise<void>;
 	resetCustomSeparator(target: GroupingTarget): Promise<void>;
-	/** Of one page: Configuration and Constants each keep their own. */
-	readPreferredView(kind?: GroupingTarget['kind']): Promise<GroupingView>;
-	savePreferredView(
-		view: GroupingView,
-		kind?: GroupingTarget['kind'],
-	): Promise<void>;
+	/** Of one page: each keeps its own. */
+	readPreferredView(kind?: GroupingPage): Promise<GroupingView>;
+	savePreferredView(view: GroupingView, kind?: GroupingPage): Promise<void>;
 }
 
 interface BrowserServices {
@@ -76,7 +76,7 @@ export function createGroupingPreferences(
 	const fallback = new Map<string, string | null>();
 	const pendingKeys = new Map<string, Promise<string | undefined>>();
 	// The view of Configuration came first, and its entry names no kind
-	const viewIdentity = (kind: GroupingTarget['kind']) =>
+	const viewIdentity = (kind: GroupingPage) =>
 		JSON.stringify([
 			deployment,
 			username,

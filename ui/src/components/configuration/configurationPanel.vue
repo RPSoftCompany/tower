@@ -2243,7 +2243,6 @@ const {
 	treeRow,
 	idOf,
 	rowOf,
-	groupsAbove,
 	showInTree,
 	locate,
 	naming,
@@ -2317,7 +2316,7 @@ const creation = useVariableCreation(
 // Actions of the variables and their groups
 //====================================================
 const actions = useVariableActions(
-	{ grouping, tree, treegrid, naming, groupsAbove },
+	{ grouping, tree, treegrid, naming },
 	{
 		locked: () => loading.value || saving.value,
 		canAdd: () => !!userCanModify.value,

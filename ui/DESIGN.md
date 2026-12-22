@@ -734,6 +734,24 @@ the masked values and the minimum widths come from there only.
   choice is kept in `localStorage` (`tower.comparison.view`); Auto removes it.
   The choice appears only where it matters: when the table does not fit, or
   once something other than Auto was chosen. So desktop pages look as before.
+- **Variables: Table or Tree.** Beside the filter, remembered for Archive and
+  for Time archive apart. The tree (`compareTree.vue`) is the treegrid of
+  Configuration with read-only rows: one hierarchy of every name compared, a
+  row for each name, a column for each configuration, or the lines of the
+  stacked view where View says so. A group row has no value and no status.
+  The headings, cells and lines are those of the table and the stacked view
+  (`compareHeader.vue`, `compareCell.vue`, `compareStackedVariable.vue`); the
+  tree says "Empty value" where the table has an empty cell. Column widths
+  come from `columnsOf` for both.
+- **Separator** (`useComparisonTree.ts`): chosen for this comparison (Custom,
+  in memory only); else saved for every configuration compared and the same
+  (Saved); else found in all of the names (Auto). The first is forgotten when
+  a configuration is added or removed, not for another version, time or
+  order. One configuration alone is not a comparison: its separator is saved
+  for it, as on the Configuration page.
+- **The menu of a variable** has Details and Copy variable name only. Details
+  has a part for each version compared, with its letter, path and version;
+  none stands for the others.
 - **A table that does not fit scrolls sideways in its card**, with the name
   column fixed at the left. Columns are never narrower than their minimum.
 - **Letters.** Each configuration keeps its letter (A–D) while it is

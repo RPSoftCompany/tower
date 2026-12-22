@@ -36,77 +36,11 @@
 					class="tower-stacked__variable"
 					role="group"
 				>
-					<div class="tower-stacked__head">
-						<span
-							:id="`${id}-${index}`"
-							class="tower-stacked__name tower-mono"
-							>{{ row.name }}</span
-						>
-						<span
-							v-if="row.status"
-							:class="`tower-compare-status--${row.tone}`"
-							class="tower-compare-status"
-							>{{ row.status }}</span
-						>
-					</div>
-					<div v-if="row.types.length > 0" class="tower-stacked__type">
-						{{ typesOf(row) }}
-					</div>
-					<dl class="tower-stacked__values">
-						<div
-							v-for="cell of row.cells"
-							:key="cell.config.id"
-							:class="`tower-stacked__line--${cell.state}`"
-							class="tower-stacked__line"
-						>
-							<dt class="tower-stacked__reference">
-								<span aria-hidden="true" class="tower-compare-reference">{{
-									cell.config.reference
-								}}</span>
-								<span class="sr-only">{{
-									describe(cell.config, cell.index)
-								}}</span>
-							</dt>
-							<dd class="tower-stacked__value">
-								<span
-									v-if="cell.state === 'loading'"
-									class="tower-stacked__note"
-									>Loading</span
-								>
-								<span
-									v-else-if="cell.state === 'missing'"
-									class="tower-stacked__note"
-									>Variable doesn't exist in this version</span
-								>
-								<template v-else-if="cell.state === 'notCompared'">
-									<span class="tower-mono">{{ cell.text }}</span>
-									<span class="tower-stacked__note">Not compared</span>
-								</template>
-								<span
-									v-else-if="cell.text === '' || cell.text === undefined"
-									class="tower-stacked__note"
-									>Empty value</span
-								>
-								<!-- One text, its parts inline, as in the table -->
-								<span
-									v-else-if="showDiff && cell.state === 'different'"
-									class="tower-stacked__text tower-mono"
-									><span
-										v-for="(diff, diffIndex) of diffOf(row.name, cell.config)"
-										:key="diffIndex"
-										:class="{
-											'tower-diff-removed': diff.removed,
-											'tower-diff-added': diff.added,
-										}"
-										>{{ diff.value }}</span
-									></span
-								>
-								<span v-else class="tower-stacked__text tower-mono">{{
-									cell.text
-								}}</span>
-							</dd>
-						</div>
-					</dl>
+					<compare-stacked-variable
+						:label-id="`${id}-${index}`"
+						:row="row"
+						:show-diff="showDiff"
+					/>
 				</div>
 			</q-intersection>
 		</li>
@@ -115,15 +49,8 @@
 
 <script lang="ts" setup>
 import { ArchiveConfig } from 'components/basic/basics';
-import {
-	compare,
-	comparedText,
-	ComparisonRow,
-	describe,
-	diffStrings,
-	filterVariables,
-} from 'components/comparison/comparison';
-import { typeOptions } from 'components/constantVariables/constantVariable';
+import { compare, filterVariables } from 'components/comparison/comparison';
+import CompareStackedVariable from 'components/comparison/compareStackedVariable.vue';
 import { computed, useId } from 'vue';
 
 const props = defineProps<{
@@ -141,19 +68,4 @@ const rows = computed(() =>
 		props.configs,
 	),
 );
-
-const label = (type: string) =>
-	typeOptions.find((el) => el.value === type)?.label ?? type;
-
-/** One type, or each configuration's when they differ */
-const typesOf = (row: ComparisonRow) =>
-	row.types.length === 1
-		? label(row.types[0] as string)
-		: row.cells
-				.filter((el) => el.type)
-				.map((el) => `${label(el.type as string)} in ${el.config.reference}`)
-				.join(', ');
-
-const diffOf = (name: string, config: ArchiveConfig) =>
-	diffStrings(comparedText(name, config), comparedText(name, props.configs[0]));
 </script>

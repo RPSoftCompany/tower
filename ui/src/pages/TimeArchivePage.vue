@@ -78,6 +78,7 @@
 			:configs="archiveConfigs"
 			:variables="currentVariables as string[]"
 			empty-text="Select configurations to compare them as they were at a date and time you choose: up to four."
+			page="timeArchive"
 			title="Time archive"
 			@add="addArchiveConfig($event)"
 			@remove-configuration="removeConfiguration"
@@ -112,7 +113,11 @@
 <script lang="ts" setup>
 import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
 import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
-import { nextReference, versionOf } from 'components/comparison/comparison';
+import {
+	createRequests,
+	nextReference,
+	versionOf,
+} from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
 import { towerAxios } from 'boot/axios';
 import { ArchiveConfig, SwitchPlacesEvent } from 'components/basic/basics';
@@ -127,6 +132,7 @@ const $q = useQuasar();
 // Data
 //====================================================
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
+const ask = createRequests();
 
 const dateDialog = ref(false);
 const dateToChoose = ref('');
@@ -156,6 +162,7 @@ const addArchiveConfig = async (
 			path: selected.text,
 			reference: nextReference(archiveConfigs.value) as string,
 			where,
+			values: selected.path,
 		});
 	} else {
 		const existing = archiveConfigs.value[place];
@@ -167,10 +174,13 @@ const addArchiveConfig = async (
 		existing.loading = true;
 	}
 
-	const column = () => archiveConfigs.value.find((el) => el.id === id);
+	// None also when another time was asked for since
+	const isLast = ask(id);
+	const column = () =>
+		isLast() ? archiveConfigs.value.find((el) => el.id === id) : undefined;
 	const removeColumn = () => {
 		const index = archiveConfigs.value.findIndex((el) => el.id === id);
-		if (index >= 0) {
+		if (index >= 0 && isLast()) {
 			archiveConfigs.value.splice(index, 1);
 		}
 	};
@@ -212,6 +222,9 @@ const addArchiveConfig = async (
 			}
 		}
 	} catch (e) {
+		if (!isLast()) {
+			return;
+		}
 		$q.notify({
 			color: 'negative',
 			position: 'top',
