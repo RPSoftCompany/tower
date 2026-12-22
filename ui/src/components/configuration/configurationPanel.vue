@@ -460,6 +460,7 @@ import {
 	passwordsBlockedText,
 	savedVariable,
 } from 'components/configuration/passwords';
+import { filterVariableRows } from 'components/configuration/filterVariableRows';
 import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
 import { Delivery } from 'components/configuration/delivery';
 import ConflictNotice from 'components/configuration/conflictNotice.vue';
@@ -828,27 +829,7 @@ const configurationWithCurrentArchive = computed(() => {
 		array = array.filter((el) => !!el.error);
 	}
 
-	if (props.filter) {
-		const lowerFilter = props.filter.toLocaleLowerCase('en-US');
-
-		array = array.filter((el) => {
-			if (el.name.toLocaleLowerCase('en-US').includes(lowerFilter)) {
-				return true;
-			}
-
-			if (el.type === lowerFilter) {
-				return true;
-			}
-
-			let tempValue = valueAsString(el.value);
-			if (tempValue) {
-				tempValue = tempValue.toLocaleLowerCase('en-US');
-			}
-			return tempValue.includes(lowerFilter);
-		});
-	}
-
-	return array;
+	return filterVariableRows(array, props.filter);
 });
 
 /**

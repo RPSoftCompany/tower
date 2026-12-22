@@ -240,6 +240,7 @@ import { towerAxios } from 'boot/axios';
 import { useQuasar } from 'quasar';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import { basesStore } from 'stores/bases';
+import { filterVariableRows } from 'components/configuration/filterVariableRows';
 import ConstantVariableRow from 'components/constantVariables/constantVariableRow.vue';
 import {
 	ConfigurationVariableType,
@@ -456,31 +457,9 @@ const allRows = computed(() => {
 /**
  * The rows matching the filter
  */
-const constVariablesWithCurrentArchive = computed(() => {
-	let array = allRows.value;
-
-	if (props.filter) {
-		const lowerFilter = props.filter.toLocaleLowerCase('en-US');
-
-		array = array.filter((el) => {
-			if (el.name.toLocaleLowerCase('en-US').includes(lowerFilter)) {
-				return true;
-			}
-
-			if (el.type === lowerFilter) {
-				return true;
-			}
-
-			let tempValue = valueAsString(el.value);
-			if (tempValue) {
-				tempValue = tempValue.toLocaleLowerCase('en-US');
-			}
-			return tempValue.includes(lowerFilter);
-		});
-	}
-
-	return array;
-});
+const constVariablesWithCurrentArchive = computed(() =>
+	filterVariableRows(allRows.value, props.filter),
+);
 
 /**
  * Determines if import functionality should be enabled
