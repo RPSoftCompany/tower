@@ -84,7 +84,9 @@
 					v-if="
 						constVariablesWithCurrentArchive.length > 0 &&
 						!loading &&
-						!loadError
+						!loadError &&
+						grouping.ready.value &&
+						grouping.view.value === 'table'
 					"
 					class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
 				>
@@ -112,7 +114,12 @@
 					</div>
 				</div>
 				<div
-					v-if="!loading && !loadError && constVariables?.variables"
+					v-if="
+						!loading &&
+						!loadError &&
+						grouping.ready.value &&
+						constVariables?.variables
+					"
 					class="tw:w-full tw:flex tw:grow tw:max-h-full tw:overflow-auto"
 				>
 					<empty-state
@@ -134,7 +141,95 @@
 							@click="toggleHistory"
 						/>
 					</empty-state>
-					<div class="tw:flex-1 tw:overflow-auto tw:max-h-full">
+					<variable-treegrid
+						v-if="
+							grouping.view.value === 'tree' &&
+							constVariablesWithCurrentArchive.length > 0
+						"
+						ref="treegrid"
+						:columns="6"
+						:counts="tree.counts.value"
+						:expanded="tree.expanded.value"
+						:highlighted="highlighted"
+						:nodes="tree.nodes.value"
+						:separator="grouping.separator.value"
+						:stacked="{ below: 50, height: 140 }"
+						class="tw:min-w-0"
+						label="Constant variables"
+						@toggle="(id, open) => tree.setExpanded([id], open)"
+					>
+						<template #header>
+							<div
+								class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3"
+							>
+								<treegrid-name-header
+									:has-groups="tree.hasGroups.value"
+									@collapse-all="tree.collapseAll"
+									@expand-all="tree.expandAll"
+								/>
+								<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+									<div
+										class="tower-row__type tw:flex-none tw:pl-2.5"
+										role="columnheader"
+									>
+										Type
+									</div>
+									<div class="tw:pl-2.5 tw:flex-1" role="columnheader">
+										Value
+									</div>
+									<div class="tower-row__flag" role="columnheader">
+										Forced
+										<info-tip
+											label="Forced"
+											text="Replaces the value and type of this variable in every configuration below this level that defines it. Those configurations cannot change it."
+										/>
+									</div>
+									<div class="tower-row__flag" role="columnheader">
+										Add if missing
+										<info-tip
+											label="Add if missing"
+											text="Adds this variable to every configuration below this level that does not define it. Configurations that define it keep their own value unless Forced is on."
+										/>
+									</div>
+									<div class="tower-row__actions" role="columnheader">
+										<span class="sr-only">Actions</span>
+									</div>
+								</div>
+							</div>
+						</template>
+						<template #variable="{ node, tabbable }">
+							<constant-variable-row
+								v-for="constVar of treeRow(node.id)"
+								:key="constVar.name"
+								v-model:add-if-absent="constVar.addIfAbsent"
+								v-model:forced="constVar.forced"
+								v-model:type="constVar.type"
+								v-model:value="constVar.value"
+								v-model:value-key="constVar.valueKey"
+								:current-archive="latestByName.get(constVar.name)"
+								:current-version="latestByName.get(constVar.name)"
+								:deleted="constVar.deleted"
+								:disable="!userCanModify"
+								:grid="2"
+								:is-new="constVar.isNew"
+								:name="constVar.name"
+								:source="constVar.source"
+								:value-state="constVar.valueState"
+								cells
+								@addVariable="addFromTree(node.id, $event)"
+								@removeVariable="removeFromTree(node.id, $event)"
+							>
+								<template #name>
+									<treegrid-name
+										:node="node"
+										:separator="grouping.separator.value"
+										:tabbable="tabbable"
+									/>
+								</template>
+							</constant-variable-row>
+						</template>
+					</variable-treegrid>
+					<div v-else class="tw:flex-1 tw:overflow-auto tw:max-h-full">
 						<q-intersection
 							v-for="constVar of constVariablesWithCurrentArchive"
 							:key="constVar.name"
@@ -150,12 +245,8 @@
 								v-model:type="constVar.type"
 								v-model:value="constVar.value"
 								v-model:value-key="constVar.valueKey"
-								:current-archive="
-									constVariableArchiveVersion(constVar.name, latestIndex)
-								"
-								:current-version="
-									constVariableArchiveVersion(constVar.name, latestIndex)
-								"
+								:current-archive="latestByName.get(constVar.name)"
+								:current-version="latestByName.get(constVar.name)"
 								:deleted="constVar.deleted"
 								:disable="!userCanModify"
 								:grid="2"
@@ -249,6 +340,11 @@ import {
 	ConstantVariableValueToDisplay,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
+import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
+import TreegridName from 'components/treegrid/treegridName.vue';
+import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
+import { useVariableViews } from 'components/treegrid/useVariableViews';
+import { firstByName } from 'components/configuration/firstByName';
 import SavePanel from 'components/basic/savePanel.vue';
 import NewConstantVariablePanel from 'components/constantVariables/newConstantVariablePanel.vue';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
@@ -419,6 +515,8 @@ const allRows = computed(() => {
 		array = [...constVariables.value.variables];
 	}
 
+	const byName = firstByName(array);
+
 	if (
 		constVariablesArchive.value.length > 0 &&
 		constVariablesArchive.value[latestIndex.value] &&
@@ -426,12 +524,8 @@ const allRows = computed(() => {
 	) {
 		constVariablesArchive.value[latestIndex.value]?.variables.forEach(
 			(archiveEl) => {
-				const exists = array.some((currentEl) => {
-					return archiveEl.name === currentEl.name;
-				});
-
-				if (!exists) {
-					array.push({
+				if (!byName.has(archiveEl.name)) {
+					const removed: ConstantVariableValueToDisplay = {
 						name: archiveEl.name,
 						addIfAbsent: archiveEl.addIfAbsent,
 						forced: archiveEl.forced,
@@ -441,7 +535,9 @@ const allRows = computed(() => {
 						source: archiveEl.source,
 						valueState: archiveEl.valueState,
 						deleted: true,
-					});
+					};
+					array.push(removed);
+					byName.set(removed.name, removed);
 				}
 			},
 		);
@@ -453,6 +549,13 @@ const allRows = computed(() => {
 
 	return array;
 });
+
+/**
+ * The variables of the latest saved version, by name
+ */
+const latestByName = computed(() =>
+	firstByName(constVariablesArchive.value[latestIndex.value]?.variables ?? []),
+);
 
 /**
  * The rows matching the filter
@@ -555,28 +658,6 @@ const getConstantVariables = async () => {
 
 	loading.value = false;
 	loaded.value = true;
-};
-
-/**
- * Retrieves variable configuration from specific archive version
- * @param {string} variableName - Name of variable to find
- * @param {number} [ver] - Version to search in, defaults to current version
- * @returns {ConstantVariableValue | undefined} Variable configuration if found
- */
-const constVariableArchiveVersion = (variableName: string, ver?: number) => {
-	ver = ver ?? version.value;
-	if (
-		ver < 0 ||
-		!constVariablesArchive.value[ver] ||
-		!constVariablesArchive.value[ver]?.variables
-	) {
-		return undefined;
-	}
-
-	const variables = constVariablesArchive.value[ver]?.variables;
-	return variables?.find((el) => {
-		return el.name === variableName;
-	});
 };
 
 /**
@@ -787,6 +868,7 @@ const importConfiguration = (importDetails: Import) => {
 			}
 			constVariables.value.variables =
 				imported.variables as Array<ConstantVariableValue>;
+			grouping.redetect();
 
 			$q.notify({
 				color: 'positive',
@@ -804,6 +886,7 @@ const importConfiguration = (importDetails: Import) => {
 const fullRevert = () => {
 	if (constVariables.value && constVariablesArchive.value[version.value]) {
 		constVariables.value.variables = [];
+		grouping.redetect();
 		constVariablesArchive.value[version.value]?.variables.forEach((el) => {
 			constVariables.value?.variables.push({
 				name: el.name,
@@ -855,10 +938,9 @@ const isDifferentThan = (version?: number) => {
 			return true;
 		}
 
+		const localByName = firstByName(constVariables.value?.variables ?? []);
 		return currentVariables.variables.some((el) => {
-			const local = constVariables.value?.variables.find((constVar) => {
-				return constVar.name === el.name;
-			});
+			const local = localByName.get(el.name);
 
 			if (!local) {
 				return true;
@@ -1038,6 +1120,33 @@ const variableCount = computed(() => {
 	};
 });
 
+//====================================================
+// Table and tree of variables
+//====================================================
+const groupingTarget = computed(() => ({
+	kind: 'constants' as const,
+	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
+}));
+
+const { grouping, tree, treegrid, treeRow, locate, controls } =
+	useVariableViews({
+		target: () => groupingTarget.value,
+		rows: () => allRows.value,
+		matching: () => constVariablesWithCurrentArchive.value,
+		filter: () => props.filter ?? '',
+		loading: () => loading.value,
+	});
+
+// These replace the button that was pressed, or its whole row
+const removeFromTree = (id: string, name: string) => {
+	void treegrid.value?.keepFocus(id);
+	removeConstantVariable(name);
+};
+const addFromTree = (id: string, variable: ConstantVariableValueToDisplay) => {
+	void treegrid.value?.keepFocus(id);
+	addNewConstantVariable(variable);
+};
+
 /**
  * The values chosen, as text
  */
@@ -1060,25 +1169,14 @@ const locateVariable = async (name: string) => {
 		emit('clearFilter');
 		await nextTick();
 	}
-	await nextTick();
-
-	// The rows are drawn once the table is in view, a few frames after the
-	// variables load
-	let row: Element | null = null;
-	for (let frame = 0; frame < 60 && !row; frame++) {
-		row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
-		if (!row) {
-			await new Promise((resolve) => requestAnimationFrame(resolve));
-		}
-	}
-	row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	const found = await locate(name);
 
 	highlighted.value = name;
 	clearTimeout(highlightTimer);
 	highlightTimer = setTimeout(() => {
 		highlighted.value = '';
 	}, 2500);
-	return !!row;
+	return found;
 };
 
 // Saving from the unsaved-changes dialog
@@ -1101,6 +1199,7 @@ defineExpose({
 	savedVersionId,
 	userCanModify,
 	importEnabled,
+	...controls,
 });
 </script>
 

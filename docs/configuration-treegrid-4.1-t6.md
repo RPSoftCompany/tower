@@ -158,4 +158,4 @@ No screen reader, no operating system input method and no physical touch device 
 - A row just rendered can be off by up to about 200 px during a drag of the scrollbar through thousands of rows, until its height is measured in the next frame.
 - Each edit still works out the whole configuration again, in both views (see the edit times above).
 - With a long count, or in the Tree with its separator menu, the toolbar takes one more line below about 830 px.
-- Constants keep their table.
+- Constants had only their table here. They got the same tree in [T7](constants-treegrid-4.1-t7.md), which also moved the glue between the rows and the tree from `configurationPanel.vue` to `useVariableViews.ts`, and gave each of the two pages its own Table or Tree.

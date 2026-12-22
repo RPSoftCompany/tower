@@ -19,8 +19,12 @@ export interface GroupingPreferences {
 	readCustomSeparator(target: GroupingTarget): Promise<string | undefined>;
 	saveCustomSeparator(target: GroupingTarget, separator: string): Promise<void>;
 	resetCustomSeparator(target: GroupingTarget): Promise<void>;
-	readPreferredView(): Promise<GroupingView>;
-	savePreferredView(view: GroupingView): Promise<void>;
+	/** Of one page: Configuration and Constants each keep their own. */
+	readPreferredView(kind?: GroupingTarget['kind']): Promise<GroupingView>;
+	savePreferredView(
+		view: GroupingView,
+		kind?: GroupingTarget['kind'],
+	): Promise<void>;
 }
 
 interface BrowserServices {
@@ -71,7 +75,14 @@ export function createGroupingPreferences(
 
 	const fallback = new Map<string, string | null>();
 	const pendingKeys = new Map<string, Promise<string | undefined>>();
-	const viewIdentity = JSON.stringify([deployment, username, 'view']);
+	// The view of Configuration came first, and its entry names no kind
+	const viewIdentity = (kind: GroupingTarget['kind']) =>
+		JSON.stringify([
+			deployment,
+			username,
+			'view',
+			...(kind === 'configuration' ? [] : [kind]),
+		]);
 	const separatorIdentity = ({ kind, path }: GroupingTarget) =>
 		JSON.stringify([
 			deployment,
@@ -158,14 +169,14 @@ export function createGroupingPreferences(
 			await update(separatorIdentity(target), JSON.stringify(separator));
 		},
 		resetCustomSeparator: (target) => update(separatorIdentity(target), null),
-		async readPreferredView() {
-			return (await read(viewIdentity)) === 'tree' ? 'tree' : 'table';
+		async readPreferredView(kind = 'configuration') {
+			return (await read(viewIdentity(kind))) === 'tree' ? 'tree' : 'table';
 		},
-		async savePreferredView(view) {
+		async savePreferredView(view, kind = 'configuration') {
 			if (view !== 'table' && view !== 'tree') {
 				throw new TypeError('Unknown grouping view');
 			}
-			await update(viewIdentity, JSON.stringify(view));
+			await update(viewIdentity(kind), JSON.stringify(view));
 		},
 	};
 }

@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { loginAsAdmin } from './helpers.js';
-import { serveVariables, variablesOf } from './treeData.js';
+import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+import {
+	addLowerBase,
+	baseName,
+	serveConstants,
+	serveVariables,
+	variablesOf,
+} from './treeData.js';
 import { gestures, measureScroll } from './treeScroll.js';
 
 // A scrollbar to drag, and a screen to touch
@@ -12,37 +18,58 @@ test.use({
 
 const ROW_LINES = 72;
 
-const open = async (page) => {
+const open = async (page, serve = serveVariables, shape = 'small') => {
 	await loginAsAdmin(page);
-	await serveVariables(page, variablesOf(2000, 'small'));
+	await serve(page, variablesOf(2000, shape));
 	await page.goto('/configuration/PROD');
 	await page.getByText('Tree', { exact: true }).click();
 	await page.getByRole('button', { name: 'Expand all groups' }).click();
 	await expect(page.locator('.tower-row').first()).toBeVisible();
+	// Fading out, it still covers the rows and takes a press on their scrollbar
+	await expect(page.locator('.q-inner-loading')).toHaveCount(0);
 };
 
-for (const [name, gesture] of Object.entries(gestures)) {
-	test(`rows fill the viewport while it is scrolled: ${name}`, async ({
-		page,
-	}) => {
-		await open(page);
-		if (name === 'keyboard') {
-			await page.locator('.tower-treegrid__row').first().focus();
-		}
-		const shown = await measureScroll(page, gesture);
-		// It was scrolled, and recorded
-		expect(shown.scrolled).toBeGreaterThan(shown.viewport * 4);
-		expect(shown.paintedFrames).toBeGreaterThan(15);
-		// Painted frames and the page's own view of them
-		expect(shown.longestGapPx).toBeLessThan(ROW_LINES);
-		expect(shown.leastCovered).toBeGreaterThan(0.99);
-		// The rows are those of the position, not the last ones held in view for
-		// longer than a frame or two
-		expect(shown.longestLateRun).toBeLessThan(3);
-		// At most two and a half viewports of the lowest rows
-		expect(shown.mostRows).toBeLessThan((shown.viewport / 36) * 2.5 + 3);
+const scrollsFilled = (label, serve, shape) => {
+	for (const [name, gesture] of Object.entries(gestures)) {
+		test(`rows fill the viewport while it is scrolled: ${label}, ${name}`, async ({
+			page,
+		}) => {
+			await open(page, serve, shape);
+			if (name === 'keyboard') {
+				await page.locator('.tower-treegrid__row').first().focus();
+			}
+			const shown = await measureScroll(page, gesture);
+			// It was scrolled, and recorded
+			expect(shown.scrolled).toBeGreaterThan(shown.viewport * 4);
+			expect(shown.paintedFrames).toBeGreaterThan(15);
+			// Painted frames and the page's own view of them
+			expect(shown.longestGapPx).toBeLessThan(ROW_LINES);
+			expect(shown.leastCovered).toBeGreaterThan(0.99);
+			// The rows are those of the position, not the last ones held in view
+			// for longer than a frame or two
+			expect(shown.longestLateRun).toBeLessThan(3);
+			// At most two and a half viewports of the lowest rows
+			expect(shown.mostRows).toBeLessThan((shown.viewport / 36) * 2.5 + 3);
+		});
+	}
+};
+
+scrollsFilled('Configuration', serveVariables);
+
+test.describe('Constants', () => {
+	let removeBase;
+	test.beforeAll(async () => {
+		removeBase = await addLowerBase(
+			api,
+			await getAdminToken(),
+			baseName('ScrollScope'),
+		);
 	});
-}
+	test.afterAll(() => removeBase());
+
+	scrollsFilled('Constants', serveConstants);
+	scrollsFilled('Constants with errors', serveConstants, 'uneven');
+});
 
 test('the measure tells a window that waits for the scroll to end', async ({
 	page,

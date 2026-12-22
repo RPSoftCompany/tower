@@ -170,21 +170,24 @@
 							label="Add variable"
 							@click="startAdding"
 						/>
-						<template
-							v-if="shownKind === 'configuration' && configurationPanel"
-						>
+						<template v-if="currentPanel">
 							<segmented-control
-								:model-value="configurationPanel.groupingView"
+								:model-value="currentPanel.groupingView"
 								:options="viewOptions"
 								label="View"
-								@update:model-value="configurationPanel.setGroupingView"
+								@update:model-value="currentPanel.setGroupingView"
 							/>
 							<grouping-menu
-								v-if="configurationPanel.groupingView === 'tree'"
-								:custom="configurationPanel.customSeparator"
-								:detected="configurationPanel.detectedSeparator"
-								@reset="configurationPanel.resetSeparator"
-								@save="configurationPanel.saveSeparator"
+								v-if="currentPanel.groupingView === 'tree'"
+								:custom="currentPanel.customSeparator"
+								:detected="currentPanel.detectedSeparator"
+								:subject="
+									shownKind === 'constants'
+										? 'these constants'
+										: 'this configuration'
+								"
+								@reset="currentPanel.resetSeparator"
+								@save="currentPanel.saveSeparator"
 							/>
 						</template>
 					</template>

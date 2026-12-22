@@ -139,6 +139,11 @@ const props = defineProps<{
 	columns: number;
 	/** The identity of a variable pointed out for a moment */
 	highlighted?: string | undefined;
+	/**
+	 * Where the parts of a variable go below each other: in a table narrower
+	 * than so many rem, and about how high it is then, in pixels
+	 */
+	stacked: { below: number; height: number };
 }>();
 
 const emit = defineEmits<{
@@ -171,10 +176,13 @@ const composing = shallowRef<RowKey>();
 const virtual = useVirtualRows<Node>({
 	scroller,
 	keyOf: (node) => node.id,
-	// The usual heights; the real ones are taken once a row is rendered. In a
-	// narrow table a variable takes three lines.
+	// The usual heights; the real ones are taken once a row is rendered
 	estimate: (node, width) =>
-		width >= 34 * 16 ? 36 : node.kind === 'group' ? 44 : 104,
+		width >= props.stacked.below * 16
+			? 36
+			: node.kind === 'group'
+				? 44
+				: props.stacked.height,
 	beforeLeave: (isRendered) => {
 		const key = focusedRow();
 		if (key !== undefined && key !== composing.value && !isRendered(key)) {

@@ -98,6 +98,20 @@ test('isolates configurations, kinds, users and deployments for the relevant pre
 	expect(await secondDeployment.readPreferredView()).toBe('table');
 });
 
+test('keeps the views of configurations and constants apart', async () => {
+	const fixture = storageFixture();
+	const prefs = createGroupingPreferences(scope, fixture);
+	// What was saved before there were two is the view of configurations
+	await prefs.savePreferredView('tree');
+	expect(await prefs.readPreferredView('configuration')).toBe('tree');
+	expect(await prefs.readPreferredView('constants')).toBe('table');
+	await prefs.savePreferredView('tree', 'constants');
+	await prefs.savePreferredView('table', 'configuration');
+	expect(await prefs.readPreferredView('constants')).toBe('tree');
+	expect(await prefs.readPreferredView()).toBe('table');
+	expect(fixture.entries.size).toBe(2);
+});
+
 test('reuses the canonical live path for historical columns with empty bases and templates', async () => {
 	const fixture = storageFixture();
 	const prefs = createGroupingPreferences(scope, fixture);

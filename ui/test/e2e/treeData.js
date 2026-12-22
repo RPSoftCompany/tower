@@ -1,6 +1,7 @@
 /*
- * Synthetic configurations for the tree of variables, answered in place of the
- * server's: thousands of variables without saving them. No secret is real.
+ * Synthetic configurations and constants for the tree of variables, answered in
+ * place of the server's: thousands of variables without saving them. No secret
+ * is real.
  */
 
 const types = [
@@ -28,10 +29,34 @@ export const shapes = {
 	// Ten levels
 	deep: (i) =>
 		`root/${[...pad(Math.floor(i / 10))].map((digit, level) => `l${level}-${digit}`).join('/')}/a/b/c/key-${pad(i)}`,
+	// As small, with every other row of another height: see variablesOf
+	uneven: (i) => shapes.small(i),
 };
+
+/** Passwords without a value, which is an error, and long texts and lists. */
+const uneven = (i) =>
+	[
+		{ type: 'password', valueState: 'required' },
+		{ type: 'string', value: `value-${i}` },
+		{
+			type: 'text',
+			value: Array.from({ length: 2 + (i % 5) }, (_, n) => `line ${n}`).join(
+				'\n',
+			),
+		},
+		{ type: 'string', value: `value-${i}` },
+		{
+			type: 'list',
+			value: Array.from({ length: 1 + (i % 23) }, (_, n) => `element-${n}`),
+		},
+		{ type: 'number', value: i },
+	][i % 6];
 
 export const variablesOf = (count, shape = 'small') =>
 	Array.from({ length: count }, (_, i) => {
+		if (shape === 'uneven') {
+			return { name: shapes.uneven(i), ...uneven(i) };
+		}
 		const { type, value } = types[i % types.length](i);
 		return {
 			name: shapes[shape](i),
@@ -43,10 +68,15 @@ export const variablesOf = (count, shape = 'small') =>
 		};
 	});
 
+// The passwords of a record with an id count as saved in it: one that needs a
+// value, as after an import, has to be in a record without
+const idOf = (variables, _id) =>
+	variables.some((el) => el.valueState) ? {} : { _id };
+
 /** Answers the requests of the Configuration page with these variables. */
 export const serveVariables = async (page, variables, rules = []) => {
 	const version = {
-		_id: '0'.repeat(23) + '1',
+		...idOf(variables, '0'.repeat(23) + '1'),
 		Environment: 'PROD',
 		version: 1,
 		effectiveDate: new Date(1_700_000_000_000).toISOString(),
@@ -71,3 +101,55 @@ export const serveVariables = async (page, variables, rules = []) => {
 		);
 	}
 };
+
+/** Answers the requests of the Constants page with these variables. */
+export const serveConstants = async (page, variables) => {
+	const id = '0'.repeat(23) + '2';
+	const version = {
+		...idOf(variables, id),
+		Environment: 'PROD',
+		version: 1,
+		effectiveDate: new Date(1_700_000_000_000).toISOString(),
+		createdBy: { username: 'admin', type: 'local' },
+		variables: variables.map((el, i) => ({
+			...el,
+			...(el.source && {
+				source: { ...el.source, kind: 'constantVariables', id },
+			}),
+			forced: i % 2 === 0,
+			addIfAbsent: i % 3 === 0,
+		})),
+	};
+	await page.route(/\/constantVariables\?filter=/, (route) =>
+		route.fulfill({ json: [version] }),
+	);
+	await page.route(/\/constantVariables\/count\?filter=/, (route) =>
+		route.fulfill({ json: 1 }),
+	);
+};
+
+/**
+ * A base below Environment, which makes a value of Environment alone a path of
+ * constants, and how to remove it again.
+ */
+export const addLowerBase = async (api, token, name) => {
+	await api('POST', '/baseConfigurations', { name, sequenceNumber: 1 }, token);
+	return async () => {
+		const filter = encodeURIComponent(JSON.stringify({ where: { name } }));
+		const found = await api(
+			'GET',
+			`/baseConfigurations?filter=${filter}`,
+			null,
+			token,
+		);
+		const base = found.find((el) => el.name === name);
+		if (base) {
+			await api('DELETE', `/baseConfigurations/${base._id}`, null, token);
+		}
+	};
+};
+
+/** A name of a base for this run: letters only. */
+export const baseName = (prefix) =>
+	prefix +
+	String(process.pid).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]);

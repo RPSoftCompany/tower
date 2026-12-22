@@ -38,8 +38,8 @@
 					spellcheck="false"
 				/>
 				<p class="tower-grouping__text">
-					Used exactly as typed, for this configuration, in this browser. Names
-					of variables do not change.
+					Used exactly as typed, for {{ subject }}, in this browser. Names of
+					variables do not change.
 				</p>
 				<div class="tw:flex tw:flex-wrap tw:gap-2 tw:justify-end">
 					<q-btn
@@ -74,6 +74,8 @@ const props = defineProps<{
 	detected: string | undefined;
 	/** Chosen by the user, used instead */
 	custom: string | undefined;
+	/** What it is used for, such as "this configuration" */
+	subject: string;
 }>();
 
 const emit = defineEmits<{ save: [separator: string]; reset: [] }>();

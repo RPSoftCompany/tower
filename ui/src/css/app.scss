@@ -8409,7 +8409,7 @@ html.tower-page-scrolls {
 	}
 }
 
-@container variables (width < 34rem) {
+@mixin tower-treegrid-stacked {
 	.tower-treegrid__head .tower-table-header.tower-variable-grid {
 		display: flex;
 
@@ -8432,6 +8432,17 @@ html.tower-page-scrolls {
 
 	.tower-treegrid__row .fullWordWrap:has(.tower-treegrid__name) {
 		padding-left: 0;
+	}
+}
+
+@container variables (width < 34rem) {
+	@include tower-treegrid-stacked;
+}
+
+// With the rows of Constants, which stack sooner
+@container variables (width < 50rem) {
+	.tower-variables--constants {
+		@include tower-treegrid-stacked;
 	}
 }
 

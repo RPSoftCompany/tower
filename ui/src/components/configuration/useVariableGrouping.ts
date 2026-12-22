@@ -78,7 +78,7 @@ export function useVariableGrouping(options: {
 			detected = false;
 			const target = options.target();
 			const [savedView, savedSeparator] = await Promise.all([
-				preferences?.readPreferredView() ?? ('table' as const),
+				preferences?.readPreferredView(target.kind) ?? ('table' as const),
 				preferences?.readCustomSeparator(target),
 			]);
 			if (read !== reading) {
@@ -120,7 +120,7 @@ export function useVariableGrouping(options: {
 		async setView(next: GroupingView) {
 			viewChosen = true;
 			view.value = next;
-			await preferences?.savePreferredView(next);
+			await preferences?.savePreferredView(next, options.target().kind);
 		},
 		async saveSeparator(next: string) {
 			reading++;

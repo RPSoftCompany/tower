@@ -378,35 +378,18 @@
 						label="Variables"
 						:nodes="tree.nodes.value"
 						:separator="grouping.separator.value"
+						:stacked="{ below: 34, height: 104 }"
 						@toggle="(id, open) => tree.setExpanded([id], open)"
 					>
 						<template #header>
 							<div
 								class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3"
 							>
-								<div class="tw:flex tw:items-center" role="columnheader">
-									<span class="tw:flex-1">Name</span>
-									<template v-if="tree.hasGroups.value">
-										<q-btn
-											aria-label="Expand all groups"
-											flat
-											icon="sym_o_unfold_more"
-											padding="2px"
-											@click="tree.expandAll"
-										>
-											<q-tooltip :delay="500">Expand all groups</q-tooltip>
-										</q-btn>
-										<q-btn
-											aria-label="Collapse all groups"
-											flat
-											icon="sym_o_unfold_less"
-											padding="2px"
-											@click="tree.collapseAll"
-										>
-											<q-tooltip :delay="500">Collapse all groups</q-tooltip>
-										</q-btn>
-									</template>
-								</div>
+								<treegrid-name-header
+									:has-groups="tree.hasGroups.value"
+									@collapse-all="tree.collapseAll"
+									@expand-all="tree.expandAll"
+								/>
 								<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
 									<div
 										class="tower-row__type tw:flex-none tw:pl-2.5"
@@ -589,9 +572,9 @@ import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
 import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
 import TreegridName from 'components/treegrid/treegridName.vue';
-import { useVariableTree } from 'components/treegrid/useVariableTree';
-import { useVariableGrouping } from 'components/configuration/useVariableGrouping';
-import type { GroupingView } from 'components/configuration/groupingPreferences';
+import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
+import { useVariableViews } from 'components/treegrid/useVariableViews';
+import { firstByName } from 'components/configuration/firstByName';
 import EmptyState from 'components/basic/emptyState.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { Import } from 'components/models';
@@ -602,7 +585,6 @@ import {
 } from 'components/configuration/variablesFile';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
-import { pathValuesKey } from 'components/navigator/configurationPath';
 import { v4 as uuidv4 } from 'uuid';
 import { AxiosError } from 'axios';
 import { cloneDeep, isNil } from 'lodash';
@@ -1061,22 +1043,6 @@ const previewLabel = computed(() => {
 //====================================================
 // Methods
 //====================================================
-/**
- * Variables by name, the first when there are several of one name. Looking
- * each up in a list instead takes seconds with thousands of variables.
- */
-function firstByName<Variable extends { name: string }>(
-	variables: readonly Variable[],
-) {
-	const byName = new Map<string, Variable>();
-	for (const variable of variables) {
-		if (!byName.has(variable.name)) {
-			byName.set(variable.name, variable);
-		}
-	}
-	return byName;
-}
-
 /**
  * Asynchronously fetches and processes configuration data for a given system setup.
  * This function retrieves data from multiple API endpoints, applies filtering, processes the retrieved
@@ -2281,81 +2247,22 @@ const goToError = async (position: number) => {
 //====================================================
 // Tree of variables
 //====================================================
-/**
- * The rows by an identity that is unique also if a name is there twice. The
- * tree knows variables by it and by their names, and nothing else of them.
- */
-const rowsById = computed(() => {
-	const byId = new Map<string, ConfigurationVariableToDisplay>();
-	const idOf = new Map<ConfigurationVariableToDisplay, string>();
-	for (const row of allRows.value) {
-		let id = row.name;
-		for (let copy = 2; byId.has(id); copy++) {
-			id = `${row.name}\u0000${copy}`;
-		}
-		byId.set(id, row);
-		idOf.set(row, id);
-	}
-	return { byId, idOf };
-});
-
-interface NamedRow {
-	readonly id: string;
-	readonly name: string;
-}
-
-// The same list while the names stay: editing a value regroups nothing
-const namesOf = (
-	rows: ConfigurationVariableToDisplay[],
-	previous: readonly NamedRow[] | undefined,
-): readonly NamedRow[] => {
-	const next = rows.map((row) => ({
-		id: rowsById.value.idOf.get(row) ?? row.name,
-		name: row.name,
-	}));
-	return previous?.length === next.length &&
-		next.every((el, i) => el.id === previous[i]?.id)
-		? previous
-		: next;
-};
-const allNames = computed<readonly NamedRow[]>((previous) =>
-	namesOf(allRows.value, previous),
-);
-const matchingNames = computed<readonly NamedRow[]>((previous) =>
-	namesOf(configurationWithCurrentArchive.value, previous),
-);
-
 const groupingTarget = computed(() => ({
 	kind: 'configuration' as const,
 	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
 }));
 
-const plainNames = computed(() => allNames.value.map((el) => el.name));
-const grouping = useVariableGrouping({
-	target: () => groupingTarget.value,
-	names: () => plainNames.value,
-	loading: () => loading.value,
-});
-
-const tree = useVariableTree({
-	variables: () => allNames.value,
-	matching: () => matchingNames.value,
-	filter: () =>
-		props.filter || onlyInvalid.value
-			? `${onlyInvalid.value}:${props.filter ?? ''}`
-			: '',
-	separator: () => grouping.separator.value,
-	scope: () => pathValuesKey(groupingTarget.value.path),
-	loading: () => loading.value,
-});
-
-const treegrid: Ref<InstanceType<typeof VariableTreegrid> | null> = ref(null);
-
-// None for a moment, when the variable is gone and its row not yet
-const treeRow = (id: string) => {
-	const row = rowsById.value.byId.get(id);
-	return row ? [row] : [];
-};
+const { grouping, tree, treegrid, treeRow, showInTree, locate, controls } =
+	useVariableViews({
+		target: () => groupingTarget.value,
+		rows: () => allRows.value,
+		matching: () => configurationWithCurrentArchive.value,
+		filter: () =>
+			props.filter || onlyInvalid.value
+				? `${onlyInvalid.value}:${props.filter ?? ''}`
+				: '',
+		loading: () => loading.value,
+	});
 
 // These replace the button that was pressed, or its whole row
 const removeFromTree = (id: string, name: string) => {
@@ -2365,39 +2272,6 @@ const removeFromTree = (id: string, name: string) => {
 const addFromTree = (id: string, variable: ConfigurationVariable) => {
 	void treegrid.value?.keepFocus(id);
 	addNewVariable(variable);
-};
-
-/**
- * Shows the variables as a table or as a tree, of the same edited variables
- */
-const setView = async (view: GroupingView) => {
-	// What is being typed in a field is finished first, not cut
-	await treegrid.value?.settle();
-	await grouping.setView(view);
-};
-
-/**
- * Shows a variable in the tree, in its expanded groups. It is there once the
- * variables are loaded and drawn.
- */
-const showInTree = async (name: string, edit = false) => {
-	const idOf = () => allNames.value.find((el) => el.name === name)?.id;
-	for (
-		let frame = 0;
-		frame < 60 && (loading.value || !treegrid.value || idOf() === undefined);
-		frame++
-	) {
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-	}
-	const id = idOf();
-	if (id === undefined || !tree.expandTo(id)) {
-		return false;
-	}
-	await nextTick();
-	return (
-		(await (edit ? treegrid.value?.edit(id) : treegrid.value?.reveal(id))) ??
-		false
-	);
 };
 
 /**
@@ -2422,25 +2296,7 @@ const locateVariable = async (name: string) => {
 		emit('clearFilter');
 		await nextTick();
 	}
-	await grouping.whenReady;
-	await nextTick();
-
-	let found = false;
-	if (grouping.view.value === 'tree') {
-		found = await showInTree(name);
-	} else {
-		// The rows are drawn once the table is in view, a few frames after the
-		// variables load
-		let row: Element | null = null;
-		for (let frame = 0; frame < 60 && !row; frame++) {
-			row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
-			if (!row) {
-				await new Promise((resolve) => requestAnimationFrame(resolve));
-			}
-		}
-		row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-		found = !!row;
-	}
+	const found = await locate(name);
 
 	highlighted.value = name;
 	clearTimeout(highlightTimer);
@@ -2482,12 +2338,7 @@ defineExpose({
 	importEnabled,
 	userCanModify,
 	showPromotionCandidatesDialog,
-	groupingView: grouping.view,
-	setGroupingView: setView,
-	customSeparator: grouping.customSeparator,
-	detectedSeparator: grouping.detectedSeparator,
-	saveSeparator: grouping.saveSeparator,
-	resetSeparator: grouping.resetSeparator,
+	...controls,
 });
 </script>
 
