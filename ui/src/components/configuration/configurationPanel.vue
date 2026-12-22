@@ -240,6 +240,7 @@
 					v-if="
 						!loading &&
 						!loadError &&
+						grouping.ready.value &&
 						(configurationWithCurrentArchive.length > 0 ||
 							configurationVariablesArchive.length > 0 ||
 							adding)
@@ -327,7 +328,10 @@
 						</div>
 					</div>
 					<div
-						v-if="configurationWithCurrentArchive.length > 0"
+						v-if="
+							configurationWithCurrentArchive.length > 0 &&
+							grouping.view.value === 'table'
+						"
 						class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
 					>
 						<div>Name</div>
@@ -358,13 +362,110 @@
 							@click="toggleHistory"
 						/>
 					</empty-state>
+					<variable-treegrid
+						v-else-if="
+							grouping.view.value === 'tree' &&
+							configurationWithCurrentArchive.length > 0
+						"
+						ref="treegrid"
+						:aria-busy="saving"
+						:class="{ 'tower-treegrid--saving': saveBarShown }"
+						:columns="4"
+						:counts="tree.counts.value"
+						:expanded="tree.expanded.value"
+						:highlighted="highlighted"
+						:inert="saving"
+						label="Variables"
+						:nodes="tree.nodes.value"
+						:separator="grouping.separator.value"
+						@toggle="(id, open) => tree.setExpanded([id], open)"
+					>
+						<template #header>
+							<div
+								class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3"
+							>
+								<div class="tw:flex tw:items-center" role="columnheader">
+									<span class="tw:flex-1">Name</span>
+									<template v-if="tree.hasGroups.value">
+										<q-btn
+											aria-label="Expand all groups"
+											flat
+											icon="sym_o_unfold_more"
+											padding="2px"
+											@click="tree.expandAll"
+										>
+											<q-tooltip :delay="500">Expand all groups</q-tooltip>
+										</q-btn>
+										<q-btn
+											aria-label="Collapse all groups"
+											flat
+											icon="sym_o_unfold_less"
+											padding="2px"
+											@click="tree.collapseAll"
+										>
+											<q-tooltip :delay="500">Collapse all groups</q-tooltip>
+										</q-btn>
+									</template>
+								</div>
+								<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+									<div
+										class="tower-row__type tw:flex-none tw:pl-2.5"
+										role="columnheader"
+									>
+										Type
+									</div>
+									<div class="tw:pl-2.5 tw:flex-1" role="columnheader">
+										Value
+									</div>
+									<div class="tower-row__actions" role="columnheader">
+										<span class="sr-only">Actions</span>
+									</div>
+								</div>
+							</div>
+						</template>
+						<template #variable="{ node, tabbable }">
+							<configuration-variable-row
+								v-for="row of treeRow(node.id)"
+								:key="row.name"
+								v-model:type="row.type"
+								v-model:value="row.value"
+								v-model:value-key="row.valueKey"
+								:allow-delete="!row.addIfAbsent && userCanModify"
+								cells
+								:current-archive="latestByName.get(row.name)"
+								:deleted="row.deleted"
+								:error="row.error"
+								:constant-forced="!!row.forced"
+								:forced="row.forced || !userCanModify"
+								:grid="2"
+								:is-constant-variable="row.constantVariable"
+								:name="row.name"
+								:source-base="row.sourceBase"
+								:source-model="row.sourceModel"
+								:source="row.source"
+								:reveal-source="row.revealSource"
+								:value-state="row.valueState"
+								@addVariable="addFromTree(node.id, $event)"
+								@password-unreadable="markPasswordUnreadable"
+								@removeVariable="removeFromTree(node.id, $event)"
+							>
+								<template #name>
+									<treegrid-name
+										:node="node"
+										:separator="grouping.separator.value"
+										:tabbable="tabbable"
+									/>
+								</template>
+							</configuration-variable-row>
+						</template>
+					</variable-treegrid>
 					<q-intersection
 						:class="{ 'tower-variables__list--saving': saveBarShown }"
 						class="tw:overflow-auto tw:flex-1 tw:min-h-0"
 						:aria-busy="saving"
 						:inert="saving"
 						transition="fade"
-						v-else
+						v-else-if="grouping.view.value === 'table'"
 					>
 						<q-intersection
 							v-for="row of configurationWithCurrentArchive"
@@ -379,9 +480,7 @@
 								v-model:value="row.value"
 								v-model:value-key="row.valueKey"
 								:allow-delete="!row.addIfAbsent && userCanModify"
-								:current-archive="
-									configurationArchiveVersion(row.name, latestIndex)
-								"
+								:current-archive="latestByName.get(row.name)"
 								:deleted="row.deleted"
 								:error="row.error"
 								:constant-forced="!!row.forced"
@@ -488,6 +587,11 @@ import ConfigurationVariableRow from 'components/configuration/configurationVari
 import NewConfigurationVariablePanel from 'components/configuration/newConfigurationVariablePanel.vue';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
+import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
+import TreegridName from 'components/treegrid/treegridName.vue';
+import { useVariableTree } from 'components/treegrid/useVariableTree';
+import { useVariableGrouping } from 'components/configuration/useVariableGrouping';
+import type { GroupingView } from 'components/configuration/groupingPreferences';
 import EmptyState from 'components/basic/emptyState.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { Import } from 'components/models';
@@ -498,6 +602,7 @@ import {
 } from 'components/configuration/variablesFile';
 import { userStore } from 'stores/user';
 import { navigationStore } from 'stores/navigation';
+import { pathValuesKey } from 'components/navigator/configurationPath';
 import { v4 as uuidv4 } from 'uuid';
 import { AxiosError } from 'axios';
 import { cloneDeep, isNil } from 'lodash';
@@ -751,27 +856,28 @@ const allRows = computed(() => {
 		array = [...configurationVariables.value.variables];
 	}
 
+	// By name, the first when there are several
+	const byName = firstByName(array);
+
 	if (constVariables.value.length > 0) {
 		constVariables.value.forEach((el) => {
-			const currentIndex = array.findIndex((current) => {
-				return current.name === el.name;
-			});
+			const current = byName.get(el.name);
 
-			if (currentIndex >= 0) {
-				if (el.forced && array[currentIndex]) {
-					array[currentIndex].constantVariable = true;
-					array[currentIndex].forced = true;
-					array[currentIndex].value = el.value;
-					array[currentIndex].valueKey = el.valueKey ?? '';
-					array[currentIndex].type = el.type;
+			if (current) {
+				if (el.forced) {
+					current.constantVariable = true;
+					current.forced = true;
+					current.value = el.value;
+					current.valueKey = el.valueKey ?? '';
+					current.type = el.type;
 					// Shows the password of the constant; its own is kept
-					array[currentIndex].revealSource = el.source;
-					array[currentIndex].sourceModel = el.sourceModel ?? '';
-					array[currentIndex].sourceBase = el.sourceBase ?? '';
+					current.revealSource = el.source;
+					current.sourceModel = el.sourceModel ?? '';
+					current.sourceBase = el.sourceBase ?? '';
 				}
 			} else {
 				if (el.addIfAbsent) {
-					array.push({
+					const added: ConfigurationVariableToDisplay = {
 						name: el.name ?? '',
 						type: el.type ?? ConfigurationVariableType.STRING,
 						value: el.value,
@@ -783,7 +889,9 @@ const allRows = computed(() => {
 						sourceModel: el.sourceModel ?? '',
 						revealSource: el.source,
 						valueState: el.valueState,
-					});
+					};
+					array.push(added);
+					byName.set(added.name, added);
 				}
 			}
 		});
@@ -792,19 +900,17 @@ const allRows = computed(() => {
 	if (configurationVariablesArchive.value[latestIndex.value]?.variables) {
 		configurationVariablesArchive.value[latestIndex.value]?.variables.forEach(
 			(archiveEl) => {
-				const exists = array.some((currentEl) => {
-					return archiveEl.name === currentEl.name;
-				});
-
-				if (!exists) {
-					array.push({
+				if (!byName.has(archiveEl.name)) {
+					const removed: ConfigurationVariableToDisplay = {
 						name: archiveEl.name,
 						type: archiveEl.type,
 						value: archiveEl.value,
 						valueKey: archiveEl.valueKey ?? '',
 						source: archiveEl.source,
 						deleted: true,
-					});
+					};
+					array.push(removed);
+					byName.set(removed.name, removed);
 				}
 			},
 		);
@@ -818,6 +924,15 @@ const allRows = computed(() => {
 
 	return array;
 });
+
+/**
+ * The variables of the latest saved version, by name
+ */
+const latestByName = computed(() =>
+	firstByName(
+		configurationVariablesArchive.value[latestIndex.value]?.variables ?? [],
+	),
+);
 
 /**
  * The rows matching the filter
@@ -946,6 +1061,22 @@ const previewLabel = computed(() => {
 //====================================================
 // Methods
 //====================================================
+/**
+ * Variables by name, the first when there are several of one name. Looking
+ * each up in a list instead takes seconds with thousands of variables.
+ */
+function firstByName<Variable extends { name: string }>(
+	variables: readonly Variable[],
+) {
+	const byName = new Map<string, Variable>();
+	for (const variable of variables) {
+		if (!byName.has(variable.name)) {
+			byName.set(variable.name, variable);
+		}
+	}
+	return byName;
+}
+
 /**
  * Asynchronously fetches and processes configuration data for a given system setup.
  * This function retrieves data from multiple API endpoints, applies filtering, processes the retrieved
@@ -1141,30 +1272,6 @@ const getConfiguration = async () => {
 
 	loading.value = false;
 	loaded.value = true;
-};
-
-/**
- * Retrieves a configuration variable by its name from the archived configuration versions.
- *
- * This function searches for a specific variable within the archived configuration versions
- * based on the provided variable name. If the archive does not contain the desired configuration
- * version or the version is invalid, it will return `undefined`.
- *
- * @param {string} variableName - The name of the variable to be retrieved from the archive.
- * @returns {Object|undefined} The configuration variable object if found, otherwise `undefined`.
- */
-const configurationArchiveVersion = (
-	variableName: string,
-	index: number = version.value,
-) => {
-	if (index < 0 || !configurationVariablesArchive.value[index]) {
-		return undefined;
-	}
-
-	const variables = configurationVariablesArchive.value[index]?.variables;
-	return variables?.find((el) => {
-		return el.name === variableName;
-	});
 };
 
 /**
@@ -1496,6 +1603,7 @@ const importConfiguration = (importDetails: Import) => {
 			}
 			configurationVariables.value.variables =
 				imported.variables as Array<ConfigurationVariable>;
+			grouping.redetect();
 
 			$q.notify({
 				color: 'positive',
@@ -1551,10 +1659,11 @@ const isDifferentThan = (versionToCheck?: number) => {
 			return true;
 		}
 
+		const localByName = firstByName(
+			configurationVariables.value?.variables ?? [],
+		);
 		const isDiff = currentVariables?.variables.some((el) => {
-			const local = configurationVariables.value?.variables.find((Var) => {
-				return Var.name === el.name;
-			});
+			const local = localByName.get(el.name);
 
 			if (!local) {
 				return true;
@@ -1624,6 +1733,7 @@ const fullRevert = () => {
 		);
 		if (variables) {
 			configurationVariables.value.variables = variables;
+			grouping.redetect();
 		}
 	}
 };
@@ -1736,6 +1846,7 @@ const promote = () => {
 
 		if (promoteFrom && configurationVariables.value) {
 			configurationVariables.value.variables = [];
+			grouping.redetect();
 			promoteFrom.variables.forEach((variable) => {
 				configurationVariables.value?.variables.push({
 					name: variable.name,
@@ -2154,6 +2265,10 @@ const goToError = async (position: number) => {
 
 	visitedError.value = name;
 	await locateVariable(name);
+	if (grouping.view.value === 'tree') {
+		await showInTree(name, true);
+		return;
+	}
 	setTimeout(() => {
 		document
 			.querySelector<HTMLElement>(
@@ -2161,6 +2276,128 @@ const goToError = async (position: number) => {
 			)
 			?.focus({ preventScroll: true });
 	}, 350);
+};
+
+//====================================================
+// Tree of variables
+//====================================================
+/**
+ * The rows by an identity that is unique also if a name is there twice. The
+ * tree knows variables by it and by their names, and nothing else of them.
+ */
+const rowsById = computed(() => {
+	const byId = new Map<string, ConfigurationVariableToDisplay>();
+	const idOf = new Map<ConfigurationVariableToDisplay, string>();
+	for (const row of allRows.value) {
+		let id = row.name;
+		for (let copy = 2; byId.has(id); copy++) {
+			id = `${row.name}\u0000${copy}`;
+		}
+		byId.set(id, row);
+		idOf.set(row, id);
+	}
+	return { byId, idOf };
+});
+
+interface NamedRow {
+	readonly id: string;
+	readonly name: string;
+}
+
+// The same list while the names stay: editing a value regroups nothing
+const namesOf = (
+	rows: ConfigurationVariableToDisplay[],
+	previous: readonly NamedRow[] | undefined,
+): readonly NamedRow[] => {
+	const next = rows.map((row) => ({
+		id: rowsById.value.idOf.get(row) ?? row.name,
+		name: row.name,
+	}));
+	return previous?.length === next.length &&
+		next.every((el, i) => el.id === previous[i]?.id)
+		? previous
+		: next;
+};
+const allNames = computed<readonly NamedRow[]>((previous) =>
+	namesOf(allRows.value, previous),
+);
+const matchingNames = computed<readonly NamedRow[]>((previous) =>
+	namesOf(configurationWithCurrentArchive.value, previous),
+);
+
+const groupingTarget = computed(() => ({
+	kind: 'configuration' as const,
+	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
+}));
+
+const plainNames = computed(() => allNames.value.map((el) => el.name));
+const grouping = useVariableGrouping({
+	target: () => groupingTarget.value,
+	names: () => plainNames.value,
+	loading: () => loading.value,
+});
+
+const tree = useVariableTree({
+	variables: () => allNames.value,
+	matching: () => matchingNames.value,
+	filter: () =>
+		props.filter || onlyInvalid.value
+			? `${onlyInvalid.value}:${props.filter ?? ''}`
+			: '',
+	separator: () => grouping.separator.value,
+	scope: () => pathValuesKey(groupingTarget.value.path),
+	loading: () => loading.value,
+});
+
+const treegrid: Ref<InstanceType<typeof VariableTreegrid> | null> = ref(null);
+
+// None for a moment, when the variable is gone and its row not yet
+const treeRow = (id: string) => {
+	const row = rowsById.value.byId.get(id);
+	return row ? [row] : [];
+};
+
+// These replace the button that was pressed, or its whole row
+const removeFromTree = (id: string, name: string) => {
+	void treegrid.value?.keepFocus(id);
+	removeVariable(name);
+};
+const addFromTree = (id: string, variable: ConfigurationVariable) => {
+	void treegrid.value?.keepFocus(id);
+	addNewVariable(variable);
+};
+
+/**
+ * Shows the variables as a table or as a tree, of the same edited variables
+ */
+const setView = async (view: GroupingView) => {
+	// What is being typed in a field is finished first, not cut
+	await treegrid.value?.settle();
+	await grouping.setView(view);
+};
+
+/**
+ * Shows a variable in the tree, in its expanded groups. It is there once the
+ * variables are loaded and drawn.
+ */
+const showInTree = async (name: string, edit = false) => {
+	const idOf = () => allNames.value.find((el) => el.name === name)?.id;
+	for (
+		let frame = 0;
+		frame < 60 && (loading.value || !treegrid.value || idOf() === undefined);
+		frame++
+	) {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	}
+	const id = idOf();
+	if (id === undefined || !tree.expandTo(id)) {
+		return false;
+	}
+	await nextTick();
+	return (
+		(await (edit ? treegrid.value?.edit(id) : treegrid.value?.reveal(id))) ??
+		false
+	);
 };
 
 /**
@@ -2185,25 +2422,32 @@ const locateVariable = async (name: string) => {
 		emit('clearFilter');
 		await nextTick();
 	}
+	await grouping.whenReady;
 	await nextTick();
 
-	// The rows are drawn once the table is in view, a few frames after the
-	// variables load
-	let row: Element | null = null;
-	for (let frame = 0; frame < 60 && !row; frame++) {
-		row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
-		if (!row) {
-			await new Promise((resolve) => requestAnimationFrame(resolve));
+	let found = false;
+	if (grouping.view.value === 'tree') {
+		found = await showInTree(name);
+	} else {
+		// The rows are drawn once the table is in view, a few frames after the
+		// variables load
+		let row: Element | null = null;
+		for (let frame = 0; frame < 60 && !row; frame++) {
+			row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
+			if (!row) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
 		}
+		row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		found = !!row;
 	}
-	row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
 	highlighted.value = name;
 	clearTimeout(highlightTimer);
 	highlightTimer = setTimeout(() => {
 		highlighted.value = '';
 	}, 2500);
-	return !!row;
+	return found;
 };
 
 // Saving from the unsaved-changes dialog: not with errors, nor when a comment
@@ -2238,6 +2482,12 @@ defineExpose({
 	importEnabled,
 	userCanModify,
 	showPromotionCandidatesDialog,
+	groupingView: grouping.view,
+	setGroupingView: setView,
+	customSeparator: grouping.customSeparator,
+	detectedSeparator: grouping.detectedSeparator,
+	saveSeparator: grouping.saveSeparator,
+	resetSeparator: grouping.resetSeparator,
 });
 </script>
 

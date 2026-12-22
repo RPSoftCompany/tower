@@ -62,7 +62,7 @@ h1 {
 // Containers that scroll or clip cut off a ring drawn outside their content,
 // so inside them, and on list items, the ring is drawn inside the edge. On a
 // primary button it is then in the button's text color, to stay visible
-$tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-auto, .tower-history__list, .tower-history__comparison, .tower-value-menu__list, .tower-browser, .tower-finder__results, .tower-data-card, .tower-entity-list__items, .tower-detail, .tower-template, .tower-reference__content, .tower-connection, .tower-deliveries__body, .tower-audit, .tower-audit-inspector__body, .tower-find__pane, .tower-find__flat';
+$tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-auto, .tower-history__list, .tower-history__comparison, .tower-value-menu__list, .tower-browser, .tower-finder__results, .tower-data-card, .tower-entity-list__items, .tower-detail, .tower-template, .tower-reference__content, .tower-connection, .tower-deliveries__body, .tower-audit, .tower-audit-inspector__body, .tower-find__pane, .tower-find__flat, .tower-treegrid__scroller';
 
 .q-item:focus-visible,
 :is(#{$tower-clipping}) :focus-visible {
@@ -8052,8 +8052,43 @@ h1.tower-auth__title {
 	container: search-toolbar / inline-size;
 }
 
+// Table or Tree is as high as the buttons beside it
+.tower-search-toolbar__row > .tower-segmented .tower-segmented__option {
+	min-height: 1.5rem;
+}
+
+// With less room it stays on the line of the others: one more line would push
+// the variables below a phone's window, and leave History too low beside them
+@container search-toolbar (width < 52rem) {
+	.tower-search-toolbar__row:has(> .tower-segmented) {
+		> .tower-search-toolbar__filter {
+			flex-basis: 10rem;
+
+			// Room for it beside its label
+			> .q-field {
+				flex-basis: 7rem;
+				min-width: 7rem;
+			}
+		}
+
+		> .tower-segmented .tower-segmented__option {
+			padding: 0 0.5rem;
+		}
+
+		> .q-btn.tw\:bg-action {
+			padding-inline: 0.5rem;
+
+			.q-icon {
+				display: none;
+			}
+		}
+	}
+}
+
 @container search-toolbar (width < 30rem) {
-	.tower-search-toolbar__filter {
+	.tower-search-toolbar__filter,
+	.tower-search-toolbar__row:has(> .tower-segmented)
+		> .tower-search-toolbar__filter {
 		flex: 1 1 100%;
 		max-width: none;
 	}
@@ -8232,6 +8267,185 @@ html.tower-page-scrolls {
 	.tower-variables__list--saving {
 		padding-bottom: 0;
 		scroll-padding-bottom: 0;
+	}
+}
+
+// Variables grouped by their names (components/treegrid): the columns of the
+// table, with a group on a line of its own. Only the rows near the viewport
+// are drawn, in a block that sticks to it (virtualRows.ts).
+.tower-treegrid {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.tower-treegrid__head {
+	flex: none;
+
+	.q-btn {
+		min-width: 1.5rem;
+		min-height: 1.5rem;
+
+		.q-icon {
+			font-size: 1rem;
+		}
+	}
+}
+
+.tower-treegrid__scroller {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden auto;
+	// The rows keep their place themselves when a height changes
+	overflow-anchor: none;
+}
+
+.tower-treegrid__block {
+	position: sticky;
+}
+
+.tower-treegrid--saving .tower-treegrid__scroller {
+	scroll-padding-bottom: 4.5rem;
+
+	&::after {
+		display: block;
+		height: 4.5rem;
+		content: '';
+	}
+}
+
+.tower-treegrid__group-cell {
+	display: flex;
+	align-items: center;
+	min-height: var(--tower-row-height);
+	padding: 1px 0.5rem;
+	padding-left: calc(0.5rem + var(--tower-treegrid-indent));
+	border-bottom: 1px solid var(--tower-border);
+	font-size: var(--tower-text-control);
+	cursor: pointer;
+
+	&:hover {
+		background-color: color-mix(
+			in srgb,
+			var(--tower-surface-hover) 60%,
+			transparent
+		);
+	}
+
+	.tower-treegrid__label {
+		font-weight: 600;
+	}
+}
+
+.tower-treegrid__row {
+	--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 6) * 0.75rem);
+
+	.fullWordWrap:has(.tower-treegrid__name) {
+		padding-left: calc(1.5rem + var(--tower-treegrid-indent));
+
+		> div,
+		> div > div:first-child {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			min-width: 0;
+		}
+	}
+}
+
+.q-btn.tower-treegrid__toggle {
+	flex: none;
+	width: 1.5rem;
+	min-width: 1.5rem;
+	min-height: 1.5rem;
+
+	.q-icon {
+		font-size: 1.125rem;
+	}
+}
+
+.tower-treegrid__name {
+	min-width: 0;
+	font-family: var(--tower-font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-treegrid__separator,
+.tower-treegrid__empty,
+.tower-treegrid__count,
+.tower-treegrid__path {
+	color: var(--tower-text-muted);
+}
+
+.tower-treegrid__empty {
+	font-style: italic;
+}
+
+.tower-treegrid__count {
+	margin-left: 0.5rem;
+	font-size: var(--tower-text-label);
+}
+
+// The whole name, where a tooltip cannot be counted on
+.tower-treegrid__path {
+	display: none;
+	font-size: var(--tower-text-label);
+}
+
+// Seen when the row is used, and always by touch
+.tower-treegrid__copy {
+	flex: none;
+	margin-left: 0.25rem;
+	opacity: 0;
+
+	.tower-treegrid__row:is(:hover, :focus-within) & {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		opacity: 1;
+	}
+}
+
+@container variables (width < 34rem) {
+	.tower-treegrid__head .tower-table-header.tower-variable-grid {
+		display: flex;
+
+		> :not(:first-child) {
+			display: none;
+		}
+	}
+
+	.tower-treegrid__row {
+		--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 4) * 0.5rem);
+	}
+
+	.tower-treegrid__group-cell {
+		min-height: 2.75rem;
+	}
+
+	.tower-treegrid__path {
+		display: block;
+	}
+
+	.tower-treegrid__row .fullWordWrap:has(.tower-treegrid__name) {
+		padding-left: 0;
+	}
+}
+
+// The page scrolls as a whole, but the rows still need a viewport of their
+// own to draw only those in it: as tall as History, or as the rows
+html.tower-page-scrolls {
+	.tower-treegrid {
+		flex: 1 1 auto;
+	}
+
+	.tower-treegrid__scroller {
+		flex: none;
+		max-height: 75vh;
+		max-height: 75dvh;
 	}
 }
 

@@ -170,6 +170,23 @@
 							label="Add variable"
 							@click="startAdding"
 						/>
+						<template
+							v-if="shownKind === 'configuration' && configurationPanel"
+						>
+							<segmented-control
+								:model-value="configurationPanel.groupingView"
+								:options="viewOptions"
+								label="View"
+								@update:model-value="configurationPanel.setGroupingView"
+							/>
+							<grouping-menu
+								v-if="configurationPanel.groupingView === 'tree'"
+								:custom="configurationPanel.customSeparator"
+								:detected="configurationPanel.detectedSeparator"
+								@reset="configurationPanel.resetSeparator"
+								@save="configurationPanel.saveSeparator"
+							/>
+						</template>
 					</template>
 					<template #beforeImport>
 						<q-btn
@@ -260,6 +277,8 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
+import SegmentedControl from 'components/basic/segmentedControl.vue';
+import GroupingMenu from 'components/configuration/groupingMenu.vue';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ConstantVariablePanel from 'components/constantVariables/constantVariablePanel.vue';
 import ConfigurationPanel from 'components/configuration/configurationPanel.vue';
@@ -300,6 +319,11 @@ const filter: Ref<string | null> = ref('');
 const constVariablePanel: Ref<typeof ConstantVariablePanel | null> = ref(null);
 const configurationPanel: Ref<typeof ConfigurationPanel | null> = ref(null);
 const showDiff = ref(true);
+
+const viewOptions = [
+	{ label: 'Table', value: 'table' },
+	{ label: 'Tree', value: 'tree' },
+];
 
 const promotionCandidates: Ref<Array<Configuration>> = ref([]);
 

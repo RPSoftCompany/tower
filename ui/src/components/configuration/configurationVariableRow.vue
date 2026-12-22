@@ -54,10 +54,13 @@
 					'tw:italic': deleted,
 					'tw:text-muted': deleted,
 				}"
+				:role="cells ? 'rowheader' : undefined"
 				class="tw:self-center fullWordWrap tower-mono tw:flex"
 			>
 				<div class="tw:my-auto tw:min-w-0">
-					<div>{{ localName }}</div>
+					<div>
+						<slot name="name">{{ localName }}</slot>
+					</div>
 					<div
 						v-if="isConstantVariable"
 						class="tower-constant-label"
@@ -84,13 +87,17 @@
 				class="tower-row__controls tw:flex tw:self-center tw:items-center"
 			>
 				<!-- Type -->
-				<type-select
-					v-model="localType"
-					:disabled="forced"
+				<div
+					:role="cells ? 'gridcell' : undefined"
 					class="tower-row__type tw:flex-none tw:self-center"
-				/>
+				>
+					<type-select v-model="localType" :disabled="forced" />
+				</div>
 				<!-- value -->
-				<div class="tower-row__value tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
+				<div
+					:role="cells ? 'gridcell' : undefined"
+					class="tower-row__value tw:relative tw:flex-1 tw:min-w-0 tw:mx-2"
+				>
 					<span
 						v-if="wasModified && !isConstantVariable && !deleted"
 						class="tower-modified"
@@ -365,7 +372,7 @@
 					</template>
 				</div>
 				<!-- Actions keep the same width in every row -->
-				<div class="tower-row__actions">
+				<div :role="cells ? 'gridcell' : undefined" class="tower-row__actions">
 					<!-- undo changes -->
 					<q-btn
 						v-if="!forced && currentArchive && revertEnabled"
@@ -392,6 +399,8 @@
 			</div>
 			<div
 				v-else
+				:aria-colspan="cells ? 3 : undefined"
+				:role="cells ? 'gridcell' : undefined"
 				class="tw:flex tw:items-center tw:gap-2 tw:self-center tw:text-muted tw:pl-2.5"
 			>
 				<span class="tw:flex-1">Removed, will be deleted when you save</span>
@@ -420,7 +429,7 @@ import {
 import TypeSelect from 'components/basic/typeSelect.vue';
 import PasswordValue from 'components/configuration/passwordValue.vue';
 import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
-import { isNil } from 'lodash';
+import { isEqual, isNil } from 'lodash';
 import { ConfigurationVariable } from 'components/configuration/configuration';
 
 //====================================================
@@ -431,22 +440,29 @@ const props = defineProps<{
 	name: string;
 	type: ConfigurationVariableType;
 	value?: string | number | Array<string> | boolean | null | undefined;
-	valueKey?: string;
-	deleted?: boolean;
-	isConstantVariable?: boolean;
-	forced?: boolean;
-	allowDelete?: boolean;
-	error?: string;
-	disable?: boolean;
-	showDiff?: boolean;
-	sourceBase?: string;
-	sourceModel?: string;
-	constantForced?: boolean;
-	currentArchive?: ConfigurationVariable;
+	valueKey?: string | undefined;
+	deleted?: boolean | undefined;
+	isConstantVariable?: boolean | undefined;
+	forced?: boolean | undefined;
+	allowDelete?: boolean | undefined;
+	error?: string | undefined;
+	disable?: boolean | undefined;
+	showDiff?: boolean | undefined;
+	sourceBase?: string | undefined;
+	sourceModel?: string | undefined;
+	constantForced?: boolean | undefined;
+	currentArchive?: ConfigurationVariable | undefined;
 	// Passwords: where the saved value is, and whether it can be decrypted
 	source?: PasswordSource | undefined;
 	revealSource?: PasswordSource | undefined;
 	valueState?: string | undefined;
+	// In a treegrid, which needs its parts to be cells
+	cells?: boolean | undefined;
+}>();
+
+defineSlots<{
+	// The name as shown, when that is not the whole of it
+	name(): unknown;
 }>();
 
 //====================================================
@@ -718,13 +734,25 @@ watch(
 			currentLocalTypeValue !== ConfigurationVariableType.PASSWORD ||
 			localValue.value !== undefined
 		) {
-			localValue.value = valueConverter(
+			const converted = valueConverter(
 				localValue.value,
 				currentLocalTypeValue as ConfigurationVariableType,
 			);
+			// An equal copy of a list would count as an edit each time the row is
+			// drawn, and everything about the configuration would be worked out
+			// again
+			if (!isEqual(converted, localValue.value)) {
+				localValue.value = converted;
+			}
 		}
-		emit('update:type', currentLocalTypeValue);
-		emit('update:value', localValue.value);
+		// Only what differs: drawing a row is not an edit. Even an undefined
+		// value would be one, for a saved password, which has no value at all.
+		if (currentLocalTypeValue !== props.type) {
+			emit('update:type', currentLocalTypeValue);
+		}
+		if (localValue.value !== props.value) {
+			emit('update:value', localValue.value);
+		}
 
 		// Only add variable if it's a constant variable and not forced, and it's not the initial setup.
 		// The initial setup is handled by calling initializeLocalType and the immediate watch.
@@ -745,24 +773,34 @@ watch(
 	},
 );
 
-watch(localValue, (newValue, oldValue) => {
-	emit('update:value', newValue);
-	if (
-		props.isConstantVariable &&
-		!props.forced &&
-		oldValue !== undefined // Check to ensure it's not the initial immediate run
-	) {
-		emit('addVariable', {
-			name: localName.value,
-			type: localTypeComputed.value,
-			value: newValue,
-		});
-	}
-});
+// At once: a field gives out what was typed as it loses the focus, which can
+// be the last moment before its row is removed
+watch(
+	localValue,
+	(newValue, oldValue) => {
+		emit('update:value', newValue);
+		if (
+			props.isConstantVariable &&
+			!props.forced &&
+			oldValue !== undefined // Check to ensure it's not the initial immediate run
+		) {
+			emit('addVariable', {
+				name: localName.value,
+				type: localTypeComputed.value,
+				value: newValue,
+			});
+		}
+	},
+	{ flush: 'sync' },
+);
 
-watch(localKey, (newValue) => {
-	emit('update:valueKey', newValue);
-});
+watch(
+	localKey,
+	(newValue) => {
+		emit('update:valueKey', newValue);
+	},
+	{ flush: 'sync' },
+);
 
 watch(
 	() => props.value,

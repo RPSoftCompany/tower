@@ -25,6 +25,7 @@
 		<q-btn
 			:aria-label="label"
 			:icon="state === 'copied' ? 'sym_o_check' : 'sym_o_content_copy'"
+			:tabindex="tabindex"
 			class="tower-copy__button"
 			flat
 			padding="xs"
@@ -48,6 +49,8 @@ const props = defineProps<{
 	value: string;
 	/** The name of the button, such as Copy request path */
 	label: string;
+	/** -1 where Tab should not stop at it, as in rows of a treegrid */
+	tabindex?: number | undefined;
 }>();
 
 const state = ref<'idle' | 'copied' | 'failed'>('idle');

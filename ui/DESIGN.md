@@ -127,6 +127,16 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   `.tower-row` for rows. Inputs inside rows look like text until hovered or
   focused. Modified rows get `.tower-modified` (an amber dot, with a hidden
   "Modified" text for screen readers); errors `.tower-row--error`.
+- **Tree of variables.** `treegrid/variableTreegrid.vue` shows the same rows
+  as the table, grouped by their names; Table and Tree are a
+  `segmentedControl` in the toolbar. A group is one 36 px line: a chevron, its
+  last segment, a count and a copy button shown on hover or focus. The name of
+  a row is its last segment after a muted separator, indented 12 px a level up
+  to 6 levels; the whole name is its tooltip and accessible name, and on a
+  phone a second line. Only the rows near the viewport are rendered: never
+  give this list to `q-virtual-scroll`, which stays blank while it scrolls
+  (docs/configuration-treegrid-4.1-t6.md). Its classes are
+  `.tower-treegrid*`; `.tower-tree` styles Quasar's tree.
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
 - **Save bar.** `savePanel.vue` floats at the bottom of the page only while
