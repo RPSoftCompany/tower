@@ -23,19 +23,10 @@
 			>{{ path }}</span
 		>
 	</span>
-	<copy-button
-		:label="
-			node.kind === 'group' ? `Copy group path ${path}` : `Copy name ${path}`
-		"
-		:tabindex="tabbable ? 0 : -1"
-		:value="path"
-		class="tower-treegrid__copy"
-	/>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import CopyButton from 'components/basic/copyButton.vue';
 import { getGroupPath } from 'components/configuration/variableHierarchy';
 import type { VariableHierarchyNode } from 'components/configuration/variableHierarchy';
 
@@ -45,8 +36,6 @@ const props = defineProps<{
 	separator: string | undefined;
 	/** Variables in a group */
 	count?: number | undefined;
-	/** The copy button is reached with Tab */
-	tabbable: boolean;
 }>();
 
 const path = computed(() =>

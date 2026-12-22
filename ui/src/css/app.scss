@@ -810,11 +810,6 @@ $tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-a
 		}
 	}
 
-	.q-btn.tower-row__delete:not(.disabled):hover {
-		background-color: var(--tower-error-soft);
-		color: var(--tower-error) !important;
-	}
-
 	// Invalid: a faint red row, a 2px edge, a red field and a readable message
 	&.tower-row--error {
 		background-color: var(--tower-invalid-row);
@@ -8355,6 +8350,128 @@ h1.tower-auth__title {
 	}
 }
 
+// The menu of a variable or a group: a quiet button at the end of its row
+.q-btn.tower-actions-button {
+	// Quasar writes both as 0 on the element, for its padding. More would make
+	// the rows higher than the tree expects them
+	min-width: 2rem !important;
+	min-height: 2rem !important;
+	color: var(--tower-text-secondary);
+
+	.q-icon {
+		font-size: 1rem;
+	}
+
+	&:is(:hover, :focus-visible, [aria-expanded='true']) {
+		color: var(--tower-text);
+	}
+
+	&[aria-expanded='true'] {
+		background-color: var(--tower-surface-hover);
+	}
+}
+
+.tower-actions-menu {
+	min-width: 13rem;
+
+	@media (pointer: coarse) {
+		.q-item {
+			min-height: 2.75rem;
+		}
+	}
+}
+
+// Details of a variable: they scroll between the title and Close
+.q-dialog .tower-variable-details.q-card {
+	display: flex;
+	flex-direction: column;
+	width: min(36rem, 100vw);
+	max-width: 100%;
+
+	> * {
+		flex: none;
+	}
+
+	> .tower-variable-details__body {
+		flex: 0 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	h2:focus {
+		outline: none;
+	}
+
+	dl,
+	dd,
+	ul {
+		margin: 0;
+	}
+
+	dl {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	dt {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+		font-weight: 500;
+	}
+
+	dd {
+		font-size: var(--tower-text-control);
+		overflow-wrap: anywhere;
+	}
+
+	ul {
+		padding-left: 1.25rem;
+	}
+}
+
+.q-dialog__inner--maximized > .tower-variable-details.q-card {
+	width: 100%;
+	border: 0;
+	border-radius: 0 !important;
+
+	> .tower-variable-details__body {
+		flex-grow: 1;
+	}
+
+	> .q-card__actions > .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+// Every character counts, spaces too
+.tower-variable-details__text,
+.tower-variable-details__path {
+	font-family: var(--tower-font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-variable-details__text {
+	max-height: 14rem;
+	padding: 0.5rem 0.75rem;
+	overflow-y: auto;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+}
+
+.tower-variable-details__note {
+	color: var(--tower-text-secondary);
+}
+
+.tower-variable-details__error {
+	color: var(--tower-error);
+	white-space: pre-wrap;
+}
+
 // The save bar floats over the end of the variables instead of keeping a
 // line of its own under them: the list uses the whole card. While the bar
 // is shown, the list ends with room to scroll its last variable (or the
@@ -8522,20 +8639,10 @@ html.tower-page-scrolls {
 	font-size: var(--tower-text-label);
 }
 
-// Seen when the row is used, and always by touch
-.tower-treegrid__copy,
-.q-btn.tower-treegrid__add {
+// In line with those of the variables
+.tower-treegrid__group-cell > .tower-actions-button {
 	flex: none;
-	margin-left: 0.25rem;
-	opacity: 0;
-
-	.tower-treegrid__row:is(:hover, :focus-within) & {
-		opacity: 1;
-	}
-
-	@media (hover: none) {
-		opacity: 1;
-	}
+	margin-left: auto;
 }
 
 @mixin tower-treegrid-stacked {

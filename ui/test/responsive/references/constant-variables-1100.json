@@ -24,10 +24,10 @@
 {"what":"button About Add if missing","box":[956,332,20,20],"colors":"rgb(163, 165, 158) rgba(0, 0, 0, 0)"},
 {"what":"label String keyboard_arrow_down","box":[403,365,144,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
 {"what":"label","box":[555,365,188,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Remove company.name","box":[1035,369,24,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
+{"what":"button Actions for variable company.name","box":[1027,365,32,32],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"},
 {"what":"label String keyboard_arrow_down","box":[403,408,144,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
 {"what":"label","box":[555,408,188,32],"colors":"rgb(242, 241, 237) rgba(0, 0, 0, 0)"},
-{"what":"button Remove telemetry.endpoint","box":[1035,412,24,24],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"}
+{"what":"button Actions for variable telemetry.endpoint","box":[1027,408,32,32],"colors":"rgb(169, 171, 164) rgba(0, 0, 0, 0)"}
 ],
 "light": [
 {"what":"aside settings local_shipping archive chevron_","box":[0,0,64,900],"colors":"rgb(36, 38, 36) rgb(240, 239, 236)"},
@@ -55,8 +55,8 @@
 {"what":"button About Add if missing","box":[956,332,20,20],"colors":"rgb(100, 103, 97) rgba(0, 0, 0, 0)"},
 {"what":"label String keyboard_arrow_down","box":[403,365,144,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"label","box":[555,365,188,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Remove company.name","box":[1035,369,24,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
+{"what":"button Actions for variable company.name","box":[1027,365,32,32],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"},
 {"what":"label String keyboard_arrow_down","box":[403,408,144,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
 {"what":"label","box":[555,408,188,32],"colors":"rgb(36, 38, 36) rgba(0, 0, 0, 0)"},
-{"what":"button Remove telemetry.endpoint","box":[1035,412,24,24],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"}
+{"what":"button Actions for variable telemetry.endpoint","box":[1027,408,32,32],"colors":"rgb(98, 101, 95) rgba(0, 0, 0, 0)"}
 ]}

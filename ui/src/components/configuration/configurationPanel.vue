@@ -17,6 +17,7 @@
   -->
 
 <template>
+	<variable-actions :actions="actions" />
 	<new-variable-dialog
 		v-model="creation.open.value"
 		:group="creation.group.value"
@@ -366,7 +367,6 @@
 						"
 						ref="treegrid"
 						:aria-busy="saving"
-						:can-add="userCanModify"
 						:class="{ 'tower-treegrid--saving': saveBarShown }"
 						:columns="4"
 						:counts="tree.counts.value"
@@ -377,7 +377,6 @@
 						:nodes="tree.nodes.value"
 						:separator="grouping.separator.value"
 						:stacked="{ below: 34, height: 104 }"
-						@add="creation.start"
 						@toggle="(id, open) => tree.setExpanded([id], open)"
 					>
 						<template #header>
@@ -405,7 +404,7 @@
 								</div>
 							</div>
 						</template>
-						<template #variable="{ node, tabbable }">
+						<template #variable="{ node }">
 							<configuration-variable-row
 								v-for="row of treeRow(node.id)"
 								:key="row.name"
@@ -422,20 +421,20 @@
 								:grid="2"
 								:is-constant-variable="row.constantVariable"
 								:name="row.name"
+								:row-id="idOf(row)"
 								:source-base="row.sourceBase"
 								:source-model="row.sourceModel"
 								:source="row.source"
 								:reveal-source="row.revealSource"
 								:value-state="row.valueState"
-								@addVariable="addFromTree(node.id, $event)"
+								@addVariable="recreate(row, $event)"
 								@password-unreadable="markPasswordUnreadable"
-								@removeVariable="removeFromTree(node.id, $event)"
+								@removeVariable="remove(row)"
 							>
 								<template #name>
 									<treegrid-name
 										:node="node"
 										:separator="grouping.separator.value"
-										:tabbable="tabbable"
 									/>
 								</template>
 							</configuration-variable-row>
@@ -470,14 +469,15 @@
 								:grid="2"
 								:is-constant-variable="row.constantVariable"
 								:name="row.name"
+								:row-id="idOf(row)"
 								:source-base="row.sourceBase"
 								:source-model="row.sourceModel"
 								:source="row.source"
 								:reveal-source="row.revealSource"
 								:value-state="row.valueState"
-								@addVariable="addNewVariable"
+								@addVariable="recreate(row, $event)"
 								@password-unreadable="markPasswordUnreadable"
-								@removeVariable="removeVariable"
+								@removeVariable="remove(row)"
 							/>
 						</q-intersection>
 					</q-intersection>
@@ -570,6 +570,12 @@ import NewVariableDialog from 'components/configuration/newVariableDialog.vue';
 import { useVariableCreation } from 'components/configuration/useVariableCreation';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
+import VariableActions from 'components/variableActions/variableActions.vue';
+import { useVariableActions } from 'components/variableActions/useVariableActions';
+import {
+	describeVariable,
+	ruleApplies,
+} from 'components/variableActions/variableDetails';
 import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
 import TreegridName from 'components/treegrid/treegridName.vue';
 import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
@@ -1319,11 +1325,10 @@ const checkForErrors = (array: Array<ConfigurationVariableToDisplay>) => {
 			const messages: Array<string> = [];
 
 			configurationModelRules.value.forEach((rule) => {
-				const applies = rule.targetRegEx
-					? new RegExp(rule.targetValue).test(anyEl[rule.targetType])
-					: anyEl[rule.targetType] === rule.targetValue;
-
-				if (!applies || (savedPassword && rule.conditionType === 'value')) {
+				if (
+					!ruleApplies(rule, el) ||
+					(savedPassword && rule.conditionType === 'value')
+				) {
 					return;
 				}
 
@@ -2236,6 +2241,9 @@ const {
 	tree,
 	treegrid,
 	treeRow,
+	idOf,
+	rowOf,
+	groupsAbove,
 	showInTree,
 	locate,
 	naming,
@@ -2250,16 +2258,6 @@ const {
 			: '',
 	loading: () => loading.value,
 });
-
-// These replace the button that was pressed, or its whole row
-const removeFromTree = (id: string, name: string) => {
-	void treegrid.value?.keepFocus(id);
-	removeVariable(name);
-};
-const addFromTree = (id: string, variable: ConfigurationVariable) => {
-	void treegrid.value?.keepFocus(id);
-	addNewVariable(variable);
-};
 
 /**
  * The values chosen, as text
@@ -2314,6 +2312,38 @@ const creation = useVariableCreation(
 		locate: locateVariable,
 	},
 );
+
+//====================================================
+// Actions of the variables and their groups
+//====================================================
+const actions = useVariableActions(
+	{ grouping, tree, treegrid, naming, groupsAbove },
+	{
+		locked: () => loading.value || saving.value,
+		canAdd: () => !!userCanModify.value,
+		addTo: (group) => creation.start(group),
+		row: rowOf,
+		describe: (row: ConfigurationVariableToDisplay, separator) =>
+			describeVariable(row, {
+				saved: latestByName.value.get(row.name),
+				separator,
+				rules: configurationModelRules.value,
+			}),
+	},
+);
+
+// These replace the button that was pressed, or its whole row
+const remove = (row: ConfigurationVariableToDisplay) => {
+	void actions.keepFocus(idOf(row));
+	removeVariable(row.name);
+};
+const recreate = (
+	row: ConfigurationVariableToDisplay,
+	variable: ConfigurationVariable,
+) => {
+	void actions.keepFocus(idOf(row));
+	addNewVariable(variable);
+};
 
 // Saving from the unsaved-changes dialog: not with errors, nor when a comment
 // must be written first

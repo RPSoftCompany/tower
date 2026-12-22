@@ -30,9 +30,17 @@ Use **Filter variables** to show only the variables whose name or value contains
   - **Full name:** the whole name, such as `database/primary/timeout`. The dialog shows where it goes in the tree.
   - **Guided:** level by level. Choose the **Parent group**, add **nested groups** if you need new ones, and enter the last part of the name; the dialog puts the separator between them and shows the full name.
 
-  In the Tree, the plus button of a group adds a variable to that group. Groups are only a way to show names: one appears with its first variable and goes with its last.
+  In the Tree, **Add variable** in the menu (⋮) of a group adds a variable to that group. Groups are only a way to show names: one appears with its first variable and goes with its last.
 - **Change a variable:** edit its value, or choose another type. Changed variables are marked **Modified**; **Undo changes** puts back the saved value.
-- **Remove a variable:** select its bin, **Remove**. It stays in the list, crossed out, until you save: **Recreate variable** brings it back.
+- **Remove a variable:** open its menu (⋮), select **Remove variable**, then **Remove**. It stays in the list, crossed out, until you save: **Keep it** brings it back.
+
+The menu (⋮) at the end of each variable also has:
+
+- **Details:** the full name, group, type, state, value and validation rules of the variable. It only shows them. The value of a password is never shown there.
+- **Copy variable name:** the full name.
+- **Undo changes** or **Recreate variable**, when there is something to undo.
+
+In the Tree, the menu of a group can also expand or collapse all the groups in it, and copy its path.
 
 Nothing is saved until you select **Save changes**. The bar at the bottom says how many changes are not saved.
 

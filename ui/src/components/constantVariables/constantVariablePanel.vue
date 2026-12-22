@@ -39,6 +39,7 @@
 					@keep-mine="saveConstantVariables(conflict.current)"
 					@load-theirs="loadNewerVersion"
 				/>
+				<variable-actions :actions="actions" />
 				<new-variable-dialog
 					v-model="creation.open.value"
 					:group="creation.group.value"
@@ -164,7 +165,6 @@
 							constVariablesWithCurrentArchive.length > 0
 						"
 						ref="treegrid"
-						:can-add="userCanModify"
 						:columns="6"
 						:counts="tree.counts.value"
 						:expanded="tree.expanded.value"
@@ -174,7 +174,6 @@
 						:stacked="{ below: 50, height: 140 }"
 						class="tw:min-w-0"
 						label="Constant variables"
-						@add="startAdding"
 						@toggle="(id, open) => tree.setExpanded([id], open)"
 					>
 						<template #header>
@@ -216,7 +215,7 @@
 								</div>
 							</div>
 						</template>
-						<template #variable="{ node, tabbable }">
+						<template #variable="{ node }">
 							<constant-variable-row
 								v-for="constVar of treeRow(node.id)"
 								:key="constVar.name"
@@ -232,17 +231,17 @@
 								:grid="2"
 								:is-new="constVar.isNew"
 								:name="constVar.name"
+								:row-id="idOf(constVar)"
 								:source="constVar.source"
 								:value-state="constVar.valueState"
 								cells
-								@addVariable="addFromTree(node.id, $event)"
-								@removeVariable="removeFromTree(node.id, $event)"
+								@addVariable="recreate(constVar, $event)"
+								@removeVariable="remove(constVar)"
 							>
 								<template #name>
 									<treegrid-name
 										:node="node"
 										:separator="grouping.separator.value"
-										:tabbable="tabbable"
 									/>
 								</template>
 							</constant-variable-row>
@@ -271,10 +270,11 @@
 								:grid="2"
 								:is-new="constVar.isNew"
 								:name="constVar.name"
+								:row-id="idOf(constVar)"
 								:source="constVar.source"
 								:value-state="constVar.valueState"
-								@addVariable="addNewConstantVariable"
-								@removeVariable="removeConstantVariable"
+								@addVariable="recreate(constVar, $event)"
+								@removeVariable="remove(constVar)"
 							/>
 						</q-intersection>
 					</div>
@@ -359,6 +359,9 @@ import {
 	ConstantVariableValueToDisplay,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
+import VariableActions from 'components/variableActions/variableActions.vue';
+import { useVariableActions } from 'components/variableActions/useVariableActions';
+import { describeVariable } from 'components/variableActions/variableDetails';
 import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
 import TreegridName from 'components/treegrid/treegridName.vue';
 import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
@@ -1133,6 +1136,9 @@ const {
 	tree,
 	treegrid,
 	treeRow,
+	idOf,
+	rowOf,
+	groupsAbove,
 	showInTree,
 	locate,
 	naming,
@@ -1144,16 +1150,6 @@ const {
 	filter: () => props.filter ?? '',
 	loading: () => loading.value,
 });
-
-// These replace the button that was pressed, or its whole row
-const removeFromTree = (id: string, name: string) => {
-	void treegrid.value?.keepFocus(id);
-	removeConstantVariable(name);
-};
-const addFromTree = (id: string, variable: ConstantVariableValueToDisplay) => {
-	void treegrid.value?.keepFocus(id);
-	addNewConstantVariable(variable);
-};
 
 /**
  * The values chosen, as text
@@ -1220,6 +1216,38 @@ const startAdding = (group?: VariableGroupId) => {
 	newForced.value = true;
 	newAddIfAbsent.value = true;
 	creation.start(group);
+};
+
+//====================================================
+// Actions of the variables and their groups
+//====================================================
+const actions = useVariableActions(
+	{ grouping, tree, treegrid, naming, groupsAbove },
+	{
+		locked: () => loading.value,
+		canAdd: () => !!userCanModify.value,
+		addTo: (group) => startAdding(group),
+		row: rowOf,
+		describe: (row: ConstantVariableValueToDisplay, separator) =>
+			describeVariable(row, {
+				saved: latestByName.value.get(row.name),
+				separator,
+				flags: true,
+			}),
+	},
+);
+
+// These replace the button that was pressed, or its whole row
+const remove = (row: ConstantVariableValueToDisplay) => {
+	void actions.keepFocus(idOf(row));
+	removeConstantVariable(row.name);
+};
+const recreate = (
+	row: ConstantVariableValueToDisplay,
+	variable: ConstantVariableValueToDisplay,
+) => {
+	void actions.keepFocus(idOf(row));
+	addNewConstantVariable(variable);
 };
 
 // Saving from the unsaved-changes dialog

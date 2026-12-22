@@ -375,7 +375,7 @@
 				<div :role="cells ? 'gridcell' : undefined" class="tower-row__actions">
 					<!-- undo changes -->
 					<q-btn
-						v-if="!forced && currentArchive && revertEnabled"
+						v-if="canRevert"
 						aria-label="Undo changes"
 						flat
 						icon="sym_o_undo"
@@ -384,17 +384,7 @@
 					>
 						<q-tooltip :delay="500">Undo changes</q-tooltip>
 					</q-btn>
-					<!-- delete variable -->
-					<q-btn
-						:disable="!allowDelete"
-						flat
-						padding="xs"
-						:aria-label="`Remove ${localName}`"
-						class="tower-row__delete"
-						@click="deleteDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
+					<actions-button :target="actionTarget" />
 				</div>
 			</div>
 			<div
@@ -405,6 +395,7 @@
 			>
 				<span class="tw:flex-1">Removed, will be deleted when you save</span>
 				<q-btn
+					v-if="canRevert"
 					aria-label="Recreate variable"
 					class="tower-btn-secondary"
 					flat
@@ -412,6 +403,7 @@
 					label="Keep it"
 					@click="revert"
 				/>
+				<actions-button :target="actionTarget" />
 			</div>
 		</div>
 	</div>
@@ -426,6 +418,8 @@ import {
 	valueAsString,
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
+import ActionsButton from 'components/variableActions/actionsButton.vue';
+import type { ActionTarget } from 'components/variableActions/useVariableActions';
 import TypeSelect from 'components/basic/typeSelect.vue';
 import PasswordValue from 'components/configuration/passwordValue.vue';
 import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
@@ -437,6 +431,8 @@ import { ConfigurationVariable } from 'components/configuration/configuration';
 //====================================================
 const props = defineProps<{
 	grid: number;
+	// Its identity among the rows, see useVariableViews
+	rowId: string;
 	name: string;
 	type: ConfigurationVariableType;
 	value?: string | number | Array<string> | boolean | null | undefined;
@@ -655,6 +651,30 @@ const revertEnabled = computed(() => {
 		valueAsString(archive.value) !== valueAsString(localValue.value)
 	);
 });
+
+/**
+ * The changes, or the removal, can be undone
+ */
+const canRevert = computed(
+	() =>
+		!props.forced &&
+		(!!props.deleted || (!!props.currentArchive && revertEnabled.value)),
+);
+
+/**
+ * What the menu of the row offers: only what can be done now
+ */
+const actionTarget = computed<ActionTarget>(() => ({
+	kind: 'variable',
+	id: props.rowId,
+	name: props.name,
+	deleted: !!props.deleted,
+	revert: canRevert.value ? revert : undefined,
+	remove:
+		props.allowDelete && !props.deleted
+			? () => (deleteDialog.value = true)
+			: undefined,
+}));
 
 /**
  * Computed property indicating if the variable was modified.

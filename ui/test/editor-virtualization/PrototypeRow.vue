@@ -9,6 +9,7 @@
 			v-if="constants"
 			:grid="2"
 			:name="row.name"
+			:row-id="row.name"
 			:type="row.type"
 			:value="row.value"
 			:value-key="row.valueKey"
@@ -26,6 +27,7 @@
 			v-else
 			:grid="2"
 			:name="row.name"
+			:row-id="row.name"
 			:type="row.type"
 			:value="row.value"
 			:value-key="row.valueKey"

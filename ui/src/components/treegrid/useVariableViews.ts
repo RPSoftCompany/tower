@@ -2,6 +2,10 @@ import { computed, nextTick, shallowRef } from 'vue';
 import { pathValuesKey } from 'components/navigator/configurationPath';
 import { useVariableGrouping } from 'components/configuration/useVariableGrouping';
 import type {
+	VariableGroup,
+	VariableGroupId,
+} from 'components/configuration/variableHierarchy';
+import type {
 	GroupingTarget,
 	GroupingView,
 } from 'components/configuration/groupingPreferences';
@@ -13,6 +17,7 @@ interface Treegrid {
 	select(key: string): Promise<boolean>;
 	edit(key: string): Promise<boolean>;
 	keepFocus(key: string): Promise<void>;
+	resume(keys: ReadonlyArray<string | VariableGroupId>): void;
 	settle(): Promise<void>;
 }
 
@@ -98,6 +103,22 @@ export function useVariableViews<Row extends { name: string }>(options: {
 		return row ? [row] : [];
 	};
 
+	/** The identity of a row, also of one that shares its name. */
+	const idOf = (row: Row) => rowsById.value.idOf.get(row) ?? row.name;
+
+	/** The groups a row of the tree is in, from the nearest. */
+	const groupsAbove = (row: string | VariableGroup<string> | undefined) => {
+		const ids: VariableGroupId[] = [];
+		let group =
+			typeof row === 'string'
+				? tree.nodes.value.find((el) => el.id === row)?.parent
+				: row;
+		for (; group; group = group.parent) {
+			ids.push(group.id);
+		}
+		return ids;
+	};
+
 	/** Shows a table or a tree, of the same edited variables. */
 	const setView = async (view: GroupingView) => {
 		// What is being typed in a field is finished first, not cut
@@ -159,6 +180,9 @@ export function useVariableViews<Row extends { name: string }>(options: {
 		tree,
 		treegrid,
 		treeRow,
+		idOf,
+		rowOf: (id: string) => rowsById.value.byId.get(id),
+		groupsAbove,
 		showInTree,
 		locate,
 		/** What a new variable is named with */

@@ -5,6 +5,8 @@ import {
 	getAdminToken,
 	login,
 	loginAsAdmin,
+	removeVariable,
+	variableMenu,
 } from './helpers.js';
 import {
 	addLowerBase,
@@ -123,15 +125,6 @@ const separateBy = async (page, separator) => {
 	await page.getByRole('button', { name: /^Group by/ }).click();
 	await page.getByLabel('Custom separator').fill(separator);
 	await page.getByRole('button', { name: 'Apply' }).click();
-};
-const remove = async (page, name) => {
-	await page
-		.getByRole('button', { name: `Remove ${name}`, exact: true })
-		.click();
-	await page
-		.getByRole('dialog')
-		.getByRole('button', { name: 'Remove' })
-		.click();
 };
 const saveAndRead = async (page) => {
 	const sent = page.waitForRequest(
@@ -358,8 +351,8 @@ test('adds, removes, recreates and saves in the tree', async ({ page }) => {
 	await openTree(page, `/configuration/${other}`);
 	await separateBy(page, '.');
 	await expandAll(page);
-	await remove(page, 'a.b');
-	await remove(page, 'a.c');
+	await removeVariable(page, 'a.b');
+	await removeVariable(page, 'a.c');
 	await expect(row(page, 'a.c')).toContainText('will be deleted when you save');
 	await expect(row(page, 'a.c')).toBeFocused();
 	await expect(group(page, 'a')).toBeVisible();
@@ -374,7 +367,7 @@ test('adds, removes, recreates and saves in the tree', async ({ page }) => {
 		await addVariable(page, name);
 		await expect(row(page, name)).toBeFocused();
 	}
-	await remove(page, 'new.one');
+	await removeVariable(page, 'new.one');
 	await expect(group(page, 'new')).toHaveCount(0);
 
 	await value(page, 'a.c').fill('3');
@@ -525,7 +518,10 @@ test('someone who can only view edits nothing, and sees groups of what they see'
 	const name = 'application/name';
 	await expect(value(page, name)).toBeDisabled();
 	await expect(flag(page, name, 'Forced')).toBeDisabled();
-	await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+	await expect(
+		(await variableMenu(page, name)).getByRole('menuitem'),
+	).toHaveText([/Details$/, /Copy variable name$/]);
+	await page.keyboard.press('Escape');
 	await expect(row(page, 'database/primary/password')).toContainText('••••');
 	await expect(page.getByRole('button', { name: /^Replace/ })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Add variable' })).toHaveCount(
@@ -575,7 +571,7 @@ test('every row of the tree has a place, a level and cells of its columns', asyn
 	await loginAsAdmin(page);
 	await openTree(page);
 	await expandAll(page);
-	await remove(page, 'plain');
+	await removeVariable(page, 'plain');
 	await expect(row(page, 'plain')).toContainText('will be deleted');
 	const problems = await grid(page).evaluate((el) => {
 		const result = [];

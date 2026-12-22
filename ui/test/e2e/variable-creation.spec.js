@@ -3,9 +3,12 @@ import {
 	addDialog,
 	addVariable,
 	api,
+	choose,
 	getAdminToken,
+	groupMenu,
 	login,
 	loginAsAdmin,
+	removeVariable,
 } from './helpers.js';
 import {
 	addLowerBase,
@@ -130,10 +133,7 @@ for (const { title, serve, saves, dialog } of pages) {
 		const expandAll = (page) =>
 			page.getByRole('button', { name: 'Expand all groups' }).click();
 		const newIn = async (page, path) => {
-			await group(page, path).hover();
-			await page
-				.getByRole('button', { name: `New variable in ${path}`, exact: true })
-				.click();
+			await choose(await groupMenu(page, path), 'Add variable');
 			await expect(addDialog(page)).toBeVisible();
 		};
 		const save = async (page) => {
@@ -384,13 +384,7 @@ for (const { title, serve, saves, dialog } of pages) {
 			await filter(page).fill('');
 
 			// Removed, not saved yet: entered again, it replaces what was removed
-			await page
-				.getByRole('button', { name: 'Remove top', exact: true })
-				.click();
-			await page
-				.getByRole('dialog')
-				.getByRole('button', { name: 'Remove' })
-				.click();
+			await removeVariable(page, 'top');
 			await expect(row(page, 'top')).toContainText('will be deleted');
 			await addVariable(page, 'top', { value: 'again' });
 			await expect(row(page, 'top')).toHaveCount(1);
@@ -445,7 +439,7 @@ for (const { title, serve, saves, dialog } of pages) {
 				await expect(addDialog(page)).toHaveCount(0);
 				await expect(
 					page.getByRole('button', {
-						name: 'New variable in database',
+						name: 'Actions for group database',
 						exact: true,
 					}),
 				).toBeFocused();
@@ -576,9 +570,8 @@ for (const { title, serve, saves, dialog } of pages) {
 			await expect(
 				page.getByRole('button', { name: /^Add (first )?variable/ }),
 			).toHaveCount(0);
-			await expect(
-				page.getByRole('button', { name: /^New variable/ }),
-			).toHaveCount(0);
+			const menu = await groupMenu(page, 'database/primary');
+			await expect(menu.getByRole('menuitem')).toHaveText([/Copy group path$/]);
 		});
 
 		test('can be used with the keyboard alone', async ({ page }) => {
@@ -588,7 +581,10 @@ for (const { title, serve, saves, dialog } of pages) {
 			await page.keyboard.press('ArrowDown');
 			await expect(group(page, 'database')).toBeFocused();
 			await page.keyboard.press('Tab');
-			await page.keyboard.press('Tab');
+			await page.keyboard.press('Enter');
+			await expect(
+				page.getByRole('menuitem', { name: 'Add variable' }),
+			).toBeFocused();
 			await page.keyboard.press('Enter');
 			await expect(field(page, 'Variable name')).toBeFocused();
 			await page.keyboard.type('zone');

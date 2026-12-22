@@ -5,6 +5,8 @@ import {
 	getAdminToken,
 	login,
 	loginAsAdmin,
+	removeVariable,
+	variableMenu,
 } from './helpers.js';
 import { serveVariables, variablesOf } from './treeData.js';
 
@@ -324,15 +326,8 @@ test('removes, undoes and saves; a group stays while its last variable can come 
 	await page.getByLabel('Custom separator').fill('.');
 	await page.getByRole('button', { name: 'Apply' }).click();
 	await expandAll(page);
-	const remove = async (name) => {
-		await page
-			.getByRole('button', { name: `Remove ${name}`, exact: true })
-			.click();
-		await page
-			.getByRole('dialog')
-			.getByRole('button', { name: 'Remove' })
-			.click();
-	};
+	const remove = (name) => removeVariable(page, name);
+
 	await remove('a.b');
 	await remove('a.c');
 	await expect(row(page, 'a.c')).toContainText('will be deleted when you save');
@@ -469,8 +464,9 @@ test('someone who can only view edits nothing, and sees groups of what they see'
 		0,
 	);
 	await expect(
-		page.getByRole('button', { name: 'Remove application/name' }),
-	).toHaveCount(0);
+		(await variableMenu(page, 'application/name')).getByRole('menuitem'),
+	).toHaveText([/Details$/, /Copy variable name$/]);
+	await page.keyboard.press('Escape');
 	expect((await names(page)).join()).not.toContain('only');
 });
 

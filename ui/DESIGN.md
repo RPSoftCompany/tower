@@ -132,7 +132,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   and Tree are a `segmentedControl` in the toolbar, remembered for each of the
   two. A page keeps its variables, its columns and its row in the slots, and
   gets the rest from `treegrid/useVariableViews.ts`. A group is one 36 px line: a chevron, its
-  last segment, a count and a copy button shown on hover or focus. The name of
+  last segment, a count and its actions button. The name of
   a row is its last segment after a muted separator, indented 12 px a level up
   to 6 levels; the whole name is its tooltip and accessible name, and on a
   phone a second line. Only the rows near the viewport are rendered: never
@@ -146,9 +146,16 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   builds the name from a parent group, new nested groups and the last part;
   Full name takes it whole and shows its place in the tree. What the dialog
   shows as the full name is what is added: nothing is trimmed or corrected.
-  The plus button of a group appears with its copy button. A variable the
+  The menu of a group opens it with that group. A variable the
   filter hides is announced, and the filter stays
   (docs/variable-creation-4.1-t8.md).
+- **Actions of a variable or group.** One small ⋮ button at the end of the
+  row, always visible (`variableActions/actionsButton.vue`). It opens the one
+  menu of the page, which acts on the row it was opened from and closes when
+  that row goes away. Offer only what can be done now; Remove comes last, after
+  a separator. Quick ways back (Undo changes, Keep it) stay in the row too.
+  Details is read-only and never has the value of a password
+  (docs/variable-actions-4.1-t9.md).
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
 - **Save bar.** `savePanel.vue` floats at the bottom of the page only while
@@ -188,7 +195,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 - **Variable rows**: name (flexible, at most 26rem or 30%), type (9rem), value
   (the rest), actions (fixed 4.25rem). Pointing at a row tints it and shows the
   outline of the fields that can be edited; values that cannot are muted. Row
-  buttons have 16 px icons and 32 px targets; delete turns red on hover.
+  buttons have 16 px icons and 32 px targets; Remove is in the ⋮ menu.
 - **Page description** under the title says what is shown: the effective
   configuration, or the constant variables of a level and value.
 - **Provenance labels** name the base: "Forced constant · Country: spain".

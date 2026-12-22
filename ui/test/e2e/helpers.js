@@ -85,6 +85,32 @@ export const addVariable = async (
 	await expect(dialog).toHaveCount(0);
 };
 
+/** The menu of a variable or a group, opened with the button in its row. */
+const openMenu = async (page, about) => {
+	await page
+		.getByRole('button', { name: `Actions for ${about}`, exact: true })
+		.click();
+	const menu = page.getByRole('menu', {
+		name: `Actions for ${about}`,
+		exact: true,
+	});
+	await expect(menu).toBeVisible();
+	return menu;
+};
+export const variableMenu = (page, name) => openMenu(page, `variable ${name}`);
+export const groupMenu = (page, path) => openMenu(page, `group ${path}`);
+export const choose = (menu, action) =>
+	menu.getByRole('menuitem', { name: action, exact: true }).click();
+
+/** Removes a variable or a constant with its menu, without saving. */
+export const removeVariable = async (page, name) => {
+	await choose(await variableMenu(page, name), 'Remove variable');
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: 'Remove', exact: true })
+		.click();
+};
+
 /**
  * An administrator token with a recent password, and changes of providers made
  * as another administrator would.

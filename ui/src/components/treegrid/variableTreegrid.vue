@@ -72,21 +72,11 @@
 									:count="counts.get(row.node.id) ?? 0"
 									:node="row.node"
 									:separator="separator"
-									:tabbable="row.node.id === tabStop"
 								/>
-								<q-btn
-									v-if="canAdd"
-									:aria-label="`New variable in ${getGroupPath(row.node)}`"
+								<actions-button
 									:tabindex="row.node.id === tabStop ? 0 : -1"
-									class="tower-treegrid__add"
-									flat
-									icon="sym_o_add"
-									padding="xs"
-									size="sm"
-									@click="emit('add', row.node.id)"
-								>
-									<q-tooltip :delay="500">Add variable here</q-tooltip>
-								</q-btn>
+									:target="{ kind: 'group', group: row.node }"
+								/>
 							</div>
 						</div>
 						<div
@@ -104,11 +94,7 @@
 							class="tower-treegrid__row"
 							role="row"
 						>
-							<slot
-								:node="row.node"
-								:tabbable="row.node.id === tabStop"
-								name="variable"
-							/>
+							<slot :node="row.node" name="variable" />
 						</div>
 					</template>
 				</div>
@@ -127,6 +113,7 @@ import {
 	watch,
 } from 'vue';
 import type { CSSProperties } from 'vue';
+import ActionsButton from 'components/variableActions/actionsButton.vue';
 import TreegridName from './treegridName.vue';
 import { stickyInset, useVirtualRows } from './virtualRows';
 import type { RowKey } from './virtualRows';
@@ -157,20 +144,15 @@ const props = defineProps<{
 	 * than so many rem, and about how high it is then, in pixels
 	 */
 	stacked: { below: number; height: number };
-	/** Groups have a button to add a variable to them */
-	canAdd?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
 	toggle: [id: VariableGroupId, open: boolean];
-	/** Add a variable to a group */
-	add: [id: VariableGroupId];
 }>();
 
 defineSlots<{
 	header(): unknown;
-	/** tabbable: Tab reaches also the lesser buttons of the row */
-	variable(props: { node: VariableLeaf<string>; tabbable: boolean }): unknown;
+	variable(props: { node: VariableLeaf<string> }): unknown;
 }>();
 
 // Where entering a row leads: the first control of its value
@@ -388,11 +370,7 @@ async function moveTo(
 }
 
 function onGroupClick(event: MouseEvent, group: VariableGroup<string>) {
-	if (
-		(event.target as Element).closest(
-			'.tower-treegrid__copy, .tower-treegrid__add',
-		)
-	) {
+	if ((event.target as Element).closest('.tower-actions-button')) {
 		return;
 	}
 	focus(virtual.elementOf(group.id));
@@ -518,6 +496,16 @@ async function keepFocus(key: string) {
 	}
 }
 
+/**
+ * Gives the focus to the first of these rows there is, or to the grid, from
+ * where the keys continue. The rows stay where they are.
+ */
+function resume(keys: readonly RowKey[]) {
+	const key = keys.find((el) => virtual.indexOf(el) !== undefined);
+	active.value = key;
+	focus((key === undefined ? null : virtual.elementOf(key)) ?? grid.value);
+}
+
 //====================================================
 // Input methods
 //====================================================
@@ -585,6 +573,7 @@ defineExpose({
 	/** The same, and focuses its value. */
 	edit: (key: string) => moveTo(key, 'editor', 'center'),
 	keepFocus,
+	resume,
 	settle,
 });
 </script>
