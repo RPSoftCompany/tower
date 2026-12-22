@@ -1127,8 +1127,8 @@ the DevTools protocol) and asserted with Playwright's roles:
 - WebKit's tree cannot be read from Playwright. There, the checks show the
   explicit roles that WebKit relies on once a table's rows are not drawn as a
   table; what VoiceOver says is a manual check.
-- Deliveries' table has no name, wide or narrow, as before phase 5; it is
-  recorded, not changed.
+- Deliveries' table had no name, wide or narrow, as before phase 5. After
+  phase 6 it is named Deliveries (see below).
 
 **Keyboard, focus, dialogs and scrolling** (375×667, both browsers):
 
@@ -1166,17 +1166,72 @@ readers are not measured, as WCAG allows.
 - Phases 5 and 6 changed no API, backend, route or permission: only
   components, styles and tests of the UI.
 
-### Not verified, manual
+### After phase 6
 
-- **Physical devices**: the steps below, on an iPhone (required) and an
-  Android phone, including those added for phase 5.
-- **Screen readers**: VoiceOver on iOS and macOS, TalkBack, and NVDA or JAWS
-  on Windows, reading the cards of Vault, Deliveries, Audit and Find variable:
-  that each value is announced with its column, whether the drawn label is
-  read twice, and that the full-screen details and More filters are announced
-  as dialogs and return the focus.
-- Real keyboards and switch control on a tablet, the zoom of iOS, and
-  contrast as seen on a real screen.
+**Changes.**
+
+- **The deliveries table is named Deliveries** (`aria-label`, as its card),
+  wide and narrow. The verification spec finds it by that name. Its desktop
+  references record the name instead of the text of its headings; every box
+  and color is unchanged.
+- **The configuration's variables use the whole card.** The save panel kept
+  a 4 rem line under the variables, empty when there was nothing to save.
+  Where the card has the window's height, the bar now floats over the end of
+  the list, where it appeared before; only while it is shown does the list
+  end with room to scroll its last variable above it. Measured at 1440×900 in
+  both browsers: with nothing to save the last variable ends at the bottom of
+  the list; with a change it ends 18 px above the bar. When the page scrolls
+  as a whole (phones, short windows), the bar keeps its line after the list,
+  as before: floating, it covered the last variable (measured at 375×667,
+  then corrected). There, the space reserved for the bar remains at the end
+  of the card, as it was.
+
+**Runs with reduced concurrency**, on the final build: one run at a time,
+4 workers, no retries (earlier runs had six parts of 12 workers at once).
+
+| Run                                                      | Result                                     |
+| -------------------------------------------------------- | ------------------------------------------ |
+| Responsive suite, Chromium                               | 196 passed                                 |
+| Responsive suite, WebKit                                 | 145 passed, 1 failed (below)               |
+| Browser suite, its four parts one after another          | 188 passed, 2 opt-in profiles skipped      |
+| Desktop references, Chromium                             | 50 passed (after the deliveries name)      |
+| ESLint; Prettier                                         | clean; no new warnings                     |
+| `vue-tsc`                                                | the same 14 errors, one a line lower       |
+
+- **Archive with four configurations at 768×1024, in WebKit, is unstable.**
+  It failed again with reduced concurrency, so contention was not its cause.
+  Repeated 20 times alone it fails 2 times on the final build and 2 times on
+  phase 5 as committed (`7d963e2`), each time because the table's first
+  heading is never drawn after the four configurations are added; a third
+  failure in each is the repetition reusing a region name. It is older than
+  phase 6 and is recorded, not fixed: it needs its own investigation.
+- **The browser suite is not safe with 4 workers on one database.** Run in
+  one part, 7 tests failed because others changed the hierarchy they use at
+  the same time (a base model added under them), on phase 5's build as on
+  the final one; the same tests pass alone. In its four parts, each with its
+  own database, it passes. A first attempt was also discarded because the
+  computer slept during it and every session expired.
+
+### Manual checklist (not done)
+
+None of these has been done; emulated results do not count for them. Use a
+Tower with fictional data (`ui/test/responsive/seed.js`), never production
+values, and record the device, system, browser and Tower commit.
+
+| #   | Where                          | Check                                                                                                     | Status   |
+| --- | ------------------------------ | --------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | iPhone Safari, Android Chrome  | The steps under Physical device verification, portrait and landscape                                      | Not done |
+| 2   | Phone                          | Find variable: open a context, Back returns to the same context and place; Table, Sort by, page 2        | Not done |
+| 3   | Phone                          | Audit: More filters, set an outcome, Done; the count and the address change; Reset; open and close an event | Not done |
+| 4   | Phone                          | Vault: a token card; Replace and cancel; paths and cancel; Remove and Keep                                | Not done |
+| 5   | Phone and desktop              | Configuration: with a change, the last variable can be scrolled above the save bar; without, no empty line | Not done |
+| 6   | VoiceOver (iOS, macOS)         | Cards of Vault, Deliveries, Audit, Find variable: each value read with its column; labels read twice?     | Not done |
+| 7   | TalkBack                       | The same as 6                                                                                             | Not done |
+| 8   | NVDA or JAWS (Windows)         | The same as 6, in browse and table navigation                                                             | Not done |
+| 9   | Each screen reader             | Find variable's details and More filters announced as dialogs; the focus returns when they close          | Not done |
+| 10  | Each screen reader             | Hidden panels and headings for cards are not read out of place; the save bar is announced                 | Not done |
+| 11  | Tablet with a keyboard         | Tab order and visible focus on the pages above; Escape closes dialogs                                     | Not done |
+| 12  | Phone                          | Zoom to 200%: everything reachable; contrast acceptable on the real screen in both themes                 | Not done |
 
 ## Physical device verification
 

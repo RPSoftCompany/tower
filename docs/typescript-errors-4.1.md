@@ -22,11 +22,15 @@ the same way. Messages were compared with and without their line numbers.
 | `f1d9c09`, before phase 5                  |     14 | identical, at the same lines        |
 | `7d963e2`, phase 5 committed               |     14 | identical, at the same lines        |
 | Phase 6, with its two fixes                |     14 | identical, at the same lines        |
+| After phase 6 (save bar, deliveries name)  |     14 | identical; one is a line lower      |
 
 The error in `MainLayout.vue` (TS2375, the props of a link under
 `exactOptionalPropertyTypes`) was fixed on the branch. The error in
 `configurationPanel.vue` is the same one at both ends; its message counts one
 more property since the branch gave the variable row one.
+
+The save bar's change after phase 6 added a line to `configurationPanel.vue`
+above its error, which moved from line 376 to 377; the error is the same.
 
 ## The 14
 
@@ -36,7 +40,7 @@ a field's model; none is in code that phase 5 or 6 changed.
 
 | File                                                         | Line(s)                 | Code   | What                                                                                                                      |
 | ------------------------------------------------------------ | ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `src/components/configuration/configurationPanel.vue`        | 376                     | TS2379 | The props given to the variable row: optional ones receive `undefined` under `exactOptionalPropertyTypes`.                |
+| `src/components/configuration/configurationPanel.vue`        | 377 (376 before)        | TS2379 | The props given to the variable row: optional ones receive `undefined` under `exactOptionalPropertyTypes`.                |
 | `src/components/configuration/configurationVariableRow.vue`  | 208, 255, 303, 323, 355 | TS2322 | A variable's value (which may be a boolean or a list) given to a `q-input`, whose model is a string, number or file list. |
 | `src/components/configuration/searchToolbar.vue`             | 29                      | TS2322 | The import file's model (`string \| Blob \| null`) given to `q-file`.                                                     |
 | `src/components/configuration/searchToolbar.vue`             | 249                     | TS2375 | The import object with an optional property set to `undefined`.                                                           |
