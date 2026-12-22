@@ -1192,19 +1192,26 @@ readers are not measured, as WCAG allows.
 | Run                                                      | Result                                     |
 | -------------------------------------------------------- | ------------------------------------------ |
 | Responsive suite, Chromium                               | 196 passed                                 |
-| Responsive suite, WebKit                                 | 145 passed, 1 failed (below)               |
+| Responsive suite, WebKit                                 | 145 passed, 1 failed (below, now fixed)    |
 | Browser suite, its four parts one after another          | 188 passed, 2 opt-in profiles skipped      |
 | Desktop references, Chromium                             | 50 passed (after the deliveries name)      |
 | ESLint; Prettier                                         | clean; no new warnings                     |
 | `vue-tsc`                                                | the same 14 errors, one a line lower       |
 
-- **Archive with four configurations at 768×1024, in WebKit, is unstable.**
-  It failed again with reduced concurrency, so contention was not its cause.
-  Repeated 20 times alone it fails 2 times on the final build and 2 times on
-  phase 5 as committed (`7d963e2`), each time because the table's first
-  heading is never drawn after the four configurations are added; a third
-  failure in each is the repetition reusing a region name. It is older than
-  phase 6 and is recorded, not fixed: it needs its own investigation.
+- **Archive with four configurations at 768×1024, in WebKit, was unstable**,
+  also with reduced concurrency: 3 failures in 20 runs on the final build,
+  as on phase 5's (`7d963e2`). The page was right; the test had two races,
+  both fixed in the test only:
+  - After resizing, it chose between the table and the stacked view at once,
+    before Auto had switched (a frame or two later, from the workspace's
+    width). It now waits for the layout to settle and for either view.
+  - Find path took the first option naming the path's environment and
+    application; with each worker comparing a region of its own, that could
+    be another worker's. The option must now name the test's region, which
+    is also unique when a test is repeated in the same millisecond.
+  Afterwards: 50 of 50 at 768×1024 in WebKit, twice; all seven sizes 10
+  times each in WebKit, 100 of 100; the whole comparison spec 3 times in
+  both browsers, 126 of 126.
 - **The browser suite is not safe with 4 workers on one database.** Run in
   one part, 7 tests failed because others changed the hierarchy they use at
   the same time (a base model added under them), on phase 5's build as on

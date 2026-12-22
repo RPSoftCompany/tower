@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { api, getAdminToken, loginAsAdmin } from '../e2e/helpers.js';
+import { settled } from './pages.js';
 import { APPLICATION } from './seed.js';
 
 /*
@@ -77,7 +78,10 @@ let region;
 let model;
 
 test.beforeAll(async ({}, info) => {
-	region = `CMP-${info.project.name}-${Date.now().toString(36)}`.toUpperCase();
+	// Unique also when a test is repeated in the same millisecond
+	const random = Math.random().toString(36).slice(2, 6);
+	region =
+		`CMP-${info.project.name}-${Date.now().toString(36)}${random}`.toUpperCase();
 	const token = await getAdminToken();
 	model = await api(
 		'POST',
@@ -132,9 +136,11 @@ const choose = async (page, index) => {
 	await finder
 		.getByRole('combobox')
 		.fill(`${region} ${PATHS[index].join(' ')}`);
-	// The option of this path, not the first one still shown
+	// The option of this path, not the first one still shown, nor the same
+	// path of another worker's region
 	const option = finder
 		.getByRole('option')
+		.filter({ hasText: region })
 		.filter({ hasText: PATHS[index][1] })
 		.filter({ hasText: PATHS[index][0] })
 		.first();
@@ -499,6 +505,11 @@ for (const [width, height] of [
 		await open(page);
 		await addWide(page, [0, 1, 2, 3]);
 		await page.setViewportSize({ width, height });
+		// Auto chooses the view from the workspace's width once it has been
+		// resized, a frame or two later: the view is read when it is drawn
+		await settled(page);
+		const tableHead = page.locator('.tower-table-header > .q-card').first();
+		await expect(stacked(page).or(tableHead)).toBeVisible(SOON);
 		await noPageOverflow(page);
 		if (await stacked(page).count()) {
 			await reach(page, LONG_NAME);
@@ -515,8 +526,7 @@ for (const [width, height] of [
 			expect(nameBox.width).toBeGreaterThanOrEqual(12 * REM);
 		} else {
 			// The table: each configuration at least its readable width
-			const header = page.locator('.tower-table-header > .q-card').first();
-			expect((await header.boundingBox()).width).toBeGreaterThanOrEqual(
+			expect((await tableHead.boundingBox()).width).toBeGreaterThanOrEqual(
 				11 * REM - 2 * 0.75 * REM - 1,
 			);
 		}
