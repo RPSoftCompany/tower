@@ -607,7 +607,7 @@ const toggleHistory = () => {
 };
 
 /**
- * Opens the form adding a variable
+ * Opens the dialog adding a variable
  */
 const startAdding = () => {
 	(constVariablePanel.value ?? configurationPanel.value)?.startAdding();

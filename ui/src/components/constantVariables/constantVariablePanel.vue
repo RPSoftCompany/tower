@@ -39,14 +39,31 @@
 					@keep-mine="saveConstantVariables(conflict.current)"
 					@load-theirs="loadNewerVersion"
 				/>
-				<new-constant-variable-panel
-					v-if="userCanModify && !loading && adding"
-					ref="newVariablePanel"
-					:existing-variable-names="constVariableNames"
-					class="tw:w-full tw:flex-none"
-					@addNewConstantVariable="addNewConstantVariable"
-					@close="adding = false"
-				/>
+				<new-variable-dialog
+					v-model="creation.open.value"
+					:group="creation.group.value"
+					:naming="naming"
+					:taken-names="constVariableNames"
+					subject="these constants"
+					title="Add constant variable"
+					@add="creation.add"
+					@hide="creation.onClosed"
+				>
+					<div class="tower-new-variable__switches">
+						<q-toggle v-model="newForced" dense label="Forced">
+							<q-tooltip :delay="300" class="tw:max-w-xs"
+								>Replaces the value and type of this variable in every
+								configuration below this level that defines it</q-tooltip
+							>
+						</q-toggle>
+						<q-toggle v-model="newAddIfAbsent" dense label="Add if missing">
+							<q-tooltip :delay="300" class="tw:max-w-xs"
+								>Adds this variable to every configuration below this level that
+								does not define it</q-tooltip
+							>
+						</q-toggle>
+					</div>
+				</new-variable-dialog>
 				<empty-state
 					v-if="loadError && !loading"
 					error
@@ -63,7 +80,7 @@
 					/>
 				</empty-state>
 				<empty-state
-					v-else-if="isEmpty && !adding && !loading"
+					v-else-if="isEmpty && !loading"
 					:text="
 						userCanModify
 							? 'Constant variables set here are added to, or override, every configuration below this level.'
@@ -77,7 +94,7 @@
 						flat
 						icon="sym_o_add"
 						label="Add first variable"
-						@click="startAdding"
+						@click="startAdding()"
 					/>
 				</empty-state>
 				<div
@@ -147,6 +164,7 @@
 							constVariablesWithCurrentArchive.length > 0
 						"
 						ref="treegrid"
+						:can-add="userCanModify"
 						:columns="6"
 						:counts="tree.counts.value"
 						:expanded="tree.expanded.value"
@@ -156,6 +174,7 @@
 						:stacked="{ below: 50, height: 140 }"
 						class="tw:min-w-0"
 						label="Constant variables"
+						@add="startAdding"
 						@toggle="(id, open) => tree.setExpanded([id], open)"
 					>
 						<template #header>
@@ -346,7 +365,9 @@ import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
 import { useVariableViews } from 'components/treegrid/useVariableViews';
 import { firstByName } from 'components/configuration/firstByName';
 import SavePanel from 'components/basic/savePanel.vue';
-import NewConstantVariablePanel from 'components/constantVariables/newConstantVariablePanel.vue';
+import NewVariableDialog from 'components/configuration/newVariableDialog.vue';
+import { useVariableCreation } from 'components/configuration/useVariableCreation';
+import type { VariableGroupId } from 'components/configuration/variableHierarchy';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import InfoTip from 'components/basic/infoTip.vue';
 import EmptyState from 'components/basic/emptyState.vue';
@@ -410,9 +431,6 @@ const loading = ref(false);
 // The first load ended, with the variables or with an error
 const loaded = ref(false);
 
-// The form adding a variable is open
-const adding = ref(false);
-
 // The history panel is open, and an earlier version is being loaded in it
 const historyOpen = ref(false);
 const historyLoading = ref(false);
@@ -420,9 +438,6 @@ const historyError = ref(false);
 
 // The last attempt to load the constant variables failed
 const loadError = ref(false);
-const newVariablePanel: Ref<InstanceType<
-	typeof NewConstantVariablePanel
-> | null> = ref(null);
 /** Currently displayed version index */
 
 const version = ref(-1);
@@ -584,7 +599,7 @@ const importEnabled = computed(() => {
  * @throws Will display error notification if request fails
  */
 const getConstantVariables = async () => {
-	adding.value = false;
+	creation.cancel();
 	loadError.value = false;
 	historyOpen.value = false;
 	version.value = -1;
@@ -1059,21 +1074,6 @@ const isEmpty = computed(() => {
 });
 
 /**
- * Opens the form adding a variable; the focus moves to it when it appears
- */
-const startAdding = () => {
-	adding.value = true;
-};
-
-// The form appears once it may be shown (the user's rights known, the
-// configuration loaded), maybe after the button was pressed: focused then
-watch(newVariablePanel, (panel) => {
-	if (panel && adding.value) {
-		panel.focus();
-	}
-});
-
-/**
  * Opens or closes the history, showing the latest version first
  */
 const toggleHistory = () => {
@@ -1128,14 +1128,22 @@ const groupingTarget = computed(() => ({
 	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
 }));
 
-const { grouping, tree, treegrid, treeRow, locate, controls } =
-	useVariableViews({
-		target: () => groupingTarget.value,
-		rows: () => allRows.value,
-		matching: () => constVariablesWithCurrentArchive.value,
-		filter: () => props.filter ?? '',
-		loading: () => loading.value,
-	});
+const {
+	grouping,
+	tree,
+	treegrid,
+	treeRow,
+	showInTree,
+	locate,
+	naming,
+	controls,
+} = useVariableViews({
+	target: () => groupingTarget.value,
+	rows: () => allRows.value,
+	matching: () => constVariablesWithCurrentArchive.value,
+	filter: () => props.filter ?? '',
+	loading: () => loading.value,
+});
 
 // These replace the button that was pressed, or its whole row
 const removeFromTree = (id: string, name: string) => {
@@ -1179,6 +1187,41 @@ const locateVariable = async (name: string) => {
 	return found;
 };
 
+//====================================================
+// Adding a constant
+//====================================================
+// New constants are forced and added if missing unless the user turns it off
+const newForced = ref(true);
+const newAddIfAbsent = ref(true);
+
+const creation = useVariableCreation(
+	{ grouping, showInTree },
+	{
+		allowed: () =>
+			!!userCanModify.value &&
+			!loading.value &&
+			!loadError.value &&
+			grouping.ready.value,
+		add: (variable) =>
+			addNewConstantVariable({
+				...(variable as ConstantVariableValueToDisplay),
+				forced: newForced.value,
+				addIfAbsent: newAddIfAbsent.value,
+				isNew: true,
+			}),
+		isShown: (name) =>
+			constVariablesWithCurrentArchive.value.some((el) => el.name === name),
+		clearFilter: () => emit('clearFilter'),
+		locate: locateVariable,
+	},
+);
+
+const startAdding = (group?: VariableGroupId) => {
+	newForced.value = true;
+	newAddIfAbsent.value = true;
+	creation.start(group);
+};
+
 // Saving from the unsaved-changes dialog
 const canSaveNow = computed(() => isDifferent.value && !loading.value);
 
@@ -1187,7 +1230,7 @@ defineExpose({
 	locateVariable,
 	save: () => saveConstantVariables(),
 	canSaveNow,
-	startAdding,
+	startAdding: () => startAdding(),
 	variableCount,
 	loadError,
 	versionSummary,

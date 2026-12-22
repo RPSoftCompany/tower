@@ -118,7 +118,7 @@ export const PAGES = [
 		open: async (page) => {
 			await page.getByRole('button', { name: 'Add variable' }).click();
 			await expect(
-				page.getByRole('group', { name: 'New variable' }),
+				page.getByRole('dialog', { name: 'Add variable' }),
 			).toBeVisible();
 		},
 	},

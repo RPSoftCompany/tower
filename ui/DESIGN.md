@@ -141,6 +141,14 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   row go below each other, as in the CSS of its table: 34rem, and 50rem for
   the two more columns of Constants. Its classes are
   `.tower-treegrid*`; `.tower-tree` styles Quasar's tree.
+- **Adding a variable.** `configuration/newVariableDialog.vue` for
+  configurations and constants; fields of one page go in its slot. Guided
+  builds the name from a parent group, new nested groups and the last part;
+  Full name takes it whole and shows its place in the tree. What the dialog
+  shows as the full name is what is added: nothing is trimmed or corrected.
+  The plus button of a group appears with its copy button. A variable the
+  filter hides is announced, and the filter stays
+  (docs/variable-creation-4.1-t8.md).
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
 - **Save bar.** `savePanel.vue` floats at the bottom of the page only while
@@ -858,11 +866,9 @@ window's, so that a panel next to a list behaves like a phone of that width.
   full width and three quarters of the window's height, and scroll as a
   whole. Opened there out of view, they are brought into it; their actions
   on a version (Mark for promotion, Restore version) take a line each.
-- **A new variable in a narrow table** (the same widths): its name, type
-  and value each on a line of its own, then the switches of a constant, Add
-  filling the rest of the line and Close. The form takes the focus when it
-  appears, also when Add variable was pressed before the user's rights or
-  the configuration were loaded, and comes into view whole.
+- **A new variable** under 600 px: the dialog fills the window, its fields
+  scroll between the title and the buttons, and the buttons are 44 px high.
+  Type and value go below each other under 480 px.
 - **Tables of records become cards** (`.tower-stack-table` in a container
   named `stack-table`, usually `.tower-stack-frame`; the rules are the mixin
   `tower-stack-table`): Vault's token assignments under 36 rem, Deliveries

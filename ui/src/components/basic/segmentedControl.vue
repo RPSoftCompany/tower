@@ -24,11 +24,13 @@
 			:key="option.value"
 			:class="{
 				'tower-segmented__option--active': option.value === modelValue,
+				'tower-segmented__option--disabled': option.disable,
 			}"
 			class="tower-segmented__option"
 		>
 			<input
 				:checked="option.value === modelValue"
+				:disabled="option.disable"
 				:name="name"
 				:value="option.value"
 				class="tw:sr-only"
@@ -45,7 +47,7 @@ import { useId } from 'vue';
 
 defineProps<{
 	modelValue: string;
-	options: Array<{ label: string; value: string }>;
+	options: Array<{ label: string; value: string; disable?: boolean }>;
 	label: string;
 }>();
 

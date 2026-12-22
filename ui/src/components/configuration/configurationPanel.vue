@@ -17,6 +17,16 @@
   -->
 
 <template>
+	<new-variable-dialog
+		v-model="creation.open.value"
+		:group="creation.group.value"
+		:naming="naming"
+		:taken-names="configurationVariableNames"
+		subject="this configuration"
+		title="Add variable"
+		@add="creation.add"
+		@hide="creation.onClosed"
+	/>
 	<q-dialog v-model="commentsDialog" persistent>
 		<q-card class="tw:min-w-[30%]">
 			<q-card-section>
@@ -200,10 +210,7 @@
 				</empty-state>
 				<empty-state
 					v-else-if="
-						isEmpty &&
-						!adding &&
-						!filter &&
-						configurationWithCurrentArchive.length === 0
+						isEmpty && !filter && configurationWithCurrentArchive.length === 0
 					"
 					:text="
 						userCanModify
@@ -218,7 +225,7 @@
 						flat
 						icon="sym_o_add"
 						label="Add first variable"
-						@click="startAdding"
+						@click="creation.start()"
 					/>
 				</empty-state>
 				<empty-state
@@ -242,8 +249,7 @@
 						!loadError &&
 						grouping.ready.value &&
 						(configurationWithCurrentArchive.length > 0 ||
-							configurationVariablesArchive.length > 0 ||
-							adding)
+							configurationVariablesArchive.length > 0)
 					"
 					:class="{
 						'tw:flex-1':
@@ -253,14 +259,6 @@
 					}"
 					class="tw:w-full tw:flex tw:flex-col tw:min-h-0"
 				>
-					<new-configuration-variable-panel
-						v-if="userCanModify && adding"
-						ref="newVariablePanel"
-						:existing-variable-names="configurationVariableNames as string[]"
-						class="tw:flex-none"
-						@addNewVariable="addNewVariable"
-						@close="adding = false"
-					/>
 					<!-- Validation summary: the current state, until every error is fixed -->
 					<div
 						v-if="invalidRows.length > 0 && !loading"
@@ -348,8 +346,7 @@
 							configurationWithCurrentArchive.length === 0 &&
 							configurationVariablesArchive.length > 0 &&
 							!loading &&
-							!filter &&
-							!adding
+							!filter
 						"
 						text="Every variable was removed in the latest version. Earlier versions are in the history."
 						title="No variables in the latest version"
@@ -369,6 +366,7 @@
 						"
 						ref="treegrid"
 						:aria-busy="saving"
+						:can-add="userCanModify"
 						:class="{ 'tower-treegrid--saving': saveBarShown }"
 						:columns="4"
 						:counts="tree.counts.value"
@@ -379,6 +377,7 @@
 						:nodes="tree.nodes.value"
 						:separator="grouping.separator.value"
 						:stacked="{ below: 34, height: 104 }"
+						@add="creation.start"
 						@toggle="(id, open) => tree.setExpanded([id], open)"
 					>
 						<template #header>
@@ -567,7 +566,8 @@ import {
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import ConfigurationVariableRow from 'components/configuration/configurationVariableRow.vue';
-import NewConfigurationVariablePanel from 'components/configuration/newConfigurationVariablePanel.vue';
+import NewVariableDialog from 'components/configuration/newVariableDialog.vue';
+import { useVariableCreation } from 'components/configuration/useVariableCreation';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
 import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
@@ -645,9 +645,6 @@ const promotionCandidatePreviewConfig: Ref<Configuration | null> = ref(null);
 
 const commentsDialog = ref(false);
 
-// The form adding a variable is open
-const adding = ref(false);
-
 // The history panel is open, and an earlier version is being loaded in it
 const historyOpen = ref(false);
 // The deliveries panel is open, in the place of the history
@@ -657,9 +654,6 @@ const historyError = ref(false);
 
 // The last attempt to load the configuration failed
 const loadError = ref(false);
-const newVariablePanel: Ref<InstanceType<
-	typeof NewConfigurationVariablePanel
-> | null> = ref(null);
 const comment = ref('');
 
 let currentConfigurationFilter: any = {};
@@ -943,7 +937,7 @@ const configurationWithCurrentArchive = computed(() => {
  * @type {import('vue').ComputedRef<string[]>}
  */
 const configurationVariableNames = computed(() => {
-	const set = new Set();
+	const set = new Set<string>();
 
 	if (configurationVariables.value?.variables) {
 		configurationVariables.value.variables.forEach((el) => {
@@ -1075,7 +1069,7 @@ const previewLabel = computed(() => {
  * state variables have been updated. Handles errors internally and does not return any result or throw errors.
  */
 const getConfiguration = async () => {
-	adding.value = false;
+	creation.cancel();
 	loadError.value = false;
 	historyOpen.value = false;
 	deliveriesOpen.value = false;
@@ -2024,21 +2018,6 @@ const isEmpty = computed(() => {
 	);
 });
 
-/**
- * Opens the form adding a variable; the focus moves to it when it appears
- */
-const startAdding = () => {
-	adding.value = true;
-};
-
-// The form appears once it may be shown (the user's rights known, the
-// configuration loaded), maybe after the button was pressed: focused then
-watch(newVariablePanel, (panel) => {
-	if (panel && adding.value) {
-		panel.focus();
-	}
-});
-
 const historyPanel = ref<{ $el: HTMLElement } | null>(null);
 const deliveriesPanel = ref<{ $el: HTMLElement } | null>(null);
 
@@ -2232,7 +2211,7 @@ const goToError = async (position: number) => {
 	visitedError.value = name;
 	await locateVariable(name);
 	if (grouping.view.value === 'tree') {
-		await showInTree(name, true);
+		await showInTree(name, 'edit');
 		return;
 	}
 	setTimeout(() => {
@@ -2252,17 +2231,25 @@ const groupingTarget = computed(() => ({
 	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
 }));
 
-const { grouping, tree, treegrid, treeRow, showInTree, locate, controls } =
-	useVariableViews({
-		target: () => groupingTarget.value,
-		rows: () => allRows.value,
-		matching: () => configurationWithCurrentArchive.value,
-		filter: () =>
-			props.filter || onlyInvalid.value
-				? `${onlyInvalid.value}:${props.filter ?? ''}`
-				: '',
-		loading: () => loading.value,
-	});
+const {
+	grouping,
+	tree,
+	treegrid,
+	treeRow,
+	showInTree,
+	locate,
+	naming,
+	controls,
+} = useVariableViews({
+	target: () => groupingTarget.value,
+	rows: () => allRows.value,
+	matching: () => configurationWithCurrentArchive.value,
+	filter: () =>
+		props.filter || onlyInvalid.value
+			? `${onlyInvalid.value}:${props.filter ?? ''}`
+			: '',
+	loading: () => loading.value,
+});
 
 // These replace the button that was pressed, or its whole row
 const removeFromTree = (id: string, name: string) => {
@@ -2306,6 +2293,28 @@ const locateVariable = async (name: string) => {
 	return found;
 };
 
+//====================================================
+// Adding a variable
+//====================================================
+const creation = useVariableCreation(
+	{ grouping, showInTree },
+	{
+		allowed: () =>
+			!!userCanModify.value &&
+			!loading.value &&
+			!loadError.value &&
+			grouping.ready.value,
+		add: (variable) => addNewVariable(variable as ConfigurationVariable),
+		isShown: (name) =>
+			configurationWithCurrentArchive.value.some((el) => el.name === name),
+		clearFilter: () => {
+			onlyInvalid.value = false;
+			emit('clearFilter');
+		},
+		locate: locateVariable,
+	},
+);
+
 // Saving from the unsaved-changes dialog: not with errors, nor when a comment
 // must be written first
 const canSaveNow = computed(
@@ -2323,7 +2332,7 @@ defineExpose({
 	locateVariable,
 	save: () => saveConfiguration(),
 	canSaveNow,
-	startAdding,
+	startAdding: () => creation.start(),
 	variableCount,
 	loadError,
 	versionSummary,

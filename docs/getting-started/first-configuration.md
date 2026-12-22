@@ -56,7 +56,7 @@ Now create the configuration of the `billing-api` application in production, in 
 
 1. Select **Configuration** in the menu, then **Browse hierarchy**.
 2. Choose `PROD` under Environment, `eu-west` under Region and `billing-api` under Application, then select **Open configuration**.
-3. Select **Add first variable**, and add these variables one at a time. For each, fill in the name, choose the type, fill in the value and select **Add**:
+3. Add these variables one at a time: select **Add first variable**, then **Add variable** for each of the others. Fill in the full variable name, choose the type, fill in the value and select **Add variable**:
 
    | Name | Type | Value |
    |---|---|---|
@@ -74,8 +74,8 @@ Now create the configuration of the `billing-api` application in production, in 
 Acme Logistics wants every production application to log at the `warn` level, whatever its configuration says, and to have metrics enabled unless it says otherwise. Both are **constant variables** of `PROD`.
 
 1. In the **Configuration path** at the top of the page, select the value `PROD`. This opens the constant variables of the level `Environment: PROD`.
-2. Select **Add first variable**. Enter the name `log.level` and the value `warn`. Leave **Forced** and **Add if missing** on, and select **Add**.
-3. Enter the name `metrics.enabled` and the value `true`. Turn **Forced** off, leave **Add if missing** on, and select **Add**.
+2. Select **Add first variable**. Enter the full variable name `log.level` and the value `warn`. Leave **Forced** and **Add if missing** on, and select **Add variable**.
+3. Select **Add variable**. Enter the full variable name `metrics.enabled` and the value `true`. Turn **Forced** off, leave **Add if missing** on, and select **Add variable**.
 4. Select **Save changes**.
 
 **Result:** open the configuration `PROD / eu-west / billing-api` again. It now shows `log.level` with the value `warn`, marked **Forced constant · Environment: PROD**, and `metrics.enabled`, marked **Constant · Environment: PROD**. The configuration itself is unchanged: the constants are applied when it is read. `log.level` is replaced because the constant is forced; `metrics.enabled` is added because the configuration does not have it.

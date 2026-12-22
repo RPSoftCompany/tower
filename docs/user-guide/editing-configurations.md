@@ -26,7 +26,11 @@ Use **Filter variables** to show only the variables whose name or value contains
 
 ## Adding, changing and removing variables
 
-- **Add a variable:** select **Add variable** (or **Add first variable** in an empty configuration). Enter the name, choose the type, enter the value and select **Add**. Names are unique in a configuration.
+- **Add a variable:** select **Add variable** (or **Add first variable** in an empty configuration). Enter the name, choose the type, enter the value and select **Add variable**. Names are unique in a configuration. There are two ways to enter the name, with the same result:
+  - **Full name:** the whole name, such as `database/primary/timeout`. The dialog shows where it goes in the tree.
+  - **Guided:** level by level. Choose the **Parent group**, add **nested groups** if you need new ones, and enter the last part of the name; the dialog puts the separator between them and shows the full name.
+
+  In the Tree, the plus button of a group adds a variable to that group. Groups are only a way to show names: one appears with its first variable and goes with its last.
 - **Change a variable:** edit its value, or choose another type. Changed variables are marked **Modified**; **Undo changes** puts back the saved value.
 - **Remove a variable:** select its bin, **Remove**. It stays in the list, crossed out, until you save: **Recreate variable** brings it back.
 

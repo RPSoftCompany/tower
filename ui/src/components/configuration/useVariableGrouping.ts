@@ -66,6 +66,8 @@ export function useVariableGrouping(options: {
 	);
 
 	let detected = false;
+	// Needed also while the table is shown
+	const needed = ref(false);
 
 	// A choice made while the preferences are being read is not undone by them
 	let viewChosen = false;
@@ -101,7 +103,7 @@ export function useVariableGrouping(options: {
 	const detect = () => {
 		if (
 			!options.loading() &&
-			view.value === 'tree' &&
+			(view.value === 'tree' || needed.value) &&
 			(!detected || detectedSeparator.value === undefined)
 		) {
 			detectedSeparator.value = detectVariableSeparator(options.names());
@@ -133,6 +135,14 @@ export function useVariableGrouping(options: {
 			detected = false;
 			detect();
 			await preferences?.resetCustomSeparator(options.target());
+		},
+		/**
+		 * Detects the separator also in a table, to add a variable to a group.
+		 * The tree uses the same one afterwards.
+		 */
+		needSeparator() {
+			needed.value = true;
+			detect();
 		},
 		/** The variables were replaced by others: detects their separator. */
 		redetect() {

@@ -3804,6 +3804,11 @@ button.tower-path-segment__open {
 	}
 }
 
+.tower-segmented__option--disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
 .tower-segmented__option--active {
 	background-color: var(--tower-surface-selected);
 	color: var(--tower-text);
@@ -8154,48 +8159,8 @@ h1.tower-auth__title {
 	}
 }
 
-// A new variable in a narrow table: its name, its type and its value each on
-// a line of its own, then its switches, Add filling the rest of the line and
-// Close
-// (in the panel: above the equal Tailwind classes of the wide layout)
-@mixin tower-new-variable-stacked {
-	.tower-new-variable .tower-new-variable__grid {
-		grid-template-columns: minmax(0, 1fr);
-		row-gap: 0.5rem;
-	}
-
-	.tower-new-variable .tower-new-variable__line {
-		flex-wrap: wrap;
-		align-items: center;
-		row-gap: 0.5rem;
-
-		// Level with each other, no longer with the labels of fields beside
-		> *,
-		.tower-boolean {
-			margin-top: 0;
-		}
-
-		> .tower-new-variable__value {
-			flex: 1 1 100%;
-		}
-
-		> .q-btn.tower-btn-secondary {
-			flex: 1 1 auto;
-			min-height: 2.75rem;
-		}
-
-		// Its padding property sets the minimum size inline: that is
-		// overridden for a touch target in a narrow table only
-		> .q-btn[aria-label='Close'] {
-			min-width: 2.75rem !important;
-			min-height: 2.75rem !important;
-		}
-	}
-}
-
 @container variables (width < 34rem) {
 	@include tower-variables-stacked;
-	@include tower-new-variable-stacked;
 
 	// Save and Discard under the text, as in a narrow settings panel
 	.tower-save-bar {
@@ -8223,7 +8188,170 @@ h1.tower-auth__title {
 @container variables (width < 50rem) {
 	.tower-variables--constants {
 		@include tower-variables-stacked;
-		@include tower-new-variable-stacked;
+	}
+}
+
+// Adding a variable: the fields scroll between the title and the actions
+.q-dialog .tower-new-variable.q-card {
+	display: flex;
+	flex-direction: column;
+	width: min(36rem, 100vw);
+	max-width: 100%;
+
+	> form {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+
+		> * {
+			flex: none;
+		}
+
+		> .tower-new-variable__body {
+			display: flex;
+			flex: 0 1 auto;
+			flex-direction: column;
+			gap: 0.75rem;
+			min-height: 0;
+			overflow-y: auto;
+
+			> * {
+				flex: none;
+			}
+		}
+	}
+}
+
+.q-dialog__inner--maximized > .tower-new-variable.q-card {
+	width: 100%;
+	border: 0;
+	border-radius: 0 !important;
+
+	.tower-new-variable__body {
+		flex-grow: 1 !important;
+	}
+
+	.tower-segmented__option {
+		min-height: 2.5rem;
+	}
+
+	.q-card__actions > .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+.tower-new-variable__body > .tower-segmented {
+	align-self: flex-start;
+}
+
+.tower-new-variable__groups {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	align-items: flex-start;
+
+	> :is(.q-field, .tower-new-variable__group) {
+		width: 100%;
+	}
+}
+
+.tower-new-variable__group {
+	display: flex;
+	gap: 0.25rem;
+	align-items: flex-end;
+
+	> .q-field {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	// Level with the field, also above its error
+	&:has(.q-field--error) {
+		align-items: center;
+	}
+}
+
+.tower-new-variable__label {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+.tower-new-variable__text,
+.tower-new-variable__notes p {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	overflow-wrap: anywhere;
+}
+
+.tower-new-variable__notes:empty {
+	display: none;
+}
+
+// Every character of a name counts, spaces too
+.tower-new-variable__name,
+.tower-new-variable__levels {
+	max-height: 10rem;
+	margin: 0.25rem 0;
+	padding: 0.5rem 0.75rem;
+	overflow-y: auto;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-new-variable__name {
+	display: block;
+	min-height: 2.25rem;
+}
+
+.tower-new-variable__levels {
+	list-style: none;
+
+	li {
+		padding-left: calc(var(--tower-level) * 0.75rem);
+	}
+}
+
+.tower-new-variable__muted,
+.tower-new-variable__tag {
+	color: var(--tower-text-secondary);
+}
+
+.tower-new-variable__tag {
+	margin-left: 0.5rem;
+	font-family: var(--tower-font-sans);
+	font-size: var(--tower-text-label);
+}
+
+.tower-new-variable__value {
+	display: grid;
+	grid-template-columns: 9rem minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: end;
+
+	@media (width < 480px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.tower-new-variable__switches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.5rem;
+}
+
+.tower-new-variable__parents {
+	font-family: var(--tower-font-mono);
+
+	.q-item__label {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 }
 
@@ -8395,7 +8523,8 @@ html.tower-page-scrolls {
 }
 
 // Seen when the row is used, and always by touch
-.tower-treegrid__copy {
+.tower-treegrid__copy,
+.q-btn.tower-treegrid__add {
 	flex: none;
 	margin-left: 0.25rem;
 	opacity: 0;

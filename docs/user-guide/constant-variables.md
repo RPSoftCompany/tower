@@ -32,7 +32,7 @@ A constant of a deeper level, such as `PROD / eu-west`, replaces one of the same
 
 You need the permission to change constant variables, and, if the values of the level have permissions of their own, the permission to change their constants.
 
-Add, change and remove constants as variables of a configuration: **Add variable**, then the name, type, value and the two switches; new constants are forced and added if missing unless you turn them off. Then select **Save changes**.
+Add, change and remove constants as variables of a configuration: **Add variable**, then the name, whole or level by level, the type, value and the two switches; new constants are forced and added if missing unless you turn them off. Then select **Save changes**.
 
 Constants are versioned like configurations: each save is a new version, listed in **History**.
 

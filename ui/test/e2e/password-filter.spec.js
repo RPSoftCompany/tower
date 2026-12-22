@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+import { addVariable, api, getAdminToken, loginAsAdmin } from './helpers.js';
 
 const environment = `QAPWFILTER${process.pid}`;
 const scope =
@@ -91,14 +91,12 @@ for (const item of [
 		url: configurationPath,
 		saved: 'saved-password',
 		savedValue,
-		formLabel: 'New variable',
 	},
 	{
 		label: 'Constants',
 		url: constantPath,
 		saved: 'inherited-password',
 		savedValue: inheritedValue,
-		formLabel: 'New constant variable',
 	},
 ]) {
 	test(`${item.label} filters by password name, with no lookup or match by value`, async ({
@@ -147,18 +145,11 @@ for (const item of [
 		await filter.fill(item.saved);
 		await expect(saved).toBeVisible();
 		await filter.fill('');
-		await page
-			.getByRole('button', { name: 'Add variable', exact: true })
-			.click();
-		const form = page.getByRole('group', { name: item.formLabel, exact: true });
 		const draftValue = 'fictional-filter-new-734';
-		await form.getByLabel(`${item.formLabel} name`).fill('draft-password');
-		await form.getByRole('combobox', { name: /^Type/ }).click();
-		await page.getByRole('option', { name: 'Password', exact: true }).click();
-		await form
-			.getByLabel(`${item.formLabel} value`, { exact: true })
-			.fill(draftValue);
-		await form.getByRole('button', { name: 'Add', exact: true }).click();
+		await addVariable(page, 'draft-password', {
+			type: 'Password',
+			value: draftValue,
+		});
 		const draft = row(page, 'draft-password');
 		await expect(draft).toBeVisible();
 		await filter.fill(draftValue);

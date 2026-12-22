@@ -55,6 +55,36 @@ export const loginAsAdmin = async (page) => {
 	await expect(page).toHaveURL('/configuration');
 };
 
+/** The dialog adding a variable or a constant. */
+export const addDialog = (page) =>
+	page.getByRole('dialog', { name: /^Add (constant )?variable$/ });
+
+/**
+ * Adds a variable by its full name to the configuration or the constants
+ * shown, without saving. The opener is Add first variable where there is none.
+ */
+export const addVariable = async (
+	page,
+	name,
+	{ value, type, opener = 'Add variable' } = {},
+) => {
+	await page.getByRole('button', { name: opener, exact: true }).click();
+	const dialog = addDialog(page);
+	await dialog.getByText('Full name', { exact: true }).click();
+	await dialog.getByLabel('Full variable name', { exact: true }).fill(name);
+	if (type) {
+		await dialog.getByRole('combobox', { name: /^Type/ }).click();
+		await page.getByRole('option', { name: type, exact: true }).click();
+	}
+	if (value !== undefined) {
+		await dialog.getByLabel('Value', { exact: true }).fill(value);
+	}
+	await dialog
+		.getByRole('button', { name: 'Add variable', exact: true })
+		.click();
+	await expect(dialog).toHaveCount(0);
+};
+
 /**
  * An administrator token with a recent password, and changes of providers made
  * as another administrator would.

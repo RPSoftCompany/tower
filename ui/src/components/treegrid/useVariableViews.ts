@@ -10,6 +10,7 @@ import { useVariableTree } from './useVariableTree';
 /** What variableTreegrid.vue exposes. */
 interface Treegrid {
 	reveal(key: string): Promise<boolean>;
+	select(key: string): Promise<boolean>;
 	edit(key: string): Promise<boolean>;
 	keepFocus(key: string): Promise<void>;
 	settle(): Promise<void>;
@@ -108,9 +109,13 @@ export function useVariableViews<Row extends { name: string }>(options: {
 
 	/**
 	 * Shows a variable in the tree, in its expanded groups. It is there once the
-	 * variables are loaded and drawn.
+	 * variables are loaded and drawn. With `select` its row gets the focus, with
+	 * `edit` its value.
 	 */
-	const showInTree = async (name: string, edit = false) => {
+	const showInTree = async (
+		name: string,
+		how: 'reveal' | 'select' | 'edit' = 'reveal',
+	) => {
 		const idOf = () => allNames.value.find((el) => el.name === name)?.id;
 		for (
 			let frames = 0;
@@ -125,10 +130,7 @@ export function useVariableViews<Row extends { name: string }>(options: {
 			return false;
 		}
 		await nextTick();
-		return (
-			(await (edit ? treegrid.value?.edit(id) : treegrid.value?.reveal(id))) ??
-			false
-		);
+		return (await treegrid.value?.[how](id)) ?? false;
 	};
 
 	/** Brings a variable into view, in the view shown. False when it is not there. */
@@ -159,6 +161,15 @@ export function useVariableViews<Row extends { name: string }>(options: {
 		treeRow,
 		showInTree,
 		locate,
+		/** What a new variable is named with */
+		naming: {
+			view: grouping.view,
+			separator: grouping.separator,
+			customSeparator: grouping.customSeparator,
+			needSeparator: grouping.needSeparator,
+			variables: allNames,
+			hierarchy: tree.hierarchy,
+		},
 		/** What the toolbar of the page shows and changes */
 		controls: {
 			groupingView: grouping.view,
@@ -170,3 +181,5 @@ export function useVariableViews<Row extends { name: string }>(options: {
 		},
 	};
 }
+
+export type VariableNaming = ReturnType<typeof useVariableViews>['naming'];

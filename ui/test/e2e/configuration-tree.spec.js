@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, login, loginAsAdmin } from './helpers.js';
+import {
+	addVariable,
+	api,
+	getAdminToken,
+	login,
+	loginAsAdmin,
+} from './helpers.js';
 import { serveVariables, variablesOf } from './treeData.js';
 
 const environment = `QATREE${process.pid}`;
@@ -298,12 +304,8 @@ test('a variable added above moves no draft, reveal or focus to another row', as
 	await row(page, password).getByRole('button', { name: 'Show value' }).click();
 	await expect(row(page, password)).toContainText(secret);
 
-	await page.getByRole('button', { name: 'Add variable' }).click();
-	const panel = page.getByRole('group', { name: 'New variable' });
 	const added = 'database/primary/aaa';
-	await panel.getByLabel('New variable name', { exact: true }).fill(added);
-	await panel.getByLabel('New variable value', { exact: true }).fill('new');
-	await panel.getByRole('button', { name: /Add$/ }).click();
+	await addVariable(page, added, { value: 'new' });
 
 	await expect(value(page, added)).toHaveValue('new');
 	await expect(value(page, 'database/primary/host')).toHaveValue('db-draft');
@@ -343,14 +345,9 @@ test('removes, undoes and saves; a group stays while its last variable can come 
 	await expect(row(page, 'a.c')).toBeFocused();
 
 	// A new variable, whose group goes with it
-	await page.getByRole('button', { name: 'Add variable', exact: true }).click();
-	const form = page.getByRole('group', { name: 'New variable', exact: true });
-	await form.getByLabel('New variable name').fill('new.one');
-	await form.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'new.one');
 	await expect(group(page, 'new')).toBeVisible();
-	await group(page, 'new')
-		.getByRole('button', { name: /^Expand/ })
-		.click();
+	await expect(row(page, 'new.one')).toBeFocused();
 	await remove('new.one');
 	await expect(group(page, 'new')).toHaveCount(0);
 

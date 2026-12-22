@@ -29,7 +29,7 @@ export interface VariableTreeOptions {
 }
 
 /** Groups in the order they are shown, whether expanded or not. */
-function groupsOf(roots: readonly Node[]): VariableGroup<string>[] {
+export function groupsOf(roots: readonly Node[]): VariableGroup<string>[] {
 	const groups: VariableGroup<string>[] = [];
 	const pending = [...roots].reverse();
 	for (let node = pending.pop(); node; node = pending.pop()) {
@@ -150,6 +150,8 @@ export function useVariableTree(options: VariableTreeOptions) {
 	}
 
 	return {
+		/** Of every variable, whatever the filter */
+		hierarchy,
 		nodes,
 		expanded,
 		counts,

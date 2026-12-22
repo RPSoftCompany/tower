@@ -74,6 +74,19 @@
 									:separator="separator"
 									:tabbable="row.node.id === tabStop"
 								/>
+								<q-btn
+									v-if="canAdd"
+									:aria-label="`New variable in ${getGroupPath(row.node)}`"
+									:tabindex="row.node.id === tabStop ? 0 : -1"
+									class="tower-treegrid__add"
+									flat
+									icon="sym_o_add"
+									padding="xs"
+									size="sm"
+									@click="emit('add', row.node.id)"
+								>
+									<q-tooltip :delay="500">Add variable here</q-tooltip>
+								</q-btn>
 							</div>
 						</div>
 						<div
@@ -144,10 +157,14 @@ const props = defineProps<{
 	 * than so many rem, and about how high it is then, in pixels
 	 */
 	stacked: { below: number; height: number };
+	/** Groups have a button to add a variable to them */
+	canAdd?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
 	toggle: [id: VariableGroupId, open: boolean];
+	/** Add a variable to a group */
+	add: [id: VariableGroupId];
 }>();
 
 defineSlots<{
@@ -371,7 +388,11 @@ async function moveTo(
 }
 
 function onGroupClick(event: MouseEvent, group: VariableGroup<string>) {
-	if ((event.target as Element).closest('.tower-treegrid__copy')) {
+	if (
+		(event.target as Element).closest(
+			'.tower-treegrid__copy, .tower-treegrid__add',
+		)
+	) {
 		return;
 	}
 	focus(virtual.elementOf(group.id));
@@ -559,6 +580,8 @@ onBeforeUnmount(() => {
 defineExpose({
 	/** Brings a variable that is among the rows into view. */
 	reveal: (key: string) => moveTo(key, 'view', 'center'),
+	/** The same, and focuses its row. */
+	select: (key: string) => moveTo(key, 'row', 'center'),
 	/** The same, and focuses its value. */
 	edit: (key: string) => moveTo(key, 'editor', 'center'),
 	keepFocus,

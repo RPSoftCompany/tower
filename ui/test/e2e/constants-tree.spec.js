@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, login, loginAsAdmin } from './helpers.js';
+import {
+	addVariable,
+	api,
+	getAdminToken,
+	login,
+	loginAsAdmin,
+} from './helpers.js';
 import {
 	addLowerBase,
 	baseName,
@@ -364,13 +370,10 @@ test('adds, removes, recreates and saves in the tree', async ({ page }) => {
 	await expect(row(page, 'a.c')).toBeFocused();
 
 	// New ones; the group of one goes with it
-	await page.getByRole('button', { name: 'Add variable', exact: true }).click();
-	const form = page.getByRole('group', { name: 'New constant variable' });
 	for (const name of ['new.one', 'a.d']) {
-		await form.getByLabel('New constant variable name').fill(name);
-		await form.getByRole('button', { name: 'Add', exact: true }).click();
+		await addVariable(page, name);
+		await expect(row(page, name)).toBeFocused();
 	}
-	await toggleGroup(page, 'new', 'Expand');
 	await remove(page, 'new.one');
 	await expect(group(page, 'new')).toHaveCount(0);
 
@@ -464,15 +467,7 @@ test('passwords stay masked and out of the filter, and nothing reveals them', as
 
 	// A new one
 	const added = 'fictional-constant-new-853';
-	await page.getByRole('button', { name: 'Add variable', exact: true }).click();
-	const form = page.getByRole('group', { name: 'New constant variable' });
-	await form.getByLabel('New constant variable name').fill('database/added');
-	await form.getByRole('combobox', { name: /^Type/ }).click();
-	await page.getByRole('option', { name: 'Password', exact: true }).click();
-	await form
-		.getByLabel('New constant variable value', { exact: true })
-		.fill(added);
-	await form.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'database/added', { type: 'Password', value: added });
 	await expect(value(page, 'database/added')).toHaveValue(added);
 	await filter(page).fill(added);
 	await expect(page.getByText('No variables match')).toBeVisible();

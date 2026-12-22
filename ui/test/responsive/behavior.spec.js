@@ -186,16 +186,17 @@ test('a variable can be added', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto(CONFIGURATION);
 	await button(page, 'Add variable').click();
-	const panel = page.getByRole('group', { name: 'New variable' });
+	const panel = page.getByRole('dialog', { name: 'Add variable' });
 	await expect(panel).toBeVisible();
+	await settled(page);
 	await must('a new variable can be typed and added', async () => {
-		for (const name of ['New variable name', 'New variable value']) {
+		for (const name of ['Full variable name', 'Value']) {
 			const field = panel.getByLabel(name, { exact: true });
 			await reachable(field);
 			expect((await field.boundingBox()).width).toBeGreaterThan(120);
 		}
-		await reachable(panel.getByRole('button', { name: /Add$/ }));
-		await reachable(button(panel, 'Close'));
+		await reachable(button(panel, 'Add variable'));
+		await reachable(button(panel, 'Cancel'));
 	});
 });
 
