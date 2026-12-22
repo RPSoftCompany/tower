@@ -1,0 +1,76 @@
+body {
+	font:
+		14px system-ui,
+		sans-serif;
+	color: #21211f;
+	background: #f9f8f6;
+}
+main {
+	max-width: 72rem;
+	margin: 1.5rem auto;
+	padding: 0 1rem;
+}
+h1 {
+	font-size: 1.75rem;
+	line-height: 1.25;
+}
+.prototype-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	align-items: center;
+}
+.prototype-status {
+	display: flex;
+	gap: 0.75rem;
+	margin-block: 0.5rem;
+}
+.prototype-viewport {
+	height: min(60vh, 560px);
+	overflow: auto;
+	border: 1px solid #ccc9c2;
+	background: white;
+}
+.prototype-row {
+	padding: 0.4rem 0.6rem;
+	min-height: 48px;
+	border-bottom: 1px solid #e8e5df;
+}
+.prototype-row .tower-variable-grid {
+	display: grid;
+	grid-template-columns: minmax(8rem, 0.9fr) minmax(0, 2fr);
+	align-items: center;
+	column-gap: 0.8rem;
+}
+.prototype-row .tower-row__controls,
+.prototype-row .tower-row__actions {
+	display: flex;
+	gap: 0.4rem;
+	align-items: center;
+}
+.prototype-row .tower-row__value {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.prototype-row .tower-row__type {
+	width: 7rem;
+}
+.prototype-row .tower-row__flag {
+	flex: none;
+}
+.prototype-row .fullWordWrap {
+	overflow-wrap: anywhere;
+}
+.prototype-row:focus,
+.prototype-viewport:focus-visible {
+	outline: 2px solid #242624;
+	outline-offset: -2px;
+}
+@media (max-width: 44rem) {
+	.prototype-row .tower-variable-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.prototype-row .tower-row__controls {
+		flex-wrap: wrap;
+	}
+}

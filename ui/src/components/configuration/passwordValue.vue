@@ -102,7 +102,14 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import {
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	ref,
+	useTemplateRef,
+	watch,
+} from 'vue';
 import { useQuasar } from 'quasar';
 import {
 	PasswordSource,
@@ -152,20 +159,40 @@ const unreadable = computed(
 		(props.valueState === UNREADABLE || revealUnreadable.value),
 );
 
+let activeReveal: AbortController | undefined;
+
+const forgetReveal = () => {
+	activeReveal?.abort();
+	activeReveal = undefined;
+	visible.value = false;
+	revealed.value = null;
+	revealUnreadable.value = false;
+	revealing.value = false;
+};
+
 const toggleReveal = async () => {
 	if (revealed.value !== null) {
 		revealed.value = null;
 		return;
 	}
 
-	if (!shownSource.value) {
+	const source = shownSource.value;
+	if (!source || !saved.value || activeReveal) {
 		return;
 	}
 
+	const request = new AbortController();
+	activeReveal = request;
 	revealing.value = true;
 	try {
-		revealed.value = await revealPassword(shownSource.value);
+		const value = await revealPassword(source, request.signal);
+		if (activeReveal === request) {
+			revealed.value = value;
+		}
 	} catch (e: any) {
+		if (activeReveal !== request) {
+			return;
+		}
 		if (e?.response?.status === 409) {
 			revealUnreadable.value = true;
 			emit('unreadable');
@@ -180,13 +207,15 @@ const toggleReveal = async () => {
 					: `The value of ${props.name} cannot be shown`,
 		});
 	} finally {
-		revealing.value = false;
+		if (activeReveal === request) {
+			activeReveal = undefined;
+			revealing.value = false;
+		}
 	}
 };
 
 const replace = async () => {
-	revealed.value = null;
-	revealUnreadable.value = false;
+	forgetReveal();
 	emit('update:modelValue', '');
 	await nextTick();
 	input.value?.focus();
@@ -197,9 +226,8 @@ const keep = () => {
 	emit('update:modelValue', undefined);
 };
 
-// A value shown is forgotten when it is no longer the one of this place
-watch(shownSource, () => {
-	revealed.value = null;
-	revealUnreadable.value = false;
-});
+// A request can settle after its editor or its saved source has changed.
+// Clear its identity before another editor can use the result.
+watch([shownSource, saved, () => props.name], forgetReveal, { flush: 'sync' });
+onBeforeUnmount(forgetReveal);
 </script>
