@@ -17,12 +17,13 @@
  */
 
 import { defineStore } from 'pinia';
-import { TowerAxios } from 'boot/classes/TowerAxios';
+import type { TowerAxios } from 'boot/classes/TowerAxios';
 
 export const userStore = defineStore('tower_user', {
 	state: () => ({
 		loggedIn: false,
 		name: '',
+		username: '',
 		nonLocalUser: false,
 		roles: [] as Array<string>,
 	}),
@@ -38,9 +39,15 @@ export const userStore = defineStore('tower_user', {
 		},
 	},
 	actions: {
-		setUserDetails(name: string, roles: string[], nonLocalUser: boolean) {
+		setUserDetails(
+			username: string,
+			name: string,
+			roles: string[],
+			nonLocalUser: boolean,
+		) {
 			this.loggedIn = true;
 			this.name = name;
+			this.username = username;
 			this.roles = roles;
 			this.nonLocalUser = nonLocalUser;
 		},
@@ -61,6 +68,7 @@ export const userStore = defineStore('tower_user', {
 
 			if (response.status === 200) {
 				this.setUserDetails(
+					response.data.username,
 					response.data.display
 						? response.data.display
 						: response.data.username,

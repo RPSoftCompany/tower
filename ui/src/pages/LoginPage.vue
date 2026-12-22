@@ -248,14 +248,19 @@ const signIn = async () => {
 		const name = user.display ? user.display : user.username;
 
 		if (user.newUser) {
-			userSt.setUserDetails(name, [], user.type === 'ldap');
+			userSt.setUserDetails(user.username, name, [], user.type === 'ldap');
 			navigationSt.allowNavigation();
 			await router.push({ name: 'ChangePassword' });
 			return;
 		}
 
 		const roles = await towerAxios.get('/members/getUserRoles');
-		userSt.setUserDetails(name, roles.data, user.type === 'ldap');
+		userSt.setUserDetails(
+			user.username,
+			name,
+			roles.data,
+			user.type === 'ldap',
+		);
 		await proceed();
 	} catch (error) {
 		// Compared before it is stored: the ref holds a reactive copy
