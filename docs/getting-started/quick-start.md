@@ -28,7 +28,7 @@ The commands:
 1. Create a Docker network, `tower`, for the two containers.
 2. Start MongoDB as the replica set `rs0`, wait until it answers, and initiate the replica set.
 3. Write a new master key to the file `tower-master-key`, readable only by you.
-4. Start Tower 4.0.4, listening only on `127.0.0.1:3000`.
+4. Start Tower 4.1.0, listening only on `127.0.0.1:3000`.
 5. Show the log of Tower.
 
 ## Expected result

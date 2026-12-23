@@ -50,7 +50,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: tower
-          image: rpsofttower/tower:4.0.4
+          image: rpsofttower/tower:4.1.0
           ports:
             - name: http
               containerPort: 3000
