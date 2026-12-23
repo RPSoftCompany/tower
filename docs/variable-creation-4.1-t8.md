@@ -8,7 +8,14 @@ It builds on the tree of [T6](configuration-treegrid-4.1-t6.md) and [T7](constan
 
 ![The same name in Full name](images/tower-4.1-creation-full-1280-light.png)
 
-More: [Constants, dark](images/tower-4.1-creation-constants-1280-dark.png), [an error on a phone, dark](images/tower-4.1-creation-error-375-dark.png).
+<details>
+<summary>More screenshots</summary>
+
+![Create a constant variable in dark mode](images/tower-4.1-creation-constants-1280-dark.png)
+
+![Validation error on a phone in dark mode](images/tower-4.1-creation-error-375-dark.png)
+
+</details>
 
 ## Before
 
@@ -18,10 +25,10 @@ Each page had its own form above the variables, nearly the same code twice, with
 
 | Part                                                                                | Role                                                                               |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [newVariableDialog.vue](../ui/src/components/configuration/newVariableDialog.vue)   | The dialog of both pages: the name, its preview and its errors                     |
-| [newVariableValue.vue](../ui/src/components/configuration/newVariableValue.vue)     | Type and value, as the two forms had them                                          |
-| [guidedName.ts](../ui/src/components/configuration/guidedName.ts)                   | From levels to a full name and back, with the parser of T1 and the hierarchy of T2 |
-| [useVariableCreation.ts](../ui/src/components/configuration/useVariableCreation.ts) | Opening the dialog, adding, and showing the new variable                           |
+| `ui/src/components/configuration/newVariableDialog.vue`   | The dialog of both pages: the name, its preview and its errors                     |
+| `ui/src/components/configuration/newVariableValue.vue`     | Type and value, as the two forms had them                                          |
+| `ui/src/components/configuration/guidedName.ts`                   | From levels to a full name and back, with the parser of T1 and the hierarchy of T2 |
+| `ui/src/components/configuration/useVariableCreation.ts` | Opening the dialog, adding, and showing the new variable                           |
 
 The page decides who may add, which names are taken, and adds the variable with the function it had. Constants put their two switches in the dialog through a slot, with their defaults (both on).
 
@@ -97,8 +104,8 @@ Under 600 px the dialog fills the window, its fields scroll and its buttons stay
 
 ## Tests
 
-- [guidedName.spec.ts](../ui/test/unit/guidedName.spec.ts): 6 tests of names.
-- [variable-creation.spec.js](../ui/test/e2e/variable-creation.spec.js): 13 scenarios on each page, and the empty configuration.
+- `ui/test/unit/guidedName.spec.ts`: 6 tests of names.
+- `ui/test/e2e/variable-creation.spec.js`: 13 scenarios on each page, and the empty configuration.
 - Tests that used the old forms now use the dialog through one helper. Two steps that expanded the group of a new variable now check that it is expanded and focused. The phone test waits for the dialog to stop moving before it measures it, and its old Close button is now Cancel.
 - The desktop reference of the new variable was replaced. What is behind the dialog is where it is without it.
 

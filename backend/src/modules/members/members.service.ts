@@ -15,7 +15,11 @@ import { UpdateMemberDto } from './dto/update-member.dto';
 import { Member, MemberDocument } from './member.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import { externalAccess } from '../sso/access';
-import { identities, identityForLogin } from '../sso/identities';
+import {
+  identities,
+  identityForLogin,
+  UsernameTakenException,
+} from '../sso/identities';
 import { ClientSession, Model, ProjectionType, Types } from 'mongoose';
 import { LoginDto } from './dto/login.dto';
 import { LoginLimiter } from './loginLimiter';
@@ -418,7 +422,9 @@ export class MembersService implements OnModuleInit {
     }
     // A name collision is never proof of account ownership.
     if (await this.memberModel.exists({ username }).session(session))
-      throw new UnauthorizedException();
+      throw new UsernameTakenException(
+        'Username is already used by another account',
+      );
     const [member] = await this.memberModel.create(
       [
         {

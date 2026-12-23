@@ -138,6 +138,11 @@ const MESSAGES: Record<string, Message> = {
 		title: 'Single sign-on failed',
 		text: 'This account is not allowed to sign in to Tower.',
 	},
+	usernameTaken: {
+		tone: 'error',
+		title: 'Single sign-on failed',
+		text: 'This username already belongs to another Tower account. Use the sign-in method you used before, or ask an administrator.',
+	},
 	failed: {
 		tone: 'error',
 		title: 'Single sign-on failed',

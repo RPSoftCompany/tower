@@ -140,6 +140,12 @@
 								/>
 							</template>
 						</field-help>
+						<entra-group-search
+							v-if="editing && provider?.type === 'entra'"
+							:key="`${provider.id}:${provider.revision}`"
+							:provider-id="provider.id"
+							@select="chooseGroup"
+						/>
 						<field-help
 							:text="
 								provider?.type === 'entra'
@@ -149,6 +155,7 @@
 						>
 							<template #default="{ describedBy }">
 								<q-input
+									ref="identifierInput"
 									v-model="form.externalId"
 									:aria-describedby="describedBy"
 									:error="!!idError && touched"
@@ -247,20 +254,19 @@
 				</q-card-actions>
 			</q-card>
 		</q-dialog>
-		<reauthentication-dialog ref="identity" />
 	</settings-section>
 </template>
 
 <script lang="ts" setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { useQuasar, type QBtn } from 'quasar';
+import { useQuasar, type QBtn, type QInput } from 'quasar';
 import { isAxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 import type { Group } from 'pages/settings/types/group';
 import EmptyState from 'components/basic/emptyState.vue';
 import FieldHelp from 'components/basic/fieldHelp.vue';
-import ReauthenticationDialog from './reauthenticationDialog.vue';
 import SettingsSection from './settingsSection.vue';
+import EntraGroupSearch from './entraGroupSearch.vue';
 import { guid, providerApi, providerTypes } from './providers';
 import type { Mapping, MappingProvider, Mappings } from './useMappings';
 
@@ -271,8 +277,8 @@ const { group, registry } = defineProps<{
 }>();
 
 const $q = useQuasar();
-const identity = ref<InstanceType<typeof ReauthenticationDialog>>();
 const addButton = ref<QBtn>();
+const identifierInput = ref<QInput>();
 const editing = ref(false);
 const removing = ref(false);
 const busy = ref(false);
@@ -370,6 +376,18 @@ const remove = (mapping: Mapping) => {
 	open(mapping);
 	removing.value = true;
 };
+const chooseGroup = ({
+	id,
+	displayName,
+}: {
+	id: string;
+	displayName: string;
+}) => {
+	form.externalId = id;
+	form.displayName = displayName;
+	touched.value = true;
+	identifierInput.value?.focus();
+};
 const save = () => {
 	touched.value = true;
 	if (changed.value && !idError.value) void send('mapping');
@@ -385,20 +403,17 @@ const send = async (action: 'mapping' | 'removeMapping') => {
 	const displayName = form.displayName.trim();
 	const sent = externalId.value;
 	try {
-		const done = await identity.value!.run(() =>
-			towerAxios.post(`${providerApi}/${providerId}/${action}`, {
-				revision: providerOf(providerId)?.revision,
-				...(id ? { mappingId: id } : {}),
-				...(action === 'mapping'
-					? {
-							externalId: sent,
-							groupId: target,
-							...(displayName ? { displayName } : {}),
-						}
-					: {}),
-			}),
-		);
-		if (!done) return;
+		await towerAxios.post(`${providerApi}/${providerId}/${action}`, {
+			revision: providerOf(providerId)?.revision,
+			...(id ? { mappingId: id } : {}),
+			...(action === 'mapping'
+				? {
+						externalId: sent,
+						groupId: target,
+						...(displayName ? { displayName } : {}),
+					}
+				: {}),
+		});
 		editing.value = false;
 		removing.value = false;
 		await registry.load();
@@ -414,6 +429,10 @@ const send = async (action: 'mapping' | 'removeMapping') => {
 		}
 	} catch (error) {
 		const status = isAxiosError(error) ? error.response?.status : 0;
+		if (status === 403) {
+			problem.value = 'You need administrator permission to change mappings.';
+			return;
+		}
 		// What is saved now decides: the same status means several things
 		await registry.load();
 		problem.value = registry.error.value

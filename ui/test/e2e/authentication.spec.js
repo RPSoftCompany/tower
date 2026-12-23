@@ -1,11 +1,5 @@
 import { test, expect } from '@playwright/test';
-import {
-	loginAsAdmin,
-	ADMIN_PASSWORD,
-	setProviders,
-	api,
-	getAdminToken,
-} from './helpers.js';
+import { loginAsAdmin, setProviders, api, getAdminToken } from './helpers.js';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
 const save = (page) => button(page, 'Save changes');
@@ -25,10 +19,6 @@ test.beforeEach(async ({ page }) => {
 	await page.goto('/settings/authentication');
 	await expect(button(page, 'Add provider')).toBeEnabled();
 });
-async function confirm(page) {
-	await field(page, 'Administrator password').fill(ADMIN_PASSWORD);
-	await button(page, 'Continue').click();
-}
 test('unsaved sign-in, replacement, mandatory retest, public names and persisted status', async ({
 	page,
 	browser,
@@ -52,10 +42,6 @@ test('unsaved sign-in, replacement, mandatory retest, public names and persisted
 	await expect(save(page)).toBeDisabled();
 	const testButton = button(page, 'Test authentication');
 	await testButton.click();
-	await field(page, 'Administrator password').fill('fictional-wrong');
-	await button(page, 'Continue').click();
-	await expect(page.getByText(/Verification failed/)).toBeVisible();
-	await confirm(page);
 	await expect(page.getByText('Authentication successful')).toBeVisible();
 	await expect(testButton).toBeFocused();
 	expect(await listed()).toBe(false);
@@ -163,6 +149,77 @@ test('keyboard, narrow navigation, long identifiers and unsaved edits', async ({
 	await expect(page.locator('.tower-detail')).toBeVisible();
 	await expect(field(page, 'Client ID')).toHaveValue('x'.repeat(220));
 });
+test('the provider list stays compact whenever details are alongside it', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.getByRole('button', { name: /^Google/ }).click();
+	const list = page.locator('.auth-page .tower-entity-list');
+	const detail = page.getByRole('region', { name: 'Provider details' });
+	await expect(field(page, 'Client ID')).toBeVisible();
+
+	for (const width of [1440, 1100, 1099, 1024, 992]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expect(list).toBeVisible();
+		await expect(detail).toBeVisible();
+		const expectedListWidth = await page.evaluate(
+			() =>
+				16 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+		);
+		await expect
+			.poll(
+				async () =>
+					Math.abs((await list.boundingBox()).width - expectedListWidth),
+				{
+					message: `provider list at ${width}px`,
+				},
+			)
+			.toBeLessThan(1);
+		await expect
+			.poll(async () => (await detail.boundingBox()).width)
+			.toBeGreaterThan(expectedListWidth * 2);
+	}
+
+	// The stacked view still uses the available width for each panel.
+	await page.setViewportSize({ width: 820, height: 900 });
+	await expect(list).toBeHidden();
+	await button(page, 'All providers').click();
+	await expect(detail).toBeHidden();
+	await expect(list).toBeVisible();
+	await expect
+		.poll(async () => (await list.boundingBox()).width)
+		.toBeGreaterThan(600);
+});
+
+test('local and external provider details fill the panel on a wide screen', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 2248, height: 1000 });
+	const detail = page.getByRole('region', { name: 'Provider details' });
+	const fillsPanel = async (name) => {
+		const section = detail.getByRole('region', { name, exact: true });
+		await expect(section).toBeVisible();
+		const available = await detail.evaluate((panel) => {
+			const style = getComputedStyle(panel);
+			return (
+				panel.clientWidth -
+				parseFloat(style.paddingLeft) -
+				parseFloat(style.paddingRight)
+			);
+		});
+		expect(available).toBeGreaterThan(1200);
+		await expect
+			.poll(async () =>
+				Math.abs((await section.boundingBox()).width - available),
+			)
+			.toBeLessThan(2);
+	};
+
+	await fillsPanel('Local administrator');
+	await page.getByRole('button', { name: /^Google/ }).click();
+	await fillsPanel('Authentication settings');
+});
+
 test('save disabled without a test, retain local edits on conflict', async ({
 	page,
 }) => {
@@ -172,7 +229,6 @@ test('save disabled without a test, retain local edits on conflict', async ({
 	await field(page, 'Allowed organizations').fill('example');
 	await field(page, 'Display name').fill('Partners');
 	await save(page).click();
-	await confirm(page);
 	await expect(field(page, 'Client ID')).toHaveAttribute('readonly', '');
 	const token = await getAdminToken();
 	const { providers } = await api(

@@ -15,7 +15,7 @@
 		<variable-treegrid
 			:ref="(el) => (treegrid = el as unknown as Treegrid | null)"
 			:aria-busy="configs.some((el) => el.loading)"
-			:columns="configs.length + 1"
+			:columns="configs.length + (stacked ? 1 : 2)"
 			:counts="tree.counts.value"
 			:expanded="tree.expanded.value"
 			label="Variables compared"
@@ -98,9 +98,6 @@
 							:node="node"
 							:separator="grouping.separator.value"
 						/>
-						<span class="tower-compare-name__actions">
-							<actions-button :target="targetOf(node.name)" />
-						</span>
 					</div>
 					<div
 						v-for="(config, index) of configs"
@@ -120,6 +117,9 @@
 							name-empty
 							:show-diff="showDiff"
 						/>
+					</div>
+					<div class="tower-compare-cell tower-compare-actions" role="gridcell">
+						<actions-button :target="targetOf(node.name)" />
 					</div>
 				</div>
 			</template>

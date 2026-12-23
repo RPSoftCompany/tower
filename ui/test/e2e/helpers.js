@@ -111,19 +111,10 @@ export const removeVariable = async (page, name) => {
 		.click();
 };
 
-/**
- * An administrator token with a recent password, and changes of providers made
- * as another administrator would.
- */
+// Make provider changes from a separate administrator session.
 export const providerAdmin = async () => {
 	const token = await getAdminToken();
 	const path = '/authenticationProviders';
-	await api(
-		'POST',
-		`${path}/reauthenticate`,
-		{ password: ADMIN_PASSWORD },
-		token,
-	);
 	const registry = () => api('GET', `${path}/mappings`, null, token);
 	const provider = async (id) =>
 		(await api('GET', path, null, token)).providers.find((el) => el.id === id);

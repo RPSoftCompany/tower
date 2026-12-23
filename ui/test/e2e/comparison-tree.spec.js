@@ -74,7 +74,12 @@ const grid = (page) =>
 	page.getByRole('treegrid', { name: 'Variables compared' });
 const row = (page, name) =>
 	page.getByRole('treegrid').locator(`[data-variable="${name}"]`);
-const cells = (page, name) => row(page, name).getByRole('gridcell');
+const cells = (page, name) =>
+	row(page, name)
+		.getByRole('gridcell')
+		.filter({
+			hasNot: page.getByRole('button', { name: /^Actions for variable/ }),
+		});
 const names = (page) =>
 	page
 		.getByRole('treegrid')
@@ -207,9 +212,10 @@ for (const { title, path } of pages) {
 		).toHaveCount(0);
 
 		// Each cell under the heading of its configuration
-		await expect(grid(page)).toHaveAttribute('aria-colcount', '4');
+		await expect(grid(page)).toHaveAttribute('aria-colcount', '5');
 		const headings = grid(page).getByRole('columnheader');
-		await expect(headings).toHaveCount(4);
+		await expect(headings).toHaveCount(5);
+		await expect(headings.last()).toHaveAccessibleName('Actions');
 		for (const [index, name] of [A, B, C].entries()) {
 			const heading = headings.nth(index + 1);
 			await expect(heading).toHaveAccessibleName(
@@ -222,6 +228,20 @@ for (const { title, path } of pages) {
 				expect(Math.abs(cell.width - width)).toBeLessThan(1);
 			}
 		}
+
+		// Both kinds of row put their menu at the same right edge.
+		const groupActions = grid(page)
+			.getByRole('row', { name: 'app, 7 variables', exact: true })
+			.getByRole('button', { name: 'Actions for group app', exact: true });
+		const variableActions = row(page, 'app/db/host').getByRole('button', {
+			name: 'Actions for variable app/db/host',
+		});
+		const groupBox = await groupActions.boundingBox();
+		const variableBox = await variableActions.boundingBox();
+		expect(variableBox.x + variableBox.width).toBeCloseTo(
+			groupBox.x + groupBox.width,
+			0,
+		);
 
 		// Groups hold no value and nothing here is edited
 		await expect(
@@ -269,7 +289,7 @@ for (const { title, path } of pages) {
 		await filterWith(page, 'nothing has this');
 		await expect.poll(() => names(page)).toEqual([]);
 		// The headings stay: a configuration can still be removed
-		await expect(grid(page).getByRole('columnheader')).toHaveCount(3);
+		await expect(grid(page).getByRole('columnheader')).toHaveCount(4);
 		// Kept while the names are split at another place
 		await filterWith(page, 'db/ho');
 		await expect.poll(() => names(page)).toEqual(['app/db/host']);
@@ -514,25 +534,50 @@ test('names that agree on no separator are a flat tree', async ({ page }) => {
 	expect(await groups(page)).toEqual([]);
 });
 
-test('the keys move in the tree of a comparison', async ({ page }) => {
-	await open(page, '/archive', A, B);
-	await showAs(page, 'Tree');
-	const app = grid(page).getByRole('row', { name: 'app, 7 variables' });
-	await app.focus();
-	await page.keyboard.press('ArrowRight');
-	await expect(app).toHaveAttribute('aria-expanded', 'true');
-	await page.keyboard.press('ArrowDown');
-	await expect(
-		grid(page).getByRole('row', { name: /^app\/db,/ }),
-	).toBeFocused();
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('Enter');
-	await expect(row(page, 'app/empty')).toBeFocused();
-	await page.keyboard.press('ArrowLeft');
-	await expect(app).toBeFocused();
-	await page.keyboard.press('ArrowLeft');
-	await expect(app).toHaveAttribute('aria-expanded', 'false');
-});
+for (const { title, path } of pages) {
+	test(`${title}: Tab enters the Tree and the keyboard opens branches`, async ({
+		page,
+	}) => {
+		await open(page, path, A, B);
+		await showAs(page, 'Tree');
+		const tree = grid(page);
+		const app = tree.getByRole('row', { name: 'app, 7 variables' });
+		const database = tree.getByRole('row', { name: /^app\/db,/ });
+		await expect(app).toHaveAttribute('aria-expanded', 'false');
+		await page.getByRole('radio', { name: 'Tree', exact: true }).focus();
+		for (let tab = 0; tab < 30; tab++) {
+			await page.keyboard.press('Tab');
+			const reachedRows = await tree.evaluate((element) => {
+				const focused = document.activeElement;
+				return (
+					focused === element ||
+					element.contains(focused?.closest('[role="rowgroup"]') ?? null)
+				);
+			});
+			if (reachedRows) break;
+		}
+		await expect(app).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(app).toHaveAttribute('aria-expanded', 'true');
+		await expect(app).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(database).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(database).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('ArrowDown');
+		await expect(row(page, 'app/db/host')).toBeFocused();
+		await page.keyboard.press('ArrowLeft');
+		await expect(database).toBeFocused();
+		await page.keyboard.press('Space');
+		await expect(database).toHaveAttribute('aria-expanded', 'false');
+		await page.keyboard.press('ArrowLeft');
+		await expect(app).toBeFocused();
+		await page.keyboard.press('ArrowLeft');
+		await expect(app).toHaveAttribute('aria-expanded', 'false');
+		await expect(database).toHaveCount(0);
+		await expect(app).toBeFocused();
+	});
+}
 
 test('a password is nowhere in a comparison, even if a server sent it', async ({
 	page,

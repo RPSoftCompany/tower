@@ -433,12 +433,14 @@ test('Archive: Auto, Table and Stacked', async ({ page }) => {
 		client: el.clientWidth,
 	}));
 	expect(widths.scroll).toBeGreaterThan(widths.client);
+	await actionsAtRight(scroll, 1.5 * REM);
 	await noPageOverflow(page);
 	const name = page.locator('.tower-compare-name').nth(1);
 	expect((await name.boundingBox()).width).toBeGreaterThanOrEqual(8 * REM - 1);
 	// Scrolled sideways, the names stay in the card, in sight
 	const card = await scroll.boundingBox();
 	await scroll.evaluate((el) => (el.scrollLeft = 300));
+	await actionsAtRight(scroll, 1.5 * REM);
 	await expect
 		.poll(async () => (await name.boundingBox()).x)
 		.toBeGreaterThanOrEqual(card.x);
@@ -753,6 +755,25 @@ const showTree = async (page) => {
 	return page.getByRole('treegrid', { name: 'Variables compared' });
 };
 
+const actionsAtRight = async (scroll, inset = 0.5 * REM) => {
+	await expect
+		.poll(() =>
+			scroll.evaluate((el, padding) => {
+				const edge =
+					el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+				const buttons = [...el.querySelectorAll('.tower-actions-button')];
+				return buttons.length
+					? Math.max(
+							...buttons.map((button) =>
+								Math.abs(edge - padding - button.getBoundingClientRect().right),
+							),
+						)
+					: Infinity;
+			}, inset),
+		)
+		.toBeLessThan(2);
+};
+
 /** Each cell drawn is under the heading of its configuration */
 const linedUp = async (tree) => {
 	const off = await tree.evaluate((grid) => {
@@ -796,6 +817,7 @@ for (const [width, height] of [
 		await settled(page);
 		const tree = await showTree(page);
 		await noPageOverflow(page);
+		await actionsAtRight(tree.locator('.tower-treegrid__scroller'));
 		const isStacked = await page
 			.locator('.tower-compare-tree--stacked')
 			.count();
@@ -849,6 +871,7 @@ test('Archive: a tree wider than its card scrolls with its headings', async ({
 		await scroller.evaluate((el, to) => (el.scrollLeft = to), at);
 		await settled(page);
 		await linedUp(tree);
+		await actionsAtRight(scroller);
 		// The names stay where they were
 		expect(Math.abs((await names.first().boundingBox()).x - left)).toBeLessThan(
 			2,

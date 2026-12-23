@@ -67,7 +67,22 @@ hierarchy depth or a configurable per-variable payload-size distribution.
   mixed three-download `/v1` traffic, search, history, path search, a slow
   reader and an aborted request. Use
   `TOWER_PERF_LOAD_CONCURRENCY` (2–20) and `TOWER_PERF_SLOW_DELAY_MS` to vary
-  those conditions.
+  those conditions. Set `TOWER_PERF_BEARER_TOKEN` to a synthetic access token
+  to use Bearer authentication instead of the default fictional Basic login;
+  the token is not included in its report.
+- `phase8-paired-workload.mjs` measures token-authenticated unloaded `/v1`,
+  three complete administrative downloads during `/v1`, and twelve
+  concurrent configuration saves during `/v1` against an already-running
+  backend. Set `TOWER_PERF_DISPOSABLE=1`, an allowlisted
+  `TOWER_PERF_DATABASE` (`towerPerfDisposable41Pair404*` or
+  `towerPerfDisposable41Pair41`), loopback `TOWER_PERF_HTTP_ORIGIN`,
+  `TOWER_PERF_EXTERNAL_PID`, and synthetic `TOWER_PERF_BEARER_TOKEN`.
+  `TOWER_PERF_PAIRED_SCENARIO` selects `baseline`, `downloads`, `writes`, or
+  `all`; `TOWER_PERF_RUN_ID` changes only synthetic write values. It verifies
+  complete counts, password masking and response equivalence (excluding only
+  the approved removed `valueTag`). Use separately cloned, equivalent
+  databases and apply the same external container CPU/memory constraints to
+  both application versions. It does not impose timing thresholds.
 - `phase6-monitor.cjs` samples process RSS, heap, CPU, GC and event-loop delay.
   For a child backend set `TOWER_PERF_MONITOR_OUT=/tmp/tower-monitor.json` on
   the HTTP harness; it only creates a new file under `/tmp`.

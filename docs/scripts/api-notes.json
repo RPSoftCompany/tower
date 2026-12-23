@@ -65,7 +65,7 @@
     "Authentication providers": {
       "order": 13.5,
       "title": "Authentication providers",
-      "text": "Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests, step-up verification and migration."
+      "text": "Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests and migration."
     },
     "SSO": {
       "order": 13,
@@ -170,7 +170,9 @@
     "GET /authenticationProviders/mappings": "Every external group mapping, with the provider it belongs to and that provider's revision. `groupName` is null when the Tower group was deleted: the mapping then grants nothing. No user memberships, and no request to an identity provider.",
     "GET /authenticationProviders/{id}/mappings": "Administrator inventory of provider revision, group mappings and latest successful resolutions per member. Historical display only.",
     "GET /authenticationProviders/new": "Generate a provider ID and deployment-derived callback URL without creating a registration.",
-    "POST /authenticationProviders/reauthenticate": "Verify the current local administrator password for five minutes on this session.",
+    "POST /authenticationProviders/reauthenticate": "Verify the current local administrator password for five minutes on this session. Provider and mapping changes do not require this endpoint.",
+    "POST /authenticationProviders/{id}/group-search": "Start a delegated Entra group-name lookup from a current administrator session. Submit a display-name prefix in the body. Returns url, searchId and expiresAt for the mapping dialog.",
+    "POST /authenticationProviders/{id}/group-search-result": "Submit searchId from the initiating administrator session. Returns status and up to 20 group IDs and display names. More matches are indicated by hasMore.",
     "POST /authenticationProviders/{id}/test": "Start a one-use sign-in with proposed settings. Returns url, testId and expiresAt and sets a separate transaction cookie.",
     "POST /authenticationProviders/{id}/test-result": "Submit testId in the body from the same administrator session. Returns pending, verified, failed or invalidated.",
     "POST /authenticationProviders/{id}/{action}": "Submit the expected revision for save, delete, associate, mapping or removeMapping. Mapping requires externalId and groupId, optionally displayName and mappingId for updates. Removal requires mappingId. Save includes enabled, configuration, identity on creation and testId when verification is required. Review conflicts before retrying.",

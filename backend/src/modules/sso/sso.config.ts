@@ -6,13 +6,23 @@ import { setSessionCookie } from '../../auth/sessionCookie';
 import { readCredential } from '../../crypto/settingsCredentials';
 import { tokenTtl } from '../../helpers/settings';
 import { exchange, providers } from './oauth';
+import { UsernameTakenException } from './identities';
 import { discover, verifyOidc } from './oidc';
+import { groupDirectoryScope } from './graphDirectory';
 import { complete, Configuration, Provider } from './provider';
 import { ProvidersService } from './providers.service';
 import { callbackUrl, getUiUrl, route } from './sso.urls';
 import { SsoService } from './sso.service';
 
-import { LoginAttempt, random, seal, TestOwner } from './providerTest';
+import {
+  LoginAttempt,
+  random,
+  seal,
+  sealDirectory,
+  TestOwner,
+} from './providerTest';
+
+const directoryCookie = 'tower_sso_directory';
 function challenge(p: Provider, c: Configuration, verifier: string) {
   const hash =
     p.type === 'oidc'
@@ -23,23 +33,37 @@ function challenge(p: Provider, c: Configuration, verifier: string) {
       : createHash('sha256');
   return hash.update(verifier).digest('base64url');
 }
+const overHttps = (p: Provider) => callbackUrl(p).startsWith('https://');
 function options(p: Provider) {
-  const secure = callbackUrl(p).startsWith('https://');
+  // A form post from the provider's site carries only SameSite=None cookies,
+  // which must be Secure. Browsers also accept those from local HTTP addresses.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(
+    new URL(callbackUrl(p)).hostname,
+  );
+  const posted = p.type === 'oidc' && (overHttps(p) || local);
   return {
     httpOnly: true,
-    secure,
+    secure: overHttps(p) || posted,
     path: route(p),
-    sameSite:
-      p.type === 'oidc' && secure ? ('none' as const) : ('lax' as const),
+    sameSite: posted ? ('none' as const) : ('lax' as const),
   };
 }
 export async function start(
   store: ProvidersService,
   p: Provider,
   res: Response,
-  test?: { owner: TestOwner; replaced: string[] },
-) {
+  attempt?:
+    | { owner: TestOwner; replaced: string[] }
+    | { owner: TestOwner; directory: { prefix: string; sessionId: string } },
+): Promise<{
+  url: string;
+  expiresAt?: Date;
+  testId?: string;
+  searchId?: string;
+}> {
   try {
+    const directory =
+      attempt && 'directory' in attempt ? attempt.directory : undefined;
     const c = p.configuration;
     complete(p, c);
     const verifier = random();
@@ -51,10 +75,18 @@ export async function start(
       providerId: p._id,
       revision: p.revision,
     };
-    if (test) {
-      tx.owner = test.owner;
+    if (attempt) {
+      tx.owner = attempt.owner;
       tx.status = 'pending';
-      tx.proposal = seal(tx, p, test.replaced);
+      if ('directory' in attempt) {
+        tx.purpose = 'directory';
+        tx.proposal = sealDirectory(tx, {
+          ...attempt.directory,
+          url: callbackUrl(p),
+        });
+      } else {
+        tx.proposal = seal(tx, p, attempt.replaced);
+      }
     }
     const adapter = providers[p.type];
     const location = new URL(
@@ -68,9 +100,11 @@ export async function start(
         : {
             scope: [
               'openid profile email',
-              c.membership?.source === 'graph'
-                ? 'https://graph.microsoft.com/User.Read'
-                : c.membership?.scope,
+              directory
+                ? groupDirectoryScope
+                : c.membership?.source === 'graph'
+                  ? 'https://graph.microsoft.com/User.Read'
+                  : c.membership?.scope,
             ]
               .filter(Boolean)
               .join(' '),
@@ -94,16 +128,72 @@ export async function start(
     for (const [key, value] of Object.entries(params))
       location.searchParams.set(key, value);
     await store.remember(tx);
-    res.cookie(test ? 'tower_sso_test' : 'tower_sso', tx._id + '.' + verifier, {
-      ...options(p),
-      maxAge: 600000,
-    });
+    res.cookie(
+      directory ? directoryCookie : attempt ? 'tower_sso_test' : 'tower_sso',
+      tx._id + '.' + verifier,
+      {
+        ...options(p),
+        maxAge: 600000,
+      },
+    );
     return {
       url: location.href,
-      ...(test ? { testId: tx._id, expiresAt: tx.expires } : {}),
+      ...(attempt ? { expiresAt: tx.expires } : {}),
+      ...(directory ? { searchId: tx._id } : attempt ? { testId: tx._id } : {}),
     };
   } catch {
     throw new BadRequestException();
+  }
+}
+
+async function handleDirectory(
+  store: ProvidersService,
+  key: string,
+  state: string,
+  verifier: string,
+  req: Request,
+  res: Response,
+) {
+  let tx: LoginAttempt;
+  try {
+    const provider = await store.lookup(key);
+    if (
+      provider?.type !== 'entra' ||
+      !callbackUrl(provider) ||
+      req.path !== route(provider) + '/callback'
+    )
+      return res.sendStatus(404);
+    res.clearCookie(directoryCookie, options(provider));
+    tx = await store.consume(
+      provider,
+      state,
+      challenge(provider, provider.configuration, verifier),
+      'directory',
+    );
+    if (!tx) return res.sendStatus(404);
+    if (
+      req.query.error ||
+      typeof req.query.code !== 'string' ||
+      !req.query.code
+    )
+      throw new BadRequestException();
+
+    await store.confirmDirectory(
+      tx,
+      provider,
+      verifier,
+      req.query.code,
+      req.ip,
+    );
+    return res
+      .type('text')
+      .send('Directory search completed. Return to Tower.');
+  } catch {
+    if (tx) await store.finishDirectory(tx).catch(() => undefined);
+    return res
+      .status(400)
+      .type('text')
+      .send('Directory search failed. Return to Tower.');
   }
 }
 
@@ -117,12 +207,21 @@ export async function handle(
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   const key = String(req.params.provider ?? 'sso');
+  if (!login && req.method === 'GET') {
+    const cookie =
+      /(?:^|;\s*)tower_sso_directory=([\w-]+)\.([\w-]+)(?:;|$)/.exec(
+        req.headers.cookie ?? '',
+      );
+    if (cookie && cookie[1] === req.query.state)
+      return handleDirectory(store, key, cookie[1], cookie[2], req, res);
+  }
   let tx: LoginAttempt;
+  let username: string;
   let oidc = false;
+  const toLogin = (reason: string) =>
+    res.redirect(getUiUrl() + '/login?ssoError=' + reason);
   const fail = (reason = 'failed', status = 400) =>
-    oidc
-      ? res.sendStatus(status)
-      : res.redirect(getUiUrl() + '/login?ssoError=' + reason);
+    oidc ? res.sendStatus(status) : toLogin(reason);
   try {
     const data = req.method === 'POST' ? req.body : req.query;
     const cookies = req.headers.cookie ?? '';
@@ -153,7 +252,12 @@ export async function handle(
       return fail();
     const c = p.configuration;
     complete(p, c);
-    tx = await store.consume(p, cookie[1], challenge(p, c, cookie[2]), test);
+    tx = await store.consume(
+      p,
+      cookie[1],
+      challenge(p, c, cookie[2]),
+      test ? 'test' : 'login',
+    );
     if (!tx || !!tx.owner !== test) return fail();
     const value =
       oidc && c.membership?.source !== 'userinfo' ? data.id_token : data.code;
@@ -196,6 +300,7 @@ export async function handle(
           'Authentication verified. No changes were saved. Return to Tower.',
         );
     }
+    username = account.username;
     const { token, ttl, userId } = await service.createSession(
       p,
       account.subject,
@@ -208,7 +313,7 @@ export async function handle(
       userId,
       username: account.username,
     });
-    setSessionCookie(res, token, ttl, options(p).secure);
+    setSessionCookie(res, token, ttl, overHttps(p));
     return res.redirect(getUiUrl() + '/sso/callback');
   } catch (error) {
     if (error instanceof MembershipFailure && tx)
@@ -222,11 +327,16 @@ export async function handle(
           'Authentication test failed. Return to Tower to review the settings.',
         );
     }
+    const taken = error instanceof UsernameTakenException;
     if (tx)
       await service.audit(key, {
         method: req.method,
-        error: new Error('Provider login failed'),
+        ...(taken
+          ? { username, error }
+          : { error: new Error('Provider login failed') }),
       });
+    // The provider verified this username, so the answer tells nothing new
+    if (taken) return toLogin('usernameTaken');
     if (error instanceof MembershipFailure)
       return res.status(403).type('text').send(error.message);
     return fail('failed', error instanceof UnauthorizedException ? 401 : 400);

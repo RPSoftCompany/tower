@@ -2,6 +2,9 @@ import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { check, Provider } from './provider';
 
+/** The provider's username belongs to an account not linked to this identity */
+export class UsernameTakenException extends UnauthorizedException {}
+
 interface Identity {
   _id: Types.ObjectId;
   providerId?: string;

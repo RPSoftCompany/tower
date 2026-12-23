@@ -131,6 +131,30 @@ export class AuthenticationProvidersController {
     const proposed = await this.store.forTest(req, id, data);
     return start(this.store, proposed.p, res, proposed);
   }
+  @Post(':id/group-search')
+  @Roles(['admin'])
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async groupSearch(
+    @Req() req: AdminRequest,
+    @Param('id') id: string,
+    @Body() data: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const search = await this.store.forDirectorySearch(req, id, data);
+    return start(this.store, search.p, res, search);
+  }
+  @Post(':id/group-search-result')
+  @Roles(['admin'])
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  groupSearchResult(
+    @Req() req: AdminRequest,
+    @Param('id') id: string,
+    @Body() data: unknown,
+  ) {
+    return this.store.directoryResult(req, id, data);
+  }
   @Post(':id/:action')
   @Roles(['admin'])
   @HttpCode(200)

@@ -4,6 +4,7 @@ import { aadOf } from '../../crypto/aad';
 import { encryptSecret, decryptSecret } from '../../crypto/keys';
 import { readCredential } from '../../crypto/settingsCredentials';
 import { AdminRequest } from '../system-settings/adminReauthentication';
+import type { DirectoryMatches } from './graphDirectory';
 import { Provider, securitySettings } from './provider';
 import { callbackUrl } from './sso.urls';
 
@@ -19,6 +20,7 @@ export interface LoginAttempt {
   providerId: string;
   revision: number;
   owner?: TestOwner;
+  purpose?: 'directory';
   proposal?: string;
   status?: 'pending' | 'checking' | 'failed' | 'verified';
 }
@@ -29,9 +31,9 @@ export const ownerOf = (req: AdminRequest) => ({
 });
 export const live = { $expr: { $gt: ['$expires', '$$NOW'] } };
 
-function context(tx: LoginAttempt) {
+function context(tx: LoginAttempt, purpose = 'provider-test') {
   return aadOf(
-    'provider-test',
+    purpose,
     tx._id,
     tx.providerId,
     tx.revision,
@@ -80,4 +82,17 @@ export function matches(tx: LoginAttempt, p: Provider, replaced: string[]) {
       return false;
   }
   return true;
+}
+
+type DirectoryPayload =
+  { prefix: string; sessionId: string; url: string } | DirectoryMatches;
+
+export function sealDirectory(tx: LoginAttempt, data: DirectoryPayload) {
+  return encryptSecret(context(tx, 'provider-directory'), JSON.stringify(data));
+}
+
+export function openDirectory(tx: LoginAttempt): DirectoryPayload {
+  return JSON.parse(
+    decryptSecret(context(tx, 'provider-directory'), tx.proposal),
+  );
 }

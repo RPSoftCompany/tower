@@ -8,7 +8,30 @@ It builds on [T6](configuration-treegrid-4.1-t6.md), [T7](constants-treegrid-4.1
 
 ![Table of the same configurations](images/tower-4.1-archive-table-four-1440-light.png)
 
-More: [Tree, dark](images/tower-4.1-archive-tree-four-1440-dark.png), [one configuration in Archive](images/tower-4.1-archive-tree-one-1440-light.png), [Time Archive](images/tower-4.1-time-archive-tree-1440-light.png) and [dark](images/tower-4.1-time-archive-tree-one-1440-dark.png), [separator of a comparison](images/tower-4.1-archive-separator-1440-light.png), [menu](images/tower-4.1-archive-actions-1440-light.png), [Details](images/tower-4.1-archive-details-1440-light.png); on a phone: [Tree](images/tower-4.1-archive-tree-375-light.png), [dark](images/tower-4.1-archive-tree-375-dark.png), [Details](images/tower-4.1-archive-details-375-dark.png).
+<details>
+<summary>More screenshots</summary>
+
+![Archive Tree in dark mode](images/tower-4.1-archive-tree-four-1440-dark.png)
+
+![Archive Tree with one configuration](images/tower-4.1-archive-tree-one-1440-light.png)
+
+![Time Archive Tree](images/tower-4.1-time-archive-tree-1440-light.png)
+
+![Time Archive Tree in dark mode](images/tower-4.1-time-archive-tree-one-1440-dark.png)
+
+![Comparison separator controls](images/tower-4.1-archive-separator-1440-light.png)
+
+![Archive variable actions](images/tower-4.1-archive-actions-1440-light.png)
+
+![Archive variable Details](images/tower-4.1-archive-details-1440-light.png)
+
+![Archive Tree on a phone](images/tower-4.1-archive-tree-375-light.png)
+
+![Archive Tree on a phone in dark mode](images/tower-4.1-archive-tree-375-dark.png)
+
+![Archive Details on a phone](images/tower-4.1-archive-details-375-dark.png)
+
+</details>
 
 ## Before
 
@@ -26,11 +49,11 @@ Archive and Time Archive were already one component, `comparisonWorkspace.vue`, 
 
 | Part                                                                                      | Role                                                            |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [useComparisonTree.ts](../ui/src/components/comparison/useComparisonTree.ts)              | One tree from the names of all configurations. Knows names only |
-| [comparisonSeparator.ts](../ui/src/components/comparison/comparisonSeparator.ts)          | Whether every configuration has the same saved separator        |
-| [compareTree.vue](../ui/src/components/comparison/compareTree.vue)                        | The rows, in the treegrid of T6 and T7                          |
-| [compareStackedVariable.vue](../ui/src/components/comparison/compareStackedVariable.vue)  | A variable with its configurations one under another            |
-| [variableDetailsValue.vue](../ui/src/components/variableActions/variableDetailsValue.vue) | A value in Details, for one or several versions                 |
+| `ui/src/components/comparison/useComparisonTree.ts`              | One tree from the names of all configurations. Knows names only |
+| `ui/src/components/comparison/comparisonSeparator.ts`          | Whether every configuration has the same saved separator        |
+| `ui/src/components/comparison/compareTree.vue`                        | The rows, in the treegrid of T6 and T7                          |
+| `ui/src/components/comparison/compareStackedVariable.vue`  | A variable with its configurations one under another            |
+| `ui/src/components/variableActions/variableDetailsValue.vue` | A value in Details, for one or several versions                 |
 
 The tree, keyboard, virtual rows, grouping menu, actions menu and Details are those of T6 to T9.
 
@@ -136,10 +159,10 @@ Scrolling the Tree by wheel, fast wheel, touch, changes of direction, scrollbar 
 
 ## Tests
 
-- [comparison.spec.ts](../ui/test/unit/comparison.spec.ts): 7 tests of the separator, late answers, missing and empty, passwords and Details.
-- [comparison-tree.spec.js](../ui/test/e2e/comparison-tree.spec.js): 16 tests in Archive and Time Archive.
-- [comparison-tree-scroll.spec.js](../ui/test/e2e/comparison-tree-scroll.spec.js): six ways of scrolling with four columns.
-- Seven tests of small windows, in Chrome and WebKit, in [comparison.spec.js](../ui/test/responsive/comparison.spec.js).
+- `ui/test/unit/comparison.spec.ts`: 7 tests of the separator, late answers, missing and empty, passwords and Details.
+- `ui/test/e2e/comparison-tree.spec.js`: 16 tests in Archive and Time Archive.
+- `ui/test/e2e/comparison-tree-scroll.spec.js`: six ways of scrolling with four columns.
+- Seven tests of small windows, in Chrome and WebKit, in `ui/test/responsive/comparison.spec.js`.
 - The desktop references of the two pages were replaced: Table and Tree beside the filter and a ⋮ button for each variable are new. All that was there still is, in the same colours, up to 10 px from where it was, as the bar is 4 px higher and the headings are over their cells.
 
 **The WebKit test that failed at times in Archive** chose the wrong path. It looked for an option with "web" in it, and its region is called `CMP-WEBKIT-…`, so every option had it. It now looks for whole values. Tower was right.

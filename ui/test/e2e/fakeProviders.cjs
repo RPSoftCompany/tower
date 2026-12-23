@@ -154,6 +154,9 @@ const handlers = {
 			client: get('client_id'),
 			nonce: get('nonce'),
 			challenge: get('code_challenge'),
+			directory: get('scope')
+				?.split(' ')
+				.includes('https://graph.microsoft.com/Group.ReadBasic.All'),
 		};
 		const answer = { state: get('state') };
 		if (get('response_type') === 'id_token') {
@@ -193,13 +196,44 @@ const handlers = {
 			return { error: 'invalid_grant' };
 		}
 		const id_token = idToken(signIn);
-		return { access_token: id_token, token_type: 'Bearer', id_token };
+		return {
+			access_token: signIn.directory
+				? 'fictional-directory-access-token'
+				: id_token,
+			token_type: 'Bearer',
+			id_token,
+		};
 	},
 
 	'/oidc/userinfo': (req) => ({
 		sub: decode(req.headers.authorization.slice(7)).sub,
 		...(state.groups ? { groups: state.groups } : {}),
 	}),
+
+	'/v1.0/groups': (req, res, url) => {
+		if (
+			req.headers.authorization !== 'Bearer fictional-directory-access-token' ||
+			state.directoryUnavailable
+		) {
+			res.writeHead(403, { 'content-type': 'application/json' });
+			return { error: 'fictional-directory-diagnostics' };
+		}
+		const filter = url.searchParams.get('$filter');
+		const prefix = /^startswith\(displayName,'(.*)'\)$/.exec(filter)?.[1];
+		if (!prefix || url.searchParams.get('$select') !== 'id,displayName') {
+			res.writeHead(400, { 'content-type': 'application/json' });
+			return { error: 'invalid_directory_query' };
+		}
+		return {
+			value: (state.directoryGroups ?? [])
+				.filter(({ displayName }) =>
+					displayName
+						.toLowerCase()
+						.startsWith(prefix.replaceAll("''", "'").toLowerCase()),
+				)
+				.slice(0, Number(url.searchParams.get('$top'))),
+		};
+	},
 
 	'/v1.0/me/checkMemberGroups': async (req) => {
 		graphRequests++;

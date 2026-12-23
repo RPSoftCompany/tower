@@ -4,7 +4,7 @@ This page describes a basic installation of Tower with Docker: what it needs, th
 
 ## Requirements
 
-- **The Tower image**, `rpsofttower/tower`, from Docker Hub. Use a version tag, such as `4.0.0`, rather than `latest`, so that Tower is updated only when you choose to.
+- **The Tower image**, `rpsofttower/tower`, from Docker Hub. Use a version tag, such as `4.0.4`, rather than `latest`, so that Tower is updated only when you choose to.
 - **A MongoDB replica set.** Tower refuses to start on a single MongoDB server that is not a replica set, because saving a configuration is a transaction. A replica set of one member is enough to start with; the examples use MongoDB 8.
 - **A master key**: 32 random bytes in Base64, which you generate and keep. See [The master key](#the-master-key).
 

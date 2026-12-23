@@ -1110,7 +1110,7 @@ Enabled methods, their names and sign-in paths, including additional instances.
 
 ## Authentication providers
 
-Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests, step-up verification and migration.
+Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests and migration.
 
 ### <span v-pre>GET /authenticationProviders</span>
 
@@ -1136,7 +1136,7 @@ Administrator inventory of provider revision, group mappings and latest successf
 
 ### <span v-pre>POST /authenticationProviders/reauthenticate</span>
 
-Verify the current local administrator password for five minutes on this session.
+Verify the current local administrator password for five minutes on this session. Provider and mapping changes do not require this endpoint.
 
 **Roles:** `admin`
 
@@ -1159,6 +1159,26 @@ Submit testId in the body from the same administrator session. Returns pending, 
 ### <span v-pre>POST /authenticationProviders/{id}/test</span>
 
 Start a one-use sign-in with proposed settings. Returns url, testId and expiresAt and sets a separate transaction cookie.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/group-search</span>
+
+Start a delegated Entra group-name lookup from a current administrator session. Submit a display-name prefix in the body. Returns url, searchId and expiresAt for the mapping dialog.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/group-search-result</span>
+
+Submit searchId from the initiating administrator session. Returns status and up to 20 group IDs and display names. More matches are indicated by hasMore.
 
 **Roles:** `admin`
 

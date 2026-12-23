@@ -250,7 +250,6 @@
 				/></q-card-actions>
 			</q-card>
 		</q-dialog>
-		<reauthentication-dialog ref="identity" />
 	</div>
 </template>
 <script setup lang="ts">
@@ -272,7 +271,6 @@ import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import SavePanel from 'components/basic/savePanel.vue';
-import ReauthenticationDialog from 'components/settings/reauthenticationDialog.vue';
 import { useMappings, type Mapping } from 'components/settings/useMappings';
 import ProviderFields from 'components/settings/providerFields.vue';
 import {
@@ -301,7 +299,6 @@ const {
 	run,
 } = useProviderTest();
 const registry = useMappings();
-const identity = ref<InstanceType<typeof ReauthenticationDialog>>();
 const detail = ref(false),
 	choose = ref(false),
 	deleting = ref(false);
@@ -570,26 +567,26 @@ async function removeMapping(mapping: Mapping) {
 	if (!p || busy.value || running.value || conflict.value) return;
 	busy.value = true;
 	try {
-		await identity.value!.run(async () => {
-			const { data } = await towerAxios.post(
-				`${providerApi}/${p.id}/removeMapping`,
-				{ revision: p.revision, mappingId: mapping.id },
-			);
-			// The editor keeps its unsaved fields, on top of the new revision
-			const { revision } = data;
-			registrations.value = registrations.value.map((row) =>
-				row.id === p.id ? { ...row, revision } : row,
-			);
-			selected.value = { ...p, revision };
-			invalidate();
-			$q.notify({ message: 'Mapping removed', position: 'top' });
-		});
+		const { data } = await towerAxios.post(
+			`${providerApi}/${p.id}/removeMapping`,
+			{ revision: p.revision, mappingId: mapping.id },
+		);
+		// The editor keeps its unsaved fields, on top of the new revision
+		const { revision } = data;
+		registrations.value = registrations.value.map((row) =>
+			row.id === p.id ? { ...row, revision } : row,
+		);
+		selected.value = { ...p, revision };
+		invalidate();
+		$q.notify({ message: 'Mapping removed', position: 'top' });
 	} catch (error) {
 		if (isAxiosError(error) && error.response?.status === 409) {
 			conflict.value = true;
 			invalidate();
 			panel.value?.scrollTo(0, 0);
-		} else notify('Could not remove the mapping. Try again.');
+		} else if (isAxiosError(error) && error.response?.status === 403)
+			notify('You need administrator permission to remove this mapping.');
+		else notify('Could not remove the mapping. Try again.');
 	} finally {
 		busy.value = false;
 		void registry.load();
@@ -616,11 +613,11 @@ async function perform(action: Action): Promise<boolean> {
 	}
 	busy.value = true;
 	saving.value = action === 'save';
-	const submit = async () => {
+	try {
 		const body = proposal(p, f);
 		if (testing) {
 			await run(p.id, body);
-			return;
+			return true;
 		}
 		const { data } = await towerAxios.post(
 			providerApi + '/' + p.id + '/' + action,
@@ -641,23 +638,7 @@ async function perform(action: Action): Promise<boolean> {
 			message: action === 'delete' ? 'Provider deleted' : 'Provider saved',
 			position: 'top',
 		});
-	};
-	try {
-		const done = await identity.value!.run(
-			submit,
-			testing
-				? {
-						before: () => {
-							if (reserve()) return true;
-							notify('Allow pop-ups to test authentication.');
-							return false;
-						},
-						refused: () => stop(),
-					}
-				: {},
-		);
-		if (!done) return false;
-		if (!testing) void registry.load();
+		void registry.load();
 		return true;
 	} catch (error) {
 		if (testing) stop();
@@ -669,7 +650,9 @@ async function perform(action: Action): Promise<boolean> {
 		} else if (status === 422) {
 			stop('invalidated');
 			notify('Test these settings again.');
-		} else if (status === 400)
+		} else if (status === 403)
+			notify('You need administrator permission to manage authentication.');
+		else if (status === 400)
 			notify(
 				'Check the registration, credentials and deployment trust settings. No changes were saved.',
 			);
@@ -711,7 +694,7 @@ onBeforeUnmount(() => {
 	flex: 1;
 	height: auto;
 }
-.tower-entity-list {
+.tower-master-detail:not(.tower-master-detail--stacked) .tower-entity-list {
 	flex: 0 0 16rem;
 }
 .provider-status {
@@ -719,6 +702,7 @@ onBeforeUnmount(() => {
 	color: var(--tower-text-secondary);
 }
 .tower-scp {
+	max-width: none;
 	overflow-wrap: anywhere;
 }
 .tower-scp > * {
@@ -738,10 +722,5 @@ onBeforeUnmount(() => {
 }
 :deep(.q-field--with-bottom) {
 	padding-bottom: 0;
-}
-@media (max-width: 1099px) {
-	.tower-entity-list {
-		flex: 1;
-	}
 }
 </style>

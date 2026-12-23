@@ -81,6 +81,12 @@
 				<template #when="when"><slot name="when" v-bind="when" /></template>
 			</comparison-header>
 		</q-card>
+		<div
+			:role="cells ? 'columnheader' : undefined"
+			class="tower-compare-actions"
+		>
+			<span v-if="cells" class="sr-only">Actions</span>
+		</div>
 	</div>
 </template>
 

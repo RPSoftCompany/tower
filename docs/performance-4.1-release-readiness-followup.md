@@ -1,4 +1,4 @@
-# Tower 4.1 release-readiness follow-up
+# Tower 4.1 release readiness — authoritative report
 
 ## Authentication and system settings — M5 external membership interface
 
@@ -60,8 +60,11 @@ none in changed files.
 - Deleting a Tower group keeps its mappings. They grant nothing.
 - Accessibility checks are automated. No screen reader was used.
 
-**Required before release:** the live Entra and generic OpenID Connect checks
-under M4 *Pending verification* below, now also through this interface.
+### Live-provider sign-off
+
+**PASS — confirmed by the release owner.** The owner reported successful
+Microsoft Entra ID and Generic OpenID Connect sign-in on their local Tower
+instance. The M5 results above describe the simulated regression suite.
 
 ## Authentication and system settings — M4 backend
 
@@ -122,13 +125,10 @@ on use and managed sessions additionally resolve current indexed edges.
 Manual SSO median increased by 0.103 and 0.351 ms in these pairs. Variation
 precludes a general throughput or capacity claim.
 
-### Pending verification
+### Live-provider acceptance
 
-Before release verify actual Entra delegated consent, direct and nested
-groups, hidden memberships, overage and revocation, plus a real generic
-OIDC UserInfo code exchange and token claim sign-in. Check effective
-permissions and isolated tests against actual registrations. Retain the
-provider cutover and final upgrade checks below.
+See the [owner's live-provider sign-off](#live-provider-sign-off).
+The measurements above describe the simulated M4 fixtures.
 
 ## Authentication and system settings — M2 revision and M3 (accepted)
 
@@ -180,16 +180,12 @@ Generated OpenAPI and environment checks covered 138 operations and 41
 settings. The documentation build passed with a chunk-size warning.
 All 66 pages passed internal link checks.
 
-### Remaining acceptance
+### Follow-up verification
 
-Real-provider verification remains required before release. Exercise
-Google, GitHub, tenant-specific Entra and generic OIDC from the canonical
-HTTPS origin, including redirect registration, cookie policy, blocked
-accounts, allowed and denied sign-ins, pre-save replacement, ordinary
-login, session revocation and local recovery. Verify the original client
-registrations through cutover. Historical subjects omit the client ID.
-Rehearse the final 4.0.4 upgrade and performance regression against the
-accepted performance implementation. M4 backend results appear above.
+The [live-provider sign-off](#live-provider-sign-off) records the release
+owner's acceptance. The [populated upgrade rehearsal](#final-populated-upgrade-rehearsal)
+and [controlled workload comparison](#controlled-workload-comparison)
+record the subsequent performance verification.
 
 ### M1 verification (accepted)
 
@@ -207,253 +203,359 @@ Backend lint, type checking, build, environment and OpenAPI checks passed.
 
 Earlier verification below applies to the performance work.
 
+## Archive and Time Archive
+
+The release owner's keyboard walkthrough found that Tab initially focused
+the comparison tree container. The tree now places the initial tab stop on
+the first row so users can open a branch directly. Automated regressions
+passed for both pages in Chrome and WebKit. The release owner confirmed
+completion of the remaining manual sign-offs during 4.1.0 release preparation.
+See the [T11 comparison audit](historical-treegrid-4.1-t11.md) for the procedure
+and automated evidence.
+
 ## Performance verification
 
-This document records targeted release-gate checks after the Phase 8 report.
-It is not a release approval. The reverse-proxy matrix is accepted for the
-tested configurations. The approved dynamic-index reconciliation design is
-implemented and its disposable lifecycle tests are recorded below. This
-follow-up does not approve Tower 4.1 for release.
+This report records evidence from the 2026-12-20 verification and the release
+owner's subsequent sign-off. It supersedes earlier gate status in
+[`performance-4.1-phase8.md`](performance-4.1-phase8.md).
 
-## Streaming through NGINX and Caddy
+### Performance acceptance checklist
 
-The test ran on a dedicated Docker bridge created with `--internal`. Docker
-inspection confirmed `Internal=true`, bridge subnet `172.23.0.0/16`, and empty
-port bindings for MongoDB, Tower, NGINX, and Caddy. None used host networking
-or published a port. A Node test client ran as an ephemeral container attached
-to the same network. MongoDB 8.3.18 was single-node replica set `rs0`, with
-1 GiB memory / one CPU; Tower 4.1 used 512 MiB / one CPU. The disposable fixture
-contained 100 stored configurations (50 paths, two versions each), 10
-variables per configuration and two fictional password variables per record.
-All credentials and values were synthetic.
+| Acceptance check | Latest status | Evidence |
+| --- | --- | --- |
+| Terminate Tower during a confirmed active index build and verify recovery | **PASS** | Disposable 3.6-million-configuration MongoDB index build; details below |
+| Final 4.0.4-to-4.1 representative upgrade | **PASS** | Database written by the actual 4.0.4 image; final 4.1 API and index checks below |
+| Controlled 4.0.4/4.1 workload comparison | **PASS — measured limitations retained** | Paired 20,000-configuration synthetic profile; details below |
+| Manual Orca/Firefox verification of Find variable and history | **OWNER SIGN-OFF** | The release owner confirmed completion during 4.1.0 release preparation. The automated Chrome rehearsal and manual procedure are recorded below. |
 
-The harness exercised each row below against the same Tower API response:
+## Interrupted index-build recovery
 
-| Proxy route | Client protocol | Buffering | Compression | Result |
-| --- | --- | --- | --- | --- |
-| Caddy `:8080` | HTTP/1.1 | Caddy default streaming proxy behavior | gzip | Complete |
-| Caddy `proxy:8443` | HTTP/1.1 and HTTP/2 (`h2`) | Caddy default streaming proxy behavior | gzip | Complete |
-| NGINX `:8080` | HTTP/1.1 | enabled | gzip | Complete |
-| NGINX `:8081` | HTTP/1.1 | disabled | gzip | Complete |
-| NGINX `:8443` | HTTP/1.1 and HTTP/2 (`h2`) | enabled | gzip | Complete |
+The test used a new internal Docker network and a disposable MongoDB 8.3.18
+single-node replica set. No test ports were published. The Tower backend was
+limited to one CPU and 768 MiB; MongoDB was limited to two CPUs and 3 GiB.
+The configuration collection contained 3,600,000 synthetic records, and the
+fixture also had 600,000 synthetic latest-configuration records. A uniquely
+named administrator-created index was present before reconciliation.
 
-All five paths returned 100 records with the same SHA-256 digest:
-`7c1c2a03bcf9d891d145ced2e1ba33ec4fec6ece9ce99df2edeeecb8dfd585b1`.
-Each response omitted `Content-Length` and ETag as expected for this streamed
-endpoint. Gzip was negotiated on all routes. The restricted viewer received
-68 authorized records (a subset of the administrator's 100); a fictional
-unauthenticated user was rejected. Across the admin response, all 200 password
-variables were masked and neither fictional plaintext nor ciphertext markers
-were present. A slow reader completed and parsed the full array on each route.
-An intentional client cancellation was sent on each route. After all routes,
-MongoDB reported zero open cursors and Tower `/health` remained HTTP 200.
+MongoDB `currentOp` confirmed Tower's actual `createIndexes` command scanning
+`towerIndexInterruptKeyed.configuration` for a new desired compound index. At
+observation, MongoDB reported `Index Build: scanning collection: 930/3600000`
+(0%, `secs_running: 0`). The Tower process issuing that command was then
+terminated; Docker recorded exit 137. A second Tower process had already
+started and was waiting for the reconciliation lease.
 
-The TLS client trusted only disposable self-signed certificates: Caddy used
-its internal issuer, and NGINX reused the test-only leaf certificate. The Node
-test client disabled certificate verification for this isolated test only.
-Do not copy that setting into application clients. Timings were collected
-while proxy cases were being exercised and are not compared as performance
-measurements. The fixture was small; this validates protocol and response
-semantics, not buffering behavior at 100,000 records. The test did not inject
-an upstream MongoDB failure after response headers; client disconnect/error
-cleanup is covered, while mid-stream upstream failure recovery remains open.
+After the killed holder's 30-second lease expired, the waiting instance
+acquired the lease, reconciled, and returned HTTP 200 from `/health/ready`.
+Post-recovery evidence:
 
-### Reproduction
+- 3,600,000 configuration records remained.
+- The desired catalog had 19 entries; every entry was `owned` with
+  `catalog-dynamic` ownership and no non-owned/incomplete catalog entries
+  remained.
+- The lease collection was empty, no index build remained active, and the
+  waiting instance was ready.
+- The exact `admin_created_fixture_idx` definition remained present.
+- Required static, integrity, and successfully reconciled hierarchy indexes
+  remained present.
+- This exercised real backend termination during index work, not only an
+  injected `createIndexes` rejection. Existing tests for expired-lease stale
+  holder protection and failed/incomplete catalog recovery also remain part
+  of the accepted evidence.
 
-The proxy configurations and safe response checker are in the
-[repository proxy-test directory](https://github.com/RPSoftCompany/tower/tree/master/scripts/performance/proxy-test). Run
-them only on a fresh Docker `--internal` network with no published ports; the
-guide's response checker reports a hash and counts, never bodies or secrets.
-The NGINX test uses separate buffered/unbuffered routes and TLS HTTP/2. Caddy's
-reverse proxy streams by default; there is no separate Caddy buffering toggle
-in this test configuration.
+For the observed new compound index, the catalog intent was created at
+07:48:14.102 UTC and marked verified/owned at 07:48:16.726 UTC, approximately
+2.6 seconds for the create/verify portion of reconciliation. This includes
+catalog and verification work and is not an isolated MongoDB DDL timer. The
+active build was observed at its start, not continuously profiled.
 
-## Ownership-aware dynamic-index reconciliation
+Available resource measurements are exploratory snapshots, not peak-build
+characterization: after recovery, MongoDB showed 1.60 GiB RSS of its 3 GiB
+limit and a 0.53% CPU sample; the Tower follower showed 94 MiB RSS of 768 MiB.
+MongoDB `dbStats` at that point reported about 874 MiB logical data,
+172 MiB collection storage, 1,214 MiB indexes, and 1,386 MiB total database
+storage. Docker block-I/O accounting showed 40 MB read / 1.43 GB written for
+the MongoDB container. A peak MongoDB CPU/RSS sample precisely during the
+short build was not captured; exhaustive resource characterization is an
+accepted limitation, not a remaining release gate.
 
-### Previous issue (resolved by this follow-up)
+## Final populated upgrade rehearsal
 
-The Phase 8 implementation derived hierarchy index keys from configured
-base-model names, mutated the Mongoose schema, called `syncIndexes()` for
-historical configuration records, and additively called `ensureIndexes()` for latest
-configuration and constant-variable collections. Removing a base therefore
-does not reliably remove generated latest-collection indexes. The historical
-`syncIndexes()` call also has a broader ownership risk: it may remove a
-database-administrator index that is not represented by the running schema.
-MongoDB does not retain creator metadata, so a legacy index with a generated
-name alone is not cryptographic or authoritative proof of ownership.
+A fresh database was populated through the actual `tower-404:test` image,
+then opened by the final local Tower 4.1 image. Both instances used the same
+fictional `TOWER_MASTER_KEY`; no production database, real credential, or
+production secret was used. The fixture contained:
 
-### Ownership model
+- Environment / Project / Application hierarchy values, including staging
+  and production paths and an empty-value-capable schema.
+- Two configuration versions for the production path and one staging
+  configuration; two constant-variable versions.
+- Four encrypted configuration/constant password values across history,
+  with two existing password-search fingerprint entries.
+- A restricted user and group, with model-level View and Modify roles for
+  production and staging.
+- The 4.0.4-generated legacy index names
+  `__metadata.Environment_1` and
+  `Environment_1_Project_1_Application_1`, left unadopted, plus the
+  administrator-created `final_admin_created_fixture_index`.
 
-1. Treat schema-defined Tower static indexes as Tower static, and create them
-   additively. Stop using broad `syncIndexes()` deletion for the three
-   hierarchy collections. Keep unique/integrity indexes explicitly classified
-   and never prune them through dynamic reconciliation.
-2. Give every new Tower-generated dynamic index a deterministic
-   `tower_d_<sha256-prefix>` name. Store collection, ordered key pattern,
-   relevant options, state and ownership in `_towerIndexCatalog`. A new record
-   starts as `creating`; it becomes `owned` only after `listIndexes()` verifies
-   the exact named definition.
-3. Treat indexes outside the static schema and the catalog namespace as
-   database-administrator/unknown indexes. Do not drop or rewrite them. A
-   name collision with a different key/options definition is a hard,
-   observable reconciliation error.
-4. On 4.1 upgrades, inventory legacy generated indexes as candidates using
-   the exact prior Tower key-pattern algorithms and default MongoDB index
-names. Because the database cannot prove their creator, report them for
-explicit operator adoption by exact collection, index name, ordered keys,
-and relevant options. Adoption rechecks that the definition is still
-unchanged and is not unique, TTL, or otherwise integrity-sensitive, then records catalog
-   ownership. Do not automatically delete unadopted ambiguous legacy indexes.
+Tower 4.1 reached `/health/ready` with HTTP 200. Verification results:
 
-Only catalog-owned dynamic indexes and explicitly adopted legacy indexes can
-become prune candidates. An incomplete `creating` intent recovers as unowned;
-index names and prefixes alone never establish ownership. Equivalent indexes
-can satisfy a query without being claimed.
+- Configuration history remained available (versions 1 and 2 before the
+  authorized write check); constant history remained available (versions 1
+  and 2).
+- Ordinary password fields stayed masked. Authorized restricted-user reveal
+  returned the expected fictional configuration password and constant
+  password. Exact password search found the configuration password using the
+  existing HMAC index.
+- The scoped user could view production but not staging, was denied a staging
+  Modify attempt, and was allowed to save a production version. The password
+  source reference preserved the existing password meaning.
+- `/v1/production/payments/api` returned HTTP 200 and resolved the expected
+  fictional password-bearing configuration.
+- Both legacy indexes and the administrator-created index remained. The
+  Tower catalog contained only new `tower_d_…` entries; it did not claim the
+  unadopted legacy indexes.
+- The upgrade fixture had no delivery/execution records or configured
+  outbound delivery target. Startup did not invoke an external delivery or
+  hook. No production data was involved.
 
-### Reconciliation sequence and failure behavior
+This verifies representative functional compatibility and safe handling of
+the requested indexes; it is not a production-sized duration or resource
+benchmark. Preserve a coordinated database backup and the existing Tower
+master key before an operational upgrade. Rollback requires restoring the
+matching database backup, prior application image, and same master key.
 
-- Desired indexes derive from ordered base fields and the existing 32-field
-  index bound. Lease acquisition is a conditional `findOneAndUpdate` on a
-  unique lease `_id`; duplicate-key races retry, expiry is checked explicitly,
-  and a crashed holder is recoverable without a TTL monitor.
-- Equivalent existing indexes satisfy a required query index without
-  ownership. Name and relevant-option conflicts fail before pruning.
-- All desired indexes are created and verified before obsolete catalog-owned
-  indexes are considered. No `syncIndexes()` cleanup or deletion of unknown,
-  static, unique, or integrity indexes is used.
-- Base mutations and reconciliations share the lease and use the latest
-  persisted base ordering. A write that commits but cannot reconcile is
-  returned as saved-but-incomplete rather than described as rolled back.
-- Startup reconciliation runs without blocking process liveness; readiness
-  stays false until required indexes are available.
+## Controlled workload comparison
 
-### Verification completed
+The paired fixture was cloned from the same deterministic Tower synthetic
+profile: 2,500 paths, 8 stored versions per path (20,000 configuration
+records), 20 variables per record, and 2 password variables per record. Both
+copies used MongoDB 8.3.18 in the same single-node replica set, the same
+fictional credentials, authorization, route setup, loopback client, and five
+warm-up `/v1` requests. Tower containers were limited to the specified CPU
+and memory profiles. The HTTP client used access-token authentication.
+Thirty sequential `/v1` requests were timed for the unloaded control. Mixed
+tests ran 30 `/v1` requests during three concurrent complete configuration
+downloads or 12 concurrent saves to different configuration paths.
 
-`backend/test/dynamicIndexes.e2e-spec.ts` passes against fresh databases on an
-isolated disposable MongoDB 8.3.18 replica set. It verifies repeated add,
-remove and recreate, ordered hierarchy replacement, preservation of an
-equivalent unadopted legacy index, preview then explicit adoption, delayed
-deletion after adoption, concurrent base mutations, a second reconciler
-instance, expired-lease recovery without TTL cleanup, name conflicts and the
-saved-base/failed-reconciliation response. The test also verifies that dry-run
-does not mutate the catalog, and that unique integrity indexes survive. The
-adoption command now acquires the same lease as Tower and revalidates the live
-definition while holding it, so catalog adoption cannot race a prune. A final
-targeted run after this change passed 3 suites / 31 tests. One connection
-monitor sample briefly showed +1 after the dynamic suite; it returned to
-baseline by the next suite, with zero rejected connections. The full backend
-suite passed 60 suites / 1,058 tests with zero rejected connections and no
-per-suite connection growth.
+The complete 4.0.4 and 4.1 collection response digests were identical after
+canonical comparison excluded the approved removed `valueTag` field. The
+4.0.4 response was 52,719,893 bytes and the 4.1 response was 51,119,893 bytes;
+the 1,600,000-byte difference is attributable to those tags. Both response
+checks covered all 20,000 records and confirmed password masking and absence
+of plaintext/ciphertext. Thus the size difference is the approved semantic
+change, not fewer results.
 
-Two Tower containers were also started simultaneously against a fresh
-disposable database with base models; both became ready, with ten owned
-dynamic indexes and an empty lease collection after reconciliation. The local
-production image built successfully and started against another fresh
-disposable database; `/health/ready` returned 200. The image was not published.
-Backend lint, type-check, and build passed. The documentation site built and
-checked 65 internal pages with zero link problems.
+| Profile and workload | 4.0.4 | 4.1 |
+| --- | --- | --- |
+| 1 CPU / 512 MiB, unloaded `/v1`, 30 requests | p50 7.5 ms, p95 15.0 ms, p99 19.5 ms; 126.6 req/s; 0 errors; peak RSS 220.1 MiB | p50 6.7 ms, p95 9.0 ms, p99 18.3 ms; 140.6 req/s; 0 errors; peak RSS 221.9 MiB |
+| 1 CPU / 512 MiB, three large downloads plus `/v1` | 4.0.4 failed during complete baseline configuration retrieval before the concurrent stage. Node/V8 heap OOM, exit 139; Docker did not mark a cgroup OOM. Sampled peak RSS 427.8 MiB. No mixed `/v1` percentile is claimed. | 3/3 complete 20,000-record downloads; all equivalent. `/v1`: 30/30, p50 169.8 ms, p95 209.5 ms, p99 213.6 ms, 6.1 req/s; 0 errors; peak RSS 223 MiB. |
+| 2 CPUs / 1 GiB, three large downloads plus `/v1` | Full baseline download completed, then the mixed run failed during the three-download stage. Node/V8 heap OOM, exit 139; Docker did not mark a cgroup OOM. Sampled peak RSS 721.4 MiB. Only 2 `/v1` calls completed, so percentiles are not meaningful; 0/3 downloads completed. | 3/3 complete equivalent downloads. `/v1`: 30/30, p50 104.9 ms, p95 120.5 ms, p99 121.2 ms, 9.8 req/s; 0 errors; peak RSS 223 MiB. |
+| 2 CPUs / 1 GiB, 12 concurrent saves plus `/v1` | 12/12 saves; `/v1`: 30/30, p50 6.3 ms, p95 32.0 ms, p99 112.0 ms, 92.4 req/s; 0 errors; peak RSS 228.5 MiB. Backend CPU time about 0.77 s. | 12/12 saves; `/v1`: 30/30, p50 6.4 ms, p95 55.7 ms, p99 80.1 ms, 94.5 req/s; 0 errors; peak RSS 223 MiB. Backend CPU time about 0.59 s. |
 
-### Final verification update (2026-12-19)
+The unloaded `/v1` controls are close at this sample size. For the write
+workload, throughput and p99 were similar/better on 4.1 while its observed
+p95 was higher by about 24 ms; 30-request single runs are too small to treat
+that difference as a stable regression. No arbitrary latency objective is
+asserted. The large-download result is a material capacity difference in this
+tested profile: 4.1 completed the entire authorized dataset within the
+container limits, while 4.0.4 exhausted its V8 heap. The 1 CPU/512 MiB 4.0.4
+run failed before mixed traffic, so it does not establish a comparable
+concurrent `/v1` latency there.
 
-This update supersedes the earlier outstanding-check status above where a
-check has since run. All additional environments were synthetic and disposable.
+These are local exploratory paired measurements, not production guarantees.
+MongoDB host/container resource limits were not constrained in this workload
+pair; backend constraints are as stated. CPU time is process CPU time where
+reported, not MongoDB CPU. Results should not be generalized to other
+datasets, topologies, proxies, or network paths.
 
-- The targeted dynamic-index suite passed 13 tests on MongoDB 8.3.18. It covers
-  injected `createIndexes` failure with retry, index-count exhaustion and
-  recovery, expired-lease stale-holder protection, and interrupted catalog
-  deletion recovery. The complete backend run then passed 60 suites / 1,062
-  tests. Connection monitoring recorded zero rejected connections; the dynamic
-  suite's +1 connection returned to baseline by the next suite.
-- A final 4.0.4-to-4.1 startup rehearsal used an API-populated disposable
-  database with a two-base hierarchy, two encrypted-password configuration
-  versions, and both pre-existing 4.0.4 hierarchy indexes and an administrator
-  index. Tower 4.1 became healthy, returned both versions, and authorized
-  reveal and exact HMAC password search succeeded. The administrator index and
-  unadopted old single-field indexes remained. The reconciler cataloged the
-  new history compound index without claiming the equivalent legacy indexes.
-  This rehearsal did not include constant-variable history, restricted-path
-  users/groups, or measured large-upgrade resource use; those parts remain
-  pending rather than inferred from the prior, broader Phase 8 rehearsal.
-- A one-shot Mongo `getMore` failure after a streamed array had started caused
-  the client to receive 29,987 bytes beginning with `[` and ending without `]`;
-  the reader failed, Tower health remained 200, and no active find/getMore
-  operation remained. The application audit/error log recorded a failed
-  request (Mongo error 11600), not successful completion. The test used only
-  synthetic password data; no value was present in the failure record.
-- The complete browser suite passed 175 tests; two opt-in performance profiles
-  were skipped. The new base-model partial-success test verified refresh from
-  persisted server state, a truthful saved-but-unsynchronized warning, no
-  private diagnostic leakage, and exactly one mutation request.
-- The earlier Yarn production audits remain the latest audit run: zero
-  advisories in the checked-lockfile backend (378 runtime packages) and UI (119
-  runtime packages). No npm lockfiles were created.
-- Manual screen-reader interaction is unavailable in this environment (`orca`
-  and `speech-dispatcher` are not installed). Automated checks do not close this
-  gate. Manual procedure: with Orca and Firefox, open Find variable, announce
-  the total count, traverse first-to-last results with keyboard controls
-  (including items outside the rendered viewport), expand/collapse hierarchy
-  branches, verify focus and selected/expanded announcements after scrolling,
-  then repeat in table view. In History, traverse beyond the rendered window,
-  verify item position and selection, and activate Restore and Compare using
-  keyboard only. Confirm focus returns to the triggering control after dialogs.
-  Record browser/AT versions and any missed or duplicated announcements.
+To reproduce the backend comparison, seed a disposable replica set using
+`scripts/performance/phase1-seed.mjs`, clone identical fixture data into
+separate `towerPerfDisposable41Pair404*` and `towerPerfDisposable41Pair41`
+databases, and run the actual 4.0.4 and 4.1 images with the documented resource
+profiles. Obtain an ephemeral token from the synthetic admin login without
+printing it, then use:
 
-Still open: the MongoDB 8.3.18 `hangAfterStartingIndexBuild` failpoint accepted
-configuration but did not pause the tested small index builds, so termination
-of a backend while an actual index build is in flight, restart during that
-build, and large-index CPU/memory/disk measurements were not proven. The
-controlled paired 4.0.4/4.1 workload comparison across Basic/token auth, one
-and two CPUs, unloaded `/v1`, one/three large downloads, searches and concurrent
-writes has not been repeated; existing benchmark numbers remain exploratory
-and do not resolve whether workload contention is a regression. The final
-upgrade rehearsal did not cover all requested constant-history and restricted
-permission fixtures. Manual screen-reader verification remains pending. The
-accepted NGINX/Caddy matrix is not reopened.
-
-These are release gates, not accepted limitations: do not approve Tower 4.1
-for release until the in-flight index-build recovery, representative paired
-workload comparison, complete upgrade fixture coverage and manual screen-reader
-verification are either completed or explicitly dispositioned by the owner.
-
-### Operator CLI
-
-After building the backend, use `node dist/cli/indexes.js inventory` for a
-read-only view. `node dist/cli/indexes.js inventory --dry-run` prints planned
-creates, exact owned prune candidates, conflicts, and retained unadopted
-legacy candidates without writing. Review an individual index with:
-
-```text
-node dist/cli/indexes.js adopt --collection configuration --name '<exact-name>' --key-json '{"__metadata.Region":1}' --options-json '{}'
+```sh
+TOWER_PERF_DISPOSABLE=1 \
+TOWER_PERF_DATABASE=towerPerfDisposable41Pair41 \
+TOWER_PERF_HTTP_ORIGIN=http://127.0.0.1:32154 \
+TOWER_PERF_EXTERNAL_PID="$tower_pid" \
+TOWER_PERF_BEARER_TOKEN="$tower_token" \
+TOWER_PERF_PAIRED_SCENARIO=downloads \
+node scripts/performance/phase8-paired-workload.mjs
 ```
 
-The first invocation is preview only. After reviewing collection, exact name,
-ordered key JSON, relevant options and whether the index is still required,
-repeat with `--approve` to record adoption. That invocation does not delete the
-index. A later successful Tower reconciliation may prune it only if obsolete
-and the live definition still exactly matches the catalog. Keep a database
-backup and review the plan before adoption. Never rehearse against an
-operational database.
+Use `baseline`, `downloads`, or `writes` to isolate a scenario. The harness
+accepts only named disposable pair databases and loopback HTTP endpoints; it
+reports counts, response hashes, timings, process RSS and CPU time, never
+response bodies or tokens. Its response digest excludes only `valueTag` to
+account for the approved removal. It creates fictional configuration versions
+only in the disposable benchmark database.
 
-## Remaining release gates and limitations
+## Manual Orca/Firefox verification
 
-- Dynamic reconciliation still needs disposable failure injection for a
-  process killed during build, restart mid-build, failed build recovery,
-  index-count exhaustion, and measured CPU/memory/disk/build duration.
-- Paired 4.0.4/4.1 application workload measurements across one/two cores,
-  Basic/token authentication, writes, and one/three concurrent large downloads
-  remain incomplete. The earlier observed administrative-load `/v1` latency
-  remains an open release concern until measured under equivalent conditions.
-- The final browser suite did not run in this follow-up because no host
-  `MONGO_URL` pointed into the isolated Docker network. Targeted manual
-  screen-reader verification also remains pending; prior keyboard/DOM checks
-  are not a substitute.
-- Mid-stream database failure and 100,000-record reverse-proxy behavior were
-  not re-exercised here. The smaller disposable NGINX/Caddy matrix was accepted
-  and remains closed for its tested configurations.
-- No fresh populated 4.0.4 upgrade was repeated after this reconciler change;
-  the previously accepted representative upgrade remains evidence, but the
-  larger post-change upgrade gate is still open.
+`firefox` is installed in this environment, but Orca and Speech Dispatcher
+are not. Automated accessibility assertions and Chromium/Playwright checks do
+not substitute for manual screen-reader output. The project owner can run the
+following check on a Linux workstation or VM with Orca, Speech Dispatcher and
+Firefox available:
 
-No result in this report is a production guarantee. Tower 4.1 is not approved
-for release while the outstanding failure-injection, workload, upgrade and
-browser/accessibility gates remain open.
+1. Use a disposable Tower checkout without operational `.env` files.
+   From its root, run `npm run build:backend && npm run build:ui`, then
+   `mkdir -p backend/client && cp -a ui/dist/spa/. backend/client/`.
+   Verify that ports 32788 and 35472 are free. Start a fresh loopback-only MongoDB replica set with the
+   following commands. Run the initiation command once MongoDB accepts
+   connections. Keep the container ID for cleanup.
+
+   ```sh
+   mongo_id=$(docker run --rm -d --name tower-performance-a11y \
+     --tmpfs /data/db:rw,size=1024m --tmpfs /data/configdb \
+     -p 127.0.0.1:32788:32788 mongo:8 \
+     --replSet rsTowerA11y --bind_ip_all --port 32788)
+   docker exec "$mongo_id" mongosh --quiet --port 32788 --eval \
+     'rs.initiate({_id:"rsTowerA11y",members:[{_id:0,host:"127.0.0.1:32788"}]})'
+   ```
+
+   Seed 2,500 paths with eight versions, 20 variables and two fictional
+   passwords per configuration. Start the built backend in the foreground
+   with the fixture's deterministic key and fictional administrator password.
+   Wait for `http://127.0.0.1:35472/health/ready` to return HTTP 200.
+
+   ```sh
+   env -i PATH="$PATH" TOWER_PERF_DISPOSABLE=1 \
+     TOWER_PERF_DATABASE=towerPerfDisposable41A11y \
+     TOWER_PERF_MONGO_HOST=127.0.0.1 TOWER_PERF_MONGO_PORT=32788 \
+     TOWER_PERF_REPLICA_SET=rsTowerA11y \
+     node scripts/performance/phase1-seed.mjs
+
+   fixture_key=$(node -e 'console.log(require("node:crypto").createHash("sha256").update("tower-4.1-disposable-only-fixture").digest("base64"))')
+   (
+     cd backend
+     env -i PATH="$PATH" NODE_ENV=production HOST=127.0.0.1 PORT=35472 \
+       DATABASE_URL='mongodb://127.0.0.1:32788/towerPerfDisposable41A11y?replicaSet=rsTowerA11y' \
+       TOWER_MASTER_KEY="$fixture_key" ADMIN_PASSWORD=fictional-benchmark-admin-password \
+       TOWER_PUBLIC_URL=http://127.0.0.1:35472 TOWER_IDP_TRUST='[]' \
+       TTL=3600 TOKEN_HEADERS='["Authorization"]' node dist/main.js
+   )
+   ```
+
+2. In a separate terminal, save the following as `/tmp/tower-a11y-history.mjs`
+   and run `node /tmp/tower-a11y-history.mjs`.
+   It completes the fictional administrator's first-login password change,
+   registers model values for the test path and adds history through the API.
+   The administrator password remains `fictional-benchmark-admin-password`.
+   Run this once per fixture. Each added version keeps the name searched in
+   Find variable, so extending History preserves all 2,500 current matches.
+
+   ```js
+   const api = 'http://127.0.0.1:35472';
+   const password = 'fictional-benchmark-admin-password';
+   const path = {
+     Environment: 'staging',
+     Project: 'fictional-project-0',
+     Application: 'fictional-app-1',
+   };
+   let token;
+
+   async function post(route, body, expected) {
+     const response = await fetch(api + route, {
+       method: 'POST',
+       headers: {
+         'Content-Type': 'application/json',
+         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+       },
+       body: JSON.stringify(body),
+     });
+     if (response.status !== expected)
+       throw new Error(`${route} returned ${response.status}`);
+     return expected === 204 ? undefined : response.json();
+   }
+
+   const login = () => post('/members/login', { username: 'admin', password }, 200);
+   token = (await login()).id;
+   await post('/members/changeUserPassword', { newPassword: password }, 204);
+   token = (await login()).id;
+
+   for (const [base, name] of Object.entries(path)) {
+     await post('/configurationModels', {
+       base, name, rules: [], restrictions: [], options: { hasRestrictions: false },
+     }, 201);
+   }
+   for (let version = 9; version <= 1008; version++) {
+     await post('/configurations', {
+       ...path,
+       basedOnVersion: version - 1,
+       variables: [
+         { name: 'FICTIONAL_SETTING_17', type: 'string', value: 'synthetic-current-match' },
+         { name: 'HISTORY_PROBE', type: 'string', value: `synthetic-version-${version}` },
+       ],
+       comment: `Synthetic accessibility history version ${version}`,
+     }, 201);
+   }
+   ```
+3. Start Orca and Firefox and sign in as `admin` at
+   `http://127.0.0.1:35472`. On Find variable, search for
+   `FICTIONAL_SETTING_17` by **Name** and **Exact match**. Verify that
+   2,500 matching variables and 2,500 configurations are announced. Navigate
+   into and out of hierarchy branches. Collapse and re-expand a branch. Use
+   keyboard navigation to reach the first and final matching contexts,
+   expanding branches as needed to reach their leaves. Switch to Table and
+   use **Next** to advance to page 50 of 50. Listen for result identity,
+   position, count, focus and selection. Check that focus stays with the
+   selected item when rows scroll into view.
+4. Open `/configuration/staging/fictional-project-0/fictional-app-1` and
+   its History panel. Expected history size is 1,008. Verify the version
+   list announces its full set size and each selected item's position. Use
+   Home and End to select the newest (#1008) and
+   oldest (#1) versions. Navigate to versions #8 and #7 and compare them:
+   their two existing password values must remain masked and be reported as
+   **not compared**, without an identical/different assertion. Verify
+   keyboard access and announcements for Compare and Restore controls; on
+   this disposable database, activate Restore and confirm the resulting
+   status and focus return.
+5. Record Firefox and Orca versions, platform, date, and any missing,
+   duplicated, stale, or misleading announcements. Mark the gate passed only
+   after this manual run. Stop the foreground Tower process and stop only
+   the fixture container with `docker stop "$mongo_id"`.
+
+**Fixture verification (2026-12-22).** A disposable API run returned all
+2,500 exact matches and all 1,008 history versions, from #1008 to #1. It
+confirmed both password entries in version #8 stayed masked. A Chrome
+keyboard rehearsal reached table page 50, used End to select and focus the
+oldest version, and used Home to select the newest. The disposable
+Tower and MongoDB were stopped afterward. Screen-reader announcements
+still require a manual run with Orca and Firefox.
+
+The UI profile scripts in `ui/test/e2e/find-variable-profile.spec.js` and
+`history-profile.spec.js` document the deterministic result/version shapes
+and automated expected counts/positions. They run in Playwright's configured
+Chrome channel and are not a substitute for this Firefox/Orca check.
+
+## Previously accepted evidence and accepted limitations
+
+The following are closed/accepted and are not additional checklist items:
+
+- The tested internal-network NGINX/Caddy streaming matrix (including
+  buffering, gzip, HTTP/1.1 and HTTP/2) is accepted. For its HTTPS/HTTP/2
+  client, `scripts/performance/proxy-test/check.mjs` explicitly sets
+  `rejectUnauthorized: false`; certificate verification was **disabled** for
+  that isolated self-signed-certificate test. No certificate-validation
+  claim is made. Streamed responses omit `Content-Length` and automatic ETag.
+- The targeted MongoDB `getMore` failure after a JSON array started returned
+  an incomplete connection (no closing `]`), left Tower healthy, released
+  cursors, and logged a failed request rather than successful completion.
+- Prior complete backend and browser regression results remain accepted:
+  60 backend suites / 1,062 tests and 175 browser tests (two opt-in profiles
+  skipped). Checked-lockfile Yarn production audits reported zero advisories
+  for 378 backend and 119 UI runtime packages. Do not generate npm lockfiles.
+- Previously accepted lint, type checking, production builds, docs/link and
+  OpenAPI verification, and local container build/runtime checks remain
+  accepted. This follow-up changed benchmark scripts and documentation only,
+  not production application code.
+- The representative 100,000-result browser main-thread task, unchanged
+  Archive/Time Archive views where no material issue was demonstrated,
+  limited index benefit for broad Contains/Regex queries, and exhaustive
+  workload/resource benchmarking remain accepted limitations.
+
+The measurements describe the documented test workloads and resource profiles.

@@ -1,6 +1,6 @@
 # T11 comparison audit
 
-This audit starts from T10 commit `2c7de32`. The two historical comparison pages use the same tree. The release remains pending the manual accessibility and device checks below. [T10 implementation and baseline evidence](historical-treegrid-4.1-t10.md)
+This audit starts from T10 commit `2c7de32`. The two historical comparison pages use the same tree. The release owner confirmed completion of the manual sign-offs during 4.1.0 release preparation. [T10 implementation and baseline evidence](historical-treegrid-4.1-t10.md)
 
 ## Restricted-user verification
 
@@ -14,7 +14,14 @@ Chrome's Page zoom setting in a fresh profile was set to 200% and verified on th
 
 **Keyboard finding.** On an Archive or Time Archive variable row, Right Arrow leaves focus on the row. The value cells in both layouts use `role="gridcell"` and have no keyboard focus target. The shared Right Arrow handler returns for variable rows. Details remains accessible through the row's action menu. Screen-reader announcement of the values directly in their columns remains a release check. The W3C treegrid pattern describes focusable cells for this application-mode interaction. See `ui/src/components/treegrid/variableTreegrid.vue` and `ui/src/components/comparison/compareTree.vue`. [W3C treegrid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/)
 
-## Remaining manual checks
+**Branch keyboard fix.** Tab now enters the comparison tree on its first
+row. The shared treegrid previously left focus on its container before any
+row was active, so the first Right Arrow, Enter or Space could not open a
+branch. Tests enter both pages' trees from the view control with Tab and
+check expansion, collapse and focus across nested rows. The grid remains
+the focus fallback when the active row scrolls out of the rendered window.
+
+## Manual verification procedure
 
 Use a disposable Tower database and fictional values. Create four configurations for the same base hierarchy. Give the first an empty string at `app/empty`, a boolean `false` at `app/flag`, a number `0` at `app/zero`, and a saved password at `app/secret`. Give the second a different empty-string comparison and its own fictional `app/secret` password. Leave `app/secret` absent in the third and add a multiline string in the fourth. Save a second version on the first path and keep an earlier date available for Time Archive. Compare all four paths using **Tree** and expand `app`.
 
@@ -28,6 +35,11 @@ Orca and a physical phone or tablet were unavailable in this environment. Automa
 
 ## Validation
 
+- On the branch-focus fix, all 85 targeted Chrome tests passed across the
+  comparison, permission, editor and scroll suites. The two new keyboard
+  regressions also passed in WebKit. Both new cases reproduced the focus
+  failure in Chrome before the fix. The UI production build, ESLint,
+  TypeScript and targeted formatting checks passed.
 - 19 targeted Chrome tests passed on the disposable database, including both new restricted-user cases, the existing comparison tree suite and the Time Archive date regression.
 - The Chrome zoom and forced-colors walkthrough passed its geometry, focus and Details assertions. The keyboard finding above remains open.
 - 113 unit tests, UI lint and TypeScript, the UI production build and targeted formatting checks passed.

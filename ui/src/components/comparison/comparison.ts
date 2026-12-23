@@ -38,36 +38,41 @@ export const REFERENCES = ['A', 'B', 'C', 'D'] as const;
 
 /**
  * Readable widths of the table, in rem: its variable names, each
- * configuration (two tracks and the gap between them), the gaps between
- * columns and the table's own padding. The table scrolls sideways below its
+ * configuration (two tracks and the gap between them), the actions at
+ * the end, the gaps between columns and the table's own padding. The table scrolls sideways below its
  * width, and Auto shows the stacked view instead.
  */
-export const TABLE = { name: 8, configuration: 11, gap: 0.75, padding: 1 };
+export const TABLE = {
+	name: 8,
+	configuration: 11,
+	actions: 2,
+	gap: 0.75,
+	padding: 1,
+};
 
 /** Width of the table at readable column widths, in rem */
 export const tableWidth = (count: number) =>
 	TABLE.name +
 	count * TABLE.configuration +
-	2 * count * TABLE.gap +
+	TABLE.actions +
+	(2 * count + 1) * TABLE.gap +
 	TABLE.padding;
 
 /**
- * The columns of the table and of the tree: the names, then two tracks for
- * each configuration. The names have a fifth of the width, or a third with one
- * configuration, and never less than before with the button of the menu
- * beside them. Scrolled sideways, they have room for the menu and the indent
- * of the tree.
+ * The columns of the table and of the tree: names, two tracks for each
+ * configuration, then actions. When scrolled sideways, the name track has
+ * extra room for indentation.
  */
 export const columnsOf = (count: number, scroll?: boolean) => {
 	const configurations = `repeat(${count * 2}, minmax(0, 1fr))`;
-	const names = 12;
+	const names = 10;
 	return scroll
 		? {
-				gridTemplateColumns: `${names}rem ${configurations}`,
+				gridTemplateColumns: `${names}rem ${configurations} ${TABLE.actions}rem`,
 				width: `${tableWidth(count) + names - TABLE.name}rem`,
 			}
 		: {
-				gridTemplateColumns: `minmax(${TABLE.name + 2}rem, ${Math.max(1, count / 2)}fr) ${configurations}`,
+				gridTemplateColumns: `minmax(${TABLE.name}rem, ${Math.max(1, count / 2)}fr) ${configurations} ${TABLE.actions}rem`,
 			};
 };
 

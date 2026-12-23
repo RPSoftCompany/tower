@@ -35,13 +35,14 @@ release acceptance report. The milestones below are separate approvals.
   positive matches. Discard all results on any failed or incomplete batch.
   Graph may silently omit hidden groups even on success. Tower cannot detect
   every omission or infer invisible membership. Do not escalate permissions.
-- **A13–A14.** Five minutes of verified, session-bound reauthentication for
-  credential changes, enabling, disabling, mappings, membership policies,
-  sensitive security changes and destructive retention changes. Keep unsaved edits
-  through challenges. Viewing and display-name edits need no step-up.
-  An existing SSO session alone is insufficient. Preserve the protected local
-  administrator and plan offline status, admin password reset and provider
-  disablement using deployment credentials. No permanent recovery password.
+- **A13–A14.** Authentication provider administration requires a live Tower
+  session with current administrator permissions, including roles granted
+  through SSO. There is no separate identity confirmation for provider or
+  group-mapping changes. The system-settings service retains its separate
+  five-minute local verification policy for sensitive writes. Preserve the
+  protected local administrator and plan offline status, admin password reset
+  and provider disablement using deployment credentials. No permanent recovery
+  password.
 - **A16–A17.** Coordinate cutover after stopping legacy writers. Import once
   under a transaction and completion marker, never overwrite existing settings,
   and warn by variable name only. Required security audits commit in the same
@@ -151,12 +152,13 @@ Existing best-effort audit callers retain their behavior.
 The request context must come from TowerAuthGuard. Local verification uses
 MembersService.login without issuing a token, preserving the existing IP and
 password checks. A successful verification timestamps only that member's
-current, expiring AccessToken using MongoDB server time. Sensitive writes
-require an age of at least zero and strictly less than 300 seconds, a live
-session and current administrator rights. A temporary password, blocked
-account, technical token or existing SSO session cannot satisfy the check.
-Provider-specific proof and UI challenges are deferred. No user-facing
-reauthentication endpoint is active in M1.
+current, expiring AccessToken using MongoDB server time. The separate
+system-settings service requires a live session, current administrator rights
+and verification less than five minutes old, measured by MongoDB server time. A temporary
+password, blocked account, technical token or existing SSO session cannot satisfy the check.
+Provider and group-mapping changes use the same live-session and current
+administrator checks without the local password requirement. The existing
+reauthentication endpoint is retained for API compatibility.
 
 The credential adapter defines clientSecret and transactionSecret in
 `authenticationProvider.configuration.credentials`. It uses
@@ -268,7 +270,7 @@ domain. GitHub checks active organization membership. Legacy login paths and the
 The Authentication section under Users and permissions uses the shared
 settings controls and navigation guard. A new ID and redirect URI can be
 generated without writing a record. Unsaved fields remain in the editor
-during local password confirmation and external sign-in. A separate browser
+during the provider test sign-in. A separate browser
 window with its opener detached runs the provider flow. The parent polls
 the authenticated result endpoint. It never trusts a window message as proof.
 Closing or cancelling the editor stops polling. Abandoned transactions expire.
@@ -295,8 +297,8 @@ revision and normalized source, policy, scope and claim bind the proof.
 The externalGroupMapping collection has a unique provider/external ID/group
 ID index and a provider/grant index. Each edge has a stable administrative
 UUID and an internal random grant UUID rotated on reassignment. Mapping
-writes require step-up, advance the provider revision and invalidate pending
-tests in the audited transaction. Removing a provider removes its edges.
+writes require current administrator permissions. They advance the provider
+revision and invalidate pending tests in the audited transaction. Removing a provider removes its edges.
 A dangling Tower group ID is inert. Renaming a group preserves its identity.
 The externalIdentity latest field is a display snapshot only. The sign-in
 transaction records the matched edges there and audits counts and change
@@ -339,8 +341,7 @@ decide and they have no session-specific grants.
 
 The existing mapping operations persist independently of group roles. The
 interface says so and uses no client-side transaction. Every mapping write,
-including a new label, needs step-up, advances the provider revision and
-drops pending tests. Duplicates and stale revisions both return 409. The
+including a new label, advances the provider revision and drops pending tests. Duplicates and stale revisions both return 409. The
 interface reloads the mappings and reports a duplicate only when it finds
 one, otherwise a general conflict. Group deletion does not cascade. Orphaned
 mappings are inert because grants resolve by group ID, and can be removed
@@ -350,17 +351,27 @@ Failed lookups have no per-user record. A failure leaves `latest` unchanged
 and is found in Audit. The interface distinguishes never resolved, resolved
 without matches and a failed request.
 
+### Entra group lookup in the mapping dialog
+
+Search uses a separate authorization-code transaction with state, nonce and
+PKCE. It requests delegated Microsoft Graph `Group.ReadBasic.All` only for
+this operation. Tower rechecks the initiating administrator session before
+the exchange and the Graph read. It validates the ID token for the selected
+tenant and sends the delegated access token only to Microsoft Graph.
+The short-lived result is encrypted and readable only from the same
+administrator session and provider revision. Neither Entra tokens nor
+directory search terms and result names enter audit records. A search creates
+no Tower session or mapping and cannot serve as a provider enablement test.
+
 ### Verification boundaries
 
 Provider-dependent tests use fictional credentials, simulated OAuth and a
 local signing and exchange fixture. The isolated test transport permits that
 fixture only in the protocol tests. Production trust validation has independent
-tests. No real tenant, private network, enterprise proxy or browser cookie
-compatibility result is implied. Five-minute step-up currently uses a local
-administrator session. SSO sessions alone cannot change protected fields.
-Migration of other application settings remains deferred. Before release,
-exercise all four providers against real registrations, including callback
-cookies, replacement secrets, failed restrictions and the local recovery path.
+tests. See the
+[release owner's live-provider sign-off](performance-4.1-release-readiness-followup.md#live-provider-sign-off)
+for the Entra ID and Generic OpenID Connect results.
+Migration of other application settings remains deferred.
 
 Run the backend regression setup on a disposable MongoDB replica set. For
 focused verification from `backend`, use

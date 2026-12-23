@@ -100,7 +100,12 @@ try {
 } finally {
   await mongo.close();
 }
-const auth = `Basic ${Buffer.from("admin:fictional-benchmark-admin-password").toString("base64")}`;
+const bearerToken = process.env.TOWER_PERF_BEARER_TOKEN;
+if (bearerToken && !/^[A-Za-z0-9._-]+$/.test(bearerToken))
+  throw new Error("TOWER_PERF_BEARER_TOKEN must be a URL-safe synthetic token");
+const auth = bearerToken
+  ? `Bearer ${bearerToken}`
+  : `Basic ${Buffer.from("admin:fictional-benchmark-admin-password").toString("base64")}`;
 const master = createHash("sha256")
   .update("tower-4.1-disposable-only-fixture")
   .digest("base64");

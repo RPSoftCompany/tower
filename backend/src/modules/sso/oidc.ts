@@ -44,7 +44,7 @@ export async function discover(p: Provider) {
   };
 }
 
-export async function verifyOidc(
+async function exchangeOidc(
   p: Provider,
   c: Configuration,
   redirectUri: string,
@@ -52,8 +52,7 @@ export async function verifyOidc(
   nonce: string,
   verifier: string,
   response: string,
-  configured: string[] = [],
-): Promise<Account> {
+) {
   const entra = p.type === 'entra';
   const code = entra || c.membership?.source === 'userinfo';
   const metadata = await discover(p);
@@ -94,6 +93,53 @@ export async function verifyOidc(
     },
   );
   const claims = tokens.claims();
+  if (claims.iss !== p.issuer || (entra && claims.tid !== p.tenantId))
+    throw new UnauthorizedException();
+  return { claims, tokens, metadata };
+}
+
+export async function directoryAccessToken(
+  p: Provider,
+  redirectUri: string,
+  state: string,
+  nonce: string,
+  verifier: string,
+  code: string,
+) {
+  if (p.type !== 'entra') throw new UnauthorizedException();
+  const { tokens } = await exchangeOidc(
+    p,
+    p.configuration,
+    redirectUri,
+    state,
+    nonce,
+    verifier,
+    code,
+  );
+  if (typeof tokens.access_token !== 'string' || !tokens.access_token)
+    throw new UnauthorizedException();
+  return tokens.access_token;
+}
+
+export async function verifyOidc(
+  p: Provider,
+  c: Configuration,
+  redirectUri: string,
+  state: string,
+  nonce: string,
+  verifier: string,
+  response: string,
+  configured: string[] = [],
+): Promise<Account> {
+  const { claims, tokens, metadata } = await exchangeOidc(
+    p,
+    c,
+    redirectUri,
+    state,
+    nonce,
+    verifier,
+    response,
+  );
   const field = c.usernameClaim;
   const username = claims[field];
   const ttl = claims.exp - Math.floor(Date.now() / 1000);
@@ -102,8 +148,6 @@ export async function verifyOidc(
     ttl <= 0 ||
     typeof claims.sub !== 'string' ||
     !claims.sub ||
-    claims.iss !== p.issuer ||
-    (entra && claims.tid !== p.tenantId) ||
     !Object.prototype.hasOwnProperty.call(claims, field) ||
     typeof username !== 'string' ||
     !username ||

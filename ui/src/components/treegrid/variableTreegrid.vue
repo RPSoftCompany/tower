@@ -13,6 +13,7 @@
 		:aria-colcount="columns"
 		:aria-label="label"
 		:aria-rowcount="virtual.rows.value.length + 1"
+		:style="{ '--tower-treegrid-scrollbar': `${virtual.scrollbar.value}px` }"
 		:tabindex="tabStop === undefined ? 0 : -1"
 		class="tower-treegrid"
 		role="treegrid"
@@ -25,7 +26,6 @@
 	>
 		<div
 			ref="head"
-			:style="{ '--tower-treegrid-scrollbar': `${virtual.scrollbar.value}px` }"
 			aria-rowindex="1"
 			class="tower-treegrid__head"
 			role="row"
@@ -266,11 +266,16 @@ const rendered = computed(() => {
 	return list;
 });
 
-const tabStop = computed(() =>
-	rendered.value.some(({ node }) => node.id === active.value)
-		? active.value
-		: undefined,
-);
+const tabStop = computed(() => {
+	// Enter on the first row until the user has focused a row. Keep the grid
+	// as the fallback when the active row is outside the rendered window.
+	const key = active.value;
+	const row =
+		key === undefined || virtual.indexOf(key) === undefined
+			? virtual.rows.value[0]?.id
+			: key;
+	return rendered.value.some(({ node }) => node.id === row) ? row : undefined;
+});
 
 const groupLabel = (group: VariableGroup<string>) => {
 	const count = props.counts.get(group.id) ?? 0;

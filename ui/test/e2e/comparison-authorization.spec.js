@@ -130,18 +130,18 @@ for (const { pagePath, name } of [
 		await addToComparison(page, A, B);
 		await showAs(page, 'Tree');
 		await page.getByRole('button', { name: 'Expand all groups' }).click();
-		await expect(grid(page).getByRole('columnheader')).toHaveCount(3);
+		await expect(grid(page).getByRole('columnheader')).toHaveCount(4);
 		await expect(grid(page)).toHaveAttribute('aria-rowcount', '5');
 		await page.getByLabel('Show differences', { exact: true }).click();
-		await expect(row(page, 'app/value').getByRole('gridcell')).toHaveText([
-			'second',
-			'compare',
-		]);
-		await expect(row(page, 'app/empty').getByRole('gridcell')).toHaveText([
-			'Empty value',
-			blank,
-		]);
-		await expect(row(page, passwordName).getByRole('gridcell')).toHaveText([
+		const values = (name) =>
+			row(page, name)
+				.getByRole('gridcell')
+				.filter({
+					hasNot: page.getByRole('button', { name: /^Actions for variable/ }),
+				});
+		await expect(values('app/value')).toHaveText(['second', 'compare']);
+		await expect(values('app/empty')).toHaveText(['Empty value', blank]);
+		await expect(values(passwordName)).toHaveText([
 			'••••••••',
 			/••••••••\s*Not compared/,
 		]);

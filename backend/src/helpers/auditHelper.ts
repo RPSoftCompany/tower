@@ -42,10 +42,18 @@ export const writeAudit = async (
 ) => {
   const pathname: string = request._parsedUrl.pathname;
   const url = pathOf(pathname);
-  const query = serializeForAudit(request.query);
+  // The authentication guard can audit a rejected lookup before it reaches
+  // the handler. Keep directory search terms and search IDs out of that audit.
+  const directoryLookup =
+    /^\/authenticationProviders\/[^/]+\/group-search(?:-result)?\/?$/i.test(
+      pathname,
+    );
+  const query = serializeForAudit(directoryLookup ? {} : request.query);
   // A handler may record a summary instead of the request body
   // (export with passwords: how many were included)
-  const body = serializeForAudit(request.__auditBody ?? request.body);
+  const body = serializeForAudit(
+    directoryLookup ? {} : (request.__auditBody ?? request.body),
+  );
   const error = errorForAudit(result.error);
   const username = request.__userData?.username;
 

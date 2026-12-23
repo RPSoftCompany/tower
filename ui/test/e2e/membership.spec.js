@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
-	ADMIN_PASSWORD,
 	api,
 	loginAsAdmin,
 	providerAdmin,
@@ -83,10 +82,6 @@ const signIn = async (browser, providerId) => {
 	await page.waitForURL(/\/sso\/callback|\/configuration|noAccess|\/login/);
 	return context;
 };
-const confirm = async (page) => {
-	await field(page, 'Administrator password').fill(ADMIN_PASSWORD);
-	await button(page, 'Continue').click();
-};
 const openProvider = async (page, name) => {
 	await page.goto('/settings/authentication');
 	await page
@@ -146,7 +141,6 @@ test('Entra: save disabled, map, test, enable; a test without mappings is not a 
 		membership.getByRole('radio', { name: 'External only' }),
 	).toBeChecked();
 	await button(page, 'Save changes').click();
-	await confirm(page);
 	await expect(page.locator('.tower-entity-item--active')).toContainText(
 		'Disabled',
 	);
@@ -237,7 +231,6 @@ test('OpenID Connect: methods, validation, and confirmation before sessions end'
 	// A claim that is missing fails; it is not an empty list of groups
 	await setProviders({ subject: id, username: `erin-${id}` });
 	await button(page, 'Test authentication').click();
-	await confirm(page);
 	await expect(page.getByText('Authentication test failed')).toBeVisible();
 	await setProviders({ subject: id, username: `erin-${id}`, groups: [] });
 	await button(page, 'Test authentication').click();
@@ -245,7 +238,7 @@ test('OpenID Connect: methods, validation, and confirmation before sessions end'
 		page.getByText(/group lookup were verified, but no external groups/),
 	).toBeVisible();
 
-	// A password prompt and a cancelled confirmation keep the edits
+	// Cancelling the session-ending confirmation keeps the edits
 	await button(page, 'Save changes').click();
 	const ending = dialog(page, 'Save and end sessions?');
 	await expect(ending).toContainText(name);
@@ -290,6 +283,50 @@ test('OpenID Connect: methods, validation, and confirmation before sessions end'
 	await context.close();
 });
 
+test('Entra group administrators can test and save a provider from their Tower session', async ({
+	browser,
+}) => {
+	const externalId = randomUUID();
+	const group = await admin.group(`admins-${id}`, ['admin']);
+	const provider = await createEntra(`Entra ${id}`, {
+		source: 'graph',
+		policy: 'externalOnly',
+	});
+	await admin.change(provider, 'mapping', { externalId, groupId: group });
+	await enable(provider);
+	await setProviders({
+		subject: id,
+		username: `erin-${id}@example.com`,
+		groups: [externalId],
+	});
+	const context = await signIn(browser, provider);
+	try {
+		const [page] = context.pages();
+		await page.waitForURL(/\/configuration/);
+		await page.goto('/settings/authentication');
+		await button(page, 'Add provider').click();
+		await page.getByRole('button', { name: /Google Allow/ }).click();
+		for (const [label, value] of [
+			['Display name', `Partner ${id}`],
+			['Client ID', 'google-id'],
+			['Allowed domains', 'example.com'],
+			['Client secret', 'provider-secret'],
+		]) {
+			await field(page, label).fill(value);
+		}
+		await page.getByText('Enable provider', { exact: true }).click();
+		await button(page, 'Test authentication').click();
+		await expect(page.getByText('Authentication successful')).toBeVisible();
+		await button(page, 'Save changes').click();
+		await expect(page.getByText('Provider saved')).toBeVisible();
+		await expect(page.locator('.tower-entity-item--active')).toContainText(
+			'Enabled',
+		);
+	} finally {
+		await context.close();
+	}
+});
+
 test('Google and GitHub do not offer external groups', async ({ page }) => {
 	await loginAsAdmin(page);
 	await openProvider(page, 'GitHub');
@@ -299,6 +336,107 @@ test('Google and GitHub do not offer external groups', async ({ page }) => {
 	await expect(page.getByText('Grant Tower groups from external')).toHaveCount(
 		0,
 	);
+});
+
+test('the mapping dialog can search Entra by name and save the selected Object ID', async ({
+	page,
+}) => {
+	const group = await admin.group(`directory-${id}`, ['configuration.view']);
+	const name = `Entra directory ${id}`;
+	const provider = await createEntra(name, {
+		source: 'graph',
+		policy: 'combined',
+	});
+	const generic = `Generic directory ${id}`;
+	await createOidc(generic, {
+		source: 'token',
+		claim: 'groups',
+		policy: 'combined',
+	});
+	const match = { id: randomUUID(), displayName: "Engineering's group" };
+	const other = { id: randomUUID(), displayName: match.displayName };
+	await setProviders({
+		subject: id,
+		directoryGroups: [
+			match,
+			other,
+			{ id: randomUUID(), displayName: 'Finance' },
+		],
+	});
+	await loginAsAdmin(page);
+	await openGroup(page, group);
+	await expect(button(page, 'Search groups')).toHaveCount(0);
+	const forbiddenPrefix = 'Fictional unauthorized directory search';
+	const anonymous = await page.context().browser().newContext();
+	try {
+		const rejected = await anonymous.request.post(
+			new URL(`/authenticationProviders/${provider}/group-search`, page.url())
+				.href,
+			{ data: { prefix: forbiddenPrefix } },
+		);
+		expect(rejected.status()).toBe(401);
+	} finally {
+		await anonymous.close();
+	}
+	const rejectedAudit = await withDatabase((db) =>
+		db.collection('audit').findOne({
+			entity: 'authenticationProviders',
+			url: /\/group-search$/,
+			statusCode: 401,
+		}),
+	);
+	expect(rejectedAudit).toBeTruthy();
+	expect(JSON.stringify(rejectedAudit)).not.toContain(forbiddenPrefix);
+	await button(page, 'Add mapping').click();
+	const add = dialog(page, 'Add mapping');
+	const chooseProvider = async (label) => {
+		await field(add, 'Authentication provider').click();
+		await page.getByRole('option', { name: label }).click();
+	};
+	await chooseProvider(`${generic} (Generic OpenID Connect)`);
+	await expect(button(add, 'Search groups')).toHaveCount(0);
+	await chooseProvider(`${name} (Microsoft Entra ID)`);
+	await expect(button(add, 'Search groups')).toBeDisabled();
+	await field(add, 'Entra group name').fill("Engineering's");
+	const popupReady = page.waitForEvent('popup');
+	await button(add, 'Search groups').click();
+	await popupReady;
+	const results = add.getByRole('list', { name: 'Matching Entra groups' });
+	await expect(results.getByRole('listitem')).toHaveCount(2);
+	await results
+		.getByRole('button', { name: new RegExp(match.id) })
+		.press('Enter');
+	await expect(field(add, 'External group identifier')).toHaveValue(match.id);
+	await expect(field(add, 'Descriptive name (optional)')).toHaveValue(
+		match.displayName,
+	);
+	await expect(field(add, 'External group identifier')).toBeFocused();
+	const stored = async () =>
+		(await admin.registry()).mappings.filter(
+			({ groupId }) => groupId === group,
+		);
+	expect(await stored()).toEqual([]);
+	await button(add, 'Save mapping').click();
+	await expect(mappingList(page)).toContainText(match.displayName);
+	expect(await stored()).toMatchObject([
+		{
+			providerId: provider,
+			groupId: group,
+			externalId: match.id,
+			displayName: match.displayName,
+		},
+	]);
+
+	await setProviders({ subject: id, directoryUnavailable: true });
+	await button(page, 'Add mapping').click();
+	await chooseProvider(`${name} (Microsoft Entra ID)`);
+	await field(add, 'Entra group name').fill('Missing');
+	await button(add, 'Search groups').click();
+	await expect(add.getByRole('status')).toContainText(
+		/Check the registration and tenant consent/,
+	);
+	await expect(field(add, 'External group identifier')).toBeEditable();
+	await expect(add).not.toContainText('fictional-directory-diagnostics');
 });
 
 test('mappings are added, edited and removed at once, beside unsaved permissions', async ({
@@ -344,8 +482,6 @@ test('mappings are added, edited and removed at once, beside unsaved permissions
 	await field(add, 'External group identifier').fill(external.toUpperCase());
 	await field(add, 'Descriptive name (optional)').fill('<i>Engineers</i>');
 	await button(add, 'Save mapping').click();
-	// Nothing typed is lost to the password
-	await confirm(page);
 	await expect(mappingList(page)).toContainText(external);
 	await expect(mappingList(page)).toContainText('<i>Engineers</i>');
 	await expect(mappingList(page)).toContainText(
@@ -421,7 +557,6 @@ test('conflicts and failures keep what was typed and show what is saved', async 
 	// Another administrator is faster: something else, then the same pair
 	await map('other');
 	await button(add, 'Save mapping').click();
-	await confirm(page);
 	await expect(add.getByText(/changed in the meantime/)).toBeVisible();
 	await expect(field(add, 'External group identifier')).toHaveValue(
 		'engineering',
@@ -497,7 +632,6 @@ test('mappings of a deleted group are explained and removed in Authentication', 
 	await field(page, 'Username claim').fill('name');
 	await button(page, 'Remove mapping of engineering').click();
 	await button(dialog(page, 'Remove this mapping?'), 'Remove mapping').click();
-	await confirm(page);
 	await expect(page.getByText(/their Tower group was deleted/)).toBeHidden();
 	// The edit stays, and can be saved on the new revision
 	await expect(field(page, 'Username claim')).toHaveValue('name');

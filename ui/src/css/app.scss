@@ -8816,6 +8816,12 @@ html.tower-page-scrolls {
 		left: 0.5rem;
 	}
 
+	--tower-compare-actions-gutter: 0.5rem;
+
+	.tower-compare-header > .tower-compare-actions {
+		right: calc(0.5rem + var(--tower-treegrid-scrollbar));
+	}
+
 	.tower-treegrid__canvas {
 		width: var(--tower-compare-width);
 	}
@@ -8823,7 +8829,7 @@ html.tower-page-scrolls {
 	.tower-treegrid__group-cell {
 		position: sticky;
 		left: 0;
-		width: calc(100cqi - 1rem);
+		width: calc(100cqi - var(--tower-treegrid-scrollbar));
 	}
 }
 
@@ -8893,10 +8899,9 @@ html.tower-page-scrolls {
 	min-height: 0;
 }
 
-// The name of a variable and its menu, which does not make the row higher
+// The name of a variable and the action column at the end of its row
 .tower-compare-cell.tower-compare-name {
 	display: flex;
-	gap: 0.25rem;
 	align-items: flex-start;
 }
 
@@ -8905,15 +8910,11 @@ html.tower-page-scrolls {
 	min-width: 0;
 }
 
-.tower-compare-name__actions {
+.tower-compare-actions {
 	display: flex;
-	flex: none;
-	width: 2rem;
-	height: 1.25rem;
-
-	.tower-actions-button {
-		margin-top: -0.375rem;
-	}
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding-block: 1px;
 }
 
 .tower-stacked__top {
@@ -8923,7 +8924,7 @@ html.tower-page-scrolls {
 
 .tower-stacked__actions.q-btn {
 	flex: none;
-	margin: -0.375rem -0.5rem 0 0;
+	margin: -0.375rem calc(-0.25rem - 1px) 0 0;
 }
 
 // A configuration's letter: the same in the summary, the table and the
@@ -9207,6 +9208,15 @@ html.tower-page-scrolls {
 		box-shadow:
 			-1.5rem 0 0 var(--tower-surface-workspace),
 			0.75rem 0 0 var(--tower-surface-workspace);
+	}
+
+	> .tower-compare-actions {
+		position: sticky;
+		right: 0.5rem;
+		z-index: 2;
+		background-color: var(--tower-surface-workspace);
+		box-shadow: var(--tower-compare-actions-gutter, 1.5rem) 0 0
+			var(--tower-surface-workspace);
 	}
 }
 

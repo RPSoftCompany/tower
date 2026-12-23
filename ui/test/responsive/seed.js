@@ -1,4 +1,4 @@
-import { ADMIN_PASSWORD, api } from '../e2e/helpers.js';
+import { api } from '../e2e/helpers.js';
 
 /*
  * Fictional, with the long names, addresses and paths of real installations:
@@ -298,7 +298,6 @@ const waitForDelivery = async (token) => {
 const providers = async (token) => {
 	const path = '/authenticationProviders';
 	const post = (end, body) => api('POST', path + end, body, token);
-	await post('/reauthenticate', { password: ADMIN_PASSWORD });
 	const create = async (identity, configuration) => {
 		const { id } = await api('GET', `${path}/new`, null, token);
 		await post(`/${id}/save`, {

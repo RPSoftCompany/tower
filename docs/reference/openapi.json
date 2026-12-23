@@ -5293,6 +5293,77 @@
         ]
       }
     },
+    "/authenticationProviders/{id}/group-search": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_groupSearch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/group-search-result": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_groupSearchResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
     "/authenticationProviders/{id}/{action}": {
       "post": {
         "operationId": "AuthenticationProvidersController_change",
@@ -5494,7 +5565,7 @@
   "info": {
     "title": "Tower",
     "description": "The HTTP API of Tower",
-    "version": "4.0.4",
+    "version": "4.1.0",
     "contact": {}
   },
   "tags": [],

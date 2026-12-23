@@ -8,7 +8,24 @@ It builds on [T6](configuration-treegrid-4.1-t6.md), [T7](constants-treegrid-4.1
 
 ![The menu of a group](images/tower-4.1-actions-group-1280-light.png)
 
-More: [Tree, Constants, dark](images/tower-4.1-actions-tree-constants-1280-dark.png), [Details in Configuration](images/tower-4.1-actions-details-1280-light.png), [Details in Constants, dark](images/tower-4.1-actions-details-constants-1280-dark.png), [Details of a password](images/tower-4.1-actions-password-1280-light.png); on a phone: [menu](images/tower-4.1-actions-tree-375-dark.png), [group menu](images/tower-4.1-actions-group-375-dark.png), [details](images/tower-4.1-actions-details-375-dark.png).
+<details>
+<summary>More screenshots</summary>
+
+![Constants Tree in dark mode](images/tower-4.1-actions-tree-constants-1280-dark.png)
+
+![Variable Details in Configuration](images/tower-4.1-actions-details-1280-light.png)
+
+![Variable Details in Constants in dark mode](images/tower-4.1-actions-details-constants-1280-dark.png)
+
+![Masked password Details](images/tower-4.1-actions-password-1280-light.png)
+
+![Variable menu on a phone](images/tower-4.1-actions-tree-375-dark.png)
+
+![Group menu on a phone](images/tower-4.1-actions-group-375-dark.png)
+
+![Details on a phone](images/tower-4.1-actions-details-375-dark.png)
+
+</details>
 
 ## Before
 
@@ -45,11 +62,11 @@ There is no action to rename, move, delete or save a group, or to show or copy a
 
 | Part                                                                                        | Role                                                                           |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [actionsButton.vue](../ui/src/components/variableActions/actionsButton.vue)                 | The button of a row. All that a row adds                                       |
-| [variableActions.vue](../ui/src/components/variableActions/variableActions.vue)             | The one menu and the one dialog of a page                                      |
-| [useVariableActions.ts](../ui/src/components/variableActions/useVariableActions.ts)         | Which row the menu is about, when it closes, and where the focus goes          |
-| [variableDetails.ts](../ui/src/components/variableActions/variableDetails.ts)               | From a row to what Details shows. The value of a password does not get past it |
-| [variableDetailsDialog.vue](../ui/src/components/variableActions/variableDetailsDialog.vue) | Shows it, as text                                                              |
+| `ui/src/components/variableActions/actionsButton.vue`                 | The button of a row. All that a row adds                                       |
+| `ui/src/components/variableActions/variableActions.vue`             | The one menu and the one dialog of a page                                      |
+| `ui/src/components/variableActions/useVariableActions.ts`         | Which row the menu is about, when it closes, and where the focus goes          |
+| `ui/src/components/variableActions/variableDetails.ts`               | From a row to what Details shows. The value of a password does not get past it |
+| `ui/src/components/variableActions/variableDetailsDialog.vue` | Shows it, as text                                                              |
 
 ## Details
 
@@ -126,8 +143,8 @@ Reproduce from `ui`: `TOWER_ACTIONS_PROFILE=1 npm test -- variable-actions -g me
 
 ## Tests
 
-- [variableDetails.spec.ts](../ui/test/unit/variableDetails.spec.ts): 4 tests of what Details says, with passwords.
-- [variable-actions.spec.js](../ui/test/e2e/variable-actions.spec.js): 15 tests on each page, for both views, and one for validation and constants in Configuration.
+- `ui/test/unit/variableDetails.spec.ts`: 4 tests of what Details says, with passwords.
+- `ui/test/e2e/variable-actions.spec.js`: 15 tests on each page, for both views, and one for validation and constants in Configuration.
 - Tests that used the bin, the copy buttons or the plus button now use the menus through one helper. For someone who can only view they now check what each menu contains.
 - The desktop references of the two pages were replaced: a ⋮ button of 32 px where the bin of 24 px was, and one on forced constants, which had no bin. All else is where it was.
 

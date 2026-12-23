@@ -2,6 +2,7 @@ import { mappings, changeMapping, Snapshot } from './mappings';
 import { Types } from 'mongoose';
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
@@ -41,7 +42,17 @@ import { callbackUrl, getBaseUrl, origin, route } from './sso.urls';
 import { deploymentTrust } from './trust';
 
 import { randomUUID } from 'crypto';
-import { live, LoginAttempt, matches, ownerOf, open } from './providerTest';
+import { directoryAccessToken } from './oidc';
+import { DirectoryMatches, searchGraphGroups } from './graphDirectory';
+import {
+  live,
+  LoginAttempt,
+  matches,
+  open,
+  openDirectory,
+  ownerOf,
+  sealDirectory,
+} from './providerTest';
 const marker = { _id: 'authenticationMigration' };
 @Injectable()
 export class ProvidersService implements OnModuleInit {
@@ -357,19 +368,16 @@ export class ProvidersService implements OnModuleInit {
       ),
     );
     return this.transaction(async (session) => {
-      const actor = await this.auth.requireAdmin(
-        req,
-        session,
-        action !== 'save',
-      );
+      const actor = await this.auth.requireAdmin(req, session);
+      if (actor.newUser && action !== 'save') throw new ForbiddenException();
       let p: Provider;
       let revoke = false;
       let details: object = {};
       if (action === 'save') {
         const proposed = await this.proposed(id, body, session);
         p = proposed.p;
-        if (proposed.protectedChange)
-          await this.auth.requireAdmin(req, session, true);
+        if (proposed.protectedChange && actor.newUser)
+          throw new ForbiddenException();
         if (p.enabled) complete(p, p.configuration);
         if (proposed.mandatory) {
           fields(body, [
@@ -387,6 +395,7 @@ export class ProvidersService implements OnModuleInit {
               providerId: id,
               revision: p.revision,
               owner: ownerOf(req),
+              purpose: { $exists: false },
               status: 'verified',
               ...live,
             },
@@ -614,7 +623,8 @@ export class ProvidersService implements OnModuleInit {
     };
   }
   async forTest(req: AdminRequest, id: string, body: unknown) {
-    await this.auth.requireAdmin(req, undefined, true);
+    const actor = await this.auth.requireAdmin(req);
+    if (actor.newUser) throw new ForbiddenException();
     const { p, replaced } = await this.proposed(id, body);
     complete(p, p.configuration);
     return { p, owner: ownerOf(req), replaced };
@@ -634,6 +644,7 @@ export class ProvidersService implements OnModuleInit {
       _id: body.testId,
       providerId: id,
       owner: ownerOf(req),
+      purpose: { $exists: false },
       ...live,
     });
     if (!tx || !(await this.unchanged(tx))) return { status: 'invalidated' };
@@ -642,6 +653,7 @@ export class ProvidersService implements OnModuleInit {
   async testProvider(state: string) {
     const tx = await this.attempts.findOne({
       _id: state,
+      purpose: { $exists: false },
       status: 'pending',
       ...live,
     });
@@ -652,7 +664,12 @@ export class ProvidersService implements OnModuleInit {
     await this.transaction(async (session) => {
       if (!(await this.unchanged(tx, session))) throw new ConflictException();
       const updated = await this.attempts.updateOne(
-        { _id: tx._id, status: 'checking', ...live },
+        {
+          _id: tx._id,
+          purpose: { $exists: false },
+          status: 'checking',
+          ...live,
+        },
         success
           ? { $set: { status: 'verified' } }
           : { $set: { status: 'failed' }, $unset: { proposal: '' } },
@@ -667,10 +684,130 @@ export class ProvidersService implements OnModuleInit {
       );
     });
   }
+  async forDirectorySearch(req: AdminRequest, id: string, body: unknown) {
+    const actor = await this.auth.requireAdmin(req);
+    if (actor.newUser) throw new ForbiddenException();
+    fields(body, ['prefix']);
+    check(
+      typeof body.prefix === 'string' && !/[\x00-\x1f\x7f]/.test(body.prefix),
+    );
+    const prefix = body.prefix.trim();
+    check(prefix.length >= 2 && prefix.length <= 100);
+    const p = await this.store.findOne({
+      _id: id,
+      schemaVersion: 1,
+      type: 'entra',
+    });
+    check(p);
+    complete(p, p.configuration);
+    return {
+      p,
+      owner: ownerOf(req),
+      directory: { prefix, sessionId: req.__accessToken },
+    };
+  }
+
+  async directoryResult(req: AdminRequest, id: string, body: unknown) {
+    const actor = await this.auth.requireAdmin(req);
+    if (actor.newUser) throw new ForbiddenException();
+    fields(body, ['searchId']);
+    check(
+      typeof body.searchId === 'string' && /^[\w-]{43}$/.test(body.searchId),
+    );
+    const tx = await this.attempts.findOne({
+      _id: body.searchId,
+      providerId: id,
+      owner: ownerOf(req),
+      purpose: 'directory',
+      ...live,
+    });
+    if (!tx || !(await this.unchanged(tx))) return { status: 'invalidated' };
+    if (tx.status === 'verified') {
+      try {
+        const results = openDirectory(tx);
+        if ('groups' in results) return { status: 'verified', ...results };
+      } catch {
+        // Do not surface decryption or database details.
+      }
+      throw new ServiceUnavailableException();
+    }
+    return { status: tx.status === 'failed' ? 'failed' : 'pending' };
+  }
+
+  async confirmDirectory(
+    tx: LoginAttempt,
+    p: Provider,
+    verifier: string,
+    code: string,
+    ip: string,
+  ) {
+    const input = openDirectory(tx);
+    if (!('prefix' in input) || callbackUrl(p) !== input.url)
+      throw new ForbiddenException();
+    const req = {
+      __userData: { _id: tx.owner.member },
+      __accessToken: input.sessionId,
+      ip,
+    };
+    if (ownerOf(req).sessionHash !== tx.owner.sessionHash)
+      throw new ForbiddenException();
+
+    // The callback can arrive without Tower's Strict session cookie.
+    // Recheck the initiating session before obtaining the delegated token.
+    const actor = await this.auth.requireAdmin(req);
+    if (actor.newUser || !(await this.unchanged(tx)))
+      throw new ForbiddenException();
+
+    const accessToken = await directoryAccessToken(
+      p,
+      input.url,
+      tx._id,
+      tx.nonce,
+      verifier,
+      code,
+    );
+    const current = await this.auth.requireAdmin(req);
+    if (current.newUser || !(await this.unchanged(tx)))
+      throw new ForbiddenException();
+    const results = await searchGraphGroups(accessToken, input.prefix);
+    await this.finishDirectory(tx, results);
+  }
+
+  async finishDirectory(tx: LoginAttempt, results?: DirectoryMatches) {
+    await this.transaction(async (session) => {
+      if (!(await this.unchanged(tx, session))) throw new ConflictException();
+      const completed = await this.attempts.updateOne(
+        { _id: tx._id, purpose: 'directory', status: 'checking', ...live },
+        results
+          ? {
+              $set: {
+                status: 'verified',
+                proposal: sealDirectory(tx, results),
+              },
+            }
+          : { $set: { status: 'failed' }, $unset: { proposal: '' } },
+        { session },
+      );
+      if (!completed.matchedCount) throw new ConflictException();
+      await this.event(
+        session,
+        'group-directory',
+        { _id: tx.owner.member },
+        { providerId: tx.providerId, count: results?.groups.length ?? 0 },
+        !results,
+      );
+    });
+  }
+
   async remember(attempt: LoginAttempt) {
     await this.attempts.insertOne(attempt);
   }
-  consume(p: Provider, state: string, challenge: string, test: boolean) {
+  consume(
+    p: Provider,
+    state: string,
+    challenge: string,
+    purpose: 'login' | 'test' | 'directory',
+  ) {
     const filter = {
       _id: state,
       challenge,
@@ -678,9 +815,13 @@ export class ProvidersService implements OnModuleInit {
       revision: p.revision,
       ...live,
     };
-    return test
+    return purpose !== 'login'
       ? this.attempts.findOneAndUpdate(
-          { ...filter, status: 'pending' },
+          {
+            ...filter,
+            status: 'pending',
+            purpose: purpose === 'directory' ? purpose : { $exists: false },
+          },
           { $set: { status: 'checking' } },
         )
       : this.attempts.findOneAndDelete({

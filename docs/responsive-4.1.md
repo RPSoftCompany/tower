@@ -152,7 +152,7 @@ as far as observed.
 | Secrets Manager, Key Vault | List only; editor not opened | Same as SCP | To verify |
 | Promotions, Endpoints | Navigation and height only | `.tower-detail` | Shared |
 | Hooks, Base models | List only; editor not opened | `.tower-detail`, own rows | To verify |
-| Dialogs | Reauthentication, mapping, hierarchy and unsaved changes fit. Reauthentication stays usable at 330 px high and keeps edits on Cancel | `.q-dialog` | Shared |
+| Dialogs | Mapping, hierarchy and unsaved changes dialogs fit | `.q-dialog` | Shared |
 
 From 768 px no crushed text was found. At 768, History squeezes the table and
 Audit scrolls sideways.
@@ -581,8 +581,7 @@ and Chrome. Emulated, not on a phone.
 - **Dialogs** keep Quasar's 24 px margin, or the safe area when that is
   larger (a notch in landscape). Their height already follows the visible
   window, also with a keyboard (Quasar), and they scroll inside it. Focus
-  trapping, labels, confirmations and the administrator's reauthentication
-  are unchanged.
+  trapping, labels and confirmations follow the shared dialog behaviour.
 - **Credentials narrower than 26 rem** put their icon, text and buttons in
   a column, aligned left, instead of one line where the text was left a few
   words wide.

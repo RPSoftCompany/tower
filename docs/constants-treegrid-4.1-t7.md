@@ -23,13 +23,13 @@ Neither has a sort control or row selection. These differences were kept.
 
 | Part                                                                                                  | Role                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [useVariableViews.ts](../ui/src/components/treegrid/useVariableViews.ts)                              | New. What joins the rows of a page to the tree: identities, names, view, separator, finding a variable. It was inside `configurationPanel.vue`; both panels use it now |
-| [variableTreegrid.vue](../ui/src/components/treegrid/variableTreegrid.vue)                            | Its one tie to Configuration was the width at which rows stack. That is now the property `stacked`                                                                     |
-| [treegridNameHeader.vue](../ui/src/components/treegrid/treegridNameHeader.vue)                        | New. The heading with Expand all and Collapse all, from `configurationPanel.vue`                                                                                       |
-| [firstByName.ts](../ui/src/components/configuration/firstByName.ts)                                   | New. The lookup by name of T6, from `configurationPanel.vue`                                                                                                           |
+| `ui/src/components/treegrid/useVariableViews.ts`                              | New. What joins the rows of a page to the tree: identities, names, view, separator, finding a variable. It was inside `configurationPanel.vue`; both panels use it now |
+| `ui/src/components/treegrid/variableTreegrid.vue`                            | Its one tie to Configuration was the width at which rows stack. That is now the property `stacked`                                                                     |
+| `ui/src/components/treegrid/treegridNameHeader.vue`                        | New. The heading with Expand all and Collapse all, from `configurationPanel.vue`                                                                                       |
+| `ui/src/components/configuration/firstByName.ts`                                   | New. The lookup by name of T6, from `configurationPanel.vue`                                                                                                           |
 | `useVariableTree`, `virtualRows`, `treegridName`, parser, hierarchy, detection, filter, password cell | Unchanged                                                                                                                                                              |
 
-The panel of each page still owns drafts, validation, saving, permissions and the life of a variable. [constantVariablePanel.vue](../ui/src/components/constantVariables/constantVariablePanel.vue) gives the tree the same `constantVariableRow.vue` that the table shows. The row gained optional cell roles and a slot for the name, as the one of Configuration did.
+The panel of each page still owns drafts, validation, saving, permissions and the life of a variable. `ui/src/components/constantVariables/constantVariablePanel.vue` gives the tree the same `constantVariableRow.vue` that the table shows. The row gained optional cell roles and a slot for the name, as the one of Configuration did.
 
 Two fixes T6 made in Configuration were missing in Constants and are made here as well:
 
@@ -70,7 +70,7 @@ A reveal refused because the value cannot be decrypted marks the row only until 
 
 ## Blank areas while scrolling
 
-The measure of T6 now runs on both pages ([configuration-tree-scroll.spec.js](../ui/test/e2e/configuration-tree-scroll.spec.js)): wheel, fast wheel, touch, changes of direction, scrollbar and held keys, over 2,000 variables. Constants run twice, the second time with errors and rows of very different heights. No blank frame, and the rows were never late for more than one frame in a row. The control test, which puts back the wait for the scroll to end, still fails the measure as it must.
+The measure of T6 now runs on both pages (`ui/test/e2e/configuration-tree-scroll.spec.js`): wheel, fast wheel, touch, changes of direction, scrollbar and held keys, over 2,000 variables. Constants run twice, the second time with errors and rows of very different heights. No blank frame, and the rows were never late for more than one frame in a row. The control test, which puts back the wait for the scroll to end, still fails the measure as it must.
 
 One race was in the test and not in the grid: a press on the scrollbar could land on the loading cover while it faded out, on either page. The test waits for it now.
 

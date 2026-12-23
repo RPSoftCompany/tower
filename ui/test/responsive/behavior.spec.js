@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import {
-	ADMIN_PASSWORD,
-	api,
-	getAdminToken,
-	loginAsAdmin,
-} from '../e2e/helpers.js';
+import { api, getAdminToken, loginAsAdmin } from '../e2e/helpers.js';
 import { must } from './known.js';
 import { settled } from './pages.js';
 import { CONFIGURATION, LONG_USER } from './seed.js';
@@ -447,11 +442,6 @@ test('the result of an authentication test can be read', async ({ page }) => {
 		await page.getByLabel(label, { exact: true }).fill(value);
 	}
 	await button(page, 'Test authentication').click();
-	await page
-		.getByLabel('Administrator password', { exact: true })
-		.fill(ADMIN_PASSWORD);
-	await reachable(button(page, 'Continue'));
-	await button(page, 'Continue').click();
 	const result = page.getByText('Authentication successful');
 	await expect(result).toBeVisible();
 	await must(

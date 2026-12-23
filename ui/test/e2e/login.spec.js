@@ -52,6 +52,14 @@ test('shows the sign-in page with its labels and actions', async ({ page }) => {
 	await expect(page.getByLabel('Username')).toBeFocused();
 });
 
+test('says that the username of single sign-on is taken', async ({ page }) => {
+	await page.goto('/login?ssoError=usernameTaken');
+	await expect(
+		page.getByText('This username already belongs to another Tower account.'),
+	).toBeVisible();
+	await expect(page).toHaveURL('/login');
+});
+
 test('shows and hides the password typed', async ({ page }) => {
 	await page.goto('/login');
 	const password = page.getByLabel('Password', { exact: true });

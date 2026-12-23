@@ -38,10 +38,6 @@
 				class="tower-compare-cell tower-compare-name tw:self-stretch fullWordWrap tower-mono"
 			>
 				<span class="tower-compare-name__text">{{ variableName }}</span>
-				<!-- Drawn once in view, as the values are -->
-				<q-intersection class="tower-compare-name__actions" once>
-					<actions-button :target="targetOf(variableName)" />
-				</q-intersection>
 			</div>
 			<q-intersection
 				once
@@ -69,6 +65,9 @@
 						/>
 					</template>
 				</q-card>
+			</q-intersection>
+			<q-intersection class="tower-compare-cell tower-compare-actions" once>
+				<actions-button :target="targetOf(variableName)" />
 			</q-intersection>
 		</template>
 	</div>

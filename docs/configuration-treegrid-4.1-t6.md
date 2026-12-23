@@ -8,12 +8,12 @@ The gap T5 left open, blank areas during sustained scrolling, is resolved and ha
 
 | Part                                                                                                                                                         | Role                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| [virtualRows.ts](../ui/src/components/treegrid/virtualRows.ts)                                                                                               | Renders the rows near the viewport: offsets, measured heights, anchoring, scrolling to a row. Knows nothing about variables.                    |
-| [useVariableTree.ts](../ui/src/components/treegrid/useVariableTree.ts)                                                                                       | The visible rows of a hierarchy and which groups are expanded. Holds names only.                                                                |
-| [variableTreegrid.vue](../ui/src/components/treegrid/variableTreegrid.vue)                                                                                   | The treegrid: roles, keyboard, focus, input methods. The editor of a variable comes in a slot.                                                  |
-| [treegridName.vue](../ui/src/components/treegrid/treegridName.vue)                                                                                           | The label of a row, its whole path, count and copy button.                                                                                      |
-| [useVariableGrouping.ts](../ui/src/components/configuration/useVariableGrouping.ts), [groupingMenu.vue](../ui/src/components/configuration/groupingMenu.vue) | The view and the separator of a path: saved, detected or typed.                                                                                 |
-| [configurationPanel.vue](../ui/src/components/configuration/configurationPanel.vue)                                                                          | Owns the variables, drafts, validation and saving, as before. Gives the tree identities and names, and the slot the same row the Table renders. |
+| `ui/src/components/treegrid/virtualRows.ts`                                                                                               | Renders the rows near the viewport: offsets, measured heights, anchoring, scrolling to a row. Knows nothing about variables.                    |
+| `ui/src/components/treegrid/useVariableTree.ts`                                                                                       | The visible rows of a hierarchy and which groups are expanded. Holds names only.                                                                |
+| `ui/src/components/treegrid/variableTreegrid.vue`                                                                                   | The treegrid: roles, keyboard, focus, input methods. The editor of a variable comes in a slot.                                                  |
+| `ui/src/components/treegrid/treegridName.vue`                                                                                           | The label of a row, its whole path, count and copy button.                                                                                      |
+| `ui/src/components/configuration/useVariableGrouping.ts`, `ui/src/components/configuration/groupingMenu.vue` | The view and the separator of a path: saved, detected or typed.                                                                                 |
+| `ui/src/components/configuration/configurationPanel.vue`                                                                          | Owns the variables, drafts, validation and saving, as before. Gives the tree identities and names, and the slot the same row the Table renders. |
 
 Reused as they were: the parser and hierarchy (T1, T2), separator detection (T3), preferences in the browser (T4), the password-safe filter (T4.1) and the password lifecycle guards (T5). `configurationVariableRow.vue` is the one editor of both views; it gained optional cell roles and a slot for the name.
 
@@ -51,7 +51,7 @@ Configuration has no sort control and no row selection. Rows keep the order of t
 2. It renders 0.75 viewports ahead and 0.25 behind; none on a jump of more than a viewport, where every row is replaced anyway. The rest follows 120 ms after.
 3. The rendered block is `position: sticky`. If the browser scrolls before the page can answer, the nearest rows stay in view instead of empty space.
 
-**Measure** ([treeScroll.js](../ui/test/e2e/treeScroll.js)). Two independent views of the same scroll:
+**Measure** (`ui/test/e2e/treeScroll.js`). Two independent views of the same scroll:
 
 - _Painted frames_: every frame the browser presents is captured. A gap is a run of pixel lines with nothing drawn; a gap of 72 px (two rows) fails, one of 90% of the viewport is a blank frame. Text rows alone leave up to 51 px.
 - _Page_: after each frame, the part of the viewport covered by rows, the number of rows and editors, and whether the rows are _late_: held in view more than half a viewport from their place.

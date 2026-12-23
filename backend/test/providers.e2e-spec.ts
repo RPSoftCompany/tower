@@ -5,7 +5,8 @@ import { INestApplication } from '@nestjs/common';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import axios from 'axios';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import type { Response } from 'express';
 import { sign } from 'jsonwebtoken';
 import { Connection, Types } from 'mongoose';
 import { hashPassword } from '../src/crypto/passwords';
@@ -14,8 +15,12 @@ import { GroupsModule } from '../src/modules/groups/groups.module';
 import { MembersService } from '../src/modules/members/members.service';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
 import { ProvidersService } from '../src/modules/sso/providers.service';
+import { UsernameTakenException } from '../src/modules/sso/identities';
 import { SsoModule } from '../src/modules/sso/sso.module';
 import { SsoService } from '../src/modules/sso/sso.service';
+import { start } from '../src/modules/sso/sso.config';
+import * as oidc from '../src/modules/sso/oidc';
+import * as graphDirectory from '../src/modules/sso/graphDirectory';
 import { legacyKeys } from '../src/modules/sso/provider';
 import { clearKeys, useTestKeys } from './testKeys';
 
@@ -126,7 +131,6 @@ describe('database-managed authentication', () => {
       await Promise.all(modules.map((m) => m.close()));
     }
   });
-  const verify = () => first.reauthenticate(req, { password });
   async function failAudit(work: () => Promise<unknown>) {
     await db.command({
       collMod: 'audit',
@@ -272,7 +276,6 @@ describe('database-managed authentication', () => {
     expect(await store().countDocuments()).toBe(0);
     expect(await marker()).toBeNull();
     await other.onModuleInit();
-    await verify();
     await failAudit(() =>
       first.change(req, 'save', randomUUID(), { ...create, enabled: false }),
     );
@@ -306,13 +309,21 @@ describe('database-managed authentication', () => {
     expect((await members().findOne({ _id: verified })).groups).toEqual([
       'operators',
     ]);
+    // Accounts under review are refused without saying why
     for (const [sub, username] of [
-      ['1', 'legacy'],
       ['3', 'different'],
       ['2', 'mixed'],
+    ])
+      await expect(login(sub, username)).rejects.not.toBeInstanceOf(
+        UsernameTakenException,
+      );
+    for (const [sub, username] of [
+      ['1', 'legacy'],
       ['new', 'admin'],
     ])
-      await expect(login(sub, username)).rejects.toThrow();
+      await expect(login(sub, username)).rejects.toBeInstanceOf(
+        UsernameTakenException,
+      );
     await members().updateOne({ _id: verified }, { $set: { blocked: true } });
     await expect(login('0', 'renamed')).rejects.toThrow();
     await members().insertOne({ type: 'ldap', username: 'directory' });
@@ -333,7 +344,6 @@ describe('database-managed authentication', () => {
     await expect(
       service.upsert(String(verified), { type: 'local' as any }),
     ).rejects.toThrow();
-    await verify();
     const bind = (memberId: Types.ObjectId) =>
       first.change(req, 'associate', p._id, {
         revision: 1,
@@ -363,8 +373,6 @@ describe('database-managed authentication', () => {
     await first.onModuleInit();
     const { id } = await first.prepare(req);
     const save = (data: unknown) => other.change(req, 'save', id, data);
-    await expect(save(create)).rejects.toMatchObject({ status: 403 });
-    await verify();
     await expect(save(create)).rejects.toMatchObject({ status: 422 });
     await expect(save({ ...create, enabled: false })).resolves.toMatchObject({
       revision: 1,
@@ -395,13 +403,36 @@ describe('database-managed authentication', () => {
     ).rejects.toMatchObject({ status: 422 });
     await tokens().updateOne(
       { _id: req.__accessToken },
-      { $unset: { localReauthenticatedAt: 1 } },
+      { $set: { localReauthenticatedAt: new Date(0) } },
     );
     await first.change(req, 'save', p._id, edit);
     expect((await other.lookup('google')).configuration.name).toBe('Edited');
+    const remove = () => first.change(req, 'delete', id, { revision: 2 });
+    await members().updateOne({ _id: userId }, { $set: { newUser: true } });
+    await expect(remove()).rejects.toMatchObject({ status: 403 });
+    await members().updateOne(
+      { _id: userId },
+      { $set: { newUser: false, isAdmin: false } },
+    );
+    await expect(remove()).rejects.toMatchObject({ status: 403 });
+    await expect(first.forTest(req, id, edit)).rejects.toMatchObject({
+      status: 403,
+    });
+    await members().updateOne({ _id: userId }, { $set: { isAdmin: true } });
+    const expiredToken = randomUUID();
+    await tokens().insertOne({
+      _id: expiredToken,
+      userId,
+      created: new Date(0),
+      ttl: 3600,
+    });
     await expect(
-      first.change(req, 'delete', id, { revision: 2 }),
+      first.change({ ...req, __accessToken: expiredToken }, 'delete', id, {
+        revision: 2,
+      }),
     ).rejects.toMatchObject({ status: 403 });
+    await remove();
+    expect(await first.lookup(id)).toBeNull();
   });
 
   it.each(['combined', 'externalOnly'])(
@@ -437,8 +468,6 @@ describe('database-managed authentication', () => {
           externalId,
           mappingId,
         });
-      await expect(map(1, read)).rejects.toMatchObject({ status: 403 });
-      await verify();
       const edge: any = await map(1, read);
       await expect(map(1, write)).rejects.toMatchObject({ status: 409 });
       await expect(map(2, read)).rejects.toMatchObject({ status: 409 });
@@ -598,7 +627,6 @@ describe('database-managed authentication', () => {
       const read = await group('read', 'configuration.view');
       const write = await group('write', 'configuration.modify');
       await group('manual', 'manualRole');
-      await verify();
       const [one, two] = [randomUUID(), randomUUID()];
       const change = async (
         action: string,
@@ -770,6 +798,166 @@ describe('database-managed authentication', () => {
     },
   );
 
+  it('limits directory results to the initiating admin session and keeps search proofs separate from sign-in tests', async () => {
+    await first.onModuleInit();
+    const p = newProvider({
+      type: 'entra',
+      clientId: 'directory',
+      tenantId: randomUUID(),
+    });
+    p.configuration = configuration(p, {
+      name: 'Work Directory',
+      usernameClaim: 'preferred_username',
+      credentials: { clientSecret },
+    });
+    p.revision = 1;
+    await store().insertOne(p);
+    const discover = jest.spyOn(oidc, 'discover').mockResolvedValue({
+      issuer: p.issuer,
+      authorization_endpoint: 'https://login.microsoftonline.com/authorize',
+      token_endpoint: '',
+      jwks_uri: '',
+      userinfo_endpoint: undefined,
+    });
+    const exchange = jest
+      .spyOn(oidc, 'directoryAccessToken')
+      .mockResolvedValue('fictional-token');
+    const group = { id: randomUUID(), displayName: 'Engineering' };
+    const lookup = jest
+      .spyOn(graphDirectory, 'searchGraphGroups')
+      .mockResolvedValue({
+        groups: [group],
+        hasMore: false,
+      });
+    try {
+      const bad = { prefix: 'x' };
+      await expect(
+        first.forDirectorySearch(req, p._id, bad),
+      ).rejects.toMatchObject({ status: 400 });
+      const cookie = jest.fn();
+      const begin = async () => {
+        const input = { prefix: 'Eng' };
+        const proposed = await first.forDirectorySearch(req, p._id, input);
+        const result = await start(
+          first,
+          proposed.p,
+          { cookie } as unknown as Response,
+          proposed,
+        );
+        expect(new URL(result.url).searchParams.get('scope')).toContain(
+          'Group.ReadBasic.All',
+        );
+        expect(new URL(result.url).searchParams.get('scope')).not.toContain(
+          'User.Read',
+        );
+        expect(new URL(result.url).searchParams.has('prefix')).toBe(false);
+        expect(result.testId).toBeUndefined();
+        const [name, value] = cookie.mock.lastCall;
+        expect(name).toBe('tower_sso_directory');
+        const [, verifier] = value.split('.');
+        const challenge = createHash('sha256')
+          .update(verifier)
+          .digest('base64url');
+        return { searchId: result.searchId, verifier, challenge };
+      };
+      const { searchId, verifier, challenge } = await begin();
+      const otherRequest = { ...req, __accessToken: randomUUID() };
+      await tokens().insertOne({
+        _id: otherRequest.__accessToken,
+        userId,
+        ttl: 3600,
+        created: new Date(),
+      });
+      expect(
+        await other.directoryResult(otherRequest, p._id, { searchId }),
+      ).toEqual({ status: 'invalidated' });
+      expect(await first.testResult(req, p._id, { testId: searchId })).toEqual({
+        status: 'invalidated',
+      });
+      expect(await first.testProvider(searchId)).toBeNull();
+      expect(await first.consume(p, searchId, challenge, 'login')).toBeNull();
+      expect(await first.consume(p, searchId, challenge, 'test')).toBeNull();
+      const tx = await first.consume(p, searchId, challenge, 'directory');
+      expect(tx).not.toBeNull();
+      expect(
+        await other.consume(p, searchId, challenge, 'directory'),
+      ).toBeNull();
+      expect(JSON.stringify(tx)).not.toContain(req.__accessToken);
+
+      await members().updateOne({ _id: userId }, { $set: { isAdmin: false } });
+      await expect(
+        first.forDirectorySearch(req, p._id, { prefix: 'Eng' }),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        first.confirmDirectory(tx, p, verifier, 'code', req.ip),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(exchange).not.toHaveBeenCalled();
+      expect(lookup).not.toHaveBeenCalled();
+
+      await members().updateOne({ _id: userId }, { $set: { isAdmin: true } });
+      await first.confirmDirectory(tx, p, verifier, 'code', req.ip);
+      expect(lookup).toHaveBeenCalledWith('fictional-token', 'Eng');
+      expect(await other.directoryResult(req, p._id, { searchId })).toEqual({
+        status: 'verified',
+        groups: [group],
+        hasMore: false,
+      });
+      expect(
+        await other.directoryResult(otherRequest, p._id, { searchId }),
+      ).toEqual({ status: 'invalidated' });
+      const persisted = JSON.stringify(
+        await db
+          .collection<{ _id: string }>('ssoTransaction')
+          .findOne({ _id: searchId }),
+      );
+      expect(persisted).not.toContain('fictional-token');
+      expect(persisted).not.toContain(group.displayName);
+      const audit = await db
+        .collection('audit')
+        .findOne({ url: '/authenticationProviders/group-directory' });
+      expect(audit).toMatchObject({
+        userId,
+        status: 'SUCCESS',
+        statusCode: 200,
+      });
+      expect(JSON.parse(audit.body)).toMatchObject({ count: 1 });
+      expect(audit.body).not.toContain(group.displayName);
+      expect(audit.body).not.toContain('fictional-token');
+      expect(await db.collection('externalGroupMapping').countDocuments()).toBe(
+        0,
+      );
+      expect(await tokens().countDocuments()).toBe(2);
+
+      const expired = await begin();
+      await db
+        .collection<{ _id: string; expires: Date }>('ssoTransaction')
+        .updateOne(
+          { _id: expired.searchId },
+          { $set: { expires: new Date(0) } },
+        );
+      expect(
+        await other.directoryResult(req, p._id, { searchId: expired.searchId }),
+      ).toEqual({ status: 'invalidated' });
+      expect(
+        await other.consume(
+          p,
+          expired.searchId,
+          expired.challenge,
+          'directory',
+        ),
+      ).toBeNull();
+
+      await store().updateOne({ _id: p._id }, { $inc: { revision: 1 } });
+      expect(await other.directoryResult(req, p._id, { searchId })).toEqual({
+        status: 'invalidated',
+      });
+    } finally {
+      discover.mockRestore();
+      exchange.mockRestore();
+      lookup.mockRestore();
+    }
+  });
+
   it('isolates unsaved HTTP tests, binds the proposal to one session and revision, and saves across instances', async () => {
     await first.onModuleInit();
     const app: INestApplication = modules[1].createNestApplication({
@@ -805,8 +993,6 @@ describe('database-managed authentication', () => {
           }
         ).nonce,
       };
-      expect((await post(base + '/test', create)).status).toBe(403);
-      expect((await post('/reauthenticate', { password })).status).toBe(200);
       const attempts = db.collection<any>('ssoTransaction');
       expect(await attempts.indexes()).toEqual(
         expect.arrayContaining([
@@ -875,7 +1061,6 @@ describe('database-managed authentication', () => {
       expect(await first.testResult(auth, id, { testId })).toEqual({
         status: 'verified',
       });
-      await verify();
       expect(await first.testResult(req, id, { testId })).toEqual({
         status: 'invalidated',
       });

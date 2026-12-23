@@ -17,6 +17,7 @@ import { TowerAuthGuard } from '../src/auth/towerAuthGuard';
 import { AccessTokenService } from '../src/modules/access-token/access-token.service';
 import { Audit } from '../src/modules/audits/audits.schema';
 import { MembersService } from '../src/modules/members/members.service';
+import { UsernameTakenException } from '../src/modules/sso/identities';
 import { SsoController } from '../src/modules/sso/sso.controller';
 import { SsoService } from '../src/modules/sso/sso.service';
 
@@ -233,6 +234,21 @@ describe('SSO login', () => {
     );
   });
 
+  it.each([
+    ['http://localhost:3000', '; HttpOnly; Secure; SameSite=None'],
+    ['http://127.0.0.1:3000', '; HttpOnly; Secure; SameSite=None'],
+    ['http://[::1]:3000', '; HttpOnly; Secure; SameSite=None'],
+    ['https://tower.example', '; HttpOnly; Secure; SameSite=None'],
+    ['http://tower.example', '; HttpOnly; SameSite=Lax'],
+  ])('sets a login cookie the form post can carry on %s', async (base, end) => {
+    await startApp(pem);
+    process.env.OIDC_CALLBACK_HOST_OVERWRITE = base;
+    const response = await fetch(`${url}/sso/login`, { redirect: 'manual' });
+    const [cookie] = response.headers.getSetCookie();
+    expect(cookie.startsWith('tower_sso=')).toBe(true);
+    expect(cookie.endsWith(end)).toBe(true);
+  });
+
   it('accepts tokens signed with a shared secret', async () => {
     await startApp(sharedSecret);
     expect((await login({}, sharedSecret, 'HS256')).status).toBe(302);
@@ -276,6 +292,29 @@ describe('SSO login', () => {
       expect(membersService.findOrCreateSsoMember).not.toHaveBeenCalled();
     },
   );
+
+  it('says that the username is taken, and audits why', async () => {
+    await startApp(pem);
+    membersService.findOrCreateSsoMember.mockRejectedValue(
+      new UsernameTakenException('Username is already used by another account'),
+    );
+    const response = await login();
+    expectRejected(response, 302);
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/login?ssoError=usernameTaken',
+    );
+    expect(response.headers.get('set-cookie')).not.toContain('tower_session');
+    expect(auditModel.create).toHaveBeenCalledTimes(1);
+    const [entry] = auditModel.create.mock.calls[0];
+    expect(entry).toMatchObject({
+      status: 'ERROR',
+      statusCode: 401,
+      body: '{"username":"alice"}',
+      errorDescription:
+        '{"type":"UsernameTakenException","message":"Username is already used by another account"}',
+    });
+    expect(entry.userId).toBeUndefined();
+  });
 
   it('rejects an unverified email', async () => {
     await startApp(pem, 'email');
