@@ -43,7 +43,7 @@ RUN addgroup -S -g 101 tower && adduser -D -u 1001 -G tower tower
 RUN apk upgrade --no-cache && apk add --no-cache libstdc++ libatomic
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 
-ARG VERSION=4.0.4
+ARG VERSION=4.1.0
 LABEL TOWER_VERSION=${VERSION}
 
 WORKDIR /home/tower/backend

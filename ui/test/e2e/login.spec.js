@@ -28,7 +28,7 @@ test('rejects a wrong password, keeping the username', async ({ page }) => {
 });
 
 test('shows the sign-in page with its labels and actions', async ({ page }) => {
-	await page.route('**/sso/providers', (route) => route.fulfill({ json: [] }));
+	await page.route('**/sso/methods', (route) => route.fulfill({ json: [] }));
 	await page.goto('/login');
 	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 	await expect(page.getByText('Sign in to your Tower account.')).toBeVisible();
@@ -50,6 +50,14 @@ test('shows the sign-in page with its labels and actions', async ({ page }) => {
 	await signInButton(page).click();
 	await expect(page.getByText('Enter your username')).toBeVisible();
 	await expect(page.getByLabel('Username')).toBeFocused();
+});
+
+test('says that the username of single sign-on is taken', async ({ page }) => {
+	await page.goto('/login?ssoError=usernameTaken');
+	await expect(
+		page.getByText('This username already belongs to another Tower account.'),
+	).toBeVisible();
+	await expect(page).toHaveURL('/login');
 });
 
 test('shows and hides the password typed', async ({ page }) => {

@@ -17,386 +17,369 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="changeCount > 0 && !saving"
-			:current="`${currentBase?.name ?? ''} / ${currentSource ?? ''}`"
-			:next="pendingSwitchName"
-			@discard="discardAndSwitch"
-			@save="saveAndSwitch"
-		/>
-
-		<!-- Bases, in their order -->
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			:count-text="`${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`"
-			:error="promotionsError"
-			:loading="promotionsLoading"
-			:searchable="false"
-			:shown="bases.length"
-			:total="bases.length"
-			empty-icon="sym_o_domain"
-			empty-title="No configuration bases available."
-			title="Bases"
-			@retry="getPromotions"
-		>
-			<settings-entity-item
-				v-for="base of bases"
-				:key="base.name"
-				:active="base.name === currentBase?.name"
-				:icon="base.icon || 'sym_o_domain'"
-				:meta="routesText(savedRouteCount(base.name))"
-				:name="base.name"
-				@select="requestSwitch({ base })"
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="changeCount > 0"
+		:discard="discardChanges"
+		:editor="editor"
+		:has="hasBase"
+		:ready="bases.length > 0"
+		:selected="currentBase?.name ?? null"
+		back-label="All bases"
+		detail-label="Base details"
+		missing-text="This base does not exist, or cannot be shown."
+		@select="selectBaseNamed"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="changeCount > 0 && !saving"
+				:current="`${currentBase?.name ?? ''} / ${currentSource ?? ''}`"
+				:next="pendingSwitchName"
+				@discard="discardAndSwitch"
+				@save="saveAndSwitch"
 			/>
-		</settings-entity-list>
-
+		</template>
+		<template #list>
+			<!-- Bases, in their order -->
+			<settings-entity-list
+				:count-text="`${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`"
+				:error="promotionsError"
+				:loading="promotionsLoading"
+				:searchable="false"
+				:shown="bases.length"
+				:total="bases.length"
+				empty-icon="sym_o_domain"
+				empty-title="No configuration bases available."
+				title="Bases"
+				@retry="getPromotions"
+			>
+				<settings-entity-item
+					v-for="base of bases"
+					:key="base.name"
+					:active="base.name === currentBase?.name"
+					:icon="base.icon || 'sym_o_domain'"
+					:meta="routesText(savedRouteCount(base.name))"
+					:name="base.name"
+					@select="requestSwitch({ base })"
+				/>
+			</settings-entity-list>
+		</template>
 		<!-- The chosen base -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="Base details"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All bases"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!currentBase"
-				icon="sym_o_domain"
-				title="Select a base to manage its promotion routes."
-			/>
-			<template v-else>
-				<header class="tower-entity-header tw:flex-wrap">
-					<span class="tower-entity-header__avatar">
-						<q-icon
-							:name="currentBase.icon || 'sym_o_domain'"
-							aria-hidden="true"
-							size="1.5rem"
-						/>
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<h2 :title="currentBase.name" class="tower-entity-header__name">
-							{{ currentBase.name }}
-						</h2>
-						<div class="tower-entity-header__meta">{{ headerText }}</div>
-					</div>
-					<segmented-control
-						v-model="mode"
-						:options="[
-							{ label: 'Edit routes', value: 'edit' },
-							{ label: 'Overview', value: 'overview' },
-						]"
-						label="Presentation"
+		<empty-state
+			v-if="!currentBase"
+			icon="sym_o_domain"
+			title="Select a base to manage its promotion routes."
+		/>
+		<template v-else>
+			<header class="tower-entity-header tw:flex-wrap">
+				<span class="tower-entity-header__avatar">
+					<q-icon
+						:name="currentBase.icon || 'sym_o_domain'"
+						aria-hidden="true"
+						size="1.5rem"
 					/>
-				</header>
+				</span>
+				<div class="tower-flow-text">
+					<h2 :title="currentBase.name" class="tower-entity-header__name">
+						{{ currentBase.name }}
+					</h2>
+					<div class="tower-entity-header__meta">{{ headerText }}</div>
+				</div>
+				<segmented-control
+					v-model="mode"
+					:options="[
+						{ label: 'Edit routes', value: 'edit' },
+						{ label: 'Overview', value: 'overview' },
+					]"
+					label="Presentation"
+				/>
+			</header>
 
-				<div class="tower-detail__sections">
-					<settings-section
-						:description="
-							mode === 'edit'
-								? 'Define permitted promotion destinations for each source value of the selected base.'
-								: `All promotion routes of ${currentBase.name}, by source value.`
-						"
-						icon="sym_o_trending_flat"
-						title="Promotion routes"
+			<div class="tower-detail__sections">
+				<settings-section
+					:description="
+						mode === 'edit'
+							? 'Define permitted promotion destinations for each source value of the selected base.'
+							: `All promotion routes of ${currentBase.name}, by source value.`
+					"
+					icon="sym_o_trending_flat"
+					title="Promotion routes"
+				>
+					<div v-if="valuesLoading" class="tower-entity-list__state">
+						<q-spinner size="1.25rem" />
+						<span>Loading values…</span>
+					</div>
+					<empty-state
+						v-else-if="valuesError"
+						error
+						icon="sym_o_error"
+						text="Check your connection and try again."
+						title="The values could not be loaded"
 					>
-						<div v-if="valuesLoading" class="tower-entity-list__state">
-							<q-spinner size="1.25rem" />
-							<span>Loading values…</span>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_refresh"
+							label="Try again"
+							@click="getValues(currentBase.name)"
+						/>
+					</empty-state>
+					<empty-state
+						v-else-if="values.length === 0 && baseRoutes.size === 0"
+						icon="sym_o_inbox"
+						title="This base does not contain any values."
+					/>
+
+					<!-- Edit routes: one source at a time -->
+					<div v-else-if="mode === 'edit'" class="tower-route-editor-frame">
+						<div class="tower-route-editor">
+							<div class="tower-route-editor__from">
+								<div id="tower-promote-from" class="tower-route-editor__label">
+									Promote from
+								</div>
+								<tower-select
+									:model-value="currentSource"
+									:options="sourceOptions"
+									label="Source value"
+									@update:model-value="requestSwitch({ source: $event })"
+								/>
+							</div>
+							<q-icon
+								aria-hidden="true"
+								class="tower-route-editor__arrow"
+								name="sym_o_arrow_forward"
+								size="1.25rem"
+							/>
+							<div class="tower-route-editor__to">
+								<div class="tower-route-editor__to-head">
+									<div class="tower-route-editor__label">Promote to</div>
+									<div v-if="currentSource" class="tower-route-editor__count">
+										{{ allowedCount }} of {{ destinations.length }} allowed
+									</div>
+								</div>
+								<empty-state
+									v-if="!currentSource"
+									icon="sym_o_arrow_selector_tool"
+									title="Select a source value to configure its promotion destinations."
+								/>
+								<empty-state
+									v-else-if="destinations.length === 0"
+									icon="sym_o_block"
+									title="No promotion destinations are available for this source."
+								/>
+								<template v-else>
+									<search-field v-model="filter" label="Filter destinations" />
+									<segmented-control
+										v-model="show"
+										:options="[
+											{ label: `All (${destinations.length})`, value: 'all' },
+											{
+												label: `Allowed (${allowedCount})`,
+												value: 'allowed',
+											},
+											{
+												label: `Not allowed (${destinations.length - allowedCount})`,
+												value: 'notAllowed',
+											},
+										]"
+										label="Show destinations"
+									/>
+									<div
+										v-if="allowedCount === 0 && show === 'all' && !filter"
+										class="tw:text-secondary tw:text-xs"
+									>
+										No promotion routes are configured for this source.
+									</div>
+									<empty-state
+										v-if="shownDestinations.length === 0 && filter"
+										icon="sym_o_search_off"
+										title="No destinations match your filter."
+									>
+										<q-btn
+											class="tower-btn-secondary"
+											flat
+											label="Clear filter"
+											@click="filter = ''"
+										/>
+									</empty-state>
+									<empty-state
+										v-else-if="shownDestinations.length === 0"
+										icon="sym_o_check_box_outline_blank"
+										:title="
+											show === 'allowed'
+												? 'No destinations are allowed for this source.'
+												: 'All destinations are allowed for this source.'
+										"
+									/>
+									<div v-else class="tower-value-table">
+										<div aria-hidden="true" class="tower-value-table__head">
+											<span>Destination</span>
+											<span>Changes</span>
+										</div>
+										<ul
+											:aria-label="`Destinations of promotions from ${currentSource}`"
+										>
+											<li
+												v-for="value of shownDestinations"
+												:key="value"
+												:class="{
+													'tower-value-row--changed': changed(value),
+												}"
+												class="tower-value-row"
+											>
+												<label class="tower-value-row__main">
+													<input
+														:checked="draft.has(value)"
+														:disabled="saving"
+														class="tower-checkbox"
+														type="checkbox"
+														@change="toggle(value)"
+													/>
+													<span class="tower-value-row__name">{{ value }}</span>
+												</label>
+												<span
+													v-if="!values.includes(value)"
+													class="tower-value-row__note"
+													>No longer a value of {{ currentBase.name }}</span
+												>
+												<span v-if="changed(value)" class="tower-pending">{{
+													draft.has(value) ? 'Route added' : 'Route removed'
+												}}</span>
+											</li>
+										</ul>
+									</div>
+								</template>
+							</div>
+						</div>
+					</div>
+
+					<!-- Overview: every route of the base -->
+					<div v-else class="tower-route-overview tw:w-full">
+						<div class="tower-permissions__toolbar tw:flex-wrap">
+							<search-field
+								v-model="overviewFilter"
+								class="tw:flex-1 tw:min-w-60"
+								label="Filter sources"
+								inline
+							/>
+							<segmented-control
+								v-model="overviewShow"
+								:options="[
+									{
+										label: `With routes (${sourcesWithRoutes})`,
+										value: 'routes',
+									},
+									{
+										label: `All sources (${overviewSources.length})`,
+										value: 'all',
+									},
+								]"
+								label="Show sources"
+							/>
 						</div>
 						<empty-state
-							v-else-if="valuesError"
-							error
-							icon="sym_o_error"
-							text="Check your connection and try again."
-							title="The values could not be loaded"
+							v-if="sourcesWithRoutes === 0 && overviewShow === 'routes'"
+							icon="sym_o_trending_flat"
+							title="No promotion routes are configured for this base."
+						/>
+						<empty-state
+							v-else-if="shownSources.length === 0"
+							icon="sym_o_search_off"
+							title="No sources match your filter."
 						>
 							<q-btn
 								class="tower-btn-secondary"
 								flat
-								icon="sym_o_refresh"
-								label="Try again"
-								@click="getValues(currentBase.name)"
+								label="Clear filter"
+								@click="overviewFilter = ''"
 							/>
 						</empty-state>
-						<empty-state
-							v-else-if="values.length === 0 && baseRoutes.size === 0"
-							icon="sym_o_inbox"
-							title="This base does not contain any values."
-						/>
-
-						<!-- Edit routes: one source at a time -->
-						<div v-else-if="mode === 'edit'" class="tower-route-editor-frame">
-							<div class="tower-route-editor">
-								<div class="tower-route-editor__from">
-									<div
-										id="tower-promote-from"
-										class="tower-route-editor__label"
-									>
-										Promote from
-									</div>
-									<tower-select
-										:model-value="currentSource"
-										:options="sourceOptions"
-										label="Source value"
-										@update:model-value="requestSwitch({ source: $event })"
+						<ul v-else :aria-label="`Promotion routes of ${currentBase.name}`">
+							<li
+								v-for="source of shownSources"
+								:key="source.name"
+								class="tower-route-source"
+							>
+								<div class="tower-route-source__head">
+									<span class="tower-route-source__name">{{
+										source.name
+									}}</span>
+									<span class="tower-route-source__count">{{
+										routesText(source.routes.length)
+									}}</span>
+									<q-btn
+										:aria-label="`Edit routes from ${source.name}`"
+										class="tower-btn-secondary tw:ml-auto"
+										flat
+										label="Edit routes"
+										no-caps
+										padding="xs sm"
+										@click="requestSwitch({ source: source.name, edit: true })"
 									/>
 								</div>
-								<q-icon
-									aria-hidden="true"
-									class="tower-route-editor__arrow"
-									name="sym_o_arrow_forward"
-									size="1.25rem"
-								/>
-								<div class="tower-route-editor__to">
-									<div class="tower-route-editor__to-head">
-										<div class="tower-route-editor__label">Promote to</div>
-										<div v-if="currentSource" class="tower-route-editor__count">
-											{{ allowedCount }} of {{ destinations.length }} allowed
-										</div>
-									</div>
-									<empty-state
-										v-if="!currentSource"
-										icon="sym_o_arrow_selector_tool"
-										title="Select a source value to configure its promotion destinations."
-									/>
-									<empty-state
-										v-else-if="destinations.length === 0"
-										icon="sym_o_block"
-										title="No promotion destinations are available for this source."
-									/>
-									<template v-else>
-										<search-field
-											v-model="filter"
-											label="Filter destinations"
-										/>
-										<segmented-control
-											v-model="show"
-											:options="[
-												{ label: `All (${destinations.length})`, value: 'all' },
-												{
-													label: `Allowed (${allowedCount})`,
-													value: 'allowed',
-												},
-												{
-													label: `Not allowed (${destinations.length - allowedCount})`,
-													value: 'notAllowed',
-												},
-											]"
-											label="Show destinations"
-										/>
-										<div
-											v-if="allowedCount === 0 && show === 'all' && !filter"
-											class="tw:text-secondary tw:text-xs"
-										>
-											No promotion routes are configured for this source.
-										</div>
-										<empty-state
-											v-if="shownDestinations.length === 0 && filter"
-											icon="sym_o_search_off"
-											title="No destinations match your filter."
-										>
-											<q-btn
-												class="tower-btn-secondary"
-												flat
-												label="Clear filter"
-												@click="filter = ''"
-											/>
-										</empty-state>
-										<empty-state
-											v-else-if="shownDestinations.length === 0"
-											icon="sym_o_check_box_outline_blank"
-											:title="
-												show === 'allowed'
-													? 'No destinations are allowed for this source.'
-													: 'All destinations are allowed for this source.'
-											"
-										/>
-										<div v-else class="tower-value-table">
-											<div aria-hidden="true" class="tower-value-table__head">
-												<span>Destination</span>
-												<span>Changes</span>
-											</div>
-											<ul
-												:aria-label="`Destinations of promotions from ${currentSource}`"
-											>
-												<li
-													v-for="value of shownDestinations"
-													:key="value"
-													:class="{
-														'tower-value-row--changed': changed(value),
-													}"
-													class="tower-value-row"
-												>
-													<label class="tower-value-row__main">
-														<input
-															:checked="draft.has(value)"
-															:disabled="saving"
-															class="tower-checkbox"
-															type="checkbox"
-															@change="toggle(value)"
-														/>
-														<span class="tower-value-row__name">{{
-															value
-														}}</span>
-													</label>
-													<span
-														v-if="!values.includes(value)"
-														class="tower-value-row__note"
-														>No longer a value of {{ currentBase.name }}</span
-													>
-													<span v-if="changed(value)" class="tower-pending">{{
-														draft.has(value) ? 'Route added' : 'Route removed'
-													}}</span>
-												</li>
-											</ul>
-										</div>
-									</template>
-								</div>
-							</div>
-						</div>
-
-						<!-- Overview: every route of the base -->
-						<div v-else class="tower-route-overview tw:w-full">
-							<div class="tower-permissions__toolbar tw:flex-wrap">
-								<search-field
-									v-model="overviewFilter"
-									class="tw:flex-1 tw:min-w-60"
-									label="Filter sources"
-									inline
-								/>
-								<segmented-control
-									v-model="overviewShow"
-									:options="[
-										{
-											label: `With routes (${sourcesWithRoutes})`,
-											value: 'routes',
-										},
-										{
-											label: `All sources (${overviewSources.length})`,
-											value: 'all',
-										},
-									]"
-									label="Show sources"
-								/>
-							</div>
-							<empty-state
-								v-if="sourcesWithRoutes === 0 && overviewShow === 'routes'"
-								icon="sym_o_trending_flat"
-								title="No promotion routes are configured for this base."
-							/>
-							<empty-state
-								v-else-if="shownSources.length === 0"
-								icon="sym_o_search_off"
-								title="No sources match your filter."
-							>
-								<q-btn
-									class="tower-btn-secondary"
-									flat
-									label="Clear filter"
-									@click="overviewFilter = ''"
-								/>
-							</empty-state>
-							<ul
-								v-else
-								:aria-label="`Promotion routes of ${currentBase.name}`"
-							>
-								<li
-									v-for="source of shownSources"
-									:key="source.name"
-									class="tower-route-source"
+								<ul
+									v-if="source.routes.length > 0 || source.removed.length > 0"
+									class="tower-route-source__routes"
 								>
-									<div class="tower-route-source__head">
-										<span class="tower-route-source__name">{{
-											source.name
-										}}</span>
-										<span class="tower-route-source__count">{{
-											routesText(source.routes.length)
-										}}</span>
-										<q-btn
-											:aria-label="`Edit routes from ${source.name}`"
-											class="tower-btn-secondary tw:ml-auto"
-											flat
-											label="Edit routes"
-											no-caps
-											padding="xs sm"
-											@click="
-												requestSwitch({ source: source.name, edit: true })
-											"
+									<li v-for="to of source.routes" :key="to">
+										<q-icon
+											aria-hidden="true"
+											name="sym_o_arrow_forward"
+											size="0.875rem"
 										/>
-									</div>
-									<ul
-										v-if="source.routes.length > 0 || source.removed.length > 0"
-										class="tower-route-source__routes"
-									>
-										<li v-for="to of source.routes" :key="to">
-											<q-icon
-												aria-hidden="true"
-												name="sym_o_arrow_forward"
-												size="0.875rem"
-											/>
-											<span class="tw:sr-only">to</span>
-											<span>{{ to }}</span>
-											<span
-												v-if="source.added.includes(to)"
-												class="tower-pending"
-												>Route added</span
-											>
-										</li>
-										<li
-											v-for="to of source.removed"
-											:key="to"
-											class="tower-route-source__removed"
+										<span class="tw:sr-only">to</span>
+										<span>{{ to }}</span>
+										<span v-if="source.added.includes(to)" class="tower-pending"
+											>Route added</span
 										>
-											<q-icon
-												aria-hidden="true"
-												name="sym_o_arrow_forward"
-												size="0.875rem"
-											/>
-											<span class="tw:sr-only">to</span>
-											<span class="tw:line-through">{{ to }}</span>
-											<span class="tower-pending">Route removed</span>
-										</li>
-									</ul>
-									<div v-else class="tower-route-source__none">
-										No destinations configured.
-									</div>
-								</li>
-							</ul>
-						</div>
-					</settings-section>
-
-					<div class="tower-hierarchy__info">
-						<q-icon aria-hidden="true" name="sym_o_info" size="1rem" />
-						<span
-							>A version marked for promotion in a configuration with the source
-							value is offered under Promotion candidates in configurations with
-							the destination value, when their other base values match. Routes
-							go one way only.</span
-						>
+									</li>
+									<li
+										v-for="to of source.removed"
+										:key="to"
+										class="tower-route-source__removed"
+									>
+										<q-icon
+											aria-hidden="true"
+											name="sym_o_arrow_forward"
+											size="0.875rem"
+										/>
+										<span class="tw:sr-only">to</span>
+										<span class="tw:line-through">{{ to }}</span>
+										<span class="tower-pending">Route removed</span>
+									</li>
+								</ul>
+								<div v-else class="tower-route-source__none">
+									No destinations configured.
+								</div>
+							</li>
+						</ul>
 					</div>
+				</settings-section>
+
+				<div class="tower-hierarchy__info">
+					<q-icon aria-hidden="true" name="sym_o_info" size="1rem" />
+					<span
+						>A version marked for promotion in a configuration with the source
+						value is offered under Promotion candidates in configurations with
+						the destination value, when their other base values match. Routes go
+						one way only.</span
+					>
 				</div>
-			</template>
-			<save-panel
-				v-if="changeCount > 0 || saving"
-				:change-count="changeCount"
-				:context="`${currentBase?.name ?? ''} · from ${currentSource ?? ''}`"
-				:loading="saving"
-				:save-enabled="changeCount > 0"
-				class="tower-detail__save"
-				discardable
-				@discard="discardChanges"
-				@save-clicked="save()"
-			/>
-		</section>
-	</div>
+			</div>
+		</template>
+		<save-panel
+			v-if="changeCount > 0 || saving"
+			:change-count="changeCount"
+			:context="`${currentBase?.name ?? ''} · from ${currentSource ?? ''}`"
+			:loading="saving"
+			:save-enabled="changeCount > 0"
+			class="tower-detail__save"
+			discardable
+			@discard="discardChanges"
+			@save-clicked="save()"
+		/>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -412,11 +395,12 @@ import { Promotion } from 'pages/settings/types/promotion';
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
-import { navigationStore } from 'stores/navigation';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
 
 //====================================================
 // Const
@@ -459,8 +443,23 @@ const pendingSwitch: Ref<{
 	edit?: boolean;
 } | null> = ref(null);
 
-const narrow = computed(() => $q.screen.width < 1100);
 const detailOpen = ref(false);
+
+const hasBase = (name: string) => bases.value.some((el) => el.name === name);
+const selectBaseNamed = (name: string) => {
+	const base = bases.value.find((el) => el.name === name);
+	if (base) {
+		requestSwitch({ base });
+	}
+};
+
+// The question of Tower can save the changes too
+const editor: UnsavedEditor = {
+	label: () =>
+		`${currentBase.value?.name ?? ''} / ${currentSource.value ?? ''}`,
+	canSave: () => changeCount.value > 0 && !saving.value,
+	save: () => save(),
+};
 
 //====================================================
 // onMounted

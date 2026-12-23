@@ -30,6 +30,7 @@ import {
   MaxConstantVariable,
   MaxConstantVariableSchema,
 } from '../max-constant-variable/max-constant-variable.schema';
+import { DynamicIndexesService } from './dynamic-indexes.service';
 
 @Module({
   imports: [
@@ -50,7 +51,7 @@ import {
     forwardRef(() => V1Module),
   ],
   controllers: [ConfigurationsController],
-  providers: [ConfigurationsService],
+  providers: [ConfigurationsService, DynamicIndexesService],
   exports: [ConfigurationsService],
 })
 export class ConfigurationsModule {}

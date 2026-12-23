@@ -1,3 +1,5 @@
+import { authenticate } from 'ldap-authentication';
+jest.mock('ldap-authentication', () => ({ authenticate: jest.fn() }));
 import * as passwords from '../src/crypto/passwords';
 import { MembersService } from '../src/modules/members/members.service';
 
@@ -34,6 +36,31 @@ const invalidCredentials = {
 };
 
 describe('MembersService.login', () => {
+  it('uses the current enabled LDAP connection and never logs directory output', async () => {
+    const member = await memberWith('ldap', 'unusable');
+    const service = serviceFor(member);
+    const binding = {
+      system: 'LDAP',
+      enabled: true,
+      url: 'ldaps://fictional.example',
+    };
+    jest
+      .spyOn((service as any).connectionsModel, 'find')
+      .mockResolvedValue([binding]);
+    const debug = jest.spyOn((service as any).logger, 'debug');
+    const auth = jest.mocked(authenticate);
+    auth.mockResolvedValue({ directoryAttribute: 'confidential' } as any);
+    const data = { username: 'user', password: 'fictional' };
+    expect(await service.login(data, false)).toBe(member);
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('confidential');
+    auth.mockClear();
+    binding.enabled = false;
+    await expect(service.login(data, false)).rejects.toMatchObject(
+      invalidCredentials,
+    );
+    expect(auth).not.toHaveBeenCalled();
+  });
+
   // SSO members used to be created with an empty password
   it.each([false, true])(
     'rejects an empty password for an SSO member (issueToken: %s)',

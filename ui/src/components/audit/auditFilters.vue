@@ -35,54 +35,51 @@
 				label="Time range"
 				@update:model-value="changeRange($event as AuditRange)"
 			/>
-			<filter-select
-				:model-value="view.user"
-				:options="userOptions"
-				class="tower-audit-filters__field"
-				icon="sym_o_person"
-				label="User"
-				searchable
-				@update:model-value="change({ user: $event })"
-			/>
-			<filter-select
-				:model-value="view.entity"
-				:options="entityOptions"
-				class="tower-audit-filters__field"
-				icon="sym_o_stacks"
-				label="Entity"
-				searchable
-				@update:model-value="change({ entity: $event })"
-			/>
-			<filter-select
-				:model-value="methodValue"
-				:options="methodOptions"
-				class="tower-audit-filters__field"
-				icon="sym_o_code"
-				label="Method"
-				@update:model-value="changeMethod"
-			/>
-			<filter-select
-				:model-value="view.outcome"
-				:options="OUTCOME_OPTIONS"
-				class="tower-audit-filters__field"
-				icon="sym_o_check"
-				label="Outcome"
-				@update:model-value="
-					change({ outcome: $event as AuditFilters['outcome'] })
-				"
-			/>
+			<template v-if="!compact">
+				<filter-select
+					v-for="filter of ADVANCED.slice(0, 4)"
+					:key="filter.label"
+					:icon="filter.icon"
+					:label="filter.label"
+					:model-value="filter.value()"
+					:options="filter.options()"
+					:searchable="filter.searchable"
+					class="tower-audit-filters__field"
+					@update:model-value="filter.change($event)"
+				/>
+			</template>
 		</div>
 
-		<!-- Less used filters, the quick ones, and what acts on all of them -->
+		<!-- Less used filters, the quick ones, and what acts on all of them.
+		     Narrow, the filters other than the search and the time are in a
+		     dialog, More filters, which counts those set -->
 		<div class="tower-audit-filters__row">
 			<filter-select
-				:model-value="view.status"
-				:options="statusOptions"
+				v-if="!compact"
+				:model-value="ADVANCED[4]!.value()"
+				:options="ADVANCED[4]!.options()"
 				class="tower-audit-filters__field"
 				label="HTTP status code"
 				searchable
-				@update:model-value="change({ status: $event })"
+				@update:model-value="ADVANCED[4]!.change($event)"
 			/>
+			<q-btn
+				v-else
+				:aria-label="`More filters, ${activeText}`"
+				class="tower-btn-secondary tower-audit-filters__more"
+				flat
+				icon="sym_o_filter_list"
+				no-caps
+				@click="moreOpen = true"
+			>
+				<span>More filters</span>
+				<span
+					v-if="active > 0"
+					aria-hidden="true"
+					class="tower-audit-filters__active"
+					>{{ active }}</span
+				>
+			</q-btn>
 			<segmented-control
 				:model-value="quick"
 				:options="QUICK_FILTERS"
@@ -144,6 +141,60 @@
 			</div>
 		</div>
 
+		<!-- Each filter changes the URL: the dialog stays open meanwhile -->
+		<q-dialog
+			v-model="moreOpen"
+			:maximized="$q.screen.lt.sm"
+			aria-labelledby="tower-audit-more-title"
+			no-route-dismiss
+		>
+			<div class="tower-audit-more" role="document">
+				<header class="tower-audit-more__header">
+					<h2 id="tower-audit-more-title" class="tower-audit-more__title">
+						Filters
+					</h2>
+					<q-btn
+						aria-label="Close filters"
+						flat
+						icon="sym_o_close"
+						round
+						@click="moreOpen = false"
+					/>
+				</header>
+				<div class="tower-audit-more__body">
+					<filter-select
+						v-for="filter of ADVANCED"
+						:key="filter.label"
+						:icon="filter.icon"
+						:label="filter.label"
+						:model-value="filter.value()"
+						:options="filter.options()"
+						:searchable="filter.searchable"
+						@update:model-value="filter.change($event)"
+					/>
+				</div>
+				<footer class="tower-audit-more__footer">
+					<span aria-live="polite" class="tower-filter-count">{{
+						activeText
+					}}</span>
+					<q-btn
+						:disable="active === 0"
+						class="tower-link-btn tw:ml-auto"
+						flat
+						label="Clear these filters"
+						no-caps
+						@click="clearMore"
+					/>
+					<q-btn
+						class="tw:bg-action"
+						flat
+						label="Done"
+						no-caps
+						@click="moreOpen = false"
+					/>
+				</footer>
+			</div>
+		</q-dialog>
 		<p v-if="rangeProblem" class="tower-audit-filters__problem" role="alert">
 			<q-icon aria-hidden="true" name="sym_o_error" size="1rem" />
 			{{ rangeProblem }}
@@ -163,7 +214,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, useId } from 'vue';
+import { computed, ref, useId } from 'vue';
+import { useQuasar } from 'quasar';
 import SearchField from 'components/basic/searchField.vue';
 import FilterSelect, { FilterOption } from 'components/basic/filterSelect.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
@@ -190,6 +242,8 @@ import {
 
 const props = defineProps<{
 	view: AuditView;
+	/** Narrow: the filters other than the search and the time in a dialog */
+	compact?: boolean;
 	facets: AuditFacets | null;
 	facetsError: boolean;
 	loading: boolean;
@@ -339,4 +393,86 @@ const changeTime = (which: 'from' | 'to', value: string | number | null) => {
 				: iso,
 	});
 };
+
+//====================================================
+// The filters other than the search and the time: in the row when wide, in
+// More filters when narrow; one definition, one state
+//====================================================
+const $q = useQuasar();
+const moreOpen = ref(false);
+
+const ADVANCED: Array<{
+	label: string;
+	/** None: '' */
+	icon: string;
+	searchable: boolean;
+	value: () => string;
+	options: () => FilterOption[];
+	change: (value: string) => void;
+	set: () => boolean;
+}> = [
+	{
+		label: 'User',
+		icon: 'sym_o_person',
+		searchable: true,
+		value: () => props.view.user,
+		options: () => userOptions.value,
+		change: (value) => change({ user: value }),
+		set: () => !!props.view.user,
+	},
+	{
+		label: 'Entity',
+		icon: 'sym_o_stacks',
+		searchable: true,
+		value: () => props.view.entity,
+		options: () => entityOptions.value,
+		change: (value) => change({ entity: value }),
+		set: () => !!props.view.entity,
+	},
+	{
+		label: 'Method',
+		icon: 'sym_o_code',
+		searchable: false,
+		value: () => methodValue.value,
+		options: () => methodOptions.value,
+		change: (value) => changeMethod(value),
+		set: () => !!(props.view.method || props.view.notMethod),
+	},
+	{
+		label: 'Outcome',
+		icon: 'sym_o_check',
+		searchable: false,
+		value: () => props.view.outcome,
+		options: () => OUTCOME_OPTIONS,
+		change: (value) => change({ outcome: value as AuditFilters['outcome'] }),
+		set: () => !!props.view.outcome,
+	},
+	{
+		label: 'HTTP status code',
+		icon: '',
+		searchable: true,
+		value: () => props.view.status,
+		options: () => statusOptions.value,
+		change: (value) => change({ status: value }),
+		set: () => !!props.view.status,
+	},
+];
+
+const active = computed(() => ADVANCED.filter((el) => el.set()).length);
+const activeText = computed(() =>
+	active.value === 0
+		? 'none set'
+		: `${active.value} ${active.value === 1 ? 'filter' : 'filters'} set`,
+);
+
+// Only those of the dialog: the search, the time and the order stay
+const clearMore = () =>
+	change({
+		user: '',
+		entity: '',
+		method: '',
+		notMethod: '',
+		outcome: '',
+		status: '',
+	});
 </script>

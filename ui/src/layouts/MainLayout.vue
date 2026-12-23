@@ -17,9 +17,71 @@
   -->
 
 <template>
-	<q-layout class="tw:flex tw:flex-row tw:h-full" view="hHh lpR fFf">
+	<q-layout
+		:class="{
+			'tower-shell--mobile': mobile,
+			'tower-shell--scroll': pageScrolls,
+		}"
+		class="tower-shell tw:flex tw:flex-row tw:h-full"
+		view="hHh lpR fFf"
+	>
+		<!-- Below 768 px: a header, and the navigation in a drawer -->
+		<header v-if="mobile" class="tower-mobile-header">
+			<q-btn
+				ref="menuButton"
+				:aria-expanded="drawer ? 'true' : 'false'"
+				aria-controls="tower-navigation-drawer"
+				aria-haspopup="dialog"
+				aria-label="Open navigation"
+				class="tower-mobile-header__menu"
+				flat
+				icon="sym_o_menu"
+				@click="drawer = true"
+			/>
+			<router-link
+				aria-label="Tower, configuration"
+				class="tower-mobile-header__brand"
+				to="/configuration"
+			>
+				<tower-logo class="tw:size-6 tw:flex-none" />
+				<span>Tower</span>
+			</router-link>
+		</header>
+		<q-dialog
+			v-if="mobile"
+			v-model="drawer"
+			position="left"
+			transition-duration="200"
+			@hide="drawerHidden"
+			@show="drawerShown"
+		>
+			<div
+				id="tower-navigation-drawer"
+				aria-label="Navigation"
+				class="tower-navigation-drawer"
+				role="dialog"
+			>
+				<div class="tower-navigation-drawer__head">
+					<tower-logo class="tw:size-8 tw:flex-none" />
+					<div class="tw:flex-1 tw:leading-tight">
+						<div class="tw:text-sm tw:font-semibold">Tower</div>
+						<div class="tw:text-xs tw:text-secondary">Configuration server</div>
+					</div>
+					<q-btn
+						v-close-popup
+						aria-label="Close navigation"
+						flat
+						icon="sym_o_close"
+						round
+					/>
+				</div>
+				<main-navigation labels @navigate="drawer = false" />
+			</div>
+		</q-dialog>
+
 		<aside
-			class="tw:w-16 tw:xl:w-60 tw:flex-none tw:h-screen tw:flex tw:flex-col tw:bg-sidebar tw:border-r tw:border-line"
+			v-else
+			class="tower-sidebar tw:w-16 tw:xl:w-60 tw:flex-none tw:h-screen tw:flex tw:flex-col tw:bg-sidebar tw:border-r tw:border-line"
 		>
 			<div
 				class="tw:flex tw:items-center tw:justify-center tw:xl:justify-start tw:gap-3 tw:px-3 tw:xl:px-5 tw:pt-5 tw:pb-6"
@@ -30,42 +92,10 @@
 					<div class="tw:text-xs tw:text-secondary">Configuration server</div>
 				</div>
 			</div>
-
-			<nav
-				aria-label="Main"
-				class="tw:flex-1 tw:min-h-0 tw:overflow-y-auto tw:flex tw:flex-col tw:px-3"
-			>
-				<drawer-link
-					:check-reg-ex="/^\/configuration(\/)*.*/"
-					icon="sym_o_settings"
-					link="/configuration"
-					title="Configuration"
-				/>
-				<drawer-link
-					:check-reg-ex="/^\/deliveries/"
-					icon="sym_o_local_shipping"
-					link="/deliveries"
-					title="Deliveries"
-				/>
-				<expansion-link
-					:items="archiveLinks"
-					icon="sym_o_archive"
-					label="Archive"
-				/>
-				<expansion-link :items="allBases" icon="sym_o_domain" label="Bases" />
-			</nav>
-			<div class="tw:border-t tw:border-line tw:px-3 tw:py-3">
-				<drawer-link
-					v-if="hasAdminRights"
-					:check-reg-ex="/^\/settings(\/)*.*/"
-					icon="sym_o_tune"
-					link="/settings"
-					title="Settings"
-				/>
-				<user-link />
-			</div>
+			<main-navigation />
 		</aside>
 
+		<!-- Always here, so that a change of the window keeps what is edited -->
 		<q-page-container
 			class="tw:flex-1 tw:min-w-0 tw:h-screen tw:bg-app tw:py-6 tw:px-4 tw:xl:px-8 tw:flex tw:flex-col"
 		>
@@ -84,71 +114,100 @@
 </template>
 
 <script lang="ts" setup>
-import DrawerLink from 'components/drawer/drawerLink.vue';
 import TowerLogo from 'components/basic/towerLogo.vue';
-import { LinkProps } from 'components/drawer/types';
-import ExpansionLink from 'components/drawer/expansionLink.vue';
-import { basesStore } from 'stores/bases';
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import MainNavigation from 'components/drawer/mainNavigation.vue';
+import {
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	watch,
+	watchEffect,
+} from 'vue';
 import PathFinder from 'components/navigator/pathFinder.vue';
 import { isFinderShortcut, pathFinderStore } from 'stores/pathFinder';
-import { Base } from 'components/bases/base';
-import UserLink from 'components/drawer/userLink.vue';
-import { userStore } from 'stores/user';
+import { useQuasar } from 'quasar';
+import { useRoute, useRouter } from 'vue-router';
+
+const $q = useQuasar();
+const route = useRoute();
+const router = useRouter();
 
 //====================================================
-// Const
+// Small windows
 //====================================================
-const basesSt = basesStore();
-const userSt = userStore();
+// Header and drawer instead of the sidebar
+const mobile = computed(() => $q.screen.width < 768);
+// The page scrolls as a whole, not its panels: there is too little room for
+// panels that scroll on their own
+const pageScrolls = computed(() => mobile.value || $q.screen.height < 500);
+// Also #q-app, which limits the height to the window otherwise
+watchEffect(() =>
+	document.documentElement.classList.toggle(
+		'tower-page-scrolls',
+		pageScrolls.value,
+	),
+);
+onBeforeUnmount(() =>
+	document.documentElement.classList.remove('tower-page-scrolls'),
+);
 
-const archiveLinks: LinkProps[] = [
-	{
-		icon: 'sym_o_inventory_2',
-		link: '/archive',
-		title: 'Archive',
-		checkRegEx: /^\/archive/,
-	},
-	{
-		icon: 'sym_o_history',
-		link: '/timeArchive',
-		title: 'Time Archive',
-		checkRegEx: /^\/timeArchive/,
-	},
-	{
-		icon: 'sym_o_search',
-		link: '/findVariable',
-		title: 'Find Variable',
-		checkRegEx: /^\/findVariable/,
-	},
-];
+const drawer = ref(false);
+const menuButton = ref<{ $el: HTMLElement } | null>(null);
 
-//====================================================
-// Computed
-//====================================================
-/**
- * allBases
- */
-const allBases = computed((): Array<LinkProps> => {
-	const array: Array<LinkProps> = [];
-
-	basesSt.getBases.forEach((el: Base) => {
-		array[el.sequenceNumber] = {
-			icon: el.icon,
-			link: `/bases/${el.name}`,
-			title: el.name,
-			checkRegEx: new RegExp(`^/bases/${el.name}`),
-		};
-	});
-
-	return array;
+// Choosing a page closes it, and so does a wider window
+watch(
+	() => route.fullPath,
+	() => (drawer.value = false),
+);
+watch(mobile, (current) => {
+	if (!current) drawer.value = false;
 });
 
-/**
- * hasAdminRights
- */
-const hasAdminRights = computed(() => {
-	return userSt.hasAdminRights;
+// The focus goes to the page shown, or the first link
+const drawerShown = () => {
+	const drawerElement = document.getElementById('tower-navigation-drawer');
+	const target =
+		drawerElement?.querySelector<HTMLElement>('[aria-current="page"]') ??
+		drawerElement?.querySelector<HTMLElement>('nav a[href]');
+	target?.focus();
+};
+
+// The focus returns to the menu button, unless a page was chosen
+const drawerHidden = async () => {
+	await nextTick();
+	if (
+		mobile.value &&
+		(!document.activeElement || document.activeElement === document.body)
+	) {
+		menuButton.value?.$el.focus();
+	}
+};
+
+// Back closes the drawer instead of leaving the page. The history tells
+// that a change comes from Back or Forward before the guards run
+let fromHistory = false;
+const removeHistoryListener = router.options.history.listen(() => {
+	fromHistory = true;
+});
+const removeBackGuard = router.beforeEach(() => {
+	const back = fromHistory;
+	fromHistory = false;
+	if (back && drawer.value) {
+		drawer.value = false;
+		return false;
+	}
+	return true;
+});
+// Also when another guard stopped it
+const removeReset = router.afterEach(() => {
+	fromHistory = false;
+});
+onBeforeUnmount(() => {
+	removeHistoryListener();
+	removeBackGuard();
+	removeReset();
 });
 
 // Ctrl+K, or ⌘K on a Mac, opens Find path from anywhere but a code editor

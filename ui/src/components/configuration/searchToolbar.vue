@@ -17,7 +17,7 @@
   -->
 
 <template>
-	<div>
+	<div class="tower-search-toolbar">
 		<q-dialog v-model="showImportDialog" persistent>
 			<q-card class="tw:min-w-[30%]">
 				<q-card-section>
@@ -65,17 +65,18 @@
 		>
 			{{ title }}
 		</h2>
-		<div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+		<div class="tower-search-toolbar__row tw:flex tw:flex-wrap tw:items-center tw:gap-2">
 			<search-field
 				v-model="localFilter"
 				:debounce="300"
-				class="tw:w-80 tw:max-w-full tw:min-w-0"
+				class="tower-search-toolbar__filter"
 				:label="filterLabel"
 				inline
 			/>
 			<tower-toggle-icon
 				v-if="showDiffEnabled"
 				v-model:toggled="localDiff"
+				class="tower-search-toolbar__diff"
 				aria-label="Show differences"
 				icon="sym_o_difference"
 				size="1.25rem"
@@ -84,7 +85,7 @@
 			</tower-toggle-icon>
 			<slot name="afterFilter"></slot>
 			<!-- Actions on everything shown, kept together at the end -->
-			<div class="tw:flex tw:items-center tw:gap-2 tw:ml-auto">
+			<div class="tower-search-toolbar__actions tw:flex tw:items-center tw:gap-2 tw:ml-auto">
 				<slot name="beforeImport"></slot>
 				<q-btn
 					v-if="exportEnabled || importEnabled"

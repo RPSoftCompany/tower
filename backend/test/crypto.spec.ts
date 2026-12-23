@@ -34,12 +34,16 @@ import {
 import {
   assertReadable,
   decryptCredential,
+  decryptEffectiveConfigurationPasswords,
+  decryptPasswordVariable,
   decryptHeader,
   decryptVariables,
   decryptVaultToken,
   encryptCredential,
   encryptHeader,
   encryptVariables,
+  getPasswordDecryptionCount,
+  resetPasswordDecryptionCount,
   encryptVaultToken,
   UNREADABLE,
   UnreadableSecretError,
@@ -350,6 +354,7 @@ describe('keyring', () => {
 describe('secrets of records', () => {
   beforeEach(() => {
     useTestKeys();
+    resetPasswordDecryptionCount();
   });
 
   const variables = () => [
@@ -357,6 +362,51 @@ describe('secrets of records', () => {
     { name: 'url', type: 'string', value: 'x' },
     { name: 'empty', type: 'password', value: '' },
   ];
+
+  it('decrypts only the requested password and counts operations without values', () => {
+    const saved = variables();
+    const metadata = { Environment: 'PROD' };
+    encryptVariables('configuration', metadata, saved);
+    const record = {
+      __metadata: metadata,
+      variables: saved.map((el) => ({ ...el })),
+    };
+
+    // A metadata-only read leaves both ciphertexts untouched and performs no
+    // decryption. Reveal decrypts only the requested password.
+    expect(getPasswordDecryptionCount()).toBe(0);
+    decryptPasswordVariable('configuration', record, 'db');
+    expect(getPasswordDecryptionCount()).toBe(1);
+    expect(record.variables[0].value).toBe('pw');
+    expect(record.variables[2].value).toMatch(/^tv3\./);
+  });
+
+  it('does not decrypt a configuration password replaced by a forced constant', () => {
+    const metadata = { Environment: 'PROD' };
+    const saved = [
+      { name: 'replaced', type: 'password', value: 'unused-old-secret' },
+      { name: 'kept', type: 'password', value: 'needed-secret' },
+    ];
+    encryptVariables('configuration', metadata, saved);
+    const original = {
+      __metadata: metadata,
+      variables: saved.map((el) => ({ ...el })),
+    };
+    const effective = {
+      __metadata: metadata,
+      variables: [
+        { name: 'replaced', type: 'password', value: 'constant-secret' },
+        { ...saved[1] },
+      ],
+    };
+
+    decryptEffectiveConfigurationPasswords(original, effective);
+    expect(getPasswordDecryptionCount()).toBe(1);
+    expect(effective.variables.map((el) => el.value)).toEqual([
+      'constant-secret',
+      'needed-secret',
+    ]);
+  });
 
   it('are decrypted only in their own configuration', () => {
     const metadata = { Environment: 'PROD' };

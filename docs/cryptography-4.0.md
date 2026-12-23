@@ -37,8 +37,7 @@ TOWER_MASTER_KEY (MK, 32 bytes, environment, never stored)
 keyring (database, each key wrapped by KEK)
  ├─ data-encryption   32 random bytes  AES-256-GCM    encrypts every stored secret
  ├─ jwt-signing       32 random bytes  HMAC-SHA-256   signs access tokens (HS256)
- └─ password-search   32 random bytes  HMAC-SHA-256   fingerprints of current passwords
-     └─ HKDF(searchKey, salt="", info="tower/password-compare/v1") → comparison tags (7.5)
+└─ password-search   32 random bytes  HMAC-SHA-256   fingerprints of current passwords
 ```
 
 - The master key never encrypts data, signs tokens or computes fingerprints.
@@ -298,24 +297,20 @@ Tower requires; no native dependency). Not related to the keyring.
 - Passwords are at most 1024 bytes of valid UTF-8 text (no unpaired
   surrogates), at login and when set; `ADMIN_PASSWORD` too.
 
-### 7.5 Comparing passwords between versions (D-12)
+### 7.5 Password comparison in history and archives
 
-`valueTag = "ct1." + base64url(HMAC-SHA-256(tagKey, utf8(password))[0..16])`,
-`tagKey` derived from the active search key with its own label (section 2).
+Tower 4.1 intentionally does not compare the values of passwords across
+versions. History, Archive and Time Archive continue to mask password values
+and identify password variables that were added or removed, but do not claim
+that two existing values are the same or different. They compare non-password
+variables as before. Authorized reveal remains available for a single saved
+password. This behavior avoids decrypting passwords for metadata-only reads
+and requires no comparison key, persisted tag, field, migration, or backfill.
 
-- Every read of configurations and constant variables gives each password
-  its tag instead of its value: History, Archive and the save-conflict
-  notice say that a password changed, or that it is the same, without
-  showing it. A value typed and not saved yet differs from every saved one.
-- Computed when the response is built, from the value as stored, and never
-  stored: backups hold no tags. A password that cannot be decrypted has
-  none.
-- Equal values have equal tags, in any configuration. This tells a reader
-  nothing more than reveal would, since anyone who can read a version can
-  reveal its passwords. The tag key is not the fingerprint key, so a tag
-  cannot be matched against the password index.
-- Tags change when the search key is rotated, which happens only while
-  Tower is stopped; a page loaded before compares again after a reload.
+The earlier Tower 4.0 D-12 decision to compute transient comparison tags is
+superseded by this Tower 4.1 behavior. Password search remains independent and
+continues to use the password-search key and exact HMAC-SHA-256 fingerprints
+described in section 7.3.
 - A password is hashed whenever the field changes (Mongoose `isModified`),
   never according to what the value looks like. Setting the same password
   again keeps the hash and the sessions.
@@ -491,7 +486,7 @@ Approved as proposed.
 | D-9 | Definition of an "empty" database for first initialization | None of `configuration`, `constantVariable`, `connection`, `hook`, `member`, `v1` holds a document |
 | D-10 | CLI distribution | Same image, `node dist/cli/keys.js`, documented in the deployment guide |
 | D-11 | 3.x security patch | Decided: none. 4.0 fixes these issues (section 15) |
-| D-12 | Comparing passwords between versions | Decided: values are never shown in a comparison; reads carry comparison tags, so a comparison says whether a password changed (section 7.5) |
+| D-12 | Comparing passwords between versions | Superseded in Tower 4.1: masks and added/removed indicators remain, but existing password values are not compared (section 7.5) |
 | D-13 | Delivery of Phase D | Decided: three commits: reads, reveal and saves; export and import; Find variable, logs and documentation |
 
 ## 15. Tower 3.x security patch (not made)
@@ -562,8 +557,7 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
   every response of the configuration and constant-variable controllers is
   `no-store` and shows each password variable (an object with a name and the
   type password, wherever it is) as `valueConfigured`, with `valueState:
-  'unreadable'` when it cannot be decrypted, otherwise with its `valueTag`
-  (section 7.5). Only handlers marked
+  'unreadable'` when it cannot be decrypted. Only handlers marked
   `ShowsPasswords` (reveal) return values.
 - `POST /configurations/:id/reveal`, `POST /constantVariables/:id/reveal`:
   one value of a version the user can see (the same filtering as reads); 404
@@ -575,7 +569,9 @@ Not portable to 3.x: envelope encryption, AAD, the reveal model, Argon2id.
 - UI: the `towerAxios` response handler adds each password's source; rows
   reveal on request, replace, and keep; a password that cannot be decrypted
   must be replaced or removed before saving. Archive, history and conflicts
-  compare passwords by their tags and mask their values (D-12).
+  mask password values and mark comparisons as unavailable when both
+  versions contain the password. Added and removed password variables remain
+  distinguishable; non-password variables are still compared.
 
 ### Phase D, part 2: export and import (implemented)
 

@@ -74,82 +74,52 @@
 		<p class="tower-page-description tw:flex-none">
 			Compare up to four configurations as they were at a moment in time.
 		</p>
-		<comparison-navigator
-			:count="archiveConfigs.length"
-			class="tw:flex-none"
+		<comparison-workspace
+			:configs="archiveConfigs"
+			:variables="currentVariables as string[]"
+			empty-text="Select configurations to compare them as they were at a date and time you choose: up to four."
+			page="timeArchive"
+			title="Time archive"
 			@add="addArchiveConfig($event)"
-		/>
-		<section aria-label="Comparison" class="tower-data-card">
-			<search-toolbar
-				v-if="archiveConfigs.length > 0"
-				v-model:filter="filter"
-				v-model:showDiff="showDiff"
-				:export-enabled="false"
-				:import-enabled="false"
-				:show-title="false"
-				class="tower-data-card__header"
-				filter-label="Filter variables"
-				title="Time archive"
-			></search-toolbar>
-			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
-				<compare-table
-					:configs="archiveConfigs"
-					:filter="filter"
-					:showDiff="showDiff"
-					:variables="currentVariables as string[]"
-					@removeConfiguration="removeConfiguration"
-					@switchPlaces="switchPlaces"
-				>
-					<template v-slot:header="config">
-						<div
-							class="tw:grow tw:flex tw:justify-center tw:items-center tw:min-h-14"
-						>
-							<div>
-								<div>
-									{{ config.path }}
-								</div>
-								<div
-									class="tw:text-link tw:cursor-pointer tw:underline tw:text-xs"
-									role="button"
-									tabindex="0"
-									@click="showDateDialog(config)"
-									@keyup.enter="showDateDialog(config)"
-								>
-									{{ config.effectiveDate?.toLocaleString() }}
-								</div>
-							</div>
-							<div class="tw:self-center tw:flex tw:ml-3">
-								<q-btn
-									aria-label="Remove from comparison"
-									flat
-									icon="sym_o_close"
-									padding="xs"
-									@click="removeConfiguration(config.id)"
-								/>
-							</div>
-						</div>
-					</template>
-				</compare-table>
-			</div>
-			<empty-state
-				v-else
-				icon="sym_o_compare_arrows"
-				text="Select configurations to compare them as they were at a date and time you choose: up to four."
-				title="No configurations selected"
-			/>
-		</section>
+			@remove-configuration="removeConfiguration"
+			@switch-places="switchPlaces"
+		>
+			<!-- The time asked for, which can be changed, then the version found
+			     at that time and when it was saved: in its column and in Compared -->
+			<template #when="config">
+				<div class="tower-comparison-when">
+					<span class="tower-comparison-when__text">As at</span>
+					<q-btn
+						:aria-label="`Change the time of ${config.path}: ${config.effectiveDate?.toLocaleString()}`"
+						:label="config.effectiveDate?.toLocaleString()"
+						class="tower-link-btn"
+						dense
+						flat
+						no-caps
+						padding="0 0.25rem"
+						@click="showDateDialog(config)"
+					/>
+				</div>
+				<div class="tower-comparison-when__meta">
+					<template v-if="versionOf(config).number !== undefined"
+						>Version #{{ versionOf(config).number }} · saved </template
+					>{{ versionOf(config).created }}
+				</div>
+			</template>
+		</comparison-workspace>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import ComparisonNavigator, {
-	ComparisonPath,
-} from 'components/navigator/comparisonNavigator.vue';
-import EmptyState from 'components/basic/emptyState.vue';
+import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
+import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
+import {
+	createRequests,
+	nextReference,
+	versionOf,
+} from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
-import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
-import CompareTable from 'components/basic/compareTable.vue';
 import { ArchiveConfig, SwitchPlacesEvent } from 'components/basic/basics';
 import { date, useQuasar } from 'quasar';
 
@@ -162,9 +132,7 @@ const $q = useQuasar();
 // Data
 //====================================================
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
-
-const filter = ref('');
-const showDiff = ref(true);
+const ask = createRequests();
 
 const dateDialog = ref(false);
 const dateToChoose = ref('');
@@ -192,7 +160,9 @@ const addArchiveConfig = async (
 			id,
 			loading: true,
 			path: selected.text,
+			reference: nextReference(archiveConfigs.value) as string,
 			where,
+			values: selected.path,
 		});
 	} else {
 		const existing = archiveConfigs.value[place];
@@ -204,10 +174,13 @@ const addArchiveConfig = async (
 		existing.loading = true;
 	}
 
-	const column = () => archiveConfigs.value.find((el) => el.id === id);
+	// None also when another time was asked for since
+	const isLast = ask(id);
+	const column = () =>
+		isLast() ? archiveConfigs.value.find((el) => el.id === id) : undefined;
 	const removeColumn = () => {
 		const index = archiveConfigs.value.findIndex((el) => el.id === id);
-		if (index >= 0) {
+		if (index >= 0 && isLast()) {
 			archiveConfigs.value.splice(index, 1);
 		}
 	};
@@ -249,6 +222,9 @@ const addArchiveConfig = async (
 			}
 		}
 	} catch (e) {
+		if (!isLast()) {
+			return;
+		}
 		$q.notify({
 			color: 'negative',
 			position: 'top',

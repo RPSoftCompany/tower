@@ -52,19 +52,29 @@
 					'tw:italic': deleted,
 					'tw:text-muted': deleted,
 				}"
+				:role="cells ? 'rowheader' : undefined"
 				class="tw:self-center fullWordWrap tower-mono tw:flex"
 			>
-				{{ localName }}
+				<div class="tw:min-w-0">
+					<slot name="name">{{ localName }}</slot>
+				</div>
 			</div>
-			<div v-if="!deleted" class="tw:flex tw:self-center tw:items-center">
+			<div
+				v-if="!deleted"
+				class="tower-row__controls tw:flex tw:self-center tw:items-center"
+			>
 				<!-- Type -->
-				<type-select
+				<div
+					:role="cells ? 'gridcell' : undefined"
 					class="tower-row__type tw:flex-none"
-					v-model="localType"
-					:disable="disable"
-				/>
+				>
+					<type-select v-model="localType" :disable="disable" />
+				</div>
 				<!-- value -->
-				<div class="tw:relative tw:flex-1 tw:min-w-0 tw:mx-2">
+				<div
+					:role="cells ? 'gridcell' : undefined"
+					class="tower-row__value tw:relative tw:flex-1 tw:min-w-0 tw:mx-2"
+				>
 					<span
 						v-if="(wasModified || isNew) && !deleted"
 						class="tower-modified"
@@ -203,7 +213,8 @@
 					</template>
 				</div>
 				<!-- Forced and Add if missing: switches in labelled columns -->
-				<div class="tower-row__flag">
+				<div :role="cells ? 'gridcell' : undefined" class="tower-row__flag">
+					<span aria-hidden="true" class="tower-row__flag-label">Forced</span>
 					<q-toggle
 						v-model="localForced"
 						:aria-label="`Forced: ${localName}`"
@@ -211,7 +222,10 @@
 						dense
 					/>
 				</div>
-				<div class="tower-row__flag">
+				<div :role="cells ? 'gridcell' : undefined" class="tower-row__flag">
+					<span aria-hidden="true" class="tower-row__flag-label"
+						>Add if missing</span
+					>
 					<q-toggle
 						v-model="localAddIfAbsent"
 						:aria-label="`Add if missing: ${localName}`"
@@ -220,10 +234,10 @@
 					/>
 				</div>
 				<!-- Actions keep the same width in every row -->
-				<div class="tower-row__actions">
+				<div :role="cells ? 'gridcell' : undefined" class="tower-row__actions">
 					<!-- undo changes -->
 					<q-btn
-						v-if="!disable && currentArchive && revertEnabled"
+						v-if="canRevert"
 						aria-label="Undo changes"
 						flat
 						icon="sym_o_undo"
@@ -232,26 +246,18 @@
 					>
 						<q-tooltip :delay="500">Undo changes</q-tooltip>
 					</q-btn>
-					<!-- delete variable -->
-					<q-btn
-						:disable="disable"
-						flat
-						padding="xs"
-						:aria-label="`Remove ${localName}`"
-						class="tower-row__delete"
-						@click="deleteDialog = true"
-					>
-						<q-icon name="sym_o_delete" />
-					</q-btn>
+					<actions-button :target="actionTarget" />
 				</div>
 			</div>
 			<div
 				v-else
+				:aria-colspan="cells ? 5 : undefined"
+				:role="cells ? 'gridcell' : undefined"
 				class="tw:flex tw:items-center tw:gap-2 tw:self-center tw:text-muted tw:pl-2.5"
 			>
 				<span class="tw:flex-1">Removed, will be deleted when you save</span>
 				<q-btn
-					v-if="!disable"
+					v-if="canRevert"
 					aria-label="Recreate variable"
 					class="tower-btn-secondary"
 					flat
@@ -259,6 +265,7 @@
 					label="Keep it"
 					@click="revert"
 				/>
+				<actions-button :target="actionTarget" />
 			</div>
 		</div>
 	</div>
@@ -277,9 +284,12 @@ import {
 	valueAsString,
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
+import ActionsButton from 'components/variableActions/actionsButton.vue';
+import type { ActionTarget } from 'components/variableActions/useVariableActions';
 import TypeSelect from 'components/basic/typeSelect.vue';
 import PasswordValue from 'components/configuration/passwordValue.vue';
 import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
+import { isEqual } from 'lodash';
 
 //====================================================
 // Props
@@ -287,6 +297,7 @@ import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
 /**
  * Props interface for the ConstantVariableRow component
  * @property {number} grid - Number of grid columns (2 or 3)
+ * @property {string} rowId - Identity among the rows, see useVariableViews
  * @property {string} name - Name of the variable
  * @property {ConfigurationVariableType} type - Type of the variable
  * @property {string|number|Array<string>|boolean|null|undefined} value - Value of the variable
@@ -298,37 +309,48 @@ import { keepsSaved, PasswordSource } from 'components/configuration/passwords';
  * @property {boolean} [disable] - Whether the variable controls are disabled
  * @property {Object} [currentArchive] - Archive version of the variable for comparison
  * @property {Object} [currentVersion] - Current version of the variable
+ * @property {boolean} [cells] - In a treegrid, which needs its parts to be cells
  */
 const props = defineProps<{
 	grid: number;
-
+	rowId: string;
 	name: string;
 	type: ConfigurationVariableType;
 	value: string | number | Array<string> | boolean | null | undefined;
-	valueKey?: string;
+	valueKey?: string | undefined;
 	forced: boolean;
 	addIfAbsent: boolean;
-	deleted?: boolean;
-	isNew?: boolean;
-	disable?: boolean;
-	currentArchive?: {
-		type: ConfigurationVariableType;
-		value: string | number | Array<string> | boolean | null | undefined;
-		forced: boolean;
-		valueKey?: string | undefined;
-		addIfAbsent: boolean;
-		source?: PasswordSource | undefined;
-		valueState?: string | undefined;
-	};
-	currentVersion?: {
-		type: ConfigurationVariableType;
-		value: string | number | Array<string> | boolean | null | undefined;
-		forced: boolean;
-		addIfAbsent: boolean;
-	};
+	deleted?: boolean | undefined;
+	isNew?: boolean | undefined;
+	disable?: boolean | undefined;
+	currentArchive?:
+		| {
+				type: ConfigurationVariableType;
+				value: string | number | Array<string> | boolean | null | undefined;
+				forced: boolean;
+				valueKey?: string | undefined;
+				addIfAbsent: boolean;
+				source?: PasswordSource | undefined;
+				valueState?: string | undefined;
+		  }
+		| undefined;
+	currentVersion?:
+		| {
+				type: ConfigurationVariableType;
+				value: string | number | Array<string> | boolean | null | undefined;
+				forced: boolean;
+				addIfAbsent: boolean;
+		  }
+		| undefined;
 	// Passwords: where the saved value is, and whether it can be decrypted
 	source?: PasswordSource | undefined;
 	valueState?: string | undefined;
+	cells?: boolean | undefined;
+}>();
+
+defineSlots<{
+	// The name as shown, when that is not the whole of it
+	name(): unknown;
 }>();
 
 //====================================================
@@ -489,6 +511,30 @@ const revertEnabled = computed(() => {
 });
 
 /**
+ * The changes, or the removal, can be undone
+ */
+const canRevert = computed(
+	() =>
+		!props.disable &&
+		(!!props.deleted || (!!props.currentArchive && revertEnabled.value)),
+);
+
+/**
+ * What the menu of the row offers: only what can be done now
+ */
+const actionTarget = computed<ActionTarget>(() => ({
+	kind: 'variable',
+	id: props.rowId,
+	name: props.name,
+	deleted: !!props.deleted,
+	revert: canRevert.value ? revert : undefined,
+	remove:
+		!props.disable && !props.deleted
+			? () => (deleteDialog.value = true)
+			: undefined,
+}));
+
+/**
  * wasModified
  */
 const wasModified = computed(() => {
@@ -544,34 +590,41 @@ watch(
 			localType.value.value !== ConfigurationVariableType.PASSWORD ||
 			localValue.value !== undefined
 		) {
-			localValue.value = valueConverter(
-				localValue.value,
-				localType.value.value,
-			);
+			const converted = valueConverter(localValue.value, localType.value.value);
+			// An equal copy of a list would count as an edit each time the row is
+			// drawn, and everything about the constants would be worked out again
+			if (!isEqual(converted, localValue.value)) {
+				localValue.value = converted;
+			}
 		}
-		emit('update:type', localType.value.value);
-		emit('update:value', localValue.value);
+		// Only what differs: drawing a row is not an edit
+		if (localType.value.value !== props.type) {
+			emit('update:type', localType.value.value);
+		}
+		if (localValue.value !== props.value) {
+			emit('update:value', localValue.value);
+		}
 	},
 	{
 		immediate: true,
 	},
 );
 
-watch(localValue, () => {
-	emit('update:value', localValue.value);
-});
+// At once: a field gives out what was typed as it loses the focus, which can
+// be the last moment before its row is removed
+const now = { flush: 'sync' } as const;
 
-watch(localForced, () => {
-	emit('update:forced', localForced.value);
-});
+watch(localValue, () => emit('update:value', localValue.value), now);
 
-watch(localAddIfAbsent, () => {
-	emit('update:addIfAbsent', localAddIfAbsent.value);
-});
+watch(localForced, () => emit('update:forced', localForced.value), now);
 
-watch(localKey, () => {
-	emit('update:valueKey', localKey.value);
-});
+watch(
+	localAddIfAbsent,
+	() => emit('update:addIfAbsent', localAddIfAbsent.value),
+	now,
+);
+
+watch(localKey, () => emit('update:valueKey', localKey.value), now);
 
 watch(
 	() => props.value,

@@ -243,9 +243,17 @@ export const replaced = (
 	depth: segments.length,
 });
 
+const encodePathKey = (pairs: readonly (readonly [string, string])[]) =>
+	JSON.stringify(pairs);
+
 // The same values of the same bases
 export const pathKey = (segments: Array<Pick<PathSegment, 'base' | 'name'>>) =>
-	JSON.stringify(segments.map((el) => [el.base.name, el.name]));
+	encodePathKey(segments.map((el) => [el.base.name, el.name]));
+
+// The canonical encoding for the structured paths emitted by the navigator.
+export const pathValuesKey = (
+	path: readonly { readonly base: string; readonly value: string }[],
+) => encodePathKey(path.map(({ base, value }) => [base, value]));
 
 export const pathText = (segments: Array<Pick<PathSegment, 'name'>>) =>
 	segments.map((el) => valueText(el.name)).join(' / ');

@@ -27,7 +27,7 @@
 				class="tower-settings-section__icon"
 				size="1.25rem"
 			/>
-			<div class="tw:flex-1 tw:min-w-0">
+			<div class="tower-flow-text">
 				<h3 :id="headingId" class="tower-settings-section__title">
 					{{ title }}
 				</h3>
@@ -35,7 +35,9 @@
 					{{ description }}
 				</p>
 			</div>
-			<slot name="actions" />
+			<div v-if="$slots.actions" class="tower-settings-section__actions">
+				<slot name="actions" />
+			</div>
 		</header>
 		<div class="tower-settings-section__body">
 			<slot />

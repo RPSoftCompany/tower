@@ -795,6 +795,16 @@ The signed-in user: `username`, `type`, `display`, `groups` and `roles`.
 
 **Roles:** Any signed-in user
 
+### <span v-pre>GET /members/{id}/access</span>
+
+Where the permissions of a single sign-on account come from: its provider and membership policy, the last successful external lookup (`latest`, null when there has never been one) and, for each open session, its groups and effective permissions now. Sessions have no identifiers. 400 for other accounts.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
 ### <span v-pre>GET /members/{id}/exists</span>
 
 `{ "exists": true }` when a user with this id exists, otherwise `false`.
@@ -1044,9 +1054,45 @@ Starts signing in with the OpenID Connect provider. 404 when it is not set up.
 
 **Roles:** None: no authentication
 
+### <span v-pre>GET /sso/{provider}/login</span>
+
+Start sign-in using an imported alias or a provider ID.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
+### <span v-pre>POST /sso/callback</span>
+
+Where the OpenID Connect provider returns after signing in. Not called directly.
+
+**Roles:** None: no authentication
+
+### <span v-pre>GET /sso/{provider}/callback</span>
+
+Browser return for an authorization code exchange.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
+### <span v-pre>POST /sso/{provider}/callback</span>
+
+Form post for a generic OIDC registration.
+
+**Roles:** None: no authentication
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `provider` | path | string | yes |  |
+
 ### <span v-pre>GET /sso/available</span>
 
-`true` when signing in with an OpenID Connect provider is set up.
+`true` when the imported generic OIDC sign-in route is enabled.
 
 **Roles:** None: no authentication
 
@@ -1056,11 +1102,100 @@ The sign-in methods besides passwords, for the sign-in page: `sso`, `google` and
 
 **Roles:** None: no authentication
 
-### <span v-pre>POST /sso/callback</span>
+### <span v-pre>GET /sso/methods</span>
 
-Where the OpenID Connect provider returns after signing in. Not called directly.
+Enabled methods, their names and sign-in paths, including additional instances.
 
 **Roles:** None: no authentication
+
+## Authentication providers
+
+Requires an expiring Tower administrator session. See [Sign-in methods](../administration/sign-in.md#provider-api) for proposal fields, revisions, callback tests and migration.
+
+### <span v-pre>GET /authenticationProviders</span>
+
+Provider revisions, saved settings, configured flags, generated URLs and members awaiting review. No credentials.
+
+**Roles:** `admin`
+
+### <span v-pre>GET /authenticationProviders/mappings</span>
+
+Every external group mapping, with the provider it belongs to and that provider's revision. `groupName` is null when the Tower group was deleted: the mapping then grants nothing. No user memberships, and no request to an identity provider.
+
+**Roles:** `admin`
+
+### <span v-pre>GET /authenticationProviders/{id}/mappings</span>
+
+Administrator inventory of provider revision, group mappings and latest successful resolutions per member. Historical display only.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/reauthenticate</span>
+
+Verify the current local administrator password for five minutes on this session. Provider and mapping changes do not require this endpoint.
+
+**Roles:** `admin`
+
+### <span v-pre>GET /authenticationProviders/new</span>
+
+Generate a provider ID and deployment-derived callback URL without creating a registration.
+
+**Roles:** `admin`
+
+### <span v-pre>POST /authenticationProviders/{id}/test-result</span>
+
+Submit testId in the body from the same administrator session. Returns pending, verified, failed or invalidated.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/test</span>
+
+Start a one-use sign-in with proposed settings. Returns url, testId and expiresAt and sets a separate transaction cookie.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/group-search</span>
+
+Start a delegated Entra group-name lookup from a current administrator session. Submit a display-name prefix in the body. Returns url, searchId and expiresAt for the mapping dialog.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/group-search-result</span>
+
+Submit searchId from the initiating administrator session. Returns status and up to 20 group IDs and display names. More matches are indicated by hasMore.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+
+### <span v-pre>POST /authenticationProviders/{id}/{action}</span>
+
+Submit the expected revision for save, delete, associate, mapping or removeMapping. Mapping requires externalId and groupId, optionally displayName and mappingId for updates. Removal requires mappingId. Save includes enabled, configuration, identity on creation and testId when verification is required. Review conflicts before retrying.
+
+**Roles:** `admin`
+
+| Parameter | In | Type | Required | Description |
+|---|---|---|---|---|
+| `id` | path | string | yes |  |
+| `action` | path | string | yes |  |
 
 ## Connections
 

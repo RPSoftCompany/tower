@@ -17,482 +17,526 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<unsaved-switch-dialog
-			v-model="switchDialog"
-			:can-save="!saveBlockedText"
-			:current="currentUserClone?.display || 'the new user'"
-			:next="pendingUser?.display ?? 'the new user'"
-			@discard="confirmSwitch"
-			@save="saveAndSwitch"
-		/>
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="isDifferent"
+		:discard="discardChanges"
+		:editor="editor"
+		:has="canShow"
+		:ready="loaded"
+		:selected="selectedId"
+		back-label="All users"
+		detail-label="User details"
+		missing-text="This user does not exist, or cannot be shown."
+		@select="requestSelect"
+	>
+		<template #dialogs>
+			<unsaved-switch-dialog
+				v-model="switchDialog"
+				:can-save="!saveBlockedText"
+				:current="currentUserClone?.display || 'the new user'"
+				:next="pendingUser?.display ?? 'the new user'"
+				@discard="confirmSwitch"
+				@save="saveAndSwitch"
+			/>
 
-		<!-- Consequential operations are confirmed -->
-		<q-dialog v-model="confirmDialog.open">
-			<q-card class="tw:w-120 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">{{ confirmDialog.title }}</div>
-				</q-card-section>
-				<q-card-section class="tw:flex tw:flex-col tw:gap-2">
-					<div>{{ confirmDialog.text }}</div>
-					<div
-						v-if="confirmDialog.warning"
-						class="tower-inline-warning"
-						role="note"
-					>
-						<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
-						<span>{{ confirmDialog.warning }}</span>
-					</div>
-					<div class="tw:text-secondary tw:text-xs">
-						Nothing changes until you save.
-					</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						:class="
-							confirmDialog.destructive
-								? 'tower-btn-destructive'
-								: 'tw:bg-action'
-						"
-						:label="confirmDialog.action"
-						flat
-						@click="confirmDialog.onConfirm()"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
+			<!-- Consequential operations are confirmed -->
+			<q-dialog v-model="confirmDialog.open">
+				<q-card class="tw:w-120 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">{{ confirmDialog.title }}</div>
+					</q-card-section>
+					<q-card-section class="tw:flex tw:flex-col tw:gap-2">
+						<div>{{ confirmDialog.text }}</div>
+						<div
+							v-if="confirmDialog.warning"
+							class="tower-inline-warning"
+							role="note"
+						>
+							<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
+							<span>{{ confirmDialog.warning }}</span>
+						</div>
+						<div class="tw:text-secondary tw:text-xs">
+							Nothing changes until you save.
+						</div>
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" />
+						<q-btn
+							v-close-popup
+							:class="
+								confirmDialog.destructive
+									? 'tower-btn-destructive'
+									: 'tw:bg-action'
+							"
+							:label="confirmDialog.action"
+							flat
+							@click="confirmDialog.onConfirm()"
+						/>
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
 
 		<!-- Users -->
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			v-model:search="search"
-			:count-text="countText"
-			:error="loadError"
-			:loading="loading"
-			:shown="filteredUsers.length"
-			:total="allUsers.length"
-			add-label="Add user"
-			empty-icon="sym_o_person_off"
-			empty-text="Add a user to give someone access to Tower."
-			empty-title="No users yet"
-			search-label="Find user"
-			title="Users"
-			@add="requestSelect('new')"
-			@retry="getUsers"
-		>
-			<settings-entity-item
-				v-for="user of filteredUsers"
-				:key="user._id ?? user.username"
-				:active="user._id === selectedId"
-				:icon="userIcon(user)"
-				:meta="user.technicalUser ? 'Technical' : authLabel(user.type)"
-				:name="user.display ?? user.username"
-				@select="requestSelect(user._id ?? '')"
+		<template #list>
+			<settings-entity-list
+				v-model:search="search"
+				:count-text="countText"
+				:error="loadError"
+				:loading="loading"
+				:shown="filteredUsers.length"
+				:total="allUsers.length"
+				add-label="Add user"
+				empty-icon="sym_o_person_off"
+				empty-text="Add a user to give someone access to Tower."
+				empty-title="No users yet"
+				search-label="Find user"
+				title="Users"
+				@add="requestSelect('new')"
+				@retry="getUsers"
 			>
-				<span
-					:class="`tower-status--${statusOf(user).tone}`"
-					class="tower-status"
+				<settings-entity-item
+					v-for="user of filteredUsers"
+					:key="user._id ?? user.username"
+					:active="user._id === selectedId"
+					:icon="userIcon(user)"
+					:meta="user.technicalUser ? 'Technical' : authLabel(user.type)"
+					:name="user.display ?? user.username"
+					@select="requestSelect(user._id ?? '')"
 				>
-					{{ statusOf(user).label }}
-				</span>
-			</settings-entity-item>
-		</settings-entity-list>
+					<span
+						:class="`tower-status--${statusOf(user).tone}`"
+						class="tower-status"
+					>
+						{{ statusOf(user).label }}
+					</span>
+				</settings-entity-item>
+			</settings-entity-list>
+		</template>
 
 		<!-- The chosen user -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="User details"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All users"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!currentUserClone"
-				icon="sym_o_person"
-				title="Select a user to view and manage their account."
-			/>
-			<template v-else>
-				<!-- Identity -->
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon
-							:name="userIcon(currentUserClone)"
-							aria-hidden="true"
-							size="1.5rem"
-						/>
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<div
-							class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+		<empty-state
+			v-if="!currentUserClone"
+			icon="sym_o_person"
+			title="Select a user to view and manage their account."
+		/>
+		<template v-else>
+			<!-- Identity -->
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon
+						:name="userIcon(currentUserClone)"
+						aria-hidden="true"
+						size="1.5rem"
+					/>
+				</span>
+				<div class="tower-flow-text">
+					<div
+						class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1"
+					>
+						<h2
+							:title="currentUserClone.display"
+							class="tower-entity-header__name"
 						>
-							<h2
-								:title="currentUserClone.display"
-								class="tower-entity-header__name"
-							>
-								{{ isNew ? 'New user' : currentUserClone.display }}
-							</h2>
-							<span
-								v-if="!isNew && currentUser"
-								:class="`tower-status--${statusOf(currentUser).tone}`"
-								class="tower-status"
-								>{{ statusOf(currentUser).label }}</span
-							>
-						</div>
-						<div class="tower-entity-header__meta">
-							{{ authLabel(currentUserClone.type) }} ·
-							{{ classification(currentUserClone) }}
-						</div>
+							{{ isNew ? 'New user' : currentUserClone.display }}
+						</h2>
+						<span
+							v-if="!isNew && currentUser"
+							:class="`tower-status--${statusOf(currentUser).tone}`"
+							class="tower-status"
+							>{{ statusOf(currentUser).label }}</span
+						>
 					</div>
-				</header>
-
-				<div class="tower-detail__sections">
-					<!-- A new user -->
-					<settings-section
-						v-if="isNew"
-						description="A local account. It gets a temporary password, shown once after saving, and must change it at the first sign-in."
-						icon="sym_o_person_add"
-						title="New user"
-					>
-						<q-input
-							aria-required="true"
-							ref="usernameInput"
-							v-model="currentUserClone.username"
-							:rules="[usernameRule]"
-							autofocus
-							class="tw:max-w-md"
-							dense
-							label="Username"
-							outlined
-							@update:model-value="
-								currentUserClone.display = String($event ?? '')
-							"
-						/>
-					</settings-section>
-
-					<!-- Account details -->
-					<settings-section
-						v-else
-						description="Identity and authentication information."
-						icon="sym_o_info"
-						title="Account details"
-					>
-						<dl class="tower-meta-grid">
-							<div>
-								<dt>Authentication</dt>
-								<dd>{{ authLabel(currentUserClone.type) }}</dd>
-							</div>
-							<div>
-								<dt>Status</dt>
-								<dd>
-									<span
-										:class="`tower-status-text--${statusOf(currentUser).tone}`"
-										class="tower-status-text"
-										>{{ statusOf(currentUser).label }}</span
-									>
-								</dd>
-							</div>
-							<div>
-								<dt>Technical user</dt>
-								<dd>
-									{{
-										!canBeTechnical
-											? 'Not applicable'
-											: currentUser?.technicalUser
-												? 'Yes'
-												: 'No'
-									}}
-								</dd>
-							</div>
-							<div>
-								<dt>Force password reset</dt>
-								<dd>
-									{{
-										currentUserClone.type !== UserType.LOCAL
-											? 'Not applicable'
-											: currentUser?.newUser
-												? 'Yes, at the next sign-in'
-												: 'No'
-									}}
-								</dd>
-							</div>
-							<div v-if="currentUserClone.dn" class="tower-meta-grid__wide">
-								<dt>Distinguished name</dt>
-								<dd class="tower-mono tw:break-all">
-									{{ currentUserClone.dn }}
-								</dd>
-							</div>
-						</dl>
-					</settings-section>
-
-					<!-- Groups -->
-					<settings-section
-						description="Manage the groups assigned to this user."
-						icon="sym_o_group"
-						title="Group membership"
-					>
-						<p v-if="isAdmin" class="tower-settings-note">
-							The administrator has every permission; groups do not apply to it.
-						</p>
-						<template v-else>
-							<field-help>
-								<template #default="{ describedBy }">
-									<q-select
-										:aria-describedby="describedBy"
-										hide-bottom-space
-										label="Groups"
-										v-model="currentUserClone.groups"
-										:options="groupOptions"
-										clearable
-										dense
-										multiple
-										outlined
-										use-input
-										@filter="filterGroups"
-									>
-										<template #selected-item="scope">
-											<q-chip
-												:class="{
-													'tower-group-chip--added':
-														!currentUser?.groups.includes(scope.opt),
-												}"
-												:remove-aria-label="`Remove ${scope.opt}`"
-												class="tower-group-chip"
-												dense
-												removable
-												@remove="scope.removeAtIndex(scope.index)"
-											>
-												<span class="tw:truncate">{{ scope.opt }}</span>
-												<span
-													v-if="!currentUser?.groups.includes(scope.opt)"
-													class="tower-group-chip__new"
-													>new</span
-												>
-											</q-chip>
-										</template>
-										<template #option="scope">
-											<q-item v-bind="scope.itemProps">
-												<q-item-section side>
-													<q-icon
-														:name="
-															scope.selected
-																? 'sym_o_check_box'
-																: 'sym_o_check_box_outline_blank'
-														"
-														size="1.125rem"
-													/>
-												</q-item-section>
-												<q-item-section>{{ scope.opt }}</q-item-section>
-											</q-item>
-										</template>
-										<template #no-option>
-											<q-item>
-												<q-item-section class="tw:text-muted"
-													>No groups match</q-item-section
-												>
-											</q-item>
-										</template>
-									</q-select>
-								</template>
-								<template #help
-									>Type part of a group name to find it, then choose the group
-									to add it.</template
-								>
-							</field-help>
-							<p
-								v-if="currentUserClone.groups.length === 0"
-								class="tower-settings-note"
-							>
-								Not in any group yet: this user can sign in but has no
-								permissions.
-							</p>
-						</template>
-					</settings-section>
-
-					<!-- Account management -->
-					<settings-section
-						v-if="!isNew"
-						description="Administrative operations for this account."
-						icon="sym_o_key"
-						title="Account management"
-					>
-						<!-- Password -->
-						<settings-action-row
-							v-if="currentUserClone.type === UserType.LOCAL"
-							description="Generate a temporary password, shown once after saving. The user must change it at the next sign-in."
-							icon="sym_o_lock_reset"
-							title="Reset password"
-						>
-							<div v-if="pendingReset" class="tower-pending" role="status">
-								{{
-									currentUserClone.newUser
-										? 'A temporary password will be generated when you save.'
-										: 'The password reset will be cancelled when you save.'
-								}}
-							</div>
-							<template #action>
-								<q-btn
-									class="tower-btn-secondary"
-									flat
-									:label="
-										pendingReset
-											? 'Undo'
-											: currentUser?.newUser
-												? 'Cancel reset'
-												: 'Reset password'
-									"
-									no-caps
-									@click="resetPassword"
-								/>
-							</template>
-						</settings-action-row>
-						<settings-action-row
-							v-else
-							:description="
-								currentUserClone.type === UserType.LDAP
-									? 'This account authenticates through LDAP. Its password is managed in the directory, outside Tower.'
-									: 'This account authenticates through single sign-on. Its password is managed by the identity provider, outside Tower.'
-							"
-							icon="sym_o_lock"
-							title="Password"
-						>
-							<template #action>
-								<span class="tower-tag">External authentication</span>
-							</template>
-						</settings-action-row>
-
-						<!-- Block -->
-						<settings-action-row
-							v-if="!isAdmin"
-							:description="
-								currentUser?.blocked
-									? 'Let this user access Tower again.'
-									: 'Prevent this user from accessing Tower: signing in, open sessions and access tokens all stop working.'
-							"
-							:title="currentUser?.blocked ? 'Unblock user' : 'Block user'"
-							icon="sym_o_block"
-						>
-							<div v-if="pendingBlock" class="tower-pending" role="status">
-								{{
-									currentUserClone.blocked
-										? 'Will be blocked when you save.'
-										: 'Will be unblocked when you save.'
-								}}
-							</div>
-							<template #action>
-								<q-btn
-									v-if="pendingBlock"
-									class="tower-btn-secondary"
-									flat
-									label="Undo"
-									no-caps
-									@click="currentUserClone.blocked = !!currentUser?.blocked"
-								/>
-								<q-btn
-									v-else-if="currentUser?.blocked"
-									class="tower-btn-secondary"
-									flat
-									label="Unblock user"
-									no-caps
-									@click="currentUserClone.blocked = false"
-								/>
-								<q-btn
-									v-else
-									class="tower-btn-destructive"
-									flat
-									label="Block user"
-									no-caps
-									@click="askBlock"
-								/>
-							</template>
-						</settings-action-row>
-
-						<!-- Technical user -->
-						<settings-action-row
-							v-if="canBeTechnical"
-							description="For scripts and API calls: the account gets an access token that never expires."
-							icon="sym_o_api"
-							title="Technical user"
-						>
-							<div v-if="pendingTechnical" class="tower-pending" role="status">
-								{{
-									currentUserClone.technicalUser
-										? 'Will become a technical user when you save; its token is shown here then.'
-										: 'Will stop being a technical user when you save.'
-								}}
-							</div>
-							<div v-else-if="accessToken" class="tower-token">
-								<span class="tower-token__label">Access token</span>
-								<code class="tower-token__value">{{
-									tokenVisible ? accessToken : '••••••••••••••••'
-								}}</code>
-								<q-btn
-									:aria-label="tokenVisible ? 'Hide token' : 'Show token'"
-									:icon="
-										tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
-									"
-									flat
-									padding="xs"
-									@click="tokenVisible = !tokenVisible"
-								/>
-								<q-btn
-									aria-label="Copy token"
-									flat
-									icon="sym_o_content_copy"
-									padding="xs"
-									@click="copyTokenToClipboard"
-								/>
-							</div>
-							<template #action>
-								<q-btn
-									v-if="pendingTechnical"
-									class="tower-btn-secondary"
-									flat
-									label="Undo"
-									no-caps
-									@click="
-										currentUserClone.technicalUser =
-											currentUser?.technicalUser ?? false
-									"
-								/>
-								<q-btn
-									v-else
-									class="tower-btn-secondary"
-									flat
-									:label="
-										currentUser?.technicalUser
-											? 'Revoke technical user'
-											: 'Set as technical user'
-									"
-									no-caps
-									@click="askTechnical"
-								/>
-							</template>
-						</settings-action-row>
-					</settings-section>
+					<div class="tower-entity-header__meta">
+						{{ authLabel(currentUserClone.type) }} ·
+						{{ classification(currentUserClone) }}
+					</div>
 				</div>
-			</template>
-			<save-panel
-				v-if="currentUserClone"
-				:blocked-text="saveBlockedText"
-				:change-count="changeCount"
-				:loading="saving"
-				:save-enabled="isDifferent"
-				class="tower-detail__save"
-				discardable
-				@discard="discardChanges"
-				@save-clicked="saveUser"
-			/>
-		</section>
-	</div>
+			</header>
+
+			<div class="tower-detail__sections">
+				<!-- A new user -->
+				<settings-section
+					v-if="isNew"
+					description="A local account. It gets a temporary password, shown once after saving, and must change it at the first sign-in."
+					icon="sym_o_person_add"
+					title="New user"
+				>
+					<q-input
+						aria-required="true"
+						ref="usernameInput"
+						v-model="currentUserClone.username"
+						:rules="[usernameRule]"
+						autofocus
+						class="tw:max-w-md"
+						dense
+						label="Username"
+						outlined
+						@update:model-value="
+							currentUserClone.display = String($event ?? '')
+						"
+					/>
+				</settings-section>
+
+				<!-- Account details -->
+				<settings-section
+					v-else
+					description="Identity and authentication information."
+					icon="sym_o_info"
+					title="Account details"
+				>
+					<dl class="tower-meta-grid">
+						<div>
+							<dt>Authentication</dt>
+							<dd>{{ authLabel(currentUserClone.type) }}</dd>
+						</div>
+						<template v-if="isExternal && access">
+							<div>
+								<dt>Authentication provider</dt>
+								<dd class="tw:break-words">{{ providerText }}</dd>
+							</div>
+							<div v-if="access.provider">
+								<dt>Provider type</dt>
+								<dd>{{ providerTypes[access.provider.type].label }}</dd>
+							</div>
+							<div v-if="access.provider">
+								<dt>Membership policy</dt>
+								<dd>
+									{{
+										access.provider.policy
+											? policyLabels[access.provider.policy]
+											: 'Groups assigned in Tower'
+									}}
+								</dd>
+							</div>
+						</template>
+						<div>
+							<dt>Status</dt>
+							<dd>
+								<span
+									:class="`tower-status-text--${statusOf(currentUser).tone}`"
+									class="tower-status-text"
+									>{{ statusOf(currentUser).label }}</span
+								>
+							</dd>
+						</div>
+						<div>
+							<dt>Technical user</dt>
+							<dd>
+								{{
+									!canBeTechnical
+										? 'Not applicable'
+										: currentUser?.technicalUser
+											? 'Yes'
+											: 'No'
+								}}
+							</dd>
+						</div>
+						<div>
+							<dt>Force password reset</dt>
+							<dd>
+								{{
+									currentUserClone.type !== UserType.LOCAL
+										? 'Not applicable'
+										: currentUser?.newUser
+											? 'Yes, at the next sign-in'
+											: 'No'
+								}}
+							</dd>
+						</div>
+						<div v-if="currentUserClone.dn" class="tower-meta-grid__wide">
+							<dt>Distinguished name</dt>
+							<dd class="tower-mono tw:break-all">
+								{{ currentUserClone.dn }}
+							</dd>
+						</div>
+					</dl>
+				</settings-section>
+
+				<!-- Groups -->
+				<settings-section
+					description="Manage the groups assigned to this user."
+					icon="sym_o_group"
+					:title="isExternal ? 'Groups assigned in Tower' : 'Group membership'"
+				>
+					<div
+						v-if="externalOnly"
+						class="tower-inline-warning tw:mb-3"
+						role="note"
+					>
+						<q-icon aria-hidden="true" name="sym_o_info" size="1rem" />
+						<span
+							>Inactive: {{ access?.provider?.name }} uses the External only
+							policy. Groups assigned here are kept but grant no permissions,
+							and changing them does not change what this user can do.</span
+						>
+					</div>
+					<p v-if="isAdmin" class="tower-settings-note">
+						The administrator has every permission; groups do not apply to it.
+					</p>
+					<template v-else>
+						<field-help>
+							<template #default="{ describedBy }">
+								<q-select
+									:aria-describedby="describedBy"
+									hide-bottom-space
+									label="Groups"
+									v-model="currentUserClone.groups"
+									:options="groupOptions"
+									clearable
+									dense
+									multiple
+									outlined
+									use-input
+									@filter="filterGroups"
+								>
+									<template #selected-item="scope">
+										<q-chip
+											:class="{
+												'tower-group-chip--added':
+													!currentUser?.groups.includes(scope.opt),
+											}"
+											:remove-aria-label="`Remove ${scope.opt}`"
+											class="tower-group-chip"
+											dense
+											removable
+											@remove="scope.removeAtIndex(scope.index)"
+										>
+											<span class="tw:truncate">{{ scope.opt }}</span>
+											<span
+												v-if="!currentUser?.groups.includes(scope.opt)"
+												class="tower-group-chip__new"
+												>new</span
+											>
+										</q-chip>
+									</template>
+									<template #option="scope">
+										<q-item v-bind="scope.itemProps">
+											<q-item-section side>
+												<q-icon
+													:name="
+														scope.selected
+															? 'sym_o_check_box'
+															: 'sym_o_check_box_outline_blank'
+													"
+													size="1.125rem"
+												/>
+											</q-item-section>
+											<q-item-section>{{ scope.opt }}</q-item-section>
+										</q-item>
+									</template>
+									<template #no-option>
+										<q-item>
+											<q-item-section class="tw:text-muted"
+												>No groups match</q-item-section
+											>
+										</q-item>
+									</template>
+								</q-select>
+							</template>
+							<template #help
+								>Type part of a group name to find it, then choose the group to
+								add it.</template
+							>
+						</field-help>
+						<p
+							v-if="currentUserClone.groups.length === 0 && !externalOnly"
+							class="tower-settings-note"
+						>
+							{{
+								access?.provider?.policy
+									? 'No groups assigned in Tower: permissions come only from external groups.'
+									: 'Not in any group yet: this user can sign in but has no permissions.'
+							}}
+						</p>
+					</template>
+				</settings-section>
+
+				<external-access
+					v-if="isExternal"
+					:access="access"
+					:error="accessError"
+					:loading="accessLoading"
+					:manual="currentUser?.groups ?? []"
+					@retry="loadAccess(selectedId!)"
+				/>
+
+				<!-- Account management -->
+				<settings-section
+					v-if="!isNew"
+					description="Administrative operations for this account."
+					icon="sym_o_key"
+					title="Account management"
+				>
+					<!-- Password -->
+					<settings-action-row
+						v-if="currentUserClone.type === UserType.LOCAL"
+						description="Generate a temporary password, shown once after saving. The user must change it at the next sign-in."
+						icon="sym_o_lock_reset"
+						title="Reset password"
+					>
+						<div v-if="pendingReset" class="tower-pending" role="status">
+							{{
+								currentUserClone.newUser
+									? 'A temporary password will be generated when you save.'
+									: 'The password reset will be cancelled when you save.'
+							}}
+						</div>
+						<template #action>
+							<q-btn
+								class="tower-btn-secondary"
+								flat
+								:label="
+									pendingReset
+										? 'Undo'
+										: currentUser?.newUser
+											? 'Cancel reset'
+											: 'Reset password'
+								"
+								no-caps
+								@click="resetPassword"
+							/>
+						</template>
+					</settings-action-row>
+					<settings-action-row
+						v-else
+						:description="
+							currentUserClone.type === UserType.LDAP
+								? 'This account authenticates through LDAP. Its password is managed in the directory, outside Tower.'
+								: 'This account authenticates through single sign-on. Its password is managed by the identity provider, outside Tower.'
+						"
+						icon="sym_o_lock"
+						title="Password"
+					>
+						<template #action>
+							<span class="tower-tag">External authentication</span>
+						</template>
+					</settings-action-row>
+
+					<!-- Block -->
+					<settings-action-row
+						v-if="!isAdmin"
+						:description="
+							currentUser?.blocked
+								? 'Let this user access Tower again.'
+								: 'Prevent this user from accessing Tower: signing in, open sessions and access tokens all stop working.'
+						"
+						:title="currentUser?.blocked ? 'Unblock user' : 'Block user'"
+						icon="sym_o_block"
+					>
+						<div v-if="pendingBlock" class="tower-pending" role="status">
+							{{
+								currentUserClone.blocked
+									? 'Will be blocked when you save.'
+									: 'Will be unblocked when you save.'
+							}}
+						</div>
+						<template #action>
+							<q-btn
+								v-if="pendingBlock"
+								class="tower-btn-secondary"
+								flat
+								label="Undo"
+								no-caps
+								@click="currentUserClone.blocked = !!currentUser?.blocked"
+							/>
+							<q-btn
+								v-else-if="currentUser?.blocked"
+								class="tower-btn-secondary"
+								flat
+								label="Unblock user"
+								no-caps
+								@click="currentUserClone.blocked = false"
+							/>
+							<q-btn
+								v-else
+								class="tower-btn-destructive"
+								flat
+								label="Block user"
+								no-caps
+								@click="askBlock"
+							/>
+						</template>
+					</settings-action-row>
+
+					<!-- Technical user -->
+					<settings-action-row
+						v-if="canBeTechnical"
+						description="For scripts and API calls: the account gets an access token that never expires."
+						icon="sym_o_api"
+						title="Technical user"
+					>
+						<div v-if="pendingTechnical" class="tower-pending" role="status">
+							{{
+								currentUserClone.technicalUser
+									? 'Will become a technical user when you save; its token is shown here then.'
+									: 'Will stop being a technical user when you save.'
+							}}
+						</div>
+						<div v-else-if="accessToken" class="tower-token">
+							<span class="tower-token__label">Access token</span>
+							<code class="tower-token__value">{{
+								tokenVisible ? accessToken : '••••••••••••••••'
+							}}</code>
+							<q-btn
+								:aria-label="tokenVisible ? 'Hide token' : 'Show token'"
+								:icon="
+									tokenVisible ? 'sym_o_visibility_off' : 'sym_o_visibility'
+								"
+								flat
+								padding="xs"
+								@click="tokenVisible = !tokenVisible"
+							/>
+							<q-btn
+								aria-label="Copy token"
+								flat
+								icon="sym_o_content_copy"
+								padding="xs"
+								@click="copyTokenToClipboard"
+							/>
+						</div>
+						<template #action>
+							<q-btn
+								v-if="pendingTechnical"
+								class="tower-btn-secondary"
+								flat
+								label="Undo"
+								no-caps
+								@click="
+									currentUserClone.technicalUser =
+										currentUser?.technicalUser ?? false
+								"
+							/>
+							<q-btn
+								v-else
+								class="tower-btn-secondary"
+								flat
+								:label="
+									currentUser?.technicalUser
+										? 'Revoke technical user'
+										: 'Set as technical user'
+								"
+								no-caps
+								@click="askTechnical"
+							/>
+						</template>
+					</settings-action-row>
+				</settings-section>
+			</div>
+		</template>
+		<save-panel
+			v-if="currentUserClone"
+			:blocked-text="saveBlockedText"
+			:change-count="changeCount"
+			:loading="saving"
+			:save-enabled="isDifferent"
+			class="tower-detail__save"
+			discardable
+			@discard="discardChanges"
+			@save-clicked="saveUser"
+		/>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -507,15 +551,26 @@ import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import UnsavedSwitchDialog from 'components/settings/unsavedSwitchDialog.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
+import ExternalAccess from 'components/settings/externalAccess.vue';
+import { policyLabels, providerTypes } from 'components/settings/providers';
+import { useUserAccess } from 'components/settings/useUserAccess';
 import SettingsActionRow from 'components/settings/settingsActionRow.vue';
 import { copyToClipboard, useQuasar } from 'quasar';
-import { navigationStore } from 'stores/navigation';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 
 //====================================================
 // Const
 //====================================================
 const $q = useQuasar();
 const navigationSt = navigationStore();
+const {
+	access,
+	loading: accessLoading,
+	error: accessError,
+	load: loadAccess,
+	clear: clearAccess,
+} = useUserAccess();
 
 //====================================================
 // Data
@@ -537,9 +592,10 @@ const search = ref('');
 const accessToken = ref('');
 const tokenVisible = ref(false);
 
-// On narrow screens the list and the details take turns
-const narrow = computed(() => $q.screen.width < 1100);
+// In turns, when the list and the details do not fit side by side
 const detailOpen = ref(false);
+// Loaded once, so that a user of the address can be found
+const loaded = ref(false);
 
 // Switching away from unsaved changes
 const switchDialog = ref(false);
@@ -568,11 +624,30 @@ onMounted(async () => {
 const isNew = computed(() => selectedId.value === 'new');
 const isAdmin = computed(() => currentUserClone.value?.username === 'admin');
 
-// LDAP accounts and the administrator cannot be technical users
+const isExternal = computed(() => currentUser.value?.type === UserType.OPEN_ID);
+
+const externalOnly = computed(
+	() => isExternal.value && access.value?.provider?.policy === 'externalOnly',
+);
+
+const providerText = computed(() => {
+	if (access.value?.provider) {
+		const { name, enabled } = access.value.provider;
+		return enabled ? name : `${name} (disabled)`;
+	}
+
+	return access.value?.review
+		? 'Not associated: the account awaits review'
+		: 'The provider was deleted';
+});
+
+// LDAP accounts and the administrator cannot be technical users. Single
+// sign-on accounts cannot become one, but one from before can be revoked.
 const canBeTechnical = computed(() => {
 	return (
 		!!currentUserClone.value &&
 		currentUserClone.value.type !== UserType.LDAP &&
+		(!isExternal.value || !!currentUser.value?.technicalUser) &&
 		!isAdmin.value
 	);
 });
@@ -772,11 +847,23 @@ const getUsers = async () => {
 			allGroups.value = responseGroups.data.map((group: Group) => group.name);
 			groupOptions.value = allGroups.value;
 		}
+		loaded.value = true;
 	} catch (e) {
 		loadError.value = true;
 	}
 
 	loading.value = false;
+};
+
+// A user of the address: one of the list, or a new one
+const canShow = (id: string) =>
+	id === 'new' || allUsers.value.some((el) => el._id === id);
+
+// The question of Tower can save the changes too
+const editor: UnsavedEditor = {
+	label: () => currentUserClone.value?.display || 'the new user',
+	canSave: () => !saveBlockedText.value,
+	save: () => saveUser(),
 };
 
 /**
@@ -820,6 +907,7 @@ const select = (id: string) => {
 	detailOpen.value = true;
 	accessToken.value = '';
 	tokenVisible.value = false;
+	clearAccess();
 
 	if (id === 'new') {
 		currentUser.value = null;
@@ -839,7 +927,9 @@ const select = (id: string) => {
 	currentUser.value = user;
 	currentUserClone.value = user ? cloneUser(user) : null;
 
-	if (user?.technicalUser) {
+	if (user?.type === UserType.OPEN_ID) {
+		void loadAccess(id);
+	} else if (user?.technicalUser) {
 		void loadToken(id);
 	}
 };
@@ -979,6 +1069,10 @@ const saveUser = async () => {
 
 	let toSave: User = { ...currentUserClone.value };
 	delete toSave.temporaryBlocked;
+	if (toSave.type === UserType.OPEN_ID) {
+		// Refused here; revoking an old technical account is its own request
+		delete (toSave as Partial<User>).technicalUser;
+	}
 
 	if (toSave.type === 'local') {
 		toSave = {

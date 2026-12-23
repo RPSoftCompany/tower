@@ -119,6 +119,10 @@ export const typeOptions: Array<typeInterface> = [
 	},
 ];
 
+/** A type as it is named to the user. */
+export const typeLabel = (type: string) =>
+	typeOptions.find((el) => el.value === type)?.label ?? type;
+
 export const valueConverter = (
 	value: string | number | boolean | string[] | null | undefined | unknown,
 	type: ConfigurationVariableType,

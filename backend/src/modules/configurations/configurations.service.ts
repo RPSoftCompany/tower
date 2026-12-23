@@ -1,4 +1,9 @@
-import { withCombination } from '../../crypto/secrets';
+import type { Snapshot } from '../sso/mappings';
+import {
+  decryptPasswordVariable,
+  decryptVariables,
+  withCombination,
+} from '../../crypto/secrets';
 import { variablesFile } from '../../crypto/variablesFile';
 import { resolvePasswordSources } from '../../crypto/passwordVariables';
 import {
@@ -81,12 +86,10 @@ import {
   VariableQuery,
   withoutSearchFields,
 } from './variableSearch';
+import { DynamicIndexesService } from './dynamic-indexes.service';
 
-/**
- * Adds an index to a schema unless it has one on the same keys already:
- * createIndexes runs at every start and at every change of the bases, and
- * Mongoose warns about each duplicate definition.
- */
+/** Compatibility helper for deterministic schema-index tests. Runtime
+ * hierarchy indexes are owned and reconciled by DynamicIndexesService. */
 export const addIndex = (
   schema: {
     indexes(): Array<[any, any]>;
@@ -107,6 +110,25 @@ export const addIndex = (
   if (!schema.indexes().some(([existing]) => keyOf(existing) === key)) {
     schema.index(fields, options);
   }
+};
+
+/**
+ * Build ordered hierarchy indexes while respecting MongoDB's 32-field limit.
+ * Deep hierarchies still work: the index covers their leading base fields and
+ * MongoDB applies the remaining predicates as residual filters.
+ */
+export const hierarchyIndexDefinitions = (baseNames: string[]) => {
+  const historicalPath: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 32)) historicalPath[name] = 1;
+
+  const latest: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 32)) latest[name] = 1;
+
+  const history: Record<string, number> = {};
+  for (const name of baseNames.slice(0, 31)) history[name] = 1;
+  if (baseNames.length > 0) history.version = -1;
+
+  return { historicalPath, latest, history };
 };
 
 @Injectable()
@@ -135,6 +157,7 @@ export class ConfigurationsService implements OnModuleInit {
     private readonly executionsService: ExecutionsService,
     @Inject(forwardRef(() => V1Service))
     private readonly v1Service: V1Service,
+    private readonly dynamicIndexes: DynamicIndexesService,
   ) {}
 
   /**
@@ -160,7 +183,13 @@ export class ConfigurationsService implements OnModuleInit {
 
     await this.createMaxConfigurationsCollection();
 
-    await this.createIndexes();
+    // Expose liveness while readiness remains false during potentially long
+    // index builds; Nest can finish initialization without restarting probes.
+    void this.createIndexes().catch((error) => {
+      this.logger.error(
+        `Startup index reconciliation failed: ${(error as Error).message}`,
+      );
+    });
   }
 
   /**
@@ -321,61 +350,44 @@ export class ConfigurationsService implements OnModuleInit {
    * @return {Promise<void>} A promise that resolves when all indexes have been created and synchronized successfully.
    */
   async createIndexes(): Promise<void> {
-    const allBases: BaseConfiguration[] =
-      await this.baseConfigurationModel.find();
-
-    const fullIndex: any = {};
-
-    for (const base of allBases) {
-      const index: any = {};
-      index[`__metadata.${base.name}`] = 1;
-      fullIndex[base.name] = 1;
-      addIndex(this.configurationModel.schema, index);
-      addIndex(this.maxConstantVariable.schema, index);
-      await this.maxConstantVariable.ensureIndexes(index);
-      addIndex(this.maxConfiguration.schema, index);
-      await this.maxConfiguration.ensureIndexes(index);
-    }
-
-    if (allBases.length > 0) {
-      addIndex(this.configurationModel.schema, fullIndex);
-    }
-
-    addIndex(
-      this.configurationModel.schema,
-      {
-        __metadata: 1,
-        version: 1,
-      },
-      {
-        unique: true,
-      },
-    );
-
-    await this.configurationModel.syncIndexes();
+    const allBases: BaseConfiguration[] = await this.baseConfigurationModel
+      .find()
+      .sort({ sequenceNumber: 1, _id: 1 });
+    await this.dynamicIndexes.reconcile(allBases.map((base) => base.name));
   }
 
-  /**
-   * Removes a specific index from the schema based on the provided name.
-   *
-   * @param {string} name - The name of the index to be removed.
-   * @return {Promise<void>} A promise that resolves once the index has been removed and the indexes have been updated.
-   */
-  async removeIndex(name: string): Promise<void> {
-    (this.configurationModel.schema as any)._indexes = (
-      this.configurationModel.schema as any
-    )._indexes.filter((el: Array<any>) => {
-      let includes = false;
-      for (const index of el) {
-        if (Object.keys(index).includes(name)) {
-          includes = true;
-        }
-      }
+  isIndexReconciliationReady(): boolean {
+    return this.dynamicIndexes.isReady();
+  }
 
-      return !includes;
-    });
+  indexReconciliationFailure(): string | undefined {
+    return this.dynamicIndexes.failure();
+  }
 
-    await this.createIndexes();
+  async mutateBaseConfiguration<T>(persist: () => Promise<T>): Promise<T> {
+    let persisted = false;
+    try {
+      return await this.dynamicIndexes.withExclusive(async (reconcile) => {
+        const saved = await persist();
+        persisted = true;
+        const bases = await this.baseConfigurationModel
+          .find()
+          .sort({ sequenceNumber: 1, _id: 1 });
+        await reconcile(bases.map((base) => base.name));
+        return saved;
+      });
+    } catch (error) {
+      if (!persisted) throw error;
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        message:
+          'Base model was saved, but database index reconciliation failed',
+        baseModelSaved: true,
+        reconciliationComplete: false,
+        retryable: true,
+        reason: (error as Error).message,
+      });
+    }
   }
 
   /**
@@ -392,17 +404,48 @@ export class ConfigurationsService implements OnModuleInit {
     createConfigurationDto: CreateConfigurationDto,
     userRoles: string[],
     userId: string,
+    membership?: Snapshot,
   ): Promise<Configuration> {
     // Checked first: the before hook is not called for a change refused here
     const basedOnVersion = basedOnVersionOf(
       createConfigurationDto.basedOnVersion,
     );
 
-    // Passwords kept, restored or promoted name a saved one to copy: only one
-    // the user can see. Rules and hooks get the values
+    // Refuse writes before resolving any saved password sources or calling a
+    // sensitive beforeCreate Hook. The transaction repeats these checks.
+    const writeRoles: Array<Role> = await this.rolesModel.find({
+      name: MODEL_ROLE,
+    });
+    for (const base of await this.baseConfigurationModel.find()) {
+      const value = createConfigurationDto[base.name];
+      if (typeof value !== 'string') continue;
+      const modelRole = `configurationModel.${base.name}.${value}`;
+      if (
+        writeRoles.some((role) => role.name === `${modelRole}.view`) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(`${modelRole}.view`)
+      ) {
+        throw new UnauthorizedException();
+      }
+      if (
+        writeRoles.some((role) => role.name === `${modelRole}.modify`) &&
+        !userRoles.includes('admin') &&
+        !userRoles.includes(`${modelRole}.modify`)
+      ) {
+        throw new ForbiddenException(
+          `Not allowed to modify configurations of ${base.name} ${value}`,
+        );
+      }
+    }
+
+    // Resolve only the requested saved password, after source and destination
+    // access checks. Rules and permitted Hooks get the plaintext as before.
     createConfigurationDto.variables = await resolvePasswordSources(
       createConfigurationDto.variables,
-      (id) => this.findById(userRoles, id),
+      async (id, name) => {
+        const record = await this.findById(userRoles, id);
+        return decryptPasswordVariable('configuration', record, name);
+      },
     );
 
     await this.hooksService.executeHook(
@@ -663,6 +706,8 @@ export class ConfigurationsService implements OnModuleInit {
           [out.saved],
           'configuration',
           userId,
+          undefined,
+          membership,
         );
       } catch (e) {
         this.logger.error(
@@ -797,9 +842,11 @@ export class ConfigurationsService implements OnModuleInit {
       );
 
       if (populate) {
-        return all.populate('createdBy', ['username', 'type', 'display']);
+        return all
+          .populate('createdBy', ['username', 'type', 'display'])
+          .lean();
       } else {
-        return all;
+        return all.lean();
       }
     } else {
       const allRoles: Array<Role> = await this.rolesModel.find({
@@ -843,6 +890,87 @@ export class ConfigurationsService implements OnModuleInit {
         }
       }
     }
+  }
+
+  /**
+   * Open a complete, authorized configuration read as a MongoDB cursor. This
+   * is used by the HTTP collection endpoint so a large response does not need
+   * to coexist as a cursor result, a sanitized clone, and a serialized body.
+   * The returned iterator keeps the same filter translation, ordering,
+   * authorization and creator population as find().
+   */
+  async findCursor(userRoles: string[], filter?: Statement) {
+    const newFilter = filterTranslator(filter, await this.contract());
+    let cursor: any;
+
+    if (userRoles.includes('admin')) {
+      cursor = this.configurationModel.collection.find(newFilter.where ?? {}, {
+        ...(newFilter.fields?.length
+          ? { projection: withCombination(newFilter.fields) }
+          : {}),
+        ...(newFilter.order ? { sort: newFilter.order } : {}),
+        ...(newFilter.skip ? { skip: newFilter.skip } : {}),
+        ...(newFilter.limit ? { limit: newFilter.limit } : {}),
+        batchSize: 64,
+      });
+    } else {
+      const allRoles: Array<Role> = await this.rolesModel.find({
+        name: MODEL_VIEW_ROLE,
+      });
+      const hidden = getHiddenModels(allRoles, userRoles).map(
+        ({ base, name }) => ({
+          [base]: name,
+        }),
+      );
+      const aggregation = prepareAggregateArray(
+        hidden.length > 0 ? { $nor: hidden } : undefined,
+        newFilter,
+      );
+
+      cursor =
+        aggregation.length > 0
+          ? this.configurationModel.collection.aggregate(aggregation, {
+              cursor: { batchSize: 64 },
+            })
+          : this.configurationModel.collection.find(newFilter.where ?? {}, {
+              ...(newFilter.fields?.length
+                ? { projection: withCombination(newFilter.fields) }
+                : {}),
+              ...(newFilter.order ? { sort: newFilter.order } : {}),
+              ...(newFilter.skip ? { skip: newFilter.skip } : {}),
+              ...(newFilter.limit ? { limit: newFilter.limit } : {}),
+              batchSize: 64,
+            });
+    }
+
+    const populate = async (documents: any[]) => {
+      if (documents.length > 0) {
+        await this.configurationModel.populate(documents, {
+          path: 'createdBy',
+          select: ['username', 'type', 'display'],
+        });
+      }
+    };
+
+    const records = async function* () {
+      try {
+        while (await cursor.hasNext()) {
+          const batch: any[] = [];
+          while (batch.length < 64 && (await cursor.hasNext())) {
+            batch.push(await cursor.next());
+          }
+          await populate(batch);
+          for (const document of batch) yield document;
+        }
+      } finally {
+        await cursor.close();
+      }
+    };
+
+    return {
+      records: records(),
+      close: () => cursor.close(),
+    };
   }
 
   /**
@@ -991,6 +1119,7 @@ export class ConfigurationsService implements OnModuleInit {
     if (!record) {
       return null;
     }
+    decryptVariables('configuration', record);
 
     const bases = await this.baseConfigurationModel
       .find()
@@ -1239,13 +1368,17 @@ export class ConfigurationsService implements OnModuleInit {
       if (!VARIABLE_TYPES.includes(text)) {
         throw new BadRequestException('Unknown variable type');
       }
-      return this.searchLatest(userRoles, query.scope, () => ({
-        $eq: ['$$variable.type', text],
-      }));
+      return this.searchLatest(
+        userRoles,
+        query.scope,
+        () => ({
+          $eq: ['$$variable.type', text],
+        }),
+        () => ({ variables: { $elemMatch: { type: text } } }),
+      );
     }
 
-    const field = target === 'value' ? 'stringVariable' : 'name';
-    const matches =
+    const matches = (field: string) =>
       match === 'exact'
         ? { $eq: [`$$variable.${field}`, text] }
         : {
@@ -1256,11 +1389,101 @@ export class ConfigurationsService implements OnModuleInit {
             },
           };
 
+    if (target === 'name') {
+      const regexp =
+        match === 'exact'
+          ? undefined
+          : userRegExp(match === 'regex' ? text : escapeRegExp(text), 'i');
+      return this.searchLatest(
+        userRoles,
+        query.scope,
+        () => matches('name'),
+        () => ({
+          variables: {
+            $elemMatch: {
+              name: match === 'exact' ? text : regexp,
+            },
+          },
+        }),
+      );
+    }
+
+    // Keep conversion inside the candidate variable's predicate. Name/type
+    // searches must not stringify values, and this retains the UI's list
+    // representation (comma-joined) for value searches.
+    const stringValue = {
+      $cond: {
+        if: { $isArray: '$$variable.value' },
+        then: {
+          $reduce: {
+            input: '$$variable.value',
+            initialValue: null,
+            in: {
+              $cond: {
+                if: { $eq: ['$$value', null] },
+                then: {
+                  $convert: {
+                    input: '$$this',
+                    to: 'string',
+                    onError: '',
+                    onNull: '',
+                  },
+                },
+                else: {
+                  $concat: [
+                    '$$value',
+                    ',',
+                    {
+                      $convert: {
+                        input: '$$this',
+                        to: 'string',
+                        onError: '',
+                        onNull: '',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+        else: {
+          $convert: {
+            input: '$$variable.value',
+            to: 'string',
+            onError: '',
+            onNull: '',
+          },
+        },
+      },
+    };
+
     return this.searchLatest(userRoles, query.scope, () =>
-      target === 'value'
-        ? // Passwords are encrypted: never compared with what was typed
-          { $and: [{ $ne: ['$$variable.type', 'password'] }, matches] }
-        : matches,
+      // Passwords are encrypted: never compared with what was typed.
+      // $let keeps conversion coupled to this same variable definition.
+      ({
+        $cond: {
+          if: { $eq: ['$$variable.type', 'password'] },
+          then: false,
+          else: {
+            $let: {
+              vars: { stringVariable: stringValue },
+              in:
+                match === 'exact'
+                  ? { $eq: ['$$stringVariable', text] }
+                  : {
+                      $regexMatch: {
+                        input: '$$stringVariable',
+                        regex: userRegExp(
+                          match === 'regex' ? text : escapeRegExp(text),
+                        ),
+                        options: 'i',
+                      },
+                    },
+            },
+          },
+        },
+      }),
     );
   }
 
@@ -1306,17 +1529,37 @@ export class ConfigurationsService implements OnModuleInit {
       found[entry.source]?.push(`${entry.record}${entry.name}`);
     }
 
-    return this.searchLatest(userRoles, scope, (source) => ({
-      $and: [
-        { $eq: ['$$variable.type', 'password'] },
-        {
-          $in: [
-            { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
-            found[source],
-          ],
+    const indexedNames: Record<IndexSource, string[]> = {
+      maxConfiguration: [],
+      maxConstantVariable: [],
+    };
+    for (const entry of entries) {
+      indexedNames[entry.source]?.push(entry.name);
+    }
+
+    return this.searchLatest(
+      userRoles,
+      scope,
+      (source) => ({
+        $and: [
+          { $eq: ['$$variable.type', 'password'] },
+          {
+            $in: [
+              { $concat: [{ $toString: '$_id' }, '$$variable.name'] },
+              found[source],
+            ],
+          },
+        ],
+      }),
+      (source) => ({
+        variables: {
+          $elemMatch: {
+            type: 'password',
+            name: { $in: indexedNames[source] },
+          },
         },
-      ],
-    }));
+      }),
+    );
   }
 
   /**
@@ -1365,6 +1608,7 @@ export class ConfigurationsService implements OnModuleInit {
     userRoles: string[],
     scope: unknown,
     condOf: (source: IndexSource) => object,
+    prefilterOf?: (source: IndexSource) => object,
   ) {
     const allBases: BaseConfiguration[] =
       await this.baseConfigurationModel.find();
@@ -1394,70 +1638,7 @@ export class ConfigurationsService implements OnModuleInit {
           ...(hidden.length > 0 ? { $nor: hidden } : {}),
         },
       },
-      {
-        $addFields: {
-          variables: {
-            $map: {
-              input: '$variables',
-              as: 'variable',
-              in: {
-                $mergeObjects: [
-                  '$$variable',
-                  {
-                    stringVariable: {
-                      $cond: {
-                        if: { $isArray: '$$variable.value' },
-                        // Items separated by commas, as the page shows them
-                        then: {
-                          $reduce: {
-                            input: '$$variable.value',
-                            initialValue: null,
-                            in: {
-                              $cond: {
-                                if: { $eq: ['$$value', null] },
-                                then: {
-                                  $convert: {
-                                    input: '$$this',
-                                    to: 'string',
-                                    onError: '',
-                                    onNull: '',
-                                  },
-                                },
-                                else: {
-                                  $concat: [
-                                    '$$value',
-                                    ',',
-                                    {
-                                      $convert: {
-                                        input: '$$this',
-                                        to: 'string',
-                                        onError: '',
-                                        onNull: '',
-                                      },
-                                    },
-                                  ],
-                                },
-                              },
-                            },
-                          },
-                        },
-                        else: {
-                          $convert: {
-                            input: '$$variable.value',
-                            to: 'string',
-                            onError: '',
-                            onNull: '',
-                          },
-                        },
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        },
-      },
+      ...(prefilterOf ? [{ $match: prefilterOf(source) }] : []),
       {
         $project: {
           __metadata: '$__metadata',

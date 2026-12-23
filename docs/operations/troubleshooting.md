@@ -30,9 +30,8 @@ The Docker image's health check, `GET /health`, answers 503 while the database c
 
 | Symptom | Cause |
 |---|---|
-| No **Sign in with SSO** button | One of `OIDC_ISSUER_BASE_URL`, `OIDC_CLIENT_ID`, `OIDC_SECRET`, `OIDC_SECRET_PRIVATE_KEY`, and `OIDC_CALLBACK_HOST` or `OIDC_CALLBACK_HOST_OVERWRITE`, is missing |
-| No Google or GitHub button | Its client ID, secret or allowed domains or organizations, or the callback host, is missing |
-| `SSO username is missing, check OIDC_USERNAME_SOURCE_FIELD` | The claim named there is not in the provider's token |
+| Missing sign-in button | Check the public URL and the enabled imported methods in `GET /sso/providers`. Restarting with legacy variables after import cannot restore a disabled registration. |
+| OIDC login rejected | Check deployment trust, exact issuer, signature settings, username claim, callback cookie and legacy association review. |
 | The provider refuses the redirect | The callback URL registered at the provider differs from Tower's: see [Sign-in methods](../administration/sign-in.md#single-sign-on) |
 | The user signs in, but sees nothing | New single sign-on users are in no group: add them to groups |
 

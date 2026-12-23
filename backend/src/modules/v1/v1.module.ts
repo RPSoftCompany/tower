@@ -38,7 +38,7 @@ import {
       { name: maxConfiguration.name, schema: MaxConfigurationSchema },
       { name: MaxConstantVariable.name, schema: MaxConstantVariableSchema },
     ]),
-    ConfigurationsModule,
+    forwardRef(() => ConfigurationsModule),
     ConstantVariablesModule,
     forwardRef(() => ConnectionsModule),
   ],

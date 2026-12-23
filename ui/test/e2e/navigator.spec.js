@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+import { addVariable, api, getAdminToken, loginAsAdmin } from './helpers.js';
 
 // Three bases: Environment (of every test), then two made here and removed
 // after these tests, with their models. The tests run in order.
@@ -506,10 +506,7 @@ test('asks about unsaved changes only when another path is opened', async ({
 	await page.goto('/configuration/NAVPROD/spain/globex');
 	await expect(page.getByText('color', { exact: true })).toBeVisible();
 
-	await page.getByRole('button', { name: 'Add variable' }).click();
-	await page.getByLabel('New variable name').fill('size');
-	await page.getByLabel('New variable value').fill('small');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'size', { value: 'small' });
 
 	// Opening a value list asks nothing
 	await page.getByRole('button', { name: 'Change Environment value' }).click();
@@ -552,22 +549,12 @@ test('asks about unsaved changes only when another path is opened', async ({
 	expect(saved[0].variables.map((el) => el.name)).toContain('size');
 
 	// Discarded, then opened
-	await page.getByRole('button', { name: 'Add first variable' }).click();
-	await page.getByLabel('New variable name').fill('gone');
-	await page.getByLabel('New variable value').fill('x');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'gone', { value: 'x', opener: 'Add first variable' });
 	await changeValue(page, 'Environment', 'NAVPROD');
 	await dialog.getByRole('button', { name: 'Discard changes' }).click();
 	await expect(page).toHaveURL('/configuration/NAVPROD/spain/globex');
 	await expect(page.getByText('gone', { exact: true })).toHaveCount(0);
 });
-
-const addVariable = async (page, name, value) => {
-	await page.getByRole('button', { name: 'Add variable' }).click();
-	await page.getByLabel('New variable name').fill(name);
-	await page.getByLabel('New variable value').fill(value);
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
-};
 
 test('asks about unsaved changes however another path is opened', async ({
 	page,
@@ -575,7 +562,7 @@ test('asks about unsaved changes however another path is opened', async ({
 	await loginAsAdmin(page);
 	await page.goto('/configuration/NAVPROD/spain/globex');
 	await expect(page.getByText('color', { exact: true })).toBeVisible();
-	await addVariable(page, 'temp', 'kept');
+	await addVariable(page, 'temp', { value: 'kept' });
 	const unsaved = page.getByText('have not been saved');
 	const kept = async () => {
 		await page.getByRole('button', { name: 'Keep editing' }).click();
@@ -646,7 +633,7 @@ test('stays on the path when saving before leaving fails', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/configuration/NAVPROD/spain/globex');
 	await expect(page.getByText('color', { exact: true })).toBeVisible();
-	await addVariable(page, 'late', 'mine');
+	await addVariable(page, 'late', { value: 'mine' });
 
 	// Someone else saves meanwhile
 	const before = await latest();

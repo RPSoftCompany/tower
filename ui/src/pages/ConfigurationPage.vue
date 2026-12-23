@@ -170,6 +170,26 @@
 							label="Add variable"
 							@click="startAdding"
 						/>
+						<template v-if="currentPanel">
+							<segmented-control
+								:model-value="currentPanel.groupingView"
+								:options="viewOptions"
+								label="View"
+								@update:model-value="currentPanel.setGroupingView"
+							/>
+							<grouping-menu
+								v-if="currentPanel.groupingView === 'tree'"
+								:custom="currentPanel.customSeparator"
+								:detected="currentPanel.detectedSeparator"
+								:subject="
+									shownKind === 'constants'
+										? 'these constants'
+										: 'this configuration'
+								"
+								@reset="currentPanel.resetSeparator"
+								@save="currentPanel.saveSeparator"
+							/>
+						</template>
 					</template>
 					<template #beforeImport>
 						<q-btn
@@ -260,6 +280,8 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
+import SegmentedControl from 'components/basic/segmentedControl.vue';
+import GroupingMenu from 'components/configuration/groupingMenu.vue';
 import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import ConstantVariablePanel from 'components/constantVariables/constantVariablePanel.vue';
 import ConfigurationPanel from 'components/configuration/configurationPanel.vue';
@@ -300,6 +322,11 @@ const filter: Ref<string | null> = ref('');
 const constVariablePanel: Ref<typeof ConstantVariablePanel | null> = ref(null);
 const configurationPanel: Ref<typeof ConfigurationPanel | null> = ref(null);
 const showDiff = ref(true);
+
+const viewOptions = [
+	{ label: 'Table', value: 'table' },
+	{ label: 'Tree', value: 'tree' },
+];
 
 const promotionCandidates: Ref<Array<Configuration>> = ref([]);
 
@@ -580,7 +607,7 @@ const toggleHistory = () => {
 };
 
 /**
- * Opens the form adding a variable
+ * Opens the dialog adding a variable
  */
 const startAdding = () => {
 	(constVariablePanel.value ?? configurationPanel.value)?.startAdding();

@@ -17,23 +17,34 @@
   -->
 
 <template>
-	<table :aria-busy="loading" class="tower-audit-table">
+	<!--
+	  Compact, the rows are cards: the headings stay for screen readers, as
+	  text (Sort by sorts), and explicit roles keep it a table in WebKit
+	-->
+	<table
+		:aria-busy="loading"
+		:role="compact ? 'table' : undefined"
+		class="tower-audit-table"
+	>
 		<caption class="tw:sr-only">
 			Audit events, times in
 			{{
 				zone
 			}}
 		</caption>
-		<thead>
-			<tr>
+		<thead :role="compact ? 'rowgroup' : undefined">
+			<tr :role="compact ? 'row' : undefined">
 				<th
 					v-for="column of COLUMNS"
 					:key="column.sort"
 					:aria-sort="ariaSortOf(column.sort)"
 					:class="`tower-audit-table__${column.sort}`"
+					:role="compact ? 'columnheader' : undefined"
 					scope="col"
 				>
+					<template v-if="compact">{{ column.label }}</template>
 					<button
+						v-else
 						:aria-label="`${column.label}: sort ${nextDirectionOf(column.sort)}`"
 						class="tower-audit-table__sort"
 						type="button"
@@ -50,22 +61,30 @@
 						/>
 					</button>
 				</th>
-				<th class="tower-audit-table__details" scope="col">
+				<th
+					:role="compact ? 'columnheader' : undefined"
+					class="tower-audit-table__details"
+					scope="col"
+				>
 					<span class="tw:sr-only">Details</span>
 				</th>
 			</tr>
 		</thead>
-		<tbody>
+		<tbody :role="compact ? 'rowgroup' : undefined">
 			<!-- A click on a row opens it too; the button is the way for the keyboard -->
 			<tr
 				v-for="event of events"
 				:key="event.id"
 				:class="{ 'tower-audit-table__row--selected': event.id === selected }"
 				:data-event="event.id"
+				:role="compact ? 'row' : undefined"
 				class="tower-audit-table__row"
 				@click="open(event, $event)"
 			>
-				<td class="tower-audit-table__date">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__date"
+				>
 					<div class="tower-audit-table__time">
 						{{ timeOf(event.date).time }}
 					</div>
@@ -73,7 +92,10 @@
 						{{ timeOf(event.date).date }}
 					</div>
 				</td>
-				<td class="tower-audit-table__user">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__user"
+				>
 					<div
 						:class="{ 'tower-audit-table__muted': !userOf(event.user).isName }"
 						class="tower-audit-table__name"
@@ -87,19 +109,31 @@
 						{{ userOf(event.user).detail }}
 					</div>
 				</td>
-				<td class="tower-audit-table__method">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__method"
+				>
 					<audit-method :method="event.method" />
 				</td>
-				<td class="tower-audit-table__entity">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__entity"
+				>
 					<div class="tower-audit-table__resource">
 						{{ entityText(event.entity) }}
 					</div>
 					<div class="tower-audit-table__path tower-mono">{{ event.url }}</div>
 				</td>
-				<td class="tower-audit-table__outcome">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__outcome"
+				>
 					<audit-outcome :event="event" />
 				</td>
-				<td class="tower-audit-table__details">
+				<td
+					:role="compact ? 'cell' : undefined"
+					class="tower-audit-table__details"
+				>
 					<q-btn
 						:aria-label="`Details of ${event.method} ${event.url}, ${timeOf(event.date).time}`"
 						:aria-pressed="event.id === selected"
@@ -134,6 +168,8 @@ const props = defineProps<{
 	zone: string;
 	/** The id of the event in the inspector */
 	selected: string;
+	/** The rows are cards */
+	compact?: boolean;
 }>();
 
 const emit = defineEmits<{

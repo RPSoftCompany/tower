@@ -1,6 +1,7 @@
 import { SECRET_FIELDS } from '../modules/connections/credentials';
 import { hookContextOf } from '../modules/hooks/hookSecrets';
 import { parseValue } from './envelope';
+import { settingSecrets } from './settingsCredentials';
 import {
   credentialAad,
   headerAad,
@@ -123,6 +124,7 @@ export const SECRET_COLLECTIONS: SecretCollection[] = [
     secretsOf: variables('constant'),
   },
   { name: 'connection', filter: {}, secretsOf: connectionSecrets },
+  { name: 'authenticationProvider', filter: {}, secretsOf: settingSecrets },
   {
     name: 'hook',
     filter: { 'hooks.headers.sensitive': true },

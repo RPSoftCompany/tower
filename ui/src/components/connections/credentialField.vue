@@ -28,17 +28,19 @@
 				name="sym_o_key_off"
 				size="1.125rem"
 			/>
-			<div class="tw:flex-1 tw:min-w-0">
+			<div class="tower-flow-text">
 				<div class="tower-credential__title">{{ label }} removed</div>
 				<div class="tower-pending tw:mt-0">Removed when you save</div>
 			</div>
-			<q-btn
-				:label="`Keep the ${noun}`"
-				class="tower-btn-secondary"
-				flat
-				no-caps
-				@click="emit('update:modelValue', undefined)"
-			/>
+			<div class="tower-credential__actions">
+				<q-btn
+					:label="`Keep the ${noun}`"
+					class="tower-btn-secondary"
+					flat
+					no-caps
+					@click="emit('update:modelValue', undefined)"
+				/>
+			</div>
 		</div>
 		<div
 			v-else-if="configured && !replacing"
@@ -51,7 +53,7 @@
 				size="1.125rem"
 			/>
 			<!-- Saved, but it cannot be decrypted: the connection cannot use it -->
-			<div v-if="unreadable" class="tw:flex-1 tw:min-w-0" role="status">
+			<div v-if="unreadable" class="tower-flow-text" role="status">
 				<div class="tower-credential__title">
 					{{ label }} cannot be decrypted
 				</div>
@@ -59,25 +61,27 @@
 					Enter the {{ noun }} again: the saved one cannot be used.
 				</div>
 			</div>
-			<div v-else class="tw:flex-1 tw:min-w-0">
+			<div v-else class="tower-flow-text">
 				<div class="tower-credential__title">{{ label }} configured</div>
 				<div class="tower-credential__text">{{ hiddenText }}</div>
 			</div>
-			<q-btn
-				:label="`Replace ${noun}`"
-				class="tower-btn-secondary"
-				flat
-				no-caps
-				@click="startReplace"
-			/>
-			<q-btn
-				v-if="removable"
-				:label="`Remove ${noun}`"
-				class="tower-btn-secondary"
-				flat
-				no-caps
-				@click="emit('update:modelValue', null)"
-			/>
+			<div class="tower-credential__actions">
+				<q-btn
+					:label="`Replace ${noun}`"
+					class="tower-btn-secondary"
+					flat
+					no-caps
+					@click="startReplace"
+				/>
+				<q-btn
+					v-if="removable"
+					:label="`Remove ${noun}`"
+					class="tower-btn-secondary"
+					flat
+					no-caps
+					@click="emit('update:modelValue', null)"
+				/>
+			</div>
 		</div>
 		<template v-else>
 			<q-input

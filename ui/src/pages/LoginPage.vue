@@ -72,9 +72,9 @@
 			<div class="tower-auth__providers">
 				<q-btn
 					v-for="provider of providers"
-					:key="provider"
-					:icon="providerDetails[provider]?.icon"
-					:label="providerDetails[provider]?.label"
+					:key="provider.id"
+					:icon="providerTypes[provider.type].icon"
+					:label="`Sign in with ${provider.name}`"
 					class="tower-btn-secondary tower-btn-large"
 					flat
 					no-caps
@@ -88,7 +88,7 @@
 <script lang="ts" setup>
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { QInput } from 'quasar';
-import { ionLogoGithub, ionLogoGoogle } from '@quasar/extras/ionicons-v6';
+import { providerTypes, type Method } from 'components/settings/providers';
 import { AxiosError } from 'axios';
 import { useRoute, useRouter } from 'vue-router';
 import { towerAxios } from 'boot/axios';
@@ -106,23 +106,6 @@ import {
  * Sign in (DESIGN.md, Pre-login pages). The password stays in the field
  * only: it is sent in the body of the request and cleared after a failure.
  */
-
-const providerDetails: Record<
-	string,
-	{ label: string; path: string; icon?: string }
-> = {
-	sso: { label: 'Sign in with SSO', path: '/sso/login', icon: 'sym_o_badge' },
-	google: {
-		label: 'Sign in with Google',
-		path: '/sso/google/login',
-		icon: ionLogoGoogle,
-	},
-	github: {
-		label: 'Sign in with GitHub',
-		path: '/sso/github/login',
-		icon: ionLogoGithub,
-	},
-};
 
 const MESSAGES: Record<string, Message> = {
 	invalid: {
@@ -155,6 +138,11 @@ const MESSAGES: Record<string, Message> = {
 		title: 'Single sign-on failed',
 		text: 'This account is not allowed to sign in to Tower.',
 	},
+	usernameTaken: {
+		tone: 'error',
+		title: 'Single sign-on failed',
+		text: 'This username already belongs to another Tower account. Use the sign-in method you used before, or ask an administrator.',
+	},
 	failed: {
 		tone: 'error',
 		title: 'Single sign-on failed',
@@ -173,7 +161,7 @@ const usernameError = ref('');
 const passwordError = ref('');
 const signingIn = ref(false);
 const message = ref<Message | null>(null);
-const providers = ref<Array<string>>([]);
+const providers = ref<Method[]>([]);
 const usernameField = ref<QInput | null>(null);
 const passwordField = ref<InstanceType<typeof PasswordField> | null>(null);
 
@@ -201,9 +189,11 @@ const readReason = async () => {
 
 const loadProviders = async () => {
 	try {
-		const response = await towerAxios.get('/sso/providers');
-		providers.value = (response.data as Array<string>).filter(
-			(name) => providerDetails[name],
+		const response = await towerAxios.get('/sso/methods');
+		providers.value = (response.data as Method[]).filter(
+			(method) =>
+				Object.hasOwn(providerTypes, method.type) &&
+				/^\/sso\/(?:[a-z0-9-]+\/)?login$/.test(method.loginPath),
 		);
 	} catch {
 		// Signing in with a password still works
@@ -263,14 +253,19 @@ const signIn = async () => {
 		const name = user.display ? user.display : user.username;
 
 		if (user.newUser) {
-			userSt.setUserDetails(name, [], user.type === 'ldap');
+			userSt.setUserDetails(user.username, name, [], user.type === 'ldap');
 			navigationSt.allowNavigation();
 			await router.push({ name: 'ChangePassword' });
 			return;
 		}
 
 		const roles = await towerAxios.get('/members/getUserRoles');
-		userSt.setUserDetails(name, roles.data, user.type === 'ldap');
+		userSt.setUserDetails(
+			user.username,
+			name,
+			roles.data,
+			user.type === 'ldap',
+		);
 		await proceed();
 	} catch (error) {
 		// Compared before it is stored: the ref holds a reactive copy
@@ -290,11 +285,17 @@ const signIn = async () => {
 /**
  * Signing in with a provider leaves Tower for it
  */
-const redirectToSSO = (provider: string) => {
-	const path = providerDetails[provider]?.path ?? '';
+const redirectToSSO = ({ loginPath: path }: Method) => {
 	location.href =
 		process.env.NODE_ENV === 'development'
 			? `http://localhost:3000${path}`
 			: path;
 };
 </script>
+
+<style scoped>
+.tower-auth__providers :deep(.q-btn__content) {
+	overflow-wrap: anywhere;
+	flex-wrap: nowrap;
+}
+</style>

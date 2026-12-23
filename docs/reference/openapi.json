@@ -2072,6 +2072,41 @@
         "x-tower-roles": []
       }
     },
+    "/members/{id}/access": {
+      "get": {
+        "operationId": "MembersController_access",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "basic": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Members"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
     "/members/{id}/exists": {
       "get": {
         "operationId": "MembersController_checkIfExists",
@@ -4867,11 +4902,135 @@
     },
     "/sso/login": {
       "get": {
-        "operationId": "SsoController_ssoLogin",
+        "operationId": "SsoController_login",
         "parameters": [],
         "responses": {
-          "200": {
-            "description": ""
+          "302": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/{provider}/login": {
+      "get": {
+        "operationId": "SsoController_providerLogin",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/callback": {
+      "post": {
+        "operationId": "SsoController_callback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      }
+    },
+    "/sso/{provider}/callback": {
+      "post": {
+        "operationId": "SsoController_providerCallback",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SSO"
+        ],
+        "x-tower-authentication": false,
+        "x-tower-roles": []
+      },
+      "get": {
+        "operationId": "SsoController_codeCallback",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -4930,12 +5089,12 @@
         "x-tower-roles": []
       }
     },
-    "/sso/callback": {
-      "post": {
-        "operationId": "SsoController_callback",
+    "/sso/methods": {
+      "get": {
+        "operationId": "SsoController_methods",
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
             "description": ""
           }
         },
@@ -4944,6 +5103,312 @@
         ],
         "x-tower-authentication": false,
         "x-tower-roles": []
+      }
+    },
+    "/authenticationProviders": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/mappings": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_mappings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/mappings": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/reauthenticate": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_verify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/new": {
+      "get": {
+        "operationId": "AuthenticationProvidersController_prepare",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/test-result": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_result",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/test": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_test",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/group-search": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_groupSearch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/group-search-result": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_groupSearchResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/authenticationProviders/{id}/{action}": {
+      "post": {
+        "operationId": "AuthenticationProvidersController_change",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Authentication providers"
+        ],
+        "x-tower-authentication": true,
+        "x-tower-roles": [
+          "admin"
+        ]
       }
     },
     "/pathPreferences": {
@@ -5100,7 +5565,7 @@
   "info": {
     "title": "Tower",
     "description": "The HTTP API of Tower",
-    "version": "4.0.4",
+    "version": "4.1.0",
     "contact": {}
   },
   "tags": [],

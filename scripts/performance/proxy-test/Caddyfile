@@ -1,0 +1,10 @@
+:8080 {
+	encode gzip
+	reverse_proxy tower:3000
+}
+
+proxy:8443 {
+	tls internal
+	encode gzip
+	reverse_proxy tower:3000
+}

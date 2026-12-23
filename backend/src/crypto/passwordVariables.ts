@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { comparisonTag } from './comparisonTag';
 import { FORMAT } from './envelope';
 import { UNREADABLE } from './secrets';
 
@@ -41,8 +40,7 @@ const isPasswordVariable = (value: any) =>
 
 /**
  * A password variable as responses show it: whether a value is set, whether
- * it cannot be decrypted, and the tag that compares it with other versions,
- * never the value.
+ * it cannot be decrypted, never the value or a password comparison tag.
  */
 const shownPassword = (variable: any) => {
   const shown: any = Object.fromEntries(
@@ -54,11 +52,6 @@ const shownPassword = (variable: any) => {
   shown.valueConfigured = true;
   if (variable.valueState === UNREADABLE) {
     shown.valueState = UNREADABLE;
-  } else {
-    const tag = comparisonTag(variable.value);
-    if (tag) {
-      shown.valueTag = tag;
-    }
   }
   return shown;
 };
@@ -70,25 +63,18 @@ const isStored = (variable: any, value: unknown) =>
   typeof value === 'string' &&
   value.startsWith(`${FORMAT}.`);
 
-const redact = (value: any): any => {
-  if (Array.isArray(value)) {
-    return value.map(redact);
-  }
-
-  if (value === null || typeof value !== 'object') {
-    return value;
-  }
-
+// JSON.stringify invokes toJSON before the replacer. This keeps the existing
+// Mongoose/Date/ObjectId serialization semantics while removing the second
+// full-response walk and object tree created by redact(JSON.parse(...)).
+function sanitizeJson(this: any, key: string, value: any): any {
   if (isPasswordVariable(value)) {
     return shownPassword(value);
   }
-
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key, item]) => !(key === 'value' && isStored(value, item)))
-      .map(([key, item]) => [key, redact(item)]),
-  );
-};
+  if (key === 'value' && isStored(this, value)) {
+    return undefined;
+  }
+  return value;
+}
 
 /**
  * A response body without values of passwords: every password variable (an
@@ -97,7 +83,16 @@ const redact = (value: any): any => {
  * documents, dates and ids become what JSON would make of them.
  */
 export const withoutPasswordValues = (body: unknown) =>
-  body === undefined ? body : redact(JSON.parse(JSON.stringify(body)));
+  body === undefined ? body : JSON.parse(JSON.stringify(body, sanitizeJson));
+
+/**
+ * Serialize one response record through the same password-sanitizing JSON
+ * boundary without first parsing the complete serialized record back into an
+ * object. Large streamed collections use this so their transient memory is
+ * bounded by a single cursor batch rather than by a second response tree.
+ */
+export const stringifyWithoutPasswordValues = (body: unknown) =>
+  body === undefined ? undefined : JSON.stringify(body, sanitizeJson);
 
 const sourceOf = (variable: any): PasswordSource | null => {
   const source = variable.source;
@@ -132,7 +127,7 @@ const sourceOf = (variable: any): PasswordSource | null => {
  */
 export const resolvePasswordSources = async <T>(
   variables: T,
-  read: (id: string) => Promise<any>,
+  read: (id: string, name: string) => Promise<any>,
 ): Promise<T> => {
   if (!Array.isArray(variables)) {
     return variables;
@@ -180,7 +175,7 @@ export const resolvePasswordSources = async <T>(
     if (!records.has(from.id)) {
       records.set(
         from.id,
-        read(from.id).catch(() => null),
+        read(from.id, from.name).catch(() => null),
       );
     }
     const record = await records.get(from.id);

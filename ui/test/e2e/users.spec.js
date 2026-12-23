@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, loginAsAdmin } from './helpers.js';
+import { api, getAdminToken, loginAsAdmin, setProviders } from './helpers.js';
 
 /**
  * Users of several kinds, with names unique to this run
  */
-const setUp = async () => {
+const setUp = async (request) => {
 	const token = await getAdminToken();
 	const id = Date.now().toString(36);
 	const create = (user) =>
@@ -23,9 +23,19 @@ const setUp = async () => {
 		);
 
 	const local = `local-${id}`;
-	const sso = `sso-${id}@example.com`;
+	const email = `sso-${id}@example.com`;
+	const sso = `google:${email}`;
 	await create({ username: local, display: local, type: 'local' });
-	await create({ username: sso, display: sso, type: 'openId' });
+	// External accounts can only be provisioned by a verified sign-in.
+	if (request) {
+		await setProviders({ subject: id, email });
+		try {
+			const response = await request.get('/sso/google/login');
+			expect(new URL(response.url()).pathname).toBe('/sso/callback');
+		} finally {
+			await setProviders({});
+		}
+	}
 
 	return { token, local, sso };
 };
@@ -103,8 +113,11 @@ test('blocking is confirmed, pending until saved, and can be discarded', async (
 	expect(members.find((el) => el.username === local).blocked).toBe(true);
 });
 
-test('asks before leaving a user with unsaved changes', async ({ page }) => {
-	const { local, sso } = await setUp();
+test('asks before leaving a user with unsaved changes', async ({
+	page,
+	request,
+}) => {
+	const { local, sso } = await setUp(request);
 	await openUsers(page);
 	await userButton(page, local).click();
 
@@ -126,8 +139,11 @@ test('asks before leaving a user with unsaved changes', async ({ page }) => {
 	await expect(page.getByText('1 unsaved change')).toHaveCount(0);
 });
 
-test('single sign-on accounts have no password to reset', async ({ page }) => {
-	const { sso } = await setUp();
+test('single sign-on accounts have no password to reset', async ({
+	page,
+	request,
+}) => {
+	const { sso } = await setUp(request);
 	await openUsers(page);
 	await userButton(page, sso).click();
 

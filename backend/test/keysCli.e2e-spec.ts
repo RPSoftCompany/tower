@@ -1,3 +1,4 @@
+import { verifyPassword } from '../src/crypto/passwords';
 import { randomBytes } from 'crypto';
 import { chmod, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -14,6 +15,10 @@ import {
   wrapKey,
 } from '../src/crypto/keyring';
 import { clearKeys, installKeys } from '../src/crypto/keys';
+import {
+  readCredential,
+  updateCredentials,
+} from '../src/crypto/settingsCredentials';
 import {
   decryptCredential,
   decryptVariables,
@@ -185,6 +190,67 @@ describe('tower-keys', () => {
         { upsert: true },
       );
 
+  it('requires the deployment key and stopped writers for audited authentication recovery', async () => {
+    const { db, run, env } = await setUp();
+    const admin = await db
+      .collection('member')
+      .insertOne({ isAdmin: true, type: 'local', temporaryBlocked: true });
+    const providers = db.collection<any>('authenticationProvider');
+    await providers.insertOne({
+      _id: 'registered',
+      type: 'google',
+      schemaVersion: 1,
+      revision: 1,
+      enabled: true,
+      configuration: { credentials: { clientSecret: 'kc-password-1' } },
+    });
+    const sessions = db.collection('AccessToken');
+    await sessions.insertMany([
+      { providerId: 'registered', ttl: 100 },
+      { userId: admin.insertedId, ttl: 100 },
+    ]);
+    expect(
+      (await run(['auth-status'], { env: env(randomBytes(32)) })).code,
+    ).toBe(1);
+    const mixed = await db
+      .collection('member')
+      .insertOne({ type: 'openId', technicalUser: true });
+    const status = JSON.parse((await run(['auth-status'])).out);
+    expect(status.integrationMemberIds).toEqual([String(mixed.insertedId)]);
+    expect(status.providers[0]._id).toBe('registered');
+    await heartbeat(db);
+    const disable = ['auth-disable-provider', 'registered'];
+    expect((await run(disable)).code).toBe(1);
+    expect((await run([...disable, '--assume-stopped'])).code).toBe(1);
+    await db.collection(INSTANCES).deleteMany({});
+    expect((await run(disable)).code).toBe(0);
+    expect(await providers.findOne({})).toMatchObject({
+      revision: 2,
+      enabled: false,
+    });
+    expect(await sessions.countDocuments()).toBe(1);
+    expect((await run(['auth-reset-admin'])).code).toBe(1);
+    expect(
+      (
+        await run(['auth-reset-admin'], {
+          readSecret: async () => 'kc-password-1',
+        })
+      ).code,
+    ).toBe(0);
+    const account = await db.collection('member').findOne({});
+    expect(
+      (await verifyPassword('kc-password-1', account.password)).valid,
+    ).toBe(true);
+    expect(account.temporaryBlocked).toBe(false);
+    expect(await sessions.countDocuments()).toBe(0);
+    expect(await db.collection('audit').countDocuments({ method: 'CLI' })).toBe(
+      2,
+    );
+    expect(
+      JSON.stringify(await db.collection('audit').find().toArray()),
+    ).not.toContain('kc-password-1');
+  });
+
   it('shows the keyring, its keys and instances, without key material', async () => {
     const { db, run, masterKey } = await setUp();
     await heartbeat(db);
@@ -228,6 +294,7 @@ describe('tower-keys', () => {
       constantVariable: 0,
       maxConstantVariable: 0,
       connection: 2,
+      authenticationProvider: 0,
       hook: 1,
     });
     expect(report.unreadable).toEqual([]);
@@ -526,6 +593,46 @@ describe('tower-keys', () => {
       },
     );
   };
+
+  it('rotates both authentication credentials', async () => {
+    const { connection, db, run, masterKey } = await setUp();
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const target = {
+      _id: 'fictional-provider',
+      type: 'oidc' as const,
+      issuer: 'https://issuer.example',
+      clientId: 'fictional-client',
+    };
+    const providers = db.collection<any>('authenticationProvider');
+    await providers.insertOne({
+      ...target,
+      configuration: {
+        credentials: updateCredentials(target, {
+          clientSecret: SECRETS[1],
+          transactionSecret: SECRETS[2],
+        }),
+      },
+    });
+    clearKeys();
+    const rotated = await run(['rotate-data-key', '--json']);
+    expect(rotated.code).toBe(0);
+    const report = JSON.parse(rotated.out);
+    expect(report.reencrypted).toBe(7);
+    const verified = JSON.parse((await run(['verify', '--all', '--json'])).out);
+    expect(verified.valuesByKey).toEqual({ [report.newKey]: 7 });
+    installKeys(await openKeyring(connection.getClient(), db, masterKey));
+    const saved = await providers.findOne({});
+    expect(
+      readCredential(target, saved.configuration.credentials, 'clientSecret'),
+    ).toBe(SECRETS[1]);
+    expect(
+      readCredential(
+        target,
+        saved.configuration.credentials,
+        'transactionSecret',
+      ),
+    ).toBe(SECRETS[2]);
+  });
 
   it('re-encrypts every stored secret with a new data key', async () => {
     const { connection, db, run, masterKey } = await setUp();

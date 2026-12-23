@@ -6,7 +6,7 @@ Open the address of your Tower and sign in with the username and password of you
 
 - a **local account** of Tower;
 - an account of your organization's **directory** (LDAP): sign in with its username and password in the same form;
-- an account of a **single sign-on** provider: select **Sign in with SSO**, **Sign in with Google** or **Sign in with GitHub**, which are shown only when they are set up.
+- an account of a **single sign-on** provider. Choose **Sign in with** followed by the name your administrator gave you. Several buttons can use the same provider icon. Only enabled registrations appear.
 
 If you opened a link to a page of Tower before signing in, Tower opens that page once you have signed in.
 

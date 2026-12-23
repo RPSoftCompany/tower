@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { TowerAxios } from 'boot/classes/TowerAxios';
+import { RouteLocationNormalized } from 'vue-router';
 
 /**
  * A page of Tower to return to after signing in: a path of this site, never
@@ -25,6 +26,9 @@ export const navigationStore = defineStore('tower_navigation', {
 		pending: null as PendingNavigation | null,
 		// The editor with the unsaved changes, when it can save them
 		editor: null as UnsavedEditor | null,
+		// A page that handles some changes of its own address itself, such as
+		// the entity of a list and detail page (?item=)
+		local: null as LocalNavigation | null,
 	}),
 	getters: {
 		getCanNavigate: (state) => state.canNavigate,
@@ -93,6 +97,16 @@ export interface PendingNavigation {
 	run?: () => unknown;
 	route?: string;
 }
+
+/**
+ * Decides a change of address within the page while there are unsaved
+ * changes: true lets it happen, false stops it (the page asks itself), and
+ * undefined leaves it to the question of Tower
+ */
+export type LocalNavigation = (
+	to: RouteLocationNormalized,
+	from: RouteLocationNormalized,
+) => boolean | undefined;
 
 export interface UnsavedEditor {
 	// What has the unsaved changes, named in the dialog

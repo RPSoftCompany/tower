@@ -152,6 +152,7 @@ describe('Secrets that cannot be decrypted (e2e)', () => {
       url: `http://127.0.0.1:${(hookServer.address() as any).port}/hook`,
       template: '{}',
       method: 'POST',
+      payload: 'all',
       headers: [
         { name: 'Authorization', value: 'unread-header', sensitive: true },
       ],

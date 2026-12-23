@@ -62,7 +62,7 @@ h1 {
 // Containers that scroll or clip cut off a ring drawn outside their content,
 // so inside them, and on list items, the ring is drawn inside the edge. On a
 // primary button it is then in the button's text color, to stay visible
-$tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-auto, .tower-history__list, .tower-history__comparison, .tower-value-menu__list, .tower-browser, .tower-finder__results, .tower-data-card, .tower-entity-list__items, .tower-detail, .tower-template, .tower-reference__content, .tower-connection, .tower-deliveries__body, .tower-audit, .tower-audit-inspector__body, .tower-find__pane, .tower-find__flat';
+$tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-auto, .tower-history__list, .tower-history__comparison, .tower-value-menu__list, .tower-browser, .tower-finder__results, .tower-data-card, .tower-entity-list__items, .tower-detail, .tower-template, .tower-reference__content, .tower-connection, .tower-deliveries__body, .tower-audit, .tower-audit-inspector__body, .tower-find__pane, .tower-find__flat, .tower-treegrid__scroller';
 
 .q-item:focus-visible,
 :is(#{$tower-clipping}) :focus-visible {
@@ -548,6 +548,15 @@ $tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-a
 	max-width: min(100%, calc(100vw - 3rem));
 }
 
+// A centred dialog keeps clear of notches and the home indicator; Quasar's
+// own 24 px stays where there are none
+.q-dialog__inner--minimized.q-dialog__inner--standard {
+	padding: max(1.5rem, env(safe-area-inset-top))
+		max(1.5rem, env(safe-area-inset-right))
+		max(1.5rem, env(safe-area-inset-bottom))
+		max(1.5rem, env(safe-area-inset-left));
+}
+
 .q-dialog .q-card {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-dialog) !important;
@@ -801,11 +810,6 @@ $tower-clipping: '.tw\\:overflow-auto, .tw\\:overflow-hidden, .tw\\:overflow-y-a
 		}
 	}
 
-	.q-btn.tower-row__delete:not(.disabled):hover {
-		background-color: var(--tower-error-soft);
-		color: var(--tower-error) !important;
-	}
-
 	// Invalid: a faint red row, a 2px edge, a red field and a readable message
 	&.tower-row--error {
 		background-color: var(--tower-invalid-row);
@@ -1015,6 +1019,158 @@ textarea:-webkit-autofill {
 	@media (max-width: 79.99rem) {
 		gap: 0;
 		padding: 0;
+	}
+}
+
+// The drawer of small windows shows every label, with touch-sized rows
+.tower-nav--labels {
+	.tower-nav-label {
+		display: block;
+	}
+
+	.tower-nav-item.q-item {
+		justify-content: flex-start;
+		gap: 0.625rem;
+		min-height: 2.75rem;
+		padding: 0 0.625rem;
+	}
+
+	.tower-nav-group {
+		margin-left: 1.1875rem;
+		padding-left: 0.5rem;
+		border-left: 1px solid var(--tower-border-strong);
+	}
+}
+
+// Only icons, from 768 to 1279 px: the page shown is also marked on the edge
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+	.tower-sidebar .tower-nav-item.q-item.tower-nav-item--active::before {
+		position: absolute;
+		top: 0.375rem;
+		bottom: 0.375rem;
+		left: -0.75rem;
+		width: 3px;
+		border-radius: 0 3px 3px 0;
+		background-color: var(--tower-text);
+		content: '';
+	}
+}
+
+/**
+	The shell of small windows: a header, and the navigation in a drawer.
+	Safe areas keep content away from notches and rounded corners.
+ */
+.tower-shell.tower-shell--mobile {
+	flex-direction: column;
+
+	> .q-page-container {
+		padding: 1rem max(1rem, env(safe-area-inset-right))
+			max(1rem, env(safe-area-inset-bottom))
+			max(1rem, env(safe-area-inset-left));
+	}
+}
+
+.tower-mobile-header {
+	position: sticky;
+	top: 0;
+	z-index: 2000;
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	min-height: calc(3rem + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) max(0.25rem, env(safe-area-inset-right)) 0
+		max(0.25rem, env(safe-area-inset-left));
+	border-bottom: 1px solid var(--tower-border);
+	background-color: var(--tower-surface-sidebar);
+}
+
+.tower-mobile-header__menu.q-btn {
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
+.tower-mobile-header__brand {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	padding: 0 0.5rem;
+	border-radius: var(--tower-radius-control);
+	color: var(--tower-text);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.tower-navigation-drawer {
+	display: flex;
+	flex-direction: column;
+	width: min(20rem, 85vw);
+	height: 100vh;
+	height: 100dvh;
+	max-height: none !important;
+	padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom)
+		env(safe-area-inset-left);
+	border-right: 1px solid var(--tower-border);
+	border-radius: 0 !important;
+	background-color: var(--tower-surface-sidebar);
+	color: var(--tower-text);
+}
+
+.tower-navigation-drawer__head {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.75rem 0.5rem 1rem 1rem;
+}
+
+/**
+	The page scrolls as a whole below 768 px wide or 500 px high: its panels
+	grow with their content instead of scrolling in what is left of the window
+ */
+html.tower-page-scrolls #q-app {
+	max-height: none;
+}
+
+.tower-shell.tower-shell--scroll {
+	height: auto;
+	min-height: 100vh;
+	min-height: 100dvh;
+
+	> .q-page-container {
+		height: auto;
+	}
+
+	// The sidebar stays in view
+	> .tower-sidebar {
+		position: sticky;
+		top: 0;
+		height: 100vh;
+		height: 100dvh;
+	}
+
+	.q-page-container > *,
+	.tower-master-detail {
+		height: auto;
+		max-height: none;
+	}
+
+	// The save bar of an entity stays at the bottom of the window
+	.q-page-container > *,
+	.tower-entity-list__items,
+	.tower-detail {
+		overflow: visible;
+	}
+}
+
+// Fields with smaller text make iOS zoom in when they get the focus
+@media (pointer: coarse) {
+	.q-field__native,
+	.q-field__input,
+	input:not([type='checkbox']):not([type='radio']),
+	textarea,
+	select {
+		font-size: 1rem;
 	}
 }
 
@@ -1384,7 +1540,8 @@ textarea:-webkit-autofill {
 	display: flex;
 	flex: none;
 	flex-direction: column;
-	max-height: 40%;
+	// The comparison below has the most room: the list scrolls
+	max-height: 30%;
 	min-height: 6rem;
 	padding: 0.75rem 0.5rem 0.5rem;
 	border-bottom: 1px solid var(--tower-border);
@@ -1402,6 +1559,9 @@ textarea:-webkit-autofill {
 }
 
 .tower-history__list {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: 100%;
 	overflow: auto;
 
 	.q-item {
@@ -1451,25 +1611,41 @@ textarea:-webkit-autofill {
 	background-color: var(--tower-surface-workspace);
 }
 
+.tower-history__heading-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.75rem;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 0.375rem;
+}
+
 .tower-history__heading {
-	margin: 0 0 0.5rem;
+	margin: 0;
 	font-size: var(--tower-text-body);
 	font-weight: 600;
 	line-height: 1.25rem;
 }
 
 .tower-history__sides {
-	display: grid;
-	grid-template-columns: 1fr auto 1fr;
-	gap: 0.5rem;
-	align-items: end;
-	padding-bottom: 0.75rem;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.125rem 0.5rem;
+	align-items: center;
+	padding-bottom: 0.5rem;
 	border-bottom: 1px solid var(--tower-border);
 
 	.q-icon {
-		margin-bottom: 0.125rem;
 		color: var(--tower-text-muted);
 	}
+}
+
+// "Historical Version #2": the label before the version, on one line
+.tower-history__side {
+	display: inline-flex;
+	gap: 0.375rem;
+	align-items: baseline;
+	white-space: nowrap;
 }
 
 .tower-history__side-label {
@@ -1481,15 +1657,26 @@ textarea:-webkit-autofill {
 	display: flex;
 	flex-direction: column;
 	gap: 0.25rem;
-	padding: 0.625rem 0;
+	padding: 0.5rem 0;
 	font-size: var(--tower-text-label);
 }
 
 // Counts: muted when zero, coloured only when there is something
 .tower-history__counts {
 	display: flex;
-	gap: 0.75rem;
+	flex-wrap: wrap;
+	gap: 0.125rem 0.75rem;
 	color: var(--tower-text-muted);
+
+	// A count is never split from its word
+	> span {
+		white-space: nowrap;
+	}
+}
+
+.tower-history__total {
+	color: var(--tower-text);
+	font-weight: 600;
 }
 
 .tower-history__count--added {
@@ -1650,6 +1837,13 @@ textarea:-webkit-autofill {
 	font-size: 1rem;
 }
 
+// Its name is shown in the column heading, and beside it in a narrow table
+.tower-row__flag-label {
+	display: none;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
 // On/off settings of constant variables, one labelled column each
 .tower-row__flag {
 	display: flex;
@@ -1680,6 +1874,7 @@ textarea:-webkit-autofill {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-menu);
 	background-color: var(--tower-surface-workspace);
+	container: navigator / inline-size;
 }
 
 .tower-navigator > .tower-context-bar__footer {
@@ -2686,6 +2881,92 @@ button.tower-path-segment__open {
 	}
 }
 
+// The section of Settings, on small windows: opens the list of all of them
+.tower-settings-selector {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	width: 100%;
+	min-height: 3rem;
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--tower-border-control);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover {
+		background-color: var(--tower-surface-hover);
+	}
+}
+
+.tower-settings-selector__text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.25;
+}
+
+.tower-settings-selector__category {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-settings-selector__section {
+	font-weight: 600;
+}
+
+.tower-settings-sheet {
+	width: 100vw;
+	max-width: 40rem;
+	max-height: 85vh;
+	max-height: 85dvh;
+	overflow: auto;
+	padding: 0 max(1rem, env(safe-area-inset-right))
+		max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+}
+
+.tower-settings-sheet__head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.75rem 0 0.5rem;
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-settings-sheet__title {
+	margin: 0;
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+}
+
+.tower-settings-sheet__group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-settings-sheet__category {
+	margin: 0 0 0.25rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-context-nav__item.tower-settings-sheet__item {
+	min-height: 2.75rem;
+}
+
 .tower-context-nav {
 	display: flex;
 	flex-direction: column;
@@ -2936,9 +3217,11 @@ button.tower-path-segment__open {
 	font-size: var(--tower-text-label);
 }
 
-// The chosen entity: identity, then its sections
+// The chosen entity: identity, then its sections. Its content adapts to its
+// own width (container queries), not to the window's
 .tower-detail {
 	position: relative;
+	container: detail / inline-size;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -2962,10 +3245,12 @@ button.tower-path-segment__open {
 	position: sticky;
 	bottom: 0;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-entity-header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 1rem;
 	padding-bottom: 1rem;
@@ -3001,6 +3286,16 @@ button.tower-path-segment__open {
 	font-size: var(--tower-text-control);
 }
 
+// Its actions stay at the end, also when they move below the name
+.tower-entity-header > .q-btn {
+	margin-left: auto;
+}
+
+// Beside the avatar, whatever the width
+.tower-entity-header > .tower-flow-text {
+	flex-basis: min(12rem, calc(100% - 4rem));
+}
+
 // A section of settings: a recognisable task
 .tower-settings-section {
 	border: 1px solid var(--tower-border);
@@ -3010,9 +3305,17 @@ button.tower-path-segment__open {
 
 .tower-settings-section__header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 0.75rem;
 	padding: 1rem 1rem 0.75rem;
+}
+
+.tower-settings-section__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-left: auto;
 }
 
 .tower-settings-section__icon {
@@ -3068,9 +3371,11 @@ button.tower-path-segment__open {
 	grid-column: 1 / -1;
 }
 
-// An operation: what it does, next to its control
+// An operation: what it does, next to its control, or above it when the
+// text would have less than 12rem
 .tower-action-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.75rem;
 	padding: 0.75rem 0;
@@ -3103,7 +3408,9 @@ button.tower-path-segment__open {
 .tower-action-row__action {
 	display: flex;
 	flex: none;
+	flex-wrap: wrap;
 	gap: 0.5rem;
+	margin-left: auto;
 }
 
 // A change waiting to be saved
@@ -3148,7 +3455,8 @@ button.tower-path-segment__open {
 }
 
 .q-chip.tower-group-chip {
-	max-width: 16rem;
+	// Never wider than its field, so that Remove stays in it
+	max-width: min(16rem, 100%);
 	border: 1px solid var(--tower-border);
 	background-color: var(--tower-surface-subtle);
 	color: var(--tower-text);
@@ -3166,10 +3474,99 @@ button.tower-path-segment__open {
 	text-transform: uppercase;
 }
 
-@media (max-width: 1099px) {
-	.tower-entity-list {
-		flex: 1 1 auto;
+/*
+	Text beside its controls (settings rows, credentials, tests, headers): it
+	keeps at least 12rem, or the controls move below it. Never crushed.
+ */
+.tower-flow-text {
+	flex: 1 1 min(12rem, calc(100% - 2.5rem));
+	min-width: 0;
+}
+
+// Panels of settings: their content follows their own width, not the window
+.tower-detail,
+.tower-connection,
+.tower-hierarchy-page {
+	container: panel / inline-size;
+}
+
+@container panel (width < 30rem) {
+	// Nested padding is smaller, so that fields keep their width
+	.tower-settings-section__header {
+		padding: 0.75rem 0.75rem 0.5rem;
 	}
+
+	.tower-settings-section .tower-settings-section__body {
+		padding: 0 0.75rem 0.75rem;
+	}
+
+	// Save and Discard: full width under the text, each a large target
+	.tower-save-bar {
+		flex-wrap: wrap;
+		row-gap: 0.5rem;
+		width: 100%;
+		padding: 0.625rem;
+	}
+
+	.tower-save-bar__text {
+		flex: 1 1 calc(100% - 2rem);
+		min-width: 0;
+	}
+
+	.tower-save-bar .tower-save-bar__discard.q-btn,
+	.tower-save-bar .tower-save-bar__action.q-btn {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 2.75rem;
+		margin-left: 0;
+	}
+}
+
+@container panel (width < 30rem) {
+	// A term above its value: the value keeps the width
+	.tower-detail .tower-k8s__context {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0;
+
+		dd + dt {
+			margin-top: 0.375rem;
+		}
+	}
+}
+
+@container panel (width < 30rem) {
+	// A long name is read whole, on several lines, instead of cut
+	.tower-entity-header__name {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+}
+
+.tower-permissions__filter {
+	flex: 1 1 15rem;
+	min-width: 0;
+}
+
+// In turns (settingsMasterDetail): the list or the entity at full width
+.tower-master-detail--stacked .tower-entity-list {
+	flex: 1 1 auto;
+}
+
+// The list keeps its place in the layout: the wrapper only shows or hides it
+.tower-master-detail__list {
+	display: contents;
+}
+
+.tower-detail .tower-master-detail__back.q-btn {
+	align-self: flex-start;
+}
+
+// Shown instead of the entity, with its unsaved changes kept
+.tower-entity-item__unsaved {
+	flex: none;
+	color: var(--tower-modified);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
 }
 
 /**
@@ -3371,7 +3768,10 @@ button.tower-path-segment__open {
  */
 .tower-segmented {
 	display: inline-flex;
-	flex: none;
+	// Options wrap rather than leave the panel
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	max-width: 100%;
 	padding: 0.1875rem;
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-control);
@@ -3397,6 +3797,11 @@ button.tower-path-segment__open {
 		outline: 2px solid var(--tower-focus);
 		outline-offset: 1px;
 	}
+}
+
+.tower-segmented__option--disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
 }
 
 .tower-segmented__option--active {
@@ -3721,6 +4126,7 @@ button.tower-path-segment__open {
 	position: sticky;
 	bottom: 0;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-hierarchy-compare {
@@ -4224,6 +4630,65 @@ button.tower-path-segment__open {
 
 	&:last-child {
 		border-bottom: 0;
+	}
+}
+
+// The headings of a row, shown only when the row is stacked
+.tower-header-table__label {
+	display: none;
+}
+
+@container panel (width < 30rem) {
+	.tower-header-table__head {
+		display: none;
+	}
+
+	.tower-header-table__row {
+		grid-template-areas:
+			'name-label .'
+			'name remove'
+			'value-label sensitive-label'
+			'value sensitive';
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 0.25rem;
+		padding-block: 0.5rem;
+	}
+
+	.tower-header-table__label {
+		display: block;
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+		font-weight: 600;
+	}
+
+	.tower-header-table__label--name {
+		grid-area: name-label;
+	}
+
+	.tower-header-table__label--value {
+		grid-area: value-label;
+	}
+
+	.tower-header-table__label--sensitive {
+		grid-area: sensitive-label;
+	}
+
+	.tower-header-table__name {
+		grid-area: name;
+	}
+
+	.tower-header-table__value {
+		grid-area: value;
+		min-width: 0;
+	}
+
+	.tower-header-table__sensitive {
+		grid-area: sensitive;
+		justify-self: center;
+	}
+
+	.tower-header-table__remove {
+		grid-area: remove;
 	}
 }
 
@@ -4754,6 +5219,7 @@ button.tower-path-segment__open {
 	bottom: 0;
 	flex: none;
 	margin-top: auto;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tower-connection-fields {
@@ -4921,6 +5387,146 @@ button.tower-path-segment__open {
 	flex-direction: column;
 	gap: 0.75rem;
 	padding-top: 1rem;
+	container: stack-table / inline-size;
+}
+
+// A table of records that becomes cards when narrow (Vault's tokens,
+// Deliveries): in a container named stack-table
+.tower-stack-frame {
+	container: stack-table / inline-size;
+}
+
+// Narrow: each row a card of labelled lines (data-label), its actions on a
+// line of their own; the headings stay for screen readers, and explicit roles
+// keep the table one
+@mixin tower-stack-table {
+	border: 0;
+
+	thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	tbody {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	tr {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--tower-border);
+		border-radius: var(--tower-radius-control);
+	}
+
+	// The editor continues the card above it
+	tr.tower-token-table__editor {
+		margin-top: -0.5rem;
+		border-top: 0;
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
+
+	tr:has(+ tr.tower-token-table__editor) {
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+
+	tbody tr + tr td,
+	td {
+		display: grid;
+		grid-template-columns: 8.5rem minmax(0, 1fr);
+		gap: 0.5rem;
+		align-items: baseline;
+		height: auto;
+		padding: 0;
+		border-top: 0;
+	}
+
+	td[data-label]::before {
+		content: attr(data-label);
+		color: var(--tower-text-secondary);
+		font-family: var(--tower-font-sans);
+		font-size: var(--tower-text-label);
+	}
+
+	// Everything of a cell beside its label, one under another
+	td[data-label] > * {
+		grid-column: 2;
+	}
+
+	// A cell without a label (actions, the row's own heading): as it is
+	td:not([data-label]),
+	tbody th {
+		display: block;
+		height: auto;
+		padding: 0;
+		border: 0;
+	}
+
+	.tower-deliveries-table__time {
+		white-space: normal;
+	}
+
+	td[colspan] {
+		display: block;
+	}
+
+	.tower-token-table__state {
+		display: block;
+		margin: 0.25rem 0 0;
+	}
+
+	td.tower-token-table__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.25rem;
+		width: auto;
+		padding-top: 0.25rem;
+
+		> .q-btn {
+			min-width: 2.75rem !important;
+			min-height: 2.75rem !important;
+		}
+	}
+
+	// On a phone the label goes above its value, which has the whole width
+	@container stack-table (width < 26rem) {
+		td[data-label] {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+
+			> * {
+				grid-column: 1;
+			}
+		}
+
+		tr {
+			gap: 0.5rem;
+		}
+	}
+}
+
+@container stack-table (width < 36rem) {
+	// Both classes: the table's own rules come later
+	.tower-token-table.tower-stack-table {
+		@include tower-stack-table;
+	}
+}
+
+// Deliveries: six columns, cards already in the width of a tablet
+@container stack-table (width < 50rem) {
+	.tower-token-table.tower-deliveries-table {
+		@include tower-stack-table;
+	}
 }
 
 .tower-token-assignments__header {
@@ -5171,7 +5777,9 @@ button.tower-path-segment__open {
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
+	container: credential / inline-size;
 }
+
 
 .tower-credential__configured {
 	display: flex;
@@ -5188,6 +5796,13 @@ button.tower-path-segment__open {
 	color: var(--tower-text-secondary);
 }
 
+.tower-credential__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-left: auto;
+}
+
 .tower-credential__title {
 	font-size: var(--tower-text-control);
 	font-weight: 500;
@@ -5196,6 +5811,31 @@ button.tower-path-segment__open {
 .tower-credential__text {
 	color: var(--tower-text-secondary);
 	font-size: var(--tower-text-label);
+}
+
+// Narrow: the icon, the text and the buttons in a column, so that the text
+// keeps the whole width instead of sharing a line with the buttons
+@container credential (width < 26rem) {
+	.tower-credential__configured {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+
+	.tower-credential__configured > .tower-flow-text {
+		flex: none;
+		align-self: stretch;
+	}
+
+	.tower-credential__actions {
+		align-self: stretch;
+		margin-left: 0;
+	}
+
+	.tower-credential__actions > .q-btn {
+		flex: 1 1 auto;
+	}
 }
 
 .tower-credential__replace {
@@ -5307,7 +5947,8 @@ button.tower-path-segment__open {
 
 .tower-upload__scope-fields {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	// One column when 14rem does not fit
+	grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
 	gap: 0.75rem;
 }
 
@@ -5902,6 +6543,7 @@ button.tower-path-segment__open {
 	border: 1px solid var(--tower-border);
 	border-radius: var(--tower-radius-menu);
 	background-color: var(--tower-surface-workspace);
+	container: filters / inline-size;
 }
 
 .tower-audit-filters__row {
@@ -6369,6 +7011,246 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	overflow-wrap: anywhere;
 }
 
+// More filters: the filters other than the search and the time, narrow
+.tower-audit-filters__active {
+	display: inline-grid;
+	place-items: center;
+	min-width: 1.25rem;
+	height: 1.25rem;
+	margin-left: 0.5rem;
+	padding: 0 0.25rem;
+	border-radius: 999px;
+	background-color: var(--tower-text);
+	color: var(--tower-surface-workspace);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+}
+
+.tower-audit-more {
+	display: flex;
+	flex-direction: column;
+	width: min(26rem, 100vw);
+	max-height: calc(100vh - 2rem);
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+
+	.q-dialog__inner--maximized & {
+		width: 100vw;
+		max-height: none;
+		height: 100%;
+	}
+}
+
+.tower-audit-more__header,
+.tower-audit-more__footer {
+	display: flex;
+	flex: none;
+	gap: 0.5rem;
+	align-items: center;
+	padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+
+.tower-audit-more__header {
+	justify-content: space-between;
+	border-bottom: 1px solid var(--tower-border);
+}
+
+.tower-audit-more__title {
+	margin: 0;
+	font-size: var(--tower-text-heading);
+	font-weight: 600;
+	line-height: 1.5rem;
+}
+
+.tower-audit-more__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 1rem;
+	overflow: auto;
+}
+
+.tower-audit-more__footer {
+	padding: 0.75rem 1rem;
+	border-top: 1px solid var(--tower-border);
+
+	> .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+// Narrow (under 48rem of the page): the search and the time, then More
+// filters, the quick filters and the actions; the events are cards, and the
+// page scrolls as a whole, the events with it
+.tower-audit--compact {
+	.tower-audit-filters__row {
+		align-items: stretch;
+	}
+
+	.tower-audit-filters__search {
+		flex: 1 1 100%;
+	}
+
+	.tower-audit-filters__row > .tower-filter-select,
+	.tower-audit-filters__time {
+		flex: 1 1 12rem;
+		width: auto;
+	}
+
+	.tower-audit-filters__more {
+		flex: 1 1 auto;
+		min-height: 2.75rem;
+	}
+
+	// The quick filters share the line evenly, and wrap evenly
+	.tower-audit-filters__quick {
+		display: flex;
+		flex: 1 1 100%;
+
+		.tower-segmented__option {
+			flex: 1 1 auto;
+			justify-content: center;
+			min-height: 2.5rem;
+		}
+	}
+
+	.tower-audit-filters__actions {
+		flex: 1 1 100%;
+		justify-content: space-between;
+		margin-left: 0;
+
+		> .q-btn {
+			min-height: 2.75rem;
+		}
+	}
+
+	.tower-audit__workspace {
+		flex: none;
+		height: auto;
+		min-height: 0;
+	}
+
+	.tower-audit__scroll {
+		overflow: visible;
+	}
+
+	.tower-audit__pages > .q-btn {
+		min-width: 2.75rem !important;
+		min-height: 2.75rem !important;
+	}
+}
+
+.tower-audit__sort {
+	display: flex;
+	flex: 1 1 100%;
+	gap: 0.5rem;
+	align-items: flex-end;
+
+	> .tower-filter-select {
+		flex: 1 1 auto;
+	}
+}
+
+.tower-audit__direction {
+	flex: none;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+}
+
+// An event a card: the time and the outcome, the method and the resource
+// with its path, the user; Details at the end of the first line
+.tower-audit--compact .tower-audit-table {
+	min-width: 0;
+
+	// Kept for screen readers: the cells' column headings
+	thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	tbody {
+		display: flex;
+		flex-direction: column;
+	}
+
+	tr {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto 2.75rem;
+		grid-template-areas:
+			'date date outcome details'
+			'method entity entity details'
+			'user user user details';
+		gap: 0.25rem 0.5rem;
+		align-items: baseline;
+		padding: 0.625rem 0.5rem 0.625rem 0.75rem;
+		border-bottom: 1px solid var(--tower-border);
+	}
+
+	td {
+		display: block;
+		width: auto;
+		height: auto;
+		padding: 0;
+		border: 0;
+	}
+
+	.tower-audit-table__date {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.5rem;
+		align-items: baseline;
+		grid-area: date;
+	}
+
+	.tower-audit-table__outcome {
+		grid-area: outcome;
+		justify-self: end;
+	}
+
+	.tower-audit-table__method {
+		grid-area: method;
+	}
+
+	.tower-audit-table__entity {
+		grid-area: entity;
+	}
+
+	.tower-audit-table__user {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.5rem;
+		align-items: baseline;
+		grid-area: user;
+	}
+
+	.tower-audit-table__details {
+		align-self: center;
+		grid-area: details;
+
+		// Its padding property sets the minimum to none inline
+		> .q-btn {
+			min-width: 2.75rem !important;
+			min-height: 2.75rem !important;
+		}
+	}
+
+	// Selected: the same line at the card's edge
+	.tower-audit-table__row--selected {
+		background-color: var(--tower-surface-selected);
+		box-shadow: inset 2px 0 0 var(--tower-selection);
+
+		td {
+			background-color: transparent;
+			box-shadow: none;
+		}
+	}
+}
+
 // The method is its text: neutral, as it says nothing about the outcome.
 // Methods that change data are in the primary text, reads are secondary
 .tower-method {
@@ -6569,6 +7451,13 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 	color: var(--tower-text);
 }
 
+// QTree's virtual mode needs a bounded viewport. It virtualizes rendered DOM
+// rows only; the full authorized result hierarchy remains in its node model.
+.tower-find__tree--virtual {
+	height: calc(100% - 2rem);
+	min-height: 18rem;
+}
+
 .tower-find__node {
 	display: flex;
 	flex-grow: 1;
@@ -6722,6 +7611,122 @@ th[aria-sort='descending'] .tower-audit-table__sort {
 
 .tower-find__flat {
 	overflow: auto;
+}
+
+// Variable names are links of 24 px at least (WCAG 2.5.8), so close in a
+// list of them
+.tower-find__name .tower-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.5rem;
+}
+
+// Narrow: the hierarchy alone, the page scrolling with it
+.tower-find__single {
+	padding: 0.75rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-control);
+
+	.q-tree__node-header {
+		min-height: 2.75rem;
+	}
+
+	// The whole name: there is no column beside it
+	.tower-find__node-label {
+		overflow: visible;
+		overflow-wrap: anywhere;
+		text-overflow: clip;
+		white-space: normal;
+	}
+}
+
+// Narrow: the variables of a context, full screen
+.tower-find-sheet {
+	display: flex;
+	flex-direction: column;
+	width: 100vw;
+	height: 100%;
+	background-color: var(--tower-surface-workspace);
+	color: var(--tower-text);
+}
+
+.tower-find-sheet__header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	padding: 0.5rem 0.75rem;
+	padding-top: max(0.5rem, env(safe-area-inset-top));
+	border-bottom: 1px solid var(--tower-border);
+
+	> .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+.tower-find-sheet__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 1rem;
+	padding: 1rem;
+	padding-bottom: max(1rem, env(safe-area-inset-bottom));
+	overflow: auto;
+
+	.tower-find__context-head > .q-btn {
+		flex: 1 1 100%;
+		min-height: 2.75rem;
+	}
+}
+
+// Narrow: the table a list of cards; the order is chosen above it
+.tower-find__flat--cards {
+	overflow: visible;
+
+	.tower-token-table.tower-find__table {
+		@include tower-stack-table;
+
+		th.tower-find__name {
+			font-weight: 600;
+		}
+
+		.tower-find__value {
+			max-width: none;
+		}
+
+		td.tower-find__open {
+			width: auto;
+
+			> .q-btn {
+				width: 100%;
+				min-height: 2.75rem;
+			}
+		}
+	}
+
+	.tower-find__pages {
+		justify-content: space-between;
+
+		> .q-btn {
+			min-height: 2.75rem;
+		}
+	}
+}
+
+.tower-find__sort-by {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-end;
+	margin-bottom: 0.75rem;
+
+	> .tower-filter-select {
+		flex: 1 1 auto;
+	}
+}
+
+.tower-find__direction {
+	flex: none;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
 }
 
 .tower-find__pages {
@@ -6945,4 +7950,1463 @@ h1.tower-auth__title {
 .tower-auth__appearance-label {
 	color: var(--tower-text-secondary);
 	font-size: var(--tower-text-label);
+}
+
+// A control with a line of its own fills it in a narrow panel: buttons of
+// action rows, section headers, tests and credentials, and fields of a
+// fixed width on desktop
+@container panel (width < 30rem) {
+	.tower-action-row__action,
+	.tower-settings-section__actions,
+	.tower-provider-test__actions {
+		display: flex;
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-left: 0;
+	}
+
+	.tower-action-row__action > .q-btn,
+	.tower-settings-section__actions > .q-btn,
+	.tower-provider-test__actions > .q-btn,
+	.tower-connection-test__row > .q-btn {
+		flex: 1 1 auto;
+	}
+
+	.tower-connection-test__row > .q-btn,
+	.tower-hook__section-head > .q-btn,
+	.tower-hook__method-field,
+	.tower-endpoint__type,
+	.tower-scp__port {
+		flex: 1 1 100%;
+	}
+}
+
+// The filter beside the search's own controls: 20 rem, narrower when the
+// line has less room, so that Show differences stays beside it
+.tower-search-toolbar__filter {
+	flex: 1 1 12rem;
+	min-width: 0;
+	max-width: 20rem;
+}
+
+// The same rule outside settings: the configuration path (Configuration,
+// Constants, Archive, Time archive) and the filters of Audit and Deliveries
+@container navigator (width < 30rem) {
+	.tower-navigator__actions {
+		flex: 1 1 100%;
+	}
+
+	.tower-navigator__actions > *,
+	.tower-path__item,
+	.tower-path-segment,
+	.tower-path__item .q-btn.tower-path__extend,
+	.tower-comparison__add {
+		flex: 1 1 auto;
+	}
+
+	.tower-path__item {
+		flex-basis: 100%;
+	}
+
+	// The value takes the room, so that its menu arrow sits at the right
+	.tower-path-segment__open {
+		flex: 1 1 auto;
+	}
+
+	.tower-path-segment__value {
+		max-width: none;
+	}
+
+	.tower-comparison__add {
+		margin-left: 0;
+	}
+}
+
+@container filters (width < 30rem) {
+	.tower-audit-filters__field,
+	.tower-audit-filters__time,
+	.tower-audit-filters__quick {
+		flex: 1 1 100%;
+		width: auto;
+	}
+}
+
+// The filters of Deliveries follow the width of their own row
+.tower-deliveries-filters {
+	container: deliveries / inline-size;
+}
+
+@container deliveries (width < 30rem) {
+	.tower-deliveries-filters__field {
+		flex: 1 1 100%;
+		width: auto;
+	}
+}
+
+// The search toolbar in a narrow card (Configuration, Constants, Archive):
+// the filter has a line of its own, Show differences staying beside it;
+// the count goes before the buttons of the slot, which fill the rest; the
+// actions on everything shown share the last line, the menu keeping its size
+.tower-search-toolbar {
+	container: search-toolbar / inline-size;
+}
+
+// Table or Tree is as high as the buttons beside it
+.tower-search-toolbar__row > .tower-segmented .tower-segmented__option {
+	min-height: 1.5rem;
+}
+
+// With less room it stays on the line of the others: one more line would push
+// the variables below a phone's window, and leave History too low beside them
+@container search-toolbar (width < 52rem) {
+	.tower-search-toolbar__row:has(> .tower-segmented) {
+		> .tower-search-toolbar__filter {
+			flex-basis: 10rem;
+
+			// Room for it beside its label
+			> .q-field {
+				flex-basis: 7rem;
+				min-width: 7rem;
+			}
+		}
+
+		> .tower-segmented .tower-segmented__option {
+			padding: 0 0.5rem;
+		}
+
+		> .q-btn.tw\:bg-action {
+			padding-inline: 0.5rem;
+
+			.q-icon {
+				display: none;
+			}
+		}
+	}
+}
+
+@container search-toolbar (width < 30rem) {
+	.tower-search-toolbar__filter,
+	.tower-search-toolbar__row:has(> .tower-segmented)
+		> .tower-search-toolbar__filter {
+		flex: 1 1 100%;
+		max-width: none;
+	}
+
+	.tower-search-toolbar__row:has(> .tower-search-toolbar__diff)
+		> .tower-search-toolbar__filter {
+		flex-basis: 12rem;
+	}
+
+	.tower-search-toolbar__row > .q-btn,
+	.tower-search-toolbar__actions > .q-btn:not(.q-btn--round, [aria-label='More actions']) {
+		flex: 1 1 auto;
+	}
+
+	.tower-search-toolbar__actions {
+		flex: 1 1 100%;
+		margin-left: 0;
+	}
+}
+
+// Variables in a narrow table (Configuration, Constants): the name above,
+// then the type and the row's buttons, then the value on a line of its own;
+// the column headings, which would not match, are left out
+.tower-variables {
+	container: variables / inline-size;
+}
+
+@mixin tower-variables-stacked {
+	.tower-table-header.tower-variable-grid {
+		display: none;
+	}
+
+	.tower-row.tower-variable-grid {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0.25rem;
+	}
+
+	.tower-row__controls {
+		flex-wrap: wrap;
+		gap: 0.5rem 0;
+	}
+
+	.tower-row__controls > .tower-row__actions {
+		margin-left: auto;
+	}
+
+	.tower-row__controls > .tower-row__value {
+		flex: 1 1 100%;
+		order: 1;
+		margin: 0;
+	}
+
+	// The switches of a constant, under its value, each named beside it
+	.tower-row__controls > .tower-row__flag {
+		order: 2;
+		justify-content: flex-start;
+		width: auto;
+		margin-right: 1.5rem;
+	}
+
+	.tower-row__flag-label {
+		display: inline;
+	}
+}
+
+@container variables (width < 34rem) {
+	@include tower-variables-stacked;
+
+	// Save and Discard under the text, as in a narrow settings panel
+	.tower-save-bar {
+		flex-wrap: wrap;
+		row-gap: 0.5rem;
+		width: 100%;
+		padding: 0.625rem;
+	}
+
+	.tower-save-bar__text {
+		flex: 1 1 calc(100% - 2rem);
+		min-width: 0;
+	}
+
+	.tower-save-bar .tower-save-bar__discard.q-btn,
+	.tower-save-bar .tower-save-bar__action.q-btn {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 2.75rem;
+		margin-left: 0;
+	}
+}
+
+// Constants have two more columns, so their table stacks sooner
+@container variables (width < 50rem) {
+	.tower-variables--constants {
+		@include tower-variables-stacked;
+	}
+}
+
+// Adding a variable: the fields scroll between the title and the actions
+.q-dialog .tower-new-variable.q-card {
+	display: flex;
+	flex-direction: column;
+	width: min(36rem, 100vw);
+	max-width: 100%;
+
+	> form {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+
+		> * {
+			flex: none;
+		}
+
+		> .tower-new-variable__body {
+			display: flex;
+			flex: 0 1 auto;
+			flex-direction: column;
+			gap: 0.75rem;
+			min-height: 0;
+			overflow-y: auto;
+
+			> * {
+				flex: none;
+			}
+		}
+	}
+}
+
+.q-dialog__inner--maximized > .tower-new-variable.q-card {
+	width: 100%;
+	border: 0;
+	border-radius: 0 !important;
+
+	.tower-new-variable__body {
+		flex-grow: 1 !important;
+	}
+
+	.tower-segmented__option {
+		min-height: 2.5rem;
+	}
+
+	.q-card__actions > .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+.tower-new-variable__body > .tower-segmented {
+	align-self: flex-start;
+}
+
+.tower-new-variable__groups {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	align-items: flex-start;
+
+	> :is(.q-field, .tower-new-variable__group) {
+		width: 100%;
+	}
+}
+
+.tower-new-variable__group {
+	display: flex;
+	gap: 0.25rem;
+	align-items: flex-end;
+
+	> .q-field {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	// Level with the field, also above its error
+	&:has(.q-field--error) {
+		align-items: center;
+	}
+}
+
+.tower-new-variable__label {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+.tower-new-variable__text,
+.tower-new-variable__notes p {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	overflow-wrap: anywhere;
+}
+
+.tower-new-variable__notes:empty {
+	display: none;
+}
+
+// Every character of a name counts, spaces too
+.tower-new-variable__name,
+.tower-new-variable__levels {
+	max-height: 10rem;
+	margin: 0.25rem 0;
+	padding: 0.5rem 0.75rem;
+	overflow-y: auto;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-new-variable__name {
+	display: block;
+	min-height: 2.25rem;
+}
+
+.tower-new-variable__levels {
+	list-style: none;
+
+	li {
+		padding-left: calc(var(--tower-level) * 0.75rem);
+	}
+}
+
+.tower-new-variable__muted,
+.tower-new-variable__tag {
+	color: var(--tower-text-secondary);
+}
+
+.tower-new-variable__tag {
+	margin-left: 0.5rem;
+	font-family: var(--tower-font-sans);
+	font-size: var(--tower-text-label);
+}
+
+.tower-new-variable__value {
+	display: grid;
+	grid-template-columns: 9rem minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: end;
+
+	@media (width < 480px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.tower-new-variable__switches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.5rem;
+}
+
+.tower-new-variable__parents {
+	font-family: var(--tower-font-mono);
+
+	.q-item__label {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}
+
+// What separates the groups in the names
+.tower-grouping {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	// Narrower where the menu has less room
+	width: 20rem;
+	max-width: 100%;
+	padding: 1rem;
+}
+
+.tower-grouping__text {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+// The menu of a variable or a group: a quiet button at the end of its row
+.q-btn.tower-actions-button {
+	// Quasar writes both as 0 on the element, for its padding. More would make
+	// the rows higher than the tree expects them
+	min-width: 2rem !important;
+	min-height: 2rem !important;
+	color: var(--tower-text-secondary);
+
+	.q-icon {
+		font-size: 1rem;
+	}
+
+	&:is(:hover, :focus-visible, [aria-expanded='true']) {
+		color: var(--tower-text);
+	}
+
+	&[aria-expanded='true'] {
+		background-color: var(--tower-surface-hover);
+	}
+}
+
+.tower-actions-menu {
+	min-width: 13rem;
+
+	@media (pointer: coarse) {
+		.q-item {
+			min-height: 2.75rem;
+		}
+	}
+}
+
+// Details of a variable: they scroll between the title and Close
+.q-dialog .tower-variable-details.q-card {
+	display: flex;
+	flex-direction: column;
+	width: min(36rem, 100vw);
+	max-width: 100%;
+
+	> * {
+		flex: none;
+	}
+
+	> .tower-variable-details__body {
+		flex: 0 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	h2:focus {
+		outline: none;
+	}
+
+	dl,
+	dd,
+	ul {
+		margin: 0;
+	}
+
+	dl {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	dt {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+		font-weight: 500;
+	}
+
+	dd {
+		font-size: var(--tower-text-control);
+		overflow-wrap: anywhere;
+	}
+
+	ul {
+		padding-left: 1.25rem;
+	}
+}
+
+.q-dialog__inner--maximized > .tower-variable-details.q-card {
+	width: 100%;
+	border: 0;
+	border-radius: 0 !important;
+
+	> .tower-variable-details__body {
+		flex-grow: 1;
+	}
+
+	> .q-card__actions > .q-btn {
+		min-height: 2.75rem;
+	}
+}
+
+// Every character counts, spaces too
+.tower-variable-details__text,
+.tower-variable-details__path {
+	font-family: var(--tower-font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-variable-details__text {
+	max-height: 14rem;
+	padding: 0.5rem 0.75rem;
+	overflow-y: auto;
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-subtle);
+}
+
+// Each version compared, by itself
+.tower-variable-details__version {
+	margin-top: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-variable-details__source {
+	display: flex;
+	gap: 0.625rem;
+	align-items: flex-start;
+	margin: 0 0 0.75rem;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+	line-height: 1.25rem;
+
+	.tower-path-text,
+	.tower-variable-details__note {
+		display: block;
+	}
+
+	.tower-variable-details__note {
+		font-size: var(--tower-text-label);
+		font-weight: 400;
+	}
+}
+
+.tower-variable-details__note {
+	color: var(--tower-text-secondary);
+}
+
+.tower-variable-details__error {
+	color: var(--tower-error);
+	white-space: pre-wrap;
+}
+
+// The save bar floats over the end of the variables instead of keeping a
+// line of its own under them: the list uses the whole card. While the bar
+// is shown, the list ends with room to scroll its last variable (or the
+// focus) above it.
+.tower-variables__save {
+	position: relative;
+	z-index: 2;
+	height: 0;
+
+	> * {
+		position: absolute;
+		inset: auto 0 0;
+		pointer-events: none;
+	}
+
+	.tower-save-bar {
+		pointer-events: auto;
+	}
+}
+
+.tower-variables__list--saving {
+	padding-bottom: 4.5rem;
+	scroll-padding-bottom: 4.5rem;
+}
+
+// When the page scrolls as a whole the card grows with the list, which
+// leaves no space under it: the bar keeps its own line after the list
+html.tower-page-scrolls {
+	.tower-variables__save {
+		height: auto;
+
+		> * {
+			position: static;
+			pointer-events: auto;
+		}
+	}
+
+	.tower-variables__list--saving {
+		padding-bottom: 0;
+		scroll-padding-bottom: 0;
+	}
+}
+
+// Variables grouped by their names (components/treegrid): the columns of the
+// table, with a group on a line of its own. Only the rows near the viewport
+// are drawn, in a block that sticks to it (virtualRows.ts).
+.tower-treegrid {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.tower-treegrid__head {
+	flex: none;
+
+	.q-btn {
+		min-width: 1.5rem;
+		min-height: 1.5rem;
+
+		.q-icon {
+			font-size: 1rem;
+		}
+	}
+}
+
+.tower-treegrid__scroller {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden auto;
+	// The rows keep their place themselves when a height changes
+	overflow-anchor: none;
+}
+
+.tower-treegrid__block {
+	position: sticky;
+}
+
+.tower-treegrid--saving .tower-treegrid__scroller {
+	scroll-padding-bottom: 4.5rem;
+
+	&::after {
+		display: block;
+		height: 4.5rem;
+		content: '';
+	}
+}
+
+.tower-treegrid__group-cell {
+	display: flex;
+	align-items: center;
+	min-height: var(--tower-row-height);
+	padding: 1px 0.5rem;
+	padding-left: calc(0.5rem + var(--tower-treegrid-indent));
+	border-bottom: 1px solid var(--tower-border);
+	font-size: var(--tower-text-control);
+	cursor: pointer;
+
+	&:hover {
+		background-color: color-mix(
+			in srgb,
+			var(--tower-surface-hover) 60%,
+			transparent
+		);
+	}
+
+	.tower-treegrid__label {
+		font-weight: 600;
+	}
+}
+
+.tower-treegrid__row {
+	--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 6) * 0.75rem);
+
+	.fullWordWrap:has(.tower-treegrid__name) {
+		padding-left: calc(1.5rem + var(--tower-treegrid-indent));
+
+		> div,
+		> div > div:first-child {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			min-width: 0;
+		}
+	}
+}
+
+.q-btn.tower-treegrid__toggle {
+	flex: none;
+	width: 1.5rem;
+	min-width: 1.5rem;
+	min-height: 1.5rem;
+
+	.q-icon {
+		font-size: 1.125rem;
+	}
+}
+
+.tower-treegrid__name {
+	min-width: 0;
+	font-family: var(--tower-font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-treegrid__separator,
+.tower-treegrid__empty,
+.tower-treegrid__count,
+.tower-treegrid__path {
+	color: var(--tower-text-muted);
+}
+
+.tower-treegrid__empty {
+	font-style: italic;
+}
+
+.tower-treegrid__count {
+	margin-left: 0.5rem;
+	font-size: var(--tower-text-label);
+}
+
+// The whole name, where a tooltip cannot be counted on
+.tower-treegrid__path {
+	display: none;
+	font-size: var(--tower-text-label);
+}
+
+// In line with those of the variables
+.tower-treegrid__group-cell > .tower-actions-button {
+	flex: none;
+	margin-left: auto;
+}
+
+@mixin tower-treegrid-stacked {
+	.tower-treegrid__head .tower-table-header.tower-variable-grid {
+		display: flex;
+
+		> :not(:first-child) {
+			display: none;
+		}
+	}
+
+	.tower-treegrid__row {
+		--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 4) * 0.5rem);
+	}
+
+	.tower-treegrid__group-cell {
+		min-height: 2.75rem;
+	}
+
+	.tower-treegrid__path {
+		display: block;
+	}
+
+	.tower-treegrid__row .fullWordWrap:has(.tower-treegrid__name) {
+		padding-left: 0;
+	}
+}
+
+@container variables (width < 34rem) {
+	@include tower-treegrid-stacked;
+}
+
+// With the rows of Constants, which stack sooner
+@container variables (width < 50rem) {
+	.tower-variables--constants {
+		@include tower-treegrid-stacked;
+	}
+}
+
+// The page scrolls as a whole, but the rows still need a viewport of their
+// own to draw only those in it: as tall as History, or as the rows
+html.tower-page-scrolls {
+	.tower-treegrid {
+		flex: 1 1 auto;
+	}
+
+	.tower-treegrid__scroller {
+		flex: none;
+		max-height: 75vh;
+		max-height: 75dvh;
+	}
+}
+
+// The comparison as a tree: in the columns of its table, or in the lines of
+// its stacked view. The headings keep the room that the rows' scrollbar
+// takes, so that both have columns of the same width.
+.tower-data-card__scroll--tree {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.tower-data-card:has(.tower-compare-tree) {
+	min-height: 28rem;
+}
+
+.tower-compare-tree {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	container-type: inline-size;
+
+	.tower-treegrid__head {
+		overflow: hidden;
+	}
+
+	// The names share the width with every configuration
+	.tower-treegrid__row {
+		--tower-treegrid-indent: calc(min(var(--tower-treegrid-depth), 4) * 0.5rem);
+	}
+
+	.tower-compare-header.tower-table-header {
+		margin-top: 0;
+		padding-top: 0;
+		padding-right: calc(0.5rem + var(--tower-treegrid-scrollbar));
+	}
+
+	.tower-compare-name {
+		align-self: stretch;
+	}
+
+	.tower-compare-header > .tower-compare-name {
+		align-self: end;
+	}
+}
+
+.tower-compare-tree--stacked {
+	@include tower-treegrid-stacked;
+
+	.tower-compare-tree__names {
+		display: flex;
+		padding: 0 0.5rem;
+	}
+
+	// The gap is of the row: a margin would not be measured with it
+	.tower-treegrid__row:not(.tower-treegrid__group) {
+		padding: 0.25rem 0 0.25rem var(--tower-treegrid-indent);
+	}
+}
+
+// Wider than the card: the rows scroll sideways with the headings, the names
+// and the groups staying in sight
+.tower-compare-tree--wide {
+	.tower-treegrid__scroller {
+		overflow: auto;
+	}
+
+	.tower-compare-header.tower-table-header {
+		min-width: calc(
+			var(--tower-compare-width) + var(--tower-treegrid-scrollbar)
+		);
+	}
+
+	// Where they start: the row's own padding
+	.tower-compare--scroll > .tower-compare-name {
+		left: 0.5rem;
+	}
+
+	--tower-compare-actions-gutter: 0.5rem;
+
+	.tower-compare-header > .tower-compare-actions {
+		right: calc(0.5rem + var(--tower-treegrid-scrollbar));
+	}
+
+	.tower-treegrid__canvas {
+		width: var(--tower-compare-width);
+	}
+
+	.tower-treegrid__group-cell {
+		position: sticky;
+		left: 0;
+		width: calc(100cqi - var(--tower-treegrid-scrollbar));
+	}
+}
+
+// History and Deliveries beside the variables, at their own width; in a
+// narrow frame (no room for both) above them, under the button that opened
+// them, at the full width and three quarters of the window's height
+.tower-variables-frame {
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	container: variables-frame / inline-size;
+}
+
+.tower-variables-layout {
+	> .tower-variables {
+		min-width: 0;
+	}
+
+	> .tower-history {
+		max-width: 100%;
+	}
+}
+
+@container variables-frame (width < 40rem) {
+	.tower-variables-layout {
+		flex-wrap: wrap;
+	}
+
+	// Its rows are drawn once in view: it needs room of its own to show any
+	.tower-variables-layout > .tower-variables {
+		flex: 1 1 100%;
+		min-height: 24rem;
+	}
+
+	.tower-variables-layout > .tower-history {
+		// Brought into view when opened: below the phone's header
+		scroll-margin-top: 4rem;
+		order: -1;
+		flex: 1 1 100%;
+		width: auto !important;
+		min-width: 0;
+		height: 75vh;
+		overflow-y: auto;
+		border-bottom: 1px solid var(--tower-border);
+		border-left: 0;
+
+		// It scrolls as a whole: its versions and comparison keep their height
+		> * {
+			flex: none;
+			max-height: none;
+			overflow: visible;
+		}
+	}
+
+	.tower-variables-layout .tower-history__resize {
+		display: none;
+	}
+}
+
+/**
+	Archive and Time archive (components/comparison): the workspace, what is
+	compared, the stacked view, and the table at readable widths
+ */
+.tower-comparison {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
+// The name of a variable and the action column at the end of its row
+.tower-compare-cell.tower-compare-name {
+	display: flex;
+	align-items: flex-start;
+}
+
+.tower-compare-name__text {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.tower-compare-actions {
+	display: flex;
+	align-items: flex-start;
+	justify-content: flex-end;
+	padding-block: 1px;
+}
+
+.tower-stacked__top {
+	display: flex;
+	align-items: flex-start;
+}
+
+.tower-stacked__actions.q-btn {
+	flex: none;
+	margin: -0.375rem calc(-0.25rem - 1px) 0 0;
+}
+
+// A configuration's letter: the same in the summary, the table and the
+// stacked view
+.tower-compare-reference {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border: 1px solid var(--tower-border-control);
+	border-radius: var(--tower-radius-control);
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+	font-size: var(--tower-text-label);
+	font-weight: 600;
+	line-height: 1;
+}
+
+.tower-compare-status {
+	flex: none;
+	font-size: var(--tower-text-overline);
+	font-weight: 600;
+}
+
+.tower-compare-status--different {
+	color: var(--tower-warning);
+}
+
+.tower-compare-status--missing {
+	color: var(--tower-error);
+}
+
+.tower-compare-status--notCompared,
+.tower-compare-status--same {
+	color: var(--tower-text-secondary);
+}
+
+.tower-comparison-summary {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin-top: 1rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-workspace);
+}
+
+.tower-navigator + .tower-comparison-summary,
+.tower-comparison > .tower-comparison-summary:first-child {
+	margin-top: 0;
+}
+
+.tower-navigator + .tower-comparison-summary {
+	margin-top: 1rem;
+}
+
+.tower-comparison-summary__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+}
+
+.tower-comparison-summary__count {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+// Alone on its line, it fills it
+.q-btn.tower-comparison-summary__add {
+	flex: 1 1 100%;
+}
+
+.tower-comparison-summary__limit {
+	margin: 0;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-comparison-summary__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tower-comparison-summary__item {
+	display: flex;
+	gap: 0.625rem;
+	align-items: flex-start;
+	padding: 0.625rem 0;
+	border-top: 1px solid var(--tower-border);
+
+	&:last-child {
+		padding-bottom: 0;
+	}
+}
+
+.tower-comparison-summary__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.25rem;
+	min-width: 0;
+}
+
+// Long paths wrap between their values, and within one only when it must
+.tower-comparison-summary__path,
+.tower-path-text {
+	min-width: 0;
+	font-family: var(--tower-font-mono);
+	font-size: var(--tower-text-control);
+	overflow-wrap: anywhere;
+}
+
+.tower-comparison-summary__baseline {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-overline);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+}
+
+.q-btn.tower-comparison-summary__menu {
+	flex: none;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+	margin: -0.5rem -0.5rem 0 0;
+}
+
+.tower-comparison-when {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.25rem;
+	align-items: center;
+	margin-left: -0.25rem;
+	font-size: var(--tower-text-label);
+
+	.q-btn {
+		min-width: 2.25rem;
+		min-height: 2.25rem;
+	}
+}
+
+.tower-comparison-when__text {
+	color: var(--tower-text);
+}
+
+.tower-comparison-when__meta {
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-comparison__view {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+}
+
+// The path in the dialog of a narrow window
+.tower-comparison-add {
+	width: min(40rem, calc(100vw - 2rem));
+	max-width: 100%;
+}
+
+.tower-comparison-add__head {
+	padding: 1rem 1rem 0;
+}
+
+.tower-comparison-add .tower-navigator {
+	border: 0;
+	border-radius: 0;
+}
+
+// The stacked view scrolls with the page in a narrow window
+.tower-data-card__scroll--stacked {
+	padding-top: 0.75rem;
+}
+
+.tower-stacked {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+// Before it is drawn: no taller than the shortest variable
+.tower-stacked__lazy {
+	min-height: 5rem;
+}
+
+.tower-stacked__variable {
+	padding: 0.75rem;
+	border: 1px solid var(--tower-border);
+	border-radius: var(--tower-radius-menu);
+	background-color: var(--tower-surface-elevated);
+}
+
+.tower-stacked__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.75rem;
+	align-items: baseline;
+	justify-content: space-between;
+}
+
+.tower-stacked__name {
+	min-width: 0;
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.tower-stacked__type {
+	margin-top: 0.125rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+}
+
+.tower-stacked__values {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+	margin: 0.5rem 0 0;
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--tower-border);
+}
+
+.tower-stacked__line {
+	display: flex;
+	gap: 0.625rem;
+	align-items: flex-start;
+}
+
+.tower-stacked__reference {
+	flex: none;
+	margin: 0;
+}
+
+.tower-stacked__value {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.5rem;
+	align-items: baseline;
+	min-width: 0;
+	margin: 0;
+	padding-top: 0.125rem;
+	font-size: var(--tower-text-control);
+	line-height: 1.25rem;
+}
+
+// Values keep their lines, and break within a word only when they must
+.tower-stacked__text {
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.tower-stacked__note {
+	color: var(--tower-text-muted);
+	font-family: var(--tower-font-sans);
+}
+
+// The table at readable widths: wider than its card, it scrolls sideways in
+// it, the names staying in sight
+.tower-compare--scroll {
+	min-width: 100%;
+
+	// What scrolls under the names is covered, on both sides of them
+	> .tower-compare-name {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background-color: var(--tower-surface-workspace);
+		box-shadow:
+			-1.5rem 0 0 var(--tower-surface-workspace),
+			0.75rem 0 0 var(--tower-surface-workspace);
+	}
+
+	> .tower-compare-actions {
+		position: sticky;
+		right: 0.5rem;
+		z-index: 2;
+		background-color: var(--tower-surface-workspace);
+		box-shadow: var(--tower-compare-actions-gutter, 1.5rem) 0 0
+			var(--tower-surface-workspace);
+	}
+}
+
+.tower-table-header.tower-compare--scroll {
+	overflow: visible;
+
+	> .tower-compare-name {
+		display: flex;
+		align-items: center;
+		align-self: stretch;
+	}
+}
+
+.tower-compare-header__compact {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-start;
+	padding: 0.25rem 0;
+	color: var(--tower-text);
+	font-weight: 500;
+}
+
+// The headings stay at the very top of the scrolling card, over its
+// padding, so no row shows above them; laid out where they were
+.tower-compare-header.tower-table-header {
+	top: -0.5rem;
+	margin-top: -0.5rem;
+	padding-top: 0.5rem;
+}
+
+// Column headings of a wide comparison: the same rows in every column
+// (letter and remove, path, version or time, its date, details), so they
+// line up, and Name at the bottom. The comment is in Version details only.
+.tower-compare-header:not(.tower-compare-header--compact) {
+	grid-template-rows: repeat(5, auto);
+	row-gap: 0.125rem;
+
+	> .tower-compare-name {
+		grid-row: 1 / span 5;
+		align-self: end;
+		padding-bottom: 0.25rem;
+	}
+
+	> .tower-compare-head {
+		display: grid;
+		grid-row: 1 / span 5;
+		grid-template-rows: subgrid;
+		row-gap: 0.125rem;
+		align-content: start;
+		min-width: 0;
+		padding: 0.25rem 0 0.125rem;
+	}
+}
+
+.tower-compare-head__top {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	min-width: 0;
+
+	> .q-btn.tower-compare-head__remove {
+		margin-left: auto;
+	}
+}
+
+.tower-compare-head__path {
+	color: var(--tower-text);
+	font-weight: 500;
+}
+
+.tower-compare-head .tower-comparison-when {
+	margin-left: 0;
+
+	// A chevron first: its icon in line with the path
+	&:has(> .q-btn:first-child) {
+		margin-left: -0.25rem;
+	}
+
+	.q-btn {
+		min-width: 1.75rem;
+		min-height: 1.75rem;
+	}
+}
+
+.tower-compare-head .tower-comparison-when__text {
+	font-weight: 600;
+}
+
+.tower-compare-head__details {
+	margin-left: -0.375rem;
+}
+
+// In Compared, under the version, its text in line with it
+.tower-comparison-summary__body > .q-btn.tower-version-details__open {
+	align-self: flex-start;
+	margin-left: -0.375rem;
+}
+
+.q-btn.tower-version-details__open {
+	// At least 24 px: a target of its own (WCAG 2.5.8). The padding is set
+	// here: Quasar's padding property also sets the minimum to none
+	min-height: 1.5rem;
+	padding: 0 0.375rem;
+	color: var(--tower-text-secondary);
+	font-size: var(--tower-text-label);
+	font-weight: 500;
+}
+
+// What a version is: beside its column, or a dialog on a phone. A long
+// comment scrolls inside, never in the heading.
+.tower-version-details {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	width: min(24rem, calc(100vw - 2rem));
+	max-height: min(28rem, calc(100vh - 4rem));
+	padding: 0.75rem 1rem 1rem;
+	background-color: var(--tower-surface-elevated);
+	color: var(--tower-text);
+	font-size: var(--tower-text-control);
+}
+
+.tower-version-details--dialog {
+	border-radius: var(--tower-radius-menu);
+}
+
+.tower-version-details__head {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.tower-version-details__title {
+	margin: 0;
+	font-size: var(--tower-text-control);
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.tower-version-details__list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-height: 0;
+	margin: 0;
+
+	> div {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		min-height: 0;
+	}
+
+	dt {
+		color: var(--tower-text-secondary);
+		font-size: var(--tower-text-label);
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.tower-version-details__comment {
+	max-height: 12rem;
+	overflow: auto;
+	white-space: pre-wrap;
+}
+
+// The actions on a version of History, each on a line of its own when the
+// history is above the variables: their labels are not cut
+@container variables-frame (width < 40rem) {
+	.tower-history__actions {
+		flex-wrap: wrap;
+
+		> .q-btn {
+			flex: 1 1 100%;
+			min-height: 2.75rem;
+		}
+	}
+}
+
+// Show and hide a saved password: at least 24 px, a target of its own (WCAG
+// 2.5.8), in the window of a phone (under the sidebar's 48rem); its padding
+// property sets the minimum to none inline. The desktop keeps its layout.
+@media (max-width: 47.99rem) {
+	.tower-password-saved > .q-btn:not(.tower-btn-secondary) {
+		min-width: 1.5rem !important;
+		min-height: 1.5rem !important;
+	}
 }

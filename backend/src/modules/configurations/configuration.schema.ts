@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
 import { Member } from '../members/member.schema';
-import { decryptVariables, encryptVariables } from '../../crypto/secrets';
+import { encryptVariables } from '../../crypto/secrets';
 import { BadRequestException } from '@nestjs/common';
 
 export class ConfigurationVariable {
@@ -67,25 +67,9 @@ export class Configuration {
 
 const ConfigurationSchema = SchemaFactory.createForClass(Configuration);
 
-// Passwords are decrypted in the results of queries, with the combination of
-// each record: __metadata has to be read with the variables
-ConfigurationSchema.post('find', (docs: Configuration[]) => {
-  for (const doc of docs ?? []) {
-    decryptVariables('configuration', doc);
-  }
-});
-
-ConfigurationSchema.post('findOne', (doc: Configuration) => {
-  decryptVariables('configuration', doc);
-});
-
-ConfigurationSchema.post('aggregate', (docs: Configuration[]) => {
-  if (Array.isArray(docs)) {
-    for (const doc of docs) {
-      decryptVariables('configuration', doc);
-    }
-  }
-});
+// Integrity index: keep it in the static schema so dynamic hierarchy
+// reconciliation can never mistake it for a removable hierarchy index.
+ConfigurationSchema.index({ __metadata: 1, version: 1 }, { unique: true });
 
 ConfigurationSchema.pre('validate', async function () {
   const allTypes: string[] = [

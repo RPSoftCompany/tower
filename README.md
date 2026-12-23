@@ -146,7 +146,7 @@ openssl rand -base64 32 > tower-master-key
 docker run -d --name tower --network tower -p 127.0.0.1:3000:3000 \
   -e DATABASE_URL="mongodb://tower-mongo:27017/tower?replicaSet=rs0" \
   -e TOWER_MASTER_KEY="$(cat tower-master-key)" \
-  rpsofttower/tower:4.0.0
+  rpsofttower/tower:4.0.4
 
 # The password of the user admin is printed once, at the first start
 docker logs tower

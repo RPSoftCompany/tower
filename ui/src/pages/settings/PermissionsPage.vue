@@ -17,241 +17,237 @@
   -->
 
 <template>
-	<div class="tower-master-detail">
-		<!-- Selecting or deselecting changes who sees a value: confirmed when saving -->
-		<q-dialog v-model="confirmDialog">
-			<q-card class="tw:w-130 tw:max-w-full">
-				<q-card-section>
-					<div class="text-h6">Save custom permissions?</div>
-				</q-card-section>
-				<q-card-section class="tw:flex tw:flex-col tw:gap-3">
-					<div v-if="added.length > 0">
-						<div class="tw:font-medium">Selected: {{ listText(added) }}</div>
-						<div class="tw:text-secondary">
-							{{ added.length === 1 ? 'This value' : 'These values' }} will be
-							hidden from everyone except administrators and groups given their
-							permissions on the Groups page.
-						</div>
-						<div
-							v-if="regainingGroups.length > 0"
-							class="tower-inline-warning tw:mt-2"
-							role="note"
-						>
-							<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
-							<span
-								>Groups that still list these permissions get them again:
-								{{ regainingGroups.join(', ') }}.</span
+	<settings-master-detail
+		v-model:open="detailOpen"
+		:dirty="false"
+		:has="hasBase"
+		:ready="bases.length > 0"
+		:selected="currentBase?.name ?? null"
+		back-label="All bases"
+		detail-label="Base details"
+		missing-text="This base does not exist, or cannot be shown."
+		@select="selectBaseNamed"
+	>
+		<template #dialogs>
+			<!-- Selecting or deselecting changes who sees a value: confirmed when saving -->
+			<q-dialog v-model="confirmDialog">
+				<q-card class="tw:w-130 tw:max-w-full">
+					<q-card-section>
+						<div class="text-h6">Save custom permissions?</div>
+					</q-card-section>
+					<q-card-section class="tw:flex tw:flex-col tw:gap-3">
+						<div v-if="added.length > 0">
+							<div class="tw:font-medium">Selected: {{ listText(added) }}</div>
+							<div class="tw:text-secondary">
+								{{ added.length === 1 ? 'This value' : 'These values' }} will be
+								hidden from everyone except administrators and groups given
+								their permissions on the Groups page.
+							</div>
+							<div
+								v-if="regainingGroups.length > 0"
+								class="tower-inline-warning tw:mt-2"
+								role="note"
 							>
+								<q-icon aria-hidden="true" name="sym_o_warning" size="1rem" />
+								<span
+									>Groups that still list these permissions get them again:
+									{{ regainingGroups.join(', ') }}.</span
+								>
+							</div>
 						</div>
-					</div>
-					<div v-if="removed.length > 0">
-						<div class="tw:font-medium">
-							Deselected: {{ listText(removed) }}
+						<div v-if="removed.length > 0">
+							<div class="tw:font-medium">
+								Deselected: {{ listText(removed) }}
+							</div>
+							<div class="tw:text-secondary">
+								{{ removed.length === 1 ? 'This value' : 'These values' }} will
+								no longer be restricted: users see and change them with their
+								general permissions again.
+							</div>
 						</div>
-						<div class="tw:text-secondary">
-							{{ removed.length === 1 ? 'This value' : 'These values' }} will no
-							longer be restricted: users see and change them with their general
-							permissions again.
-						</div>
-					</div>
-				</q-card-section>
-				<q-card-actions align="right">
-					<q-btn v-close-popup flat label="Cancel" />
-					<q-btn
-						v-close-popup
-						class="tw:bg-action"
-						flat
-						label="Save changes"
-						@click="savePermissions"
-					/>
-				</q-card-actions>
-			</q-card>
-		</q-dialog>
-
-		<!-- Bases, in their order -->
-		<settings-entity-list
-			v-show="!narrow || !detailOpen"
-			:count-text="`${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`"
-			:error="rolesError"
-			:loading="rolesLoading"
-			:searchable="false"
-			:shown="bases.length"
-			:total="bases.length"
-			empty-icon="sym_o_domain"
-			empty-title="No configuration bases available."
-			title="Bases"
-			@retry="getAllRoles"
-		>
-			<settings-entity-item
-				v-for="base of bases"
-				:key="base.name"
-				:active="base.name === currentBase?.name"
-				:icon="base.icon || 'sym_o_domain'"
-				:meta="baseMeta(base.name)"
-				:name="base.name"
-				@select="selectBase(base)"
-			/>
-		</settings-entity-list>
-
-		<!-- The chosen base -->
-		<section
-			v-show="!narrow || detailOpen"
-			aria-label="Base details"
-			class="tower-detail"
-		>
-			<q-btn
-				v-if="narrow"
-				class="tw:self-start"
-				flat
-				icon="sym_o_arrow_back"
-				label="All bases"
-				no-caps
-				@click="detailOpen = false"
-			/>
-			<empty-state
-				v-if="!currentBase"
-				icon="sym_o_domain"
-				title="Select a base to manage its custom permissions."
-			/>
-			<template v-else>
-				<header class="tower-entity-header">
-					<span class="tower-entity-header__avatar">
-						<q-icon
-							:name="currentBase.icon || 'sym_o_domain'"
-							aria-hidden="true"
-							size="1.5rem"
+					</q-card-section>
+					<q-card-actions align="right">
+						<q-btn v-close-popup flat label="Cancel" />
+						<q-btn
+							v-close-popup
+							class="tw:bg-action"
+							flat
+							label="Save changes"
+							@click="savePermissions"
 						/>
-					</span>
-					<div class="tw:flex-1 tw:min-w-0">
-						<h2 :title="currentBase.name" class="tower-entity-header__name">
-							{{ currentBase.name }}
-						</h2>
-						<div
-							v-if="!modelsLoading && !modelsError && values.length > 0"
-							class="tower-entity-header__meta"
-						>
-							{{ selectedText }}
-						</div>
-					</div>
-				</header>
-
-				<div class="tower-detail__sections">
-					<settings-section
-						description="A selected value is hidden from everyone except administrators and groups given its permissions on the Groups page: View, Modify and Modify constants of the value. Selecting creates these permissions; deselecting deletes them."
-						icon="sym_o_shield"
-						title="Custom permissions"
+					</q-card-actions>
+				</q-card>
+			</q-dialog>
+		</template>
+		<template #list>
+			<!-- Bases, in their order -->
+			<settings-entity-list
+				:count-text="`${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`"
+				:error="rolesError"
+				:loading="rolesLoading"
+				:searchable="false"
+				:shown="bases.length"
+				:total="bases.length"
+				empty-icon="sym_o_domain"
+				empty-title="No configuration bases available."
+				title="Bases"
+				@retry="getAllRoles"
+			>
+				<settings-entity-item
+					v-for="base of bases"
+					:key="base.name"
+					:active="base.name === currentBase?.name"
+					:icon="base.icon || 'sym_o_domain'"
+					:meta="baseMeta(base.name)"
+					:name="base.name"
+					@select="selectBase(base)"
+				/>
+			</settings-entity-list>
+		</template>
+		<!-- The chosen base -->
+		<empty-state
+			v-if="!currentBase"
+			icon="sym_o_domain"
+			title="Select a base to manage its custom permissions."
+		/>
+		<template v-else>
+			<header class="tower-entity-header">
+				<span class="tower-entity-header__avatar">
+					<q-icon
+						:name="currentBase.icon || 'sym_o_domain'"
+						aria-hidden="true"
+						size="1.5rem"
+					/>
+				</span>
+				<div class="tower-flow-text">
+					<h2 :title="currentBase.name" class="tower-entity-header__name">
+						{{ currentBase.name }}
+					</h2>
+					<div
+						v-if="!modelsLoading && !modelsError && values.length > 0"
+						class="tower-entity-header__meta"
 					>
-						<div v-if="modelsLoading" class="tower-entity-list__state">
-							<q-spinner size="1.25rem" />
-							<span>Loading values…</span>
+						{{ selectedText }}
+					</div>
+				</div>
+			</header>
+
+			<div class="tower-detail__sections">
+				<settings-section
+					description="A selected value is hidden from everyone except administrators and groups given its permissions on the Groups page: View, Modify and Modify constants of the value. Selecting creates these permissions; deselecting deletes them."
+					icon="sym_o_shield"
+					title="Custom permissions"
+				>
+					<div v-if="modelsLoading" class="tower-entity-list__state">
+						<q-spinner size="1.25rem" />
+						<span>Loading values…</span>
+					</div>
+					<empty-state
+						v-else-if="modelsError"
+						error
+						icon="sym_o_error"
+						text="Check your connection and try again."
+						title="The values could not be loaded"
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_refresh"
+							label="Try again"
+							@click="getModels(currentBase.name)"
+						/>
+					</empty-state>
+					<empty-state
+						v-else-if="values.length === 0"
+						icon="sym_o_inbox"
+						title="This base does not contain any values."
+					/>
+					<template v-else>
+						<div class="tower-permissions__toolbar tw:flex-wrap">
+							<search-field
+								v-model="filter"
+								class="tower-permissions__filter"
+								label="Filter values"
+								inline
+							/>
+							<segmented-control
+								v-model="show"
+								:options="[
+									{ label: `All (${values.length})`, value: 'all' },
+									{ label: `Selected (${selectedCount})`, value: 'selected' },
+									{
+										label: `Not selected (${values.length - selectedCount})`,
+										value: 'unselected',
+									},
+								]"
+								label="Show values"
+							/>
 						</div>
+
 						<empty-state
-							v-else-if="modelsError"
-							error
-							icon="sym_o_error"
-							text="Check your connection and try again."
-							title="The values could not be loaded"
+							v-if="shownValues.length === 0 && filter"
+							icon="sym_o_search_off"
+							title="No values match your filter."
 						>
 							<q-btn
 								class="tower-btn-secondary"
 								flat
-								icon="sym_o_refresh"
-								label="Try again"
-								@click="getModels(currentBase.name)"
+								label="Clear filter"
+								@click="filter = ''"
 							/>
 						</empty-state>
 						<empty-state
-							v-else-if="values.length === 0"
-							icon="sym_o_inbox"
-							title="This base does not contain any values."
+							v-else-if="shownValues.length === 0"
+							icon="sym_o_check_box_outline_blank"
+							:title="
+								show === 'selected'
+									? 'No values are selected for this base.'
+									: 'All values are selected for this base.'
+							"
 						/>
-						<template v-else>
-							<div class="tower-permissions__toolbar tw:flex-wrap">
-								<search-field
-									v-model="filter"
-									class="tw:flex-1 tw:min-w-60"
-									label="Filter values"
-									inline
-								/>
-								<segmented-control
-									v-model="show"
-									:options="[
-										{ label: `All (${values.length})`, value: 'all' },
-										{ label: `Selected (${selectedCount})`, value: 'selected' },
-										{
-											label: `Not selected (${values.length - selectedCount})`,
-											value: 'unselected',
-										},
-									]"
-									label="Show values"
-								/>
+						<div v-else class="tower-value-table">
+							<div aria-hidden="true" class="tower-value-table__head">
+								<span>Base value</span>
+								<span>Changes</span>
 							</div>
-
-							<empty-state
-								v-if="shownValues.length === 0 && filter"
-								icon="sym_o_search_off"
-								title="No values match your filter."
-							>
-								<q-btn
-									class="tower-btn-secondary"
-									flat
-									label="Clear filter"
-									@click="filter = ''"
-								/>
-							</empty-state>
-							<empty-state
-								v-else-if="shownValues.length === 0"
-								icon="sym_o_check_box_outline_blank"
-								:title="
-									show === 'selected'
-										? 'No values are selected for this base.'
-										: 'All values are selected for this base.'
-								"
-							/>
-							<div v-else class="tower-value-table">
-								<div aria-hidden="true" class="tower-value-table__head">
-									<span>Base value</span>
-									<span>Changes</span>
-								</div>
-								<ul :aria-label="`Values of ${currentBase.name}`">
-									<li
-										v-for="value of shownValues"
-										:key="value"
-										:class="{ 'tower-value-row--changed': changed(value) }"
-										class="tower-value-row"
-									>
-										<label class="tower-value-row__main">
-											<input
-												:checked="isSelected(value)"
-												:disabled="saving"
-												class="tower-checkbox"
-												type="checkbox"
-												@change="toggle(value)"
-											/>
-											<span class="tower-value-row__name">{{ value }}</span>
-										</label>
-										<span v-if="changed(value)" class="tower-pending">{{
-											isSelected(value) ? 'Newly selected' : 'Deselected'
-										}}</span>
-									</li>
-								</ul>
-							</div>
-						</template>
-					</settings-section>
-				</div>
-			</template>
-			<save-panel
-				v-if="changeCount > 0 || saving"
-				:change-count="changeCount"
-				:loading="saving"
-				:save-enabled="changeCount > 0"
-				class="tower-detail__save"
-				discardable
-				@discard="discardChanges"
-				@save-clicked="confirmDialog = true"
-			/>
-		</section>
-	</div>
+							<ul :aria-label="`Values of ${currentBase.name}`">
+								<li
+									v-for="value of shownValues"
+									:key="value"
+									:class="{ 'tower-value-row--changed': changed(value) }"
+									class="tower-value-row"
+								>
+									<label class="tower-value-row__main">
+										<input
+											:checked="isSelected(value)"
+											:disabled="saving"
+											class="tower-checkbox"
+											type="checkbox"
+											@change="toggle(value)"
+										/>
+										<span class="tower-value-row__name">{{ value }}</span>
+									</label>
+									<span v-if="changed(value)" class="tower-pending">{{
+										isSelected(value) ? 'Newly selected' : 'Deselected'
+									}}</span>
+								</li>
+							</ul>
+						</div>
+					</template>
+				</settings-section>
+			</div>
+		</template>
+		<save-panel
+			v-if="changeCount > 0 || saving"
+			:change-count="changeCount"
+			:loading="saving"
+			:save-enabled="changeCount > 0"
+			class="tower-detail__save"
+			discardable
+			@discard="discardChanges"
+			@save-clicked="confirmDialog = true"
+		/>
+	</settings-master-detail>
 </template>
 
 <script lang="ts" setup>
@@ -266,6 +262,7 @@ import { ConfigurationModel } from 'components/configurationModel/configurationM
 import SavePanel from 'components/basic/savePanel.vue';
 import EmptyState from 'components/basic/emptyState.vue';
 import SegmentedControl from 'components/basic/segmentedControl.vue';
+import SettingsMasterDetail from 'components/settings/settingsMasterDetail.vue';
 import SettingsEntityList from 'components/settings/settingsEntityList.vue';
 import SettingsEntityItem from 'components/settings/settingsEntityItem.vue';
 import SettingsSection from 'components/settings/settingsSection.vue';
@@ -313,8 +310,15 @@ const show = ref('all');
 const confirmDialog = ref(false);
 let initialized = false;
 
-const narrow = computed(() => $q.screen.width < 1100);
 const detailOpen = ref(false);
+
+const hasBase = (name: string) => bases.value.some((el) => el.name === name);
+const selectBaseNamed = (name: string) => {
+	const base = bases.value.find((el) => el.name === name);
+	if (base) {
+		selectBase(base);
+	}
+};
 
 //====================================================
 // onMounted

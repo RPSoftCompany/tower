@@ -22,6 +22,7 @@ test('opens every page without errors', async ({ page }) => {
 		'/settings/users',
 		'/settings/groups',
 		'/settings/permissions',
+		'/settings/authentication',
 		'/settings/connections/ldap',
 		'/settings/connections/vault',
 		'/settings/connections/scp',

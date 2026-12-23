@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { api } from '../e2e/helpers.js';
+import { addDialog, addVariable, api } from '../e2e/helpers.js';
 
 /*
  * The tutorials of docs/getting-started, step by step: first-configuration.md,
@@ -121,27 +121,16 @@ test('4. create the configuration', async () => {
 	await browser.getByRole('button', { name: 'Open configuration' }).click();
 	await expect(page).toHaveURL('/configuration/PROD/eu-west/billing-api');
 
-	await page.getByRole('button', { name: 'Add first variable' }).click();
-	const add = async (name, type, value) => {
-		await page.getByLabel('New variable name').fill(name);
-		if (type) {
-			await page
-				.getByRole('group', { name: 'New variable', exact: true })
-				.getByRole('combobox', { name: /^Type/ })
-				.click();
-			await page.getByRole('option', { name: type, exact: true }).click();
-		}
-		await page.getByLabel('New variable value').fill(value);
-		await page.getByRole('button', { name: 'Add', exact: true }).click();
-	};
-	await add(
-		'db.url',
-		null,
-		'postgres://billing-db.eu-west.internal:5432/billing',
-	);
-	await add('db.password', 'Password', 'Fictional-Secret-1');
-	await add('http.port', 'Number', '8080');
-	await add('log.level', null, 'debug');
+	await addVariable(page, 'db.url', {
+		value: 'postgres://billing-db.eu-west.internal:5432/billing',
+		opener: 'Add first variable',
+	});
+	await addVariable(page, 'db.password', {
+		type: 'Password',
+		value: 'Fictional-Secret-1',
+	});
+	await addVariable(page, 'http.port', { type: 'Number', value: '8080' });
+	await addVariable(page, 'log.level', { value: 'debug' });
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(page.getByText('Version #1')).toBeVisible();
 });
@@ -151,15 +140,19 @@ test('5. add constant variables', async () => {
 		.getByRole('button', { name: 'Open constants at Environment: PROD' })
 		.click();
 	await expect(page).toHaveURL('/configuration/PROD');
-	await page.getByRole('button', { name: 'Add first variable' }).click();
-	await page.getByLabel('New constant variable name').fill('log.level');
-	await page.getByLabel('New constant variable value').fill('warn');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'log.level', {
+		value: 'warn',
+		opener: 'Add first variable',
+	});
 
-	await page.getByLabel('New constant variable name').fill('metrics.enabled');
-	await page.getByLabel('New constant variable value').fill('true');
-	await page.getByRole('switch', { name: 'Forced', exact: true }).uncheck();
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByRole('button', { name: 'Add variable', exact: true }).click();
+	const dialog = addDialog(page);
+	await dialog.getByLabel('Full variable name').fill('metrics.enabled');
+	await dialog.getByLabel('Value', { exact: true }).fill('true');
+	await dialog.getByRole('switch', { name: 'Forced', exact: true }).uncheck();
+	await dialog
+		.getByRole('button', { name: 'Add variable', exact: true })
+		.click();
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(page.getByText('Version #1')).toBeVisible();
 

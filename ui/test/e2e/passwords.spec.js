@@ -126,8 +126,9 @@ test('restores the password of an earlier version', async ({ page }) => {
 		await page.getByRole('button', { name: 'History' }).click();
 		const history = page.getByRole('complementary', { name: 'History' });
 		await history.getByRole('option', { name: /Version #1/ }).click();
-		// A changed password is shown as modified, never with its value (D-12)
-		await expect(history.getByText('2 modified')).toBeVisible();
+		// Password values are masked and intentionally not compared.
+		await expect(history.getByText('1 modified')).toBeVisible();
+		await expect(history.getByText('1 password values not compared')).toBeVisible();
 		await expect(history).not.toContainText('qa-pw');
 		await history.getByRole('button', { name: 'Restore this version' }).click();
 		await page
@@ -142,7 +143,7 @@ test('restores the password of an earlier version', async ({ page }) => {
 	}
 });
 
-test('tells in Archive which passwords differ, never showing them', async ({
+test('does not compare masked password values in Archive', async ({
 	page,
 }) => {
 	const configurations = [
@@ -174,9 +175,9 @@ test('tells in Archive which passwords differ, never showing them', async ({
 			await expect(page.getByText(`${index + 1} of 4`)).toBeVisible();
 		}
 
-		// Compared with the first column by their tags (D-12)
-		await expect(comparison.getByText('Same value')).toHaveCount(1);
-		await expect(comparison.getByText('Different value')).toHaveCount(1);
+		await expect(comparison.getByText('Not compared')).toHaveCount(2);
+		await expect(comparison.getByText('Same value')).toHaveCount(0);
+		await expect(comparison.getByText('Different value')).toHaveCount(0);
 		await expect(comparison).not.toContainText('qa-pw');
 	} finally {
 		for (const remove of removes) {
@@ -213,6 +214,11 @@ test('asks for a new value when the saved one cannot be decrypted', async ({
 
 		await loginAsAdmin(page);
 		await page.goto('/configuration/QAPWBROKEN');
+		await expect(secretRow(page)).toContainText('••••••••');
+		// Metadata reads no longer decrypt to discover this; reveal is explicit.
+		await secretRow(page)
+			.getByRole('button', { name: 'Show value' })
+			.click();
 		await expect(secretRow(page)).toContainText('Cannot be decrypted');
 
 		await page.getByLabel('Value of greeting').fill('changed');

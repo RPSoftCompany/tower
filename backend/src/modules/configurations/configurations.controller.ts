@@ -12,6 +12,7 @@ import {
   Param,
   Post,
   Query,
+  Res,
   Scope,
   UseGuards,
   UseInterceptors,
@@ -33,6 +34,7 @@ import {
   ShowsPasswords,
 } from '../../crypto/password-values.interceptor';
 import { revealedPassword } from '../../crypto/passwordVariables';
+import { decryptPasswordVariable } from '../../crypto/secrets';
 import { RevealPasswordDto } from '../../crypto/reveal-password.dto';
 import { FindPasswordDto } from './dto/find-password.dto';
 import { variableQueryOf } from './variableSearch';
@@ -43,8 +45,9 @@ import { CRUDExceptionWrapper } from '../../helpers/crudHelpers';
 import { BaseModelStatementDto } from './dto/base-model-statement.dto';
 import { AuditInterceptor } from '../../audit-interceptor/audit-interceptor.interceptor';
 import { REQUEST } from '@nestjs/core';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { errorForLog } from '../../helpers/errorForLog';
+import { stringifyWithoutPasswordValues } from '../../crypto/passwordVariables';
 
 @ApiTags('Configurations')
 @UseInterceptors(AuditInterceptor, PasswordValuesInterceptor)
@@ -129,6 +132,7 @@ export class ConfigurationsController {
         createConfigurationDto,
         (this.request as any).__userData.__roles,
         (this.request as any).__userData._id,
+        (this.request as any).__membership,
       );
     });
   }
@@ -165,22 +169,95 @@ export class ConfigurationsController {
   @ApiBearerAuth()
   @ApiBasicAuth()
   @ApiQuery({ name: 'filter', required: false })
-  findAll(@Query('filter') filter?: string): Promise<Configuration[]> {
+  @ApiResponse({ status: 200, type: Configuration, isArray: true })
+  async findAll(
+    @Query('filter') filter: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
+    let statement: any;
     if (filter) {
       try {
-        const jFilter = JSON.parse(filter);
-        return this.configurationsService.find(
-          (this.request as any).__userData.__roles,
-          jFilter,
-        );
+        statement = JSON.parse(filter);
       } catch (e) {
         this.logger.error(errorForLog(e));
         throw new HttpException('Invalid filter', 400, { cause: e });
       }
-    } else {
-      return this.configurationsService.find(
-        (this.request as any).__userData.__roles,
-      );
+    }
+
+    const stream = await this.configurationsService.findCursor(
+      (this.request as any).__userData.__roles,
+      statement,
+    );
+    const iterator = stream.records[Symbol.asyncIterator]();
+    let closedByClient = false;
+    const onClose = () => {
+      if (!response.writableEnded) {
+        closedByClient = true;
+        void stream.close().catch(() => undefined);
+      }
+    };
+    response.on('close', onClose);
+    response.setHeader('Cache-Control', 'no-store');
+    response.type('application/json');
+
+    const write = async (chunk: string) => {
+      if (closedByClient || response.destroyed) {
+        throw new Error('Configuration response was interrupted');
+      }
+      if (response.write(chunk)) return;
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          response.off('drain', onDrain);
+          response.off('close', onDisconnect);
+          response.off('error', onError);
+        };
+        const onDrain = () => {
+          cleanup();
+          resolve();
+        };
+        const onDisconnect = () => {
+          cleanup();
+          reject(new Error('Configuration response was interrupted'));
+        };
+        const onError = (error: Error) => {
+          cleanup();
+          reject(error);
+        };
+        response.once('drain', onDrain);
+        response.once('close', onDisconnect);
+        response.once('error', onError);
+      });
+    };
+
+    try {
+      let first = await iterator.next();
+      await write('[');
+      let firstRecord = true;
+      let batch: string[] = [];
+
+      while (!first.done) {
+        const safeJson = stringifyWithoutPasswordValues(first.value);
+        if (safeJson !== undefined) {
+          batch.push(`${firstRecord ? '' : ','}${safeJson}`);
+          firstRecord = false;
+        }
+        if (batch.length >= 64) {
+          await write(batch.join(''));
+          batch = [];
+        }
+        first = await iterator.next();
+      }
+      if (batch.length > 0) await write(batch.join(''));
+      await write(']');
+      response.end();
+    } catch (error) {
+      await stream.close().catch(() => undefined);
+      if (response.headersSent && !response.destroyed) response.destroy();
+      if (!response.headersSent) throw error;
+      throw error;
+    } finally {
+      response.off('close', onClose);
+      await stream.close().catch(() => undefined);
     }
   }
 
@@ -338,11 +415,12 @@ export class ConfigurationsController {
   @ShowsPasswords()
   @HttpCode(200)
   async reveal(@Param('id') id: string, @Body() body: RevealPasswordDto) {
+    const record = await this.configurationsService.findById(
+      (this.request as any).__userData.__roles,
+      id,
+    );
     const revealed = revealedPassword(
-      await this.configurationsService.findById(
-        (this.request as any).__userData.__roles,
-        id,
-      ),
+      decryptPasswordVariable('configuration', record, body.name),
       body?.name,
     );
     if (!revealed) {

@@ -20,7 +20,7 @@
 	<!-- Tests the values in the form, saved or not, and keeps the result in view -->
 	<div class="tower-connection-test">
 		<div class="tower-connection-test__row">
-			<div class="tw:flex-1 tw:min-w-0">
+			<div class="tower-flow-text">
 				<div class="tower-connection-test__title">Test connection</div>
 				<div class="tower-connection-test__text">{{ description }}</div>
 			</div>

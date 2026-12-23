@@ -127,10 +127,44 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   `.tower-row` for rows. Inputs inside rows look like text until hovered or
   focused. Modified rows get `.tower-modified` (an amber dot, with a hidden
   "Modified" text for screen readers); errors `.tower-row--error`.
+- **Tree of variables.** `treegrid/variableTreegrid.vue` shows the same rows
+  as the table, grouped by their names, on Configuration and Constants; Table
+  and Tree are a `segmentedControl` in the toolbar, remembered for each of the
+  two. A page keeps its variables, its columns and its row in the slots, and
+  gets the rest from `treegrid/useVariableViews.ts`. A group is one 36 px line: a chevron, its
+  last segment, a count and its actions button. The name of
+  a row is its last segment after a muted separator, indented 12 px a level up
+  to 6 levels; the whole name is its tooltip and accessible name, and on a
+  phone a second line. Only the rows near the viewport are rendered: never
+  give this list to `q-virtual-scroll`, which stays blank while it scrolls
+  (docs/configuration-treegrid-4.1-t6.md). `stacked` says where the parts of a
+  row go below each other, as in the CSS of its table: 34rem, and 50rem for
+  the two more columns of Constants. Its classes are
+  `.tower-treegrid*`; `.tower-tree` styles Quasar's tree.
+- **Adding a variable.** `configuration/newVariableDialog.vue` for
+  configurations and constants; fields of one page go in its slot. Guided
+  builds the name from a parent group, new nested groups and the last part;
+  Full name takes it whole and shows its place in the tree. What the dialog
+  shows as the full name is what is added: nothing is trimmed or corrected.
+  The menu of a group opens it with that group. A variable the
+  filter hides is announced, and the filter stays
+  (docs/variable-creation-4.1-t8.md).
+- **Actions of a variable or group.** One small ⋮ button at the end of the
+  row, always visible (`variableActions/actionsButton.vue`). It opens the one
+  menu of the page, which acts on the row it was opened from and closes when
+  that row goes away. Offer only what can be done now; Remove comes last, after
+  a separator. Quick ways back (Undo changes, Keep it) stay in the row too.
+  Details is read-only and never has the value of a password
+  (docs/variable-actions-4.1-t9.md).
 - **Types** are shown as plain text ("Number", "Password"), not icons.
 - **Diffs.** `.tower-diff-removed` and `.tower-diff-added`.
 - **Save bar.** `savePanel.vue` floats at the bottom of the page only while
-  there are unsaved changes, errors or a save in progress.
+  there are unsaved changes, errors or a save in progress. Over the
+  configuration's variables it keeps no line of its own: the list uses the
+  whole card and ends at its last variable; while the bar is shown, the list
+  ends with room to scroll its last variable, or the focus, above the bar.
+  When the page scrolls as a whole, the card grows with the list and the
+  bar keeps its line after it, as before.
 - **Tabs.** `.tower-tabs` (underlined, first level) and `.tower-subtabs`
   (filled pill, second level).
 - **Settings panels.** `.tower-panel` with a `.tower-panel__title` heading:
@@ -161,7 +195,7 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
 - **Variable rows**: name (flexible, at most 26rem or 30%), type (9rem), value
   (the rest), actions (fixed 4.25rem). Pointing at a row tints it and shows the
   outline of the fields that can be edited; values that cannot are muted. Row
-  buttons have 16 px icons and 32 px targets; delete turns red on hover.
+  buttons have 16 px icons and 32 px targets; Remove is in the ⋮ menu.
 - **Page description** under the title says what is shown: the effective
   configuration, or the constant variables of a level and value.
 - **Provenance labels** name the base: "Forced constant · Country: spain".
@@ -194,8 +228,9 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   pages sit on a guide line.
 - **History** of versioned data opens in a side panel
   (`components/configuration/historyPanel.vue`) on an inspector surface: a
-  48 px header, the versions (newest first, at most 40% of the height,
-  scrolling on their own), a comparison of the chosen version with the current
+  48 px header, the versions (newest first, at most 30% of the height,
+  scrolling on their own; the list is virtualized and keeps the full history
+  keyboard-reachable with Home, End and arrow keys), a comparison of the chosen version with the current
   values (summary counts, "Only differences", − old and + new lines, and
   states for select, loading, no differences and unavailable) and a footer
   with the actions, always in view. 400 px wide by default, resizable from
@@ -206,7 +241,12 @@ Class names built at run time (`tw-grid-cols-${n}`) cannot be seen by Tailwind;
   highlights it. Restore is a secondary button that opens a confirmation
   (the only filled button), which says saving creates a new version. Passwords are
   compared without ever being shown. The table always compares with the latest
-  saved version.
+  saved version. The comparison's heading is compact, so that the changes
+  have the room: "Comparison" with "Only differences" beside it, the two
+  sides on one line, then the count of differences with the added, modified
+  and removed counts after it, wrapping as words, never inside one. At 900
+  px of height its scroll area shows about 250 px (198 px before), the
+  first change in view without scrolling.
 - **Rules** read as sentences (`.tower-rule`, `.tower-rule__line`): fixed
   words in secondary text on the left, choices and fields after them.
 - **Pre-login pages** use `components/basic/authPanel.vue` (see Sign in).
@@ -318,8 +358,9 @@ Appearance too). Their one action is a full-width button in the container.
   a submit button and keeps the focus in the field when clicked.
 - **Sign in**: the full-width primary button, 40 px. While waiting it reads
   "Signing in…" with a spinner, the same size, and a second submit is
-  ignored. Providers follow a divider "or" only when there are any: "Sign in
-  with SSO / Google / GitHub", secondary buttons. Local sign-in cannot be
+  ignored. Enabled registrations follow the "or" divider as equal secondary
+  buttons. Show "Sign in with" and the configured name as text, with a
+  provider-type icon. Key each button by registration ID. Local sign-in cannot be
   turned off, so there is no SSO-only layout.
 - **Messages** sit at the top of the container until the next attempt: errors
   as `role="alert"` (border and soft background of the error color, an icon,
@@ -396,13 +437,24 @@ named after the action ("Delete value").
   as a `.tower-tree` whose nodes are identified by their whole path, never
   by a value alone; each shows its base icon, its value (Empty value in
   italics), the count defined at it and the count below it. The first level
-  with matches is chosen and its branch opened. Matching variables lists,
+  with matches is chosen and its branch opened. For 100 or more matching
+  contexts, Quasar's virtual tree limits rendered rows, not result data; tree
+  keyboard navigation scrolls through the full authorized set. Matching variables lists,
   for each context defined at the chosen level, its kind, full path and
   count, Open configuration or Open constants, and a table Name, Type,
   Value; a level with matches only below it says so.
 - **Table**: Variable, Context, Type, Value and Open, sorted by any column
   (`aria-sort`), 50 rows a page. Passwords are not sorted by value: they
   come last.
+- **Narrow** (the results under 40 rem): one panel at a time. The hierarchy
+  has the whole width, its names wrapping, and scrolls with the page; a
+  context chosen, by click or Enter, also the one chosen already, opens its
+  variables full screen (Space expands or collapses it, as wide) (`findContextDetails.vue`, each a card)
+  with Back to results, which closes to the same context, focus and scroll
+  position. The table is cards, ordered by Sort by and a direction button,
+  50 a page as before. The tree (`findContextTree.vue`), its virtual rows,
+  the counts and the password mask are the same components as wide.
+- **Variable names** in results are links of at least 24 px (WCAG 2.5.8).
 - **Passwords** in results: a lock and `••••••••`, the same for every
   length, read as "Password, value hidden"; nothing to reveal or copy.
 - **Opening a result** goes to `/configuration/<path>?variable=<name>`: the
@@ -496,7 +548,8 @@ Tailwind 4 needs Chrome or Edge 111, Firefox 128 or Safari 16.4.
   a configuration or one save chosen by a link is a removable chip. The table
   (Time, Configuration linking to it, Version with the revision as its title,
   Destination with its integration, Outcome with the error, Started by with
-  the user) shows 50 at a time, the newest first, with Newer and Older.
+  the user) shows 50 at a time, the newest first, with Newer and Older;
+  under 50 rem each delivery is a card (see Narrow panels), its error whole.
   Outcomes follow while one runs.
 
 ## Save conflicts
@@ -663,6 +716,82 @@ state "No configurations selected".
   opened or added. Pinned and recent levels of constants are not listed
   there, and stay in the user's lists.
 
+### The comparison workspace
+
+Both pages are `comparison/comparisonWorkspace.vue`, with the page's own
+version or time in its `when` slot. The comparison itself is
+`comparison/comparison.ts`, shared by both views: the statuses, the letters,
+the masked values and the minimum widths come from there only.
+
+- **Two views of the same data.** Table (`compareTable.vue`): one column per
+  configuration. Stacked (`compareStacked.vue`): one block per variable with
+  its name, type, status and one line per configuration. Only one is
+  rendered; changing views, or the window, keeps the configurations, the
+  filter and Show differences, and loads nothing.
+- **View: Auto, Table or Stacked.** Auto shows the table when the card holds
+  it at readable widths (name 8rem, each configuration 11rem, `TABLE`), and
+  Stacked otherwise; it is measured on the workspace, not on the window. A
+  choice is kept in `localStorage` (`tower.comparison.view`); Auto removes it.
+  The choice appears only where it matters: when the table does not fit, or
+  once something other than Auto was chosen. So desktop pages look as before.
+- **Variables: Table or Tree.** Beside the filter, remembered for Archive and
+  for Time archive apart. The tree (`compareTree.vue`) is the treegrid of
+  Configuration with read-only rows: one hierarchy of every name compared, a
+  row for each name, a column for each configuration, or the lines of the
+  stacked view where View says so. A group row has no value and no status.
+  The headings, cells and lines are those of the table and the stacked view
+  (`compareHeader.vue`, `compareCell.vue`, `compareStackedVariable.vue`); the
+  tree says "Empty value" where the table has an empty cell. Column widths
+  come from `columnsOf` for both.
+- **Separator** (`useComparisonTree.ts`): chosen for this comparison (Custom,
+  in memory only); else saved for every configuration compared and the same
+  (Saved); else found in all of the names (Auto). The first is forgotten when
+  a configuration is added or removed, not for another version, time or
+  order. One configuration alone is not a comparison: its separator is saved
+  for it, as on the Configuration page.
+- **The menu of a variable** has Details and Copy variable name only. Details
+  has a part for each version compared, with its letter, path and version;
+  none stands for the others.
+- **A table that does not fit scrolls sideways in its card**, with the name
+  column fixed at the left. Columns are never narrower than their minimum.
+- **Letters.** Each configuration keeps its letter (A–D) while it is
+  compared: reordering does not change it, and adding takes the first free
+  one. The first configuration is the baseline. Every value is named by its
+  letter and path for screen readers ("B: EU-WEST-1 / STAGING / web, version
+  2").
+- **Statuses**, against the baseline: Same; Different; Different types (40
+  and "40"); Missing in B, C; Not compared (passwords); joined by "·". Same
+  only when every configuration was compared and none differs: a password is
+  never Same, and "Not compared: B" names what was left out.
+- **Compared** (`comparisonSummary.vue`): in a narrow workspace, and with the
+  Stacked view, the configurations are listed with their letter, full path,
+  Baseline, and their version (Archive, with previous and next) or time (Time
+  archive). Each has a menu: Set as baseline, Move up, Move down, Remove
+  configuration. The action runs once the menu has closed, and the focus
+  returns to that configuration's button wherever it moved (after a removal,
+  to the next one, else Add configuration). Dragging columns stays on the
+  desktop table.
+- **Column headings** (`comparisonHeader.vue`, wide table): the letter,
+  Baseline and remove; the whole path, wrapping; the page's version or time
+  (`when`: Previous, Version #n and Next in Archive; As at and the time to
+  change in Time archive) and its date in secondary text (Time archive: the
+  version found and when it was saved, apart from the time asked for);
+  Version details. The columns are a CSS subgrid, so each row is level with
+  the same row of the others, and Name sits at the bottom. Neither the
+  comment nor the author is shown: an ordinary heading is about 110–120 px,
+  whatever the comment. A narrow table keeps the letter and the path only.
+  The headings stay at the very top of the scrolling card, over its
+  padding, so no row shows above them when scrolled.
+- **Version details** (`versionDetails.vue`): the number, path, time asked
+  for (Time archive), save time, author and whole comment, from what the
+  comparison loaded. A popover by its column, a dialog under 600 px; a long
+  comment scrolls inside it, its lines kept. A missing comment or author is
+  left out, as in History. Also in Compared, under the version.
+- **Add configuration** (narrow): the path bar in a dialog, with Cancel and
+  Add to comparison; Cancel changes nothing and returns the focus. At four
+  the button is disabled and says why. Archive adds the latest version, Time
+  archive the current time, as on the desktop.
+
 ## Settings
 
 - **Frame** (`SettingsPage.vue`): title, description, primary tabs (text,
@@ -675,11 +804,19 @@ state "No configurations selected".
   `.tower-entity-list` (title, count "7 accounts" / "1 of 7 accounts",
   search, `.tower-entity-item` rows with icon, name, type and a status label)
   and a `.tower-detail` workspace (`.tower-entity-header`, then sections that fill the width). The selected row has the selection tint and a 2 px selection edge.
-  Up and down move between rows. Under 1100 px the list and the details take
-  turns, with "All users" to go back.
+  Up and down move between rows. Every settings page with a list and details
+  uses `components/settings/settingsMasterDetail.vue` (Users, Groups, Custom
+  permissions, Authentication, Promotions, Hooks, Endpoints, SCP, Secrets
+  Manager, Key Vault, Kubernetes). It measures its own width, not the
+  window's: under 56 rem the list and the details take turns, with a Back
+  action named after the list ("All users"). The panel not shown is not
+  rendered for the keyboard or assistive technology (`display: none`), and
+  keeps its state: filter, selection, scroll position and unsaved edits. See
+  [List and details on a narrow screen](#list-and-details-on-a-narrow-screen).
 - **Shared pieces**: `settingsEntityList.vue` (header, count, search, loading,
   error, empty and no-match states, arrow keys), `settingsEntityItem.vue`
-  (a row), `unsavedSwitchDialog.vue` (Keep editing / Discard changes / Save
+  (a row; the open entity with unsaved changes says "Unsaved" in amber),
+  `unsavedSwitchDialog.vue` (Keep editing / Discard changes / Save
   changes before another entity is opened).
 - **Sections** (`settingsSection.vue`): icon, title, one-line purpose, body.
   Read-only properties use `.tower-meta-grid` (`dl`); operations use
@@ -698,12 +835,92 @@ state "No configurations selected".
 - **Groups**: neutral chips; a group added and not saved yet has an amber
   border and the word "new".
 
+### List and details on a narrow screen
+
+- **The address** names the open entity: `?item=<id>` (a user or group id, a
+  base or event name, a connection id; `local` for the local sign-in). It is
+  an identifier, never a value or a secret. Side by side, choosing another
+  entity replaces the address; in turns, opening one adds a step, so that
+  Back returns to the list and Forward to the entity. A page's own first
+  choice, when nothing was asked for, leaves the address as it was. A link
+  or a reload opens the entity once the list is loaded. An id that does not
+  exist, was deleted or is not allowed says so ("This user does not exist,
+  or cannot be shown.") and shows the list. Groups still accept `?group=`.
+- **Unsaved changes** are never dropped or hidden without a question: Back of
+  the page and of the browser ask with Keep editing / Discard changes / Save
+  changes. Keep editing returns to the
+  entity with its changes. The window's width and turning the phone change
+  nothing in the editor.
+- **Focus and scrolling**: opening an entity moves the focus to its details
+  and the page to the top; returning to the list restores the list's scroll
+  position and puts the focus on the entity left.
+
+### Narrow panels
+
+Settings panels adapt to their own width (`container: panel` on
+`.tower-detail`, `.tower-connection` and `.tower-hierarchy-page`), not to the
+window's, so that a panel next to a list behaves like a phone of that width.
+
+- **Text with controls beside it** (`.tower-flow-text`: entity headers,
+  sections, action rows, credentials, Test connection) keeps at least 12 rem.
+  When the controls do not fit beside it, they move below it, aligned right.
+  No text is clipped or broken at arbitrary places for them.
+- **Under 30 rem**: section padding is smaller; an entity's name wraps
+  instead of ending in an ellipsis; the save bar puts its count on a line of
+  its own and Discard and Save side by side below it, each at least 44 px
+  high; the Kubernetes context is one column; the Hooks header table gives
+  each header a block with Header and Value labels of its own.
+- **A control with a line of its own fills it** under 30 rem: buttons of action
+  rows, section headers, tests and credentials, and fields that have a
+  fixed width on a desktop (HTTP method, Response type, Port). Buttons that
+  share a line share its width. Chips that wrap (placeholders of an
+  endpoint) keep their size. The same holds outside settings, each part
+  measured by its own width: the configuration path (its actions, values and
+  Add to comparison) and the filters of Audit and Deliveries. In a narrow search
+  toolbar the filter has a line of its own (Show differences stays beside
+  it), the count precedes the buttons that fill the next line, and the
+  actions on everything shown share the last line, the menu keeping its
+  size.
+- **Variables in a narrow table** (Configuration under 34 rem of the
+  table's width, Constants, with two more columns, under 50 rem): the name,
+  then the type and the row's buttons, then the value on a line of its own;
+  the column headings are left out, and the switches of a constant are named
+  beside them under the value. The save bar puts Save and Discard under its
+  text, as in a narrow settings panel. History and Deliveries go above the
+  table when there is no room for both side by side (under 40 rem), at the
+  full width and three quarters of the window's height, and scroll as a
+  whole. Opened there out of view, they are brought into it; their actions
+  on a version (Mark for promotion, Restore version) take a line each.
+- **A new variable** under 600 px: the dialog fills the window, its fields
+  scroll between the title and the buttons, and the buttons are 44 px high.
+  Type and value go below each other under 480 px.
+- **Tables of records become cards** (`.tower-stack-table` in a container
+  named `stack-table`, usually `.tower-stack-frame`; the rules are the mixin
+  `tower-stack-table`): Vault's token assignments under 36 rem, Deliveries
+  under 50 rem (six columns). A row is a card of its cells, each named by its
+  `data-label`, beside its value from 26 rem and above it on a phone; actions
+  on a line of their own with 44 px targets; a row's editor continues its
+  card. The cells keep their order and content: nothing is left out, and an
+  error is shown whole. The column headings stay for screen readers, and the
+  table carries explicit roles (`role="table"`, `row`, `cell`…), because a
+  display other than a table's drops them in WebKit. A table whose headings
+  sort takes its order from Sort by above it instead.
+- **Save bars** stay at the bottom of the window when the page scrolls as a
+  whole (narrow or short windows), above the safe area of the home
+  indicator, and never cover the last field: the page ends below them.
+- **Credentials** stay write-only: a saved one says that it is configured,
+  with Replace (and, while replacing, Cancel replacement); its value is never
+  sent to the browser. When the credential is narrower than 26 rem, its icon,
+  text and buttons form a column, aligned left, so that the text keeps the
+  whole width.
+- **Dialogs** keep Quasar's 24 px margin, or the safe area when it is larger,
+  and scroll inside the window; their focus stays within them.
+
 Deviations from the Users specification:
 
-- The authentication label for single sign-on (Google, GitHub, OpenID
-  Connect) is "Single sign-on": Tower stores these accounts as one type and
-  does not record which provider they came from, so "OpenID Connect" would be
-  wrong for Google and GitHub accounts. LDAP accounts say "LDAP".
+- The authentication label for single sign-on (Google, GitHub, Entra, OpenID
+  Connect) is "Single sign-on" in the list, which loads accounts without
+  their provider. The details name the provider. LDAP accounts say "LDAP".
 - "Add user" is in the list header. Before, it appeared only after typing a
   name that did not exist in the user picker; it creates the same local
   account with a temporary password.
@@ -1312,6 +1529,16 @@ administrators only. A read-only view of recorded API requests.
 "Times in <zone>", table, pagination); the inspector beside the table while an
 event is open.
 
+**Narrow** (the page under 48 rem). The search, the time range, the quick
+filters, Reset filters and Refresh stay in view; User, Entity, Method,
+Outcome and HTTP status code are in a dialog, More filters, which counts
+those set (full screen on a phone; the same controls, defined once, and the
+same URL state: it stays open while the URL changes, and Done returns the
+focus to its button). The events are cards: time and outcome, method,
+resource and path, user, and Details, which opens the same inspector. Sort by
+and a direction button take the place of the sorting headings. The events
+scroll with the page, not in a box of their own.
+
 **Filters** (`auditFilters.vue`, `basic/filterSelect.vue`). Row 1: search,
 Time range, User, Entity, Method, Outcome. Row 2: HTTP status code, the quick
 filters (All requests / Exclude GET / Failed requests, which set Method and
@@ -1403,3 +1630,53 @@ the table and the inspector, with the original UTC time beside it.
 
 **Limitations.** Counts are exact, so a very large unfiltered range counts
 many documents.
+
+## Authentication settings
+
+Under Users and permissions, Authentication uses the shared settings list,
+detail panel, section headings, credential fields, unsaved-changes dialog
+and sticky save bar. When the page is at least 56 rem wide the list occupies
+16 rem and the editor takes the remaining width. Narrower, they take turns,
+with an All providers action. Wrap redirect URIs and keep editable long
+identifiers within their fields.
+
+The local administrator entry is informational. External registrations show
+the persisted name, provider type and saved enabled state. Unsaved providers
+are identified separately. Keep the test result in a polite status region,
+separate from field validation and operational status. Return focus to the
+test action when the external sign-in completes. Keep unsaved fields in the
+editor while prompting for the administrator password. A conflict leaves
+the edits visible and requires an explicit reload before retrying.
+
+### External group membership
+
+Three pages, each with its own question, and no page of its own:
+
+- **Authentication** (`membershipFields.vue`): how groups are resolved. The
+  fields appear only when the switch is on. The policy is a `fieldset` of
+  native radio buttons, each described. Below them a summary names the mapped
+  Tower groups as links to Groups. It is not a second editor: only mappings
+  of deleted groups can be removed there, since Groups cannot show them.
+- **Groups** (`groupMappings.vue`): which external groups give the group. Add,
+  Edit and Remove are dialogs that save immediately. The section says that
+  Save changes and Discard do not concern them, and the save bar never counts
+  them. Edit states whether access changes, or only the descriptive name.
+- **Users** (`externalAccess.vue`): what a user got. Read-only, from the
+  server. The latest resolution and the permissions of each open session are
+  separate sections, as one set for the whole user would be wrong. Groups
+  assigned in Tower keep their editor, with a note when the External only
+  policy makes them inactive.
+
+Never resolved, resolved without a match and not loaded are three different
+texts. Effective is green; Inactive is neutral, with its reason in words.
+
+A test that did not ask Microsoft Graph, because nothing is mapped, says
+"Authentication successful, groups not checked", not plain success.
+
+The password prompt is `reauthenticationDialog.vue`. Its `run()` sends a
+change, asks for the password on 403 and sends it once more. It opens over the
+dialog or editor it belongs to, which keeps everything typed. Saving an
+enabled provider, except for its name, is confirmed because it ends sessions.
+
+External names and identifiers are plain text. Identifiers are in mono and
+wrap; they are never cut, as the end can be what differs.

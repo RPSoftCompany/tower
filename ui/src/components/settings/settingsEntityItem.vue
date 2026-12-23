@@ -41,12 +41,19 @@
 				>
 				<span class="tower-entity-item__meta">{{ meta }}</span>
 			</span>
+			<!-- Kept while the list is shown instead of the entity -->
+			<span v-if="active && context?.dirty()" class="tower-entity-item__unsaved"
+				>Unsaved</span
+			>
 			<slot />
 		</button>
 	</li>
 </template>
 
 <script lang="ts" setup>
+import { inject } from 'vue';
+import { MASTER_DETAIL } from './masterDetail';
+
 defineProps<{
 	icon: string;
 	name: string;
@@ -57,4 +64,6 @@ defineProps<{
 }>();
 
 const emit = defineEmits(['select']);
+
+const context = inject(MASTER_DETAIL, null);
 </script>

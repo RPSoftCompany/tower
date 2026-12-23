@@ -17,7 +17,11 @@
   -->
 
 <template>
-	<div class="tower-audit">
+	<div
+		ref="page"
+		:class="{ 'tower-audit--compact': compact }"
+		class="tower-audit"
+	>
 		<header class="tower-audit__header">
 			<h2 class="tower-audit__title">Audit log</h2>
 			<p class="tower-audit__description">
@@ -26,6 +30,7 @@
 		</header>
 
 		<audit-filters
+			:compact="compact"
 			:facets="facets"
 			:facets-error="facetsError"
 			:loading="loading"
@@ -47,6 +52,26 @@
 						countText
 					}}</span>
 					<span class="tower-filter-count">Times in {{ zone }}</span>
+					<!-- Narrow, the events are cards without column headings:
+					     their order is chosen here -->
+					<div v-if="compact" class="tower-audit__sort">
+						<filter-select
+							:model-value="view.sort"
+							:options="SORT_OPTIONS"
+							icon="sym_o_sort"
+							label="Sort by"
+							@update:model-value="sortOn($event as AuditSort)"
+						/>
+						<q-btn
+							:aria-label="`Sort ${view.descending ? 'ascending' : 'descending'}, now ${view.descending ? 'descending' : 'ascending'}`"
+							:icon="
+								view.descending ? 'sym_o_arrow_downward' : 'sym_o_arrow_upward'
+							"
+							class="tower-btn-secondary tower-audit__direction"
+							flat
+							@click="sortBy(view.sort)"
+						/>
+					</div>
 				</div>
 				<q-linear-progress
 					v-if="loading"
@@ -108,6 +133,7 @@
 						/>
 					</empty-state>
 					<audit-table
+						:compact="compact"
 						v-else
 						:events="events"
 						:loading="loading"
@@ -222,6 +248,7 @@ import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 import EmptyState from 'components/basic/emptyState.vue';
 import AuditFilters from 'components/audit/auditFilters.vue';
+import FilterSelect, { FilterOption } from 'components/basic/filterSelect.vue';
 import AuditTable from 'components/audit/auditTable.vue';
 import AuditInspector from 'components/audit/auditInspector.vue';
 import {
@@ -283,6 +310,19 @@ const reset = () =>
 		descending: view.value.descending,
 		rows: view.value.rows,
 	});
+
+// The order chosen from the list, in its first direction (as a heading)
+const SORT_OPTIONS: FilterOption[] = [
+	{ value: 'date', label: 'Timestamp' },
+	{ value: 'user', label: 'User' },
+	{ value: 'method', label: 'Method' },
+	{ value: 'entity', label: 'Resource' },
+	{ value: 'outcome', label: 'Outcome' },
+];
+
+const sortOn = (sort: AuditSort) =>
+	sort !== view.value.sort &&
+	go({ ...view.value, sort, descending: sort === 'date', page: 1 });
 
 const sortBy = (sort: AuditSort) =>
 	go({
@@ -433,6 +473,26 @@ const observer = new ResizeObserver(([entry]) => {
 	narrow.value = (entry?.contentRect.width ?? 0) < SIDE_BY_SIDE;
 });
 
+// Narrow, the filters but the search and the time are in a dialog, and the
+// events are cards
+const COMPACT = 48 * 16;
+const page = ref<HTMLElement | null>(null);
+const compact = ref(false);
+const pageObserver = new ResizeObserver(([entry]) => {
+	compact.value = (entry?.contentRect.width ?? 0) < COMPACT;
+});
+
+watch(page, (element, previous) => {
+	if (previous) {
+		pageObserver.unobserve(previous);
+	}
+
+	if (element) {
+		compact.value = element.clientWidth < COMPACT;
+		pageObserver.observe(element);
+	}
+});
+
 watch(workspace, (element, previous) => {
 	if (previous) {
 		observer.unobserve(previous);
@@ -511,5 +571,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	controller?.abort();
 	observer.disconnect();
+	pageObserver.disconnect();
 });
 </script>

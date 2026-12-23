@@ -22,53 +22,64 @@
 		<p class="tower-page-description tw:flex-none">
 			Compare saved versions of up to four configurations, side by side.
 		</p>
-		<comparison-navigator
-			:count="archiveConfigs.length"
-			class="tw:flex-none"
+		<comparison-workspace
+			:configs="archiveConfigs"
+			:variables="currentVariables as string[]"
+			empty-text="Select configurations to compare their saved versions: up to four, each at the version you choose."
+			page="archive"
+			title="Archive"
 			@add="addArchiveConfig"
-		/>
-		<section aria-label="Comparison" class="tower-data-card">
-			<search-toolbar
-				v-if="archiveConfigs.length > 0"
-				v-model:filter="filter"
-				v-model:showDiff="showDiff"
-				:export-enabled="false"
-				:import-enabled="false"
-				:show-title="false"
-				class="tower-data-card__header"
-				filter-label="Filter variables"
-				title="Archive"
-			></search-toolbar>
-			<div v-if="archiveConfigs.length > 0" class="tower-data-card__scroll">
-				<compare-table
-					:configs="archiveConfigs"
-					:filter="filter"
-					:showDiff="showDiff"
-					:variables="currentVariables as string[]"
-					@removeConfiguration="removeConfiguration"
-					@switchPlaces="switchPlaces"
-					@versionChanged="versionChanged"
-				></compare-table>
-			</div>
-			<empty-state
-				v-else
-				icon="sym_o_compare_arrows"
-				text="Select configurations to compare their saved versions: up to four, each at the version you choose."
-				title="No configurations selected"
-			/>
-		</section>
+			@remove-configuration="removeConfiguration"
+			@switch-places="switchPlaces"
+		>
+			<!-- The version of a configuration and its date: in its column and in
+			     Compared -->
+			<template #when="config">
+				<div class="tower-comparison-when">
+					<q-btn
+						:aria-label="`Previous version of ${config.path}`"
+						:disable="!config.version"
+						flat
+						icon="sym_o_chevron_left"
+						dense
+						padding="0.125rem"
+						@click="changeVersion(config, -1)"
+					/>
+					<span class="tower-comparison-when__text"
+						>Version #{{ versionOf(config).number }}</span
+					>
+					<q-btn
+						:aria-label="`Next version of ${config.path}`"
+						:disable="
+							config.version === undefined ||
+							!config.configuration ||
+							config.version >= config.configuration.length - 1
+						"
+						flat
+						icon="sym_o_chevron_right"
+						dense
+						padding="0.125rem"
+						@click="changeVersion(config, 1)"
+					/>
+				</div>
+				<div class="tower-comparison-when__meta">
+					{{ versionOf(config).created }}
+				</div>
+			</template>
+		</comparison-workspace>
 	</div>
 </template>
 
 <script lang="ts" setup>
-import ComparisonNavigator, {
-	ComparisonPath,
-} from 'components/navigator/comparisonNavigator.vue';
-import EmptyState from 'components/basic/emptyState.vue';
+import { ComparisonPath } from 'components/navigator/comparisonNavigator.vue';
+import ComparisonWorkspace from 'components/comparison/comparisonWorkspace.vue';
+import {
+	createRequests,
+	nextReference,
+	versionOf,
+} from 'components/comparison/comparison';
 import { computed, Ref, ref } from 'vue';
-import SearchToolbar from 'components/configuration/searchToolbar.vue';
 import { towerAxios } from 'boot/axios';
-import CompareTable from 'components/basic/compareTable.vue';
 import {
 	ArchiveConfig,
 	SwitchPlacesEvent,
@@ -87,13 +98,16 @@ const $q = useQuasar();
 // Data
 //====================================================
 const archiveConfigs: Ref<Array<ArchiveConfig>> = ref([]);
-
-const filter = ref('');
-const showDiff = ref(true);
+const ask = createRequests();
 
 //====================================================
 // Methods
 //====================================================
+/**
+ * An entry by its id: while something loads, others can be removed or moved.
+ */
+const entryOf = (id: string) => archiveConfigs.value.find((el) => el.id === id);
+
 /**
  * Adds the configuration selected to the comparison, with its last versions
  * (20 at first). The entry keeps which configuration it is, so the selection
@@ -109,14 +123,15 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 		limit: rowsLimit,
 	};
 
+	const id = Math.random().toString();
 	archiveConfigs.value.push({
-		id: Math.random().toString(),
+		id,
 		loading: true,
 		path: selected.text,
+		reference: nextReference(archiveConfigs.value) as string,
 		where: selected.where,
+		values: selected.path,
 	});
-
-	const place = archiveConfigs.value.length - 1;
 
 	try {
 		const response = await towerAxios.get(
@@ -138,12 +153,12 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 				];
 			}
 
-			if (archiveConfigs.value[place]) {
-				archiveConfigs.value[place].configuration = config;
-				archiveConfigs.value[place].version = version - 1;
-				archiveConfigs.value[place].loading = false;
-				archiveConfigs.value[place].comment =
-					response.data[response.data.length - 1].comment;
+			const entry = entryOf(id);
+			if (entry) {
+				entry.configuration = config;
+				entry.version = version - 1;
+				entry.loading = false;
+				entry.comment = response.data[response.data.length - 1].comment;
 			}
 		} else {
 			$q.notify({
@@ -153,7 +168,7 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 				message: "Configuration doesn't exist",
 			});
 
-			archiveConfigs.value.splice(place, 1);
+			removeConfiguration(id);
 		}
 	} catch (e) {
 		$q.notify({
@@ -163,7 +178,7 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
 			message: 'Error collecting configuration data',
 		});
 
-		archiveConfigs.value.splice(place, 1);
+		removeConfiguration(id);
 	}
 };
 
@@ -176,7 +191,15 @@ const addArchiveConfig = async (selected: ComparisonPath) => {
  *
  * @param {number} configId - The unique identifier of the configuration to remove.
  */
-const removeConfiguration = (configId: number) => {
+/** The previous or the next version of a configuration, from the summary */
+const changeVersion = (config: ArchiveConfig, step: number) =>
+	versionChanged({
+		configId: config.id as unknown as number,
+		version: (config.version ?? 0) + step,
+		comment: '',
+	});
+
+const removeConfiguration = (configId: number | string) => {
 	archiveConfigs.value = archiveConfigs.value.filter((el) => {
 		return el.id !== configId.toString();
 	});
@@ -195,58 +218,60 @@ const removeConfiguration = (configId: number) => {
  * including the configId, version, and any additional comments.
  */
 const versionChanged = async (data: VersionChangeEvent) => {
-	const configIndex = archiveConfigs.value.findIndex((el) => {
-		return el.id === data.configId.toString();
-	});
+	const entry = entryOf(data.configId.toString());
+	if (!entry) {
+		return;
+	}
+	const isLast = ask(entry.id);
+	if (entry.configuration?.[data.version]?.effectiveDate) {
+		entry.loading = false;
+		entry.version = data.version;
+		entry.comment = data.comment;
+		return;
+	}
 
-	if (configIndex >= 0) {
-		const config = archiveConfigs.value[configIndex]?.configuration;
-		if (config && config[data.version]?.effectiveDate) {
-			if (archiveConfigs.value[configIndex]) {
-				archiveConfigs.value[configIndex].version = data.version;
-				archiveConfigs.value[configIndex].comment = data.comment;
+	entry.loading = true;
+	const filter: any = {
+		include: ['member'],
+		// The entry's own configuration, not what is selected now
+		where: { ...entry.where, version: data.version + 1 },
+	};
+
+	try {
+		const response = await towerAxios.get(
+			`configurations?filter=${JSON.stringify(filter, null, '')}`,
+		);
+
+		if (!isLast()) {
+			return;
+		}
+		if (response.status === 200 && response.data.length > 0) {
+			if (entry.configuration !== undefined) {
+				entry.configuration[data.version] = response.data[0];
 			}
-		} else if (archiveConfigs.value[configIndex]) {
-			archiveConfigs.value[configIndex].loading = true;
-
-			const filter: any = {
-				include: ['member'],
-				// The entry's own configuration, not what is selected now
-				where: {
-					...archiveConfigs.value[configIndex].where,
-					version: data.version + 1,
-				},
-			};
-
-			try {
-				const response = await towerAxios.get(
-					`configurations?filter=${JSON.stringify(filter, null, '')}`,
-				);
-
-				if (response.status === 200 && response.data.length > 0) {
-					if (archiveConfigs.value[configIndex].configuration !== undefined) {
-						archiveConfigs.value[configIndex].configuration[data.version] =
-							response.data[0];
-					}
-					archiveConfigs.value[configIndex].version = data.version;
-					archiveConfigs.value[configIndex].loading = false;
-					archiveConfigs.value[configIndex].comment = response.data[0].comment;
-				} else {
-					$q.notify({
-						color: 'negative',
-						position: 'top',
-						icon: 'sym_o_error',
-						message: "Configuration doesn't exist",
-					});
-				}
-			} catch (e) {
-				$q.notify({
-					color: 'negative',
-					position: 'top',
-					icon: 'sym_o_error',
-					message: 'Error collecting configuration data',
-				});
-			}
+			entry.version = data.version;
+			entry.comment = response.data[0].comment;
+		} else {
+			$q.notify({
+				color: 'negative',
+				position: 'top',
+				icon: 'sym_o_error',
+				message: "Configuration doesn't exist",
+			});
+		}
+	} catch (e) {
+		if (isLast()) {
+			$q.notify({
+				color: 'negative',
+				position: 'top',
+				icon: 'sym_o_error',
+				message: 'Error collecting configuration data',
+			});
+		}
+	} finally {
+		// Also when it failed: the version shown before stays
+		if (isLast()) {
+			entry.loading = false;
 		}
 	}
 };

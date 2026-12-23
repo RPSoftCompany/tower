@@ -20,6 +20,8 @@
 	<!-- Unsaved changes, before another entity is shown -->
 	<q-dialog
 		:model-value="modelValue"
+		@hide="hidden"
+		@show="chosen = false"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
 		<q-card class="tw:w-120 tw:max-w-full">
@@ -37,7 +39,7 @@
 					class="tower-btn-secondary"
 					flat
 					label="Discard changes"
-					@click="emit('discard')"
+					@click="choose('discard')"
 				/>
 				<q-btn
 					v-if="showSave"
@@ -46,7 +48,7 @@
 					class="tw:bg-action"
 					flat
 					label="Save changes"
-					@click="emit('save')"
+					@click="choose('save')"
 				/>
 			</q-card-actions>
 		</q-card>
@@ -54,6 +56,9 @@
 </template>
 
 <script lang="ts" setup>
+import { inject, ref } from 'vue';
+import { MASTER_DETAIL } from './masterDetail';
+
 withDefaults(
 	defineProps<{
 		modelValue: boolean;
@@ -67,4 +72,21 @@ withDefaults(
 );
 
 const emit = defineEmits(['update:modelValue', 'save', 'discard']);
+
+// Keep editing, Escape or outside: the entity with the changes is shown
+const context = inject(MASTER_DETAIL, null);
+const chosen = ref(false);
+const choose = (choice: 'save' | 'discard') => {
+	chosen.value = true;
+	if (choice === 'save') {
+		emit('save');
+	} else {
+		emit('discard');
+	}
+};
+const hidden = () => {
+	if (!chosen.value) {
+		context?.keep();
+	}
+};
 </script>

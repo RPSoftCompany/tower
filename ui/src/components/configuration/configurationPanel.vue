@@ -17,6 +17,17 @@
   -->
 
 <template>
+	<variable-actions :actions="actions" />
+	<new-variable-dialog
+		v-model="creation.open.value"
+		:group="creation.group.value"
+		:naming="naming"
+		:taken-names="configurationVariableNames"
+		subject="this configuration"
+		title="Add variable"
+		@add="creation.add"
+		@hide="creation.onClosed"
+	/>
 	<q-dialog v-model="commentsDialog" persistent>
 		<q-card class="tw:min-w-[30%]">
 			<q-card-section>
@@ -156,289 +167,370 @@
 			</q-card-actions>
 		</q-card>
 	</q-dialog>
-	<div class="tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full">
-		<q-card
-			class="tower-data-card__body tw:flex tw:flex-col tw:flex-1 tw:min-h-0 tw:max-h-full"
-			flat
+	<div
+		class="tower-variables-frame tw:flex-1 tw:min-h-0 tw:min-w-0 tw:max-h-full"
+	>
+		<div
+			class="tower-variables-layout tw:flex tw:flex-1 tw:min-h-0 tw:max-h-full"
 		>
-			<q-inner-loading :showing="loading">
-				<q-spinner-clock color="secondary" size="3em" />
-				<div class="tw:mt-3">Please wait, loading...</div>
-			</q-inner-loading>
-			<conflict-notice
-				v-if="conflict"
-				:conflict="conflict"
-				:saving="saving"
-				@keep-mine="saveConfiguration(conflict.current)"
-				@load-theirs="loadNewerVersion"
-			/>
-			<delivery-notice
-				v-if="delivery"
-				:deliveries="delivery.items"
-				:version="delivery.version"
-				@dismiss="delivery = null"
-			/>
-			<empty-state
-				v-if="loadError && !loading"
-				error
-				icon="sym_o_error"
-				text="Nothing was changed. Check your connection and try again."
-				title="This configuration could not be loaded"
+			<q-card
+				class="tower-data-card__body tower-variables tw:flex tw:flex-col tw:flex-1 tw:min-h-0 tw:max-h-full"
+				flat
 			>
-				<q-btn
-					class="tower-btn-secondary"
-					flat
-					icon="sym_o_refresh"
-					label="Try again"
-					@click="getConfiguration"
+				<q-inner-loading :showing="loading">
+					<q-spinner-clock color="secondary" size="3em" />
+					<div class="tw:mt-3">Please wait, loading...</div>
+				</q-inner-loading>
+				<conflict-notice
+					v-if="conflict"
+					:conflict="conflict"
+					:saving="saving"
+					@keep-mine="saveConfiguration(conflict.current)"
+					@load-theirs="loadNewerVersion"
 				/>
-			</empty-state>
-			<empty-state
-				v-else-if="
-					isEmpty &&
-					!adding &&
-					!filter &&
-					configurationWithCurrentArchive.length === 0
-				"
-				:text="
-					userCanModify
-						? 'This configuration does not contain any variables.'
-						: 'This configuration does not contain any variables, and you cannot add them.'
-				"
-				title="No variables yet"
-			>
-				<q-btn
-					v-if="userCanModify"
-					class="tw:bg-action"
-					flat
-					icon="sym_o_add"
-					label="Add first variable"
-					@click="startAdding"
+				<delivery-notice
+					v-if="delivery"
+					:deliveries="delivery.items"
+					:version="delivery.version"
+					@dismiss="delivery = null"
 				/>
-			</empty-state>
-			<empty-state
-				v-else-if="
-					configurationWithCurrentArchive.length === 0 && !loading && filter
-				"
-				:title="`No variables match “${filter}”`"
-				icon="sym_o_search_off"
-				text="Try another filter, or clear it to see every variable."
-			>
-				<q-btn
-					class="tower-btn-secondary"
-					flat
-					label="Clear filter"
-					@click="emit('clearFilter')"
-				/>
-			</empty-state>
-			<div
-				v-if="
-					!loading &&
-					!loadError &&
-					(configurationWithCurrentArchive.length > 0 ||
-						configurationVariablesArchive.length > 0 ||
-						adding)
-				"
-				:class="{
-					'tw:flex-1':
-						configurationWithCurrentArchive.length > 0 ||
-						configurationVariablesArchive.length > 0 ||
-						!!filter,
-				}"
-				class="tw:w-full tw:flex tw:flex-col tw:min-h-0"
-			>
-				<new-configuration-variable-panel
-					v-if="userCanModify && adding"
-					ref="newVariablePanel"
-					:existing-variable-names="configurationVariableNames as string[]"
-					class="tw:flex-none"
-					@addNewVariable="addNewVariable"
-					@close="adding = false"
-				/>
-				<!-- Validation summary: the current state, until every error is fixed -->
-				<div
-					v-if="invalidRows.length > 0 && !loading"
-					aria-label="Validation errors"
-					class="tower-validation-summary"
-					role="region"
-				>
-					<div class="tw:flex tw:items-center tw:gap-2">
-						<q-icon class="tw:flex-none" name="sym_o_error" size="1.125rem" />
-						<div aria-live="polite" class="tw:flex-1 tw:min-w-0">
-							<span class="tw:font-semibold">{{ errorCountText }}</span>
-							<span class="tower-validation-summary__text">
-								· Fix before saving.</span
-							>
-						</div>
-						<q-btn
-							v-if="invalidRows.length === 1"
-							class="tower-validation-summary__link"
-							flat
-							icon-right="sym_o_arrow_downward"
-							label="Go to error"
-							no-caps
-							padding="xs sm"
-							@click="goToError(0)"
-						/>
-						<template v-else>
-							<span class="tw:text-xs"
-								>{{ errorPosition + 1 }} of {{ invalidRows.length }}</span
-							>
-							<q-btn
-								aria-label="Previous error"
-								class="tower-validation-summary__btn"
-								flat
-								icon="sym_o_keyboard_arrow_up"
-								padding="2px"
-								round
-								@click="goToError(errorPosition - 1)"
-							/>
-							<q-btn
-								aria-label="Next error"
-								class="tower-validation-summary__btn"
-								flat
-								icon="sym_o_keyboard_arrow_down"
-								padding="2px"
-								round
-								@click="goToError(errorPosition + 1)"
-							/>
-						</template>
-					</div>
-					<div
-						v-if="invalidRows.length > 1"
-						class="tw:flex tw:items-center tw:gap-3 tw:mt-1 tw:pl-6.5"
-					>
-						<span class="tower-validation-summary__text tw:flex-1 tw:min-w-0">
-							<template v-if="visitedError">
-								Selected error:
-								<span class="tower-mono">{{ visitedError }}</span>
-							</template>
-						</span>
-						<q-toggle
-							v-model="onlyInvalid"
-							dense
-							label="Show only invalid variables"
-						/>
-					</div>
-				</div>
-				<div
-					v-if="configurationWithCurrentArchive.length > 0"
-					class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
-				>
-					<div>Name</div>
-					<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
-						<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
-						<div class="tw:pl-2.5 tw:flex-1">Value</div>
-						<div class="tower-row__actions">
-							<span class="sr-only">Actions</span>
-						</div>
-					</div>
-				</div>
 				<empty-state
-					v-if="
-						configurationWithCurrentArchive.length === 0 &&
-						configurationVariablesArchive.length > 0 &&
-						!loading &&
-						!filter &&
-						!adding
-					"
-					text="Every variable was removed in the latest version. Earlier versions are in the history."
-					title="No variables in the latest version"
+					v-if="loadError && !loading"
+					error
+					icon="sym_o_error"
+					text="Nothing was changed. Check your connection and try again."
+					title="This configuration could not be loaded"
 				>
 					<q-btn
 						class="tower-btn-secondary"
 						flat
-						icon="sym_o_history"
-						label="Open history"
-						@click="toggleHistory"
+						icon="sym_o_refresh"
+						label="Try again"
+						@click="getConfiguration"
 					/>
 				</empty-state>
-				<q-intersection
-					class="tw:overflow-auto tw:flex-1 tw:min-h-0"
-					:aria-busy="saving"
-					:inert="saving"
-					transition="fade"
-					v-else
+				<empty-state
+					v-else-if="
+						isEmpty && !filter && configurationWithCurrentArchive.length === 0
+					"
+					:text="
+						userCanModify
+							? 'This configuration does not contain any variables.'
+							: 'This configuration does not contain any variables, and you cannot add them.'
+					"
+					title="No variables yet"
 				>
+					<q-btn
+						v-if="userCanModify"
+						class="tw:bg-action"
+						flat
+						icon="sym_o_add"
+						label="Add first variable"
+						@click="creation.start()"
+					/>
+				</empty-state>
+				<empty-state
+					v-else-if="
+						configurationWithCurrentArchive.length === 0 && !loading && filter
+					"
+					:title="`No variables match “${filter}”`"
+					icon="sym_o_search_off"
+					text="Try another filter, or clear it to see every variable."
+				>
+					<q-btn
+						class="tower-btn-secondary"
+						flat
+						label="Clear filter"
+						@click="emit('clearFilter')"
+					/>
+				</empty-state>
+				<div
+					v-if="
+						!loading &&
+						!loadError &&
+						grouping.ready.value &&
+						(configurationWithCurrentArchive.length > 0 ||
+							configurationVariablesArchive.length > 0)
+					"
+					:class="{
+						'tw:flex-1':
+							configurationWithCurrentArchive.length > 0 ||
+							configurationVariablesArchive.length > 0 ||
+							!!filter,
+					}"
+					class="tw:w-full tw:flex tw:flex-col tw:min-h-0"
+				>
+					<!-- Validation summary: the current state, until every error is fixed -->
+					<div
+						v-if="invalidRows.length > 0 && !loading"
+						aria-label="Validation errors"
+						class="tower-validation-summary"
+						role="region"
+					>
+						<div class="tw:flex tw:items-center tw:gap-2">
+							<q-icon class="tw:flex-none" name="sym_o_error" size="1.125rem" />
+							<div aria-live="polite" class="tw:flex-1 tw:min-w-0">
+								<span class="tw:font-semibold">{{ errorCountText }}</span>
+								<span class="tower-validation-summary__text">
+									· Fix before saving.</span
+								>
+							</div>
+							<q-btn
+								v-if="invalidRows.length === 1"
+								class="tower-validation-summary__link"
+								flat
+								icon-right="sym_o_arrow_downward"
+								label="Go to error"
+								no-caps
+								padding="xs sm"
+								@click="goToError(0)"
+							/>
+							<template v-else>
+								<span class="tw:text-xs"
+									>{{ errorPosition + 1 }} of {{ invalidRows.length }}</span
+								>
+								<q-btn
+									aria-label="Previous error"
+									class="tower-validation-summary__btn"
+									flat
+									icon="sym_o_keyboard_arrow_up"
+									padding="2px"
+									round
+									@click="goToError(errorPosition - 1)"
+								/>
+								<q-btn
+									aria-label="Next error"
+									class="tower-validation-summary__btn"
+									flat
+									icon="sym_o_keyboard_arrow_down"
+									padding="2px"
+									round
+									@click="goToError(errorPosition + 1)"
+								/>
+							</template>
+						</div>
+						<div
+							v-if="invalidRows.length > 1"
+							class="tw:flex tw:items-center tw:gap-3 tw:mt-1 tw:pl-6.5"
+						>
+							<span class="tower-validation-summary__text tw:flex-1 tw:min-w-0">
+								<template v-if="visitedError">
+									Selected error:
+									<span class="tower-mono">{{ visitedError }}</span>
+								</template>
+							</span>
+							<q-toggle
+								v-model="onlyInvalid"
+								dense
+								label="Show only invalid variables"
+							/>
+						</div>
+					</div>
+					<div
+						v-if="
+							configurationWithCurrentArchive.length > 0 &&
+							grouping.view.value === 'table'
+						"
+						class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3 tw:flex-none"
+					>
+						<div>Name</div>
+						<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+							<div class="tower-row__type tw:flex-none tw:pl-2.5">Type</div>
+							<div class="tw:pl-2.5 tw:flex-1">Value</div>
+							<div class="tower-row__actions">
+								<span class="sr-only">Actions</span>
+							</div>
+						</div>
+					</div>
+					<empty-state
+						v-if="
+							configurationWithCurrentArchive.length === 0 &&
+							configurationVariablesArchive.length > 0 &&
+							!loading &&
+							!filter
+						"
+						text="Every variable was removed in the latest version. Earlier versions are in the history."
+						title="No variables in the latest version"
+					>
+						<q-btn
+							class="tower-btn-secondary"
+							flat
+							icon="sym_o_history"
+							label="Open history"
+							@click="toggleHistory"
+						/>
+					</empty-state>
+					<variable-treegrid
+						v-else-if="
+							grouping.view.value === 'tree' &&
+							configurationWithCurrentArchive.length > 0
+						"
+						ref="treegrid"
+						:aria-busy="saving"
+						:class="{ 'tower-treegrid--saving': saveBarShown }"
+						:columns="4"
+						:counts="tree.counts.value"
+						:expanded="tree.expanded.value"
+						:highlighted="highlighted"
+						:inert="saving"
+						label="Variables"
+						:nodes="tree.nodes.value"
+						:separator="grouping.separator.value"
+						:stacked="{ below: 34, height: 104 }"
+						@toggle="(id, open) => tree.setExpanded([id], open)"
+					>
+						<template #header>
+							<div
+								class="tower-table-header tower-variable-grid tw:w-full tw:items-center tw:px-2 tw:gap-3"
+							>
+								<treegrid-name-header
+									:has-groups="tree.hasGroups.value"
+									@collapse-all="tree.collapseAll"
+									@expand-all="tree.expandAll"
+								/>
+								<div class="tw:flex tw:gap-2 tw:items-center tw:min-w-0">
+									<div
+										class="tower-row__type tw:flex-none tw:pl-2.5"
+										role="columnheader"
+									>
+										Type
+									</div>
+									<div class="tw:pl-2.5 tw:flex-1" role="columnheader">
+										Value
+									</div>
+									<div class="tower-row__actions" role="columnheader">
+										<span class="sr-only">Actions</span>
+									</div>
+								</div>
+							</div>
+						</template>
+						<template #variable="{ node }">
+							<configuration-variable-row
+								v-for="row of treeRow(node.id)"
+								:key="row.name"
+								v-model:type="row.type"
+								v-model:value="row.value"
+								v-model:value-key="row.valueKey"
+								:allow-delete="!row.addIfAbsent && userCanModify"
+								cells
+								:current-archive="latestByName.get(row.name)"
+								:deleted="row.deleted"
+								:error="row.error"
+								:constant-forced="!!row.forced"
+								:forced="row.forced || !userCanModify"
+								:grid="2"
+								:is-constant-variable="row.constantVariable"
+								:name="row.name"
+								:row-id="idOf(row)"
+								:source-base="row.sourceBase"
+								:source-model="row.sourceModel"
+								:source="row.source"
+								:reveal-source="row.revealSource"
+								:value-state="row.valueState"
+								@addVariable="recreate(row, $event)"
+								@password-unreadable="markPasswordUnreadable"
+								@removeVariable="remove(row)"
+							>
+								<template #name>
+									<treegrid-name
+										:node="node"
+										:separator="grouping.separator.value"
+									/>
+								</template>
+							</configuration-variable-row>
+						</template>
+					</variable-treegrid>
 					<q-intersection
-						v-for="row of configurationWithCurrentArchive"
-						:key="row.name"
-						:class="{ 'tower-row-highlight': highlighted === row.name }"
-						:data-variable="row.name"
-						once
-						class="tower-configuration-row"
+						:class="{ 'tower-variables__list--saving': saveBarShown }"
+						class="tw:overflow-auto tw:flex-1 tw:min-h-0"
+						:aria-busy="saving"
+						:inert="saving"
+						transition="fade"
+						v-else-if="grouping.view.value === 'table'"
 					>
-						<configuration-variable-row
-							v-model:type="row.type"
-							v-model:value="row.value"
-							v-model:value-key="row.valueKey"
-							:allow-delete="!row.addIfAbsent && userCanModify"
-							:current-archive="
-								configurationArchiveVersion(row.name, latestIndex)
-							"
-							:deleted="row.deleted"
-							:error="row.error"
-							:constant-forced="!!row.forced"
-							:forced="row.forced || !userCanModify"
-							:grid="2"
-							:is-constant-variable="row.constantVariable"
-							:name="row.name"
-							:source-base="row.sourceBase"
-							:source-model="row.sourceModel"
-							:source="row.source"
-							:reveal-source="row.revealSource"
-							:value-state="row.valueState"
-							@addVariable="addNewVariable"
-							@removeVariable="removeVariable"
-						/>
+						<q-intersection
+							v-for="row of configurationWithCurrentArchive"
+							:key="row.name"
+							:class="{ 'tower-row-highlight': highlighted === row.name }"
+							:data-variable="row.name"
+							once
+							class="tower-configuration-row"
+						>
+							<configuration-variable-row
+								v-model:type="row.type"
+								v-model:value="row.value"
+								v-model:value-key="row.valueKey"
+								:allow-delete="!row.addIfAbsent && userCanModify"
+								:current-archive="latestByName.get(row.name)"
+								:deleted="row.deleted"
+								:error="row.error"
+								:constant-forced="!!row.forced"
+								:forced="row.forced || !userCanModify"
+								:grid="2"
+								:is-constant-variable="row.constantVariable"
+								:name="row.name"
+								:row-id="idOf(row)"
+								:source-base="row.sourceBase"
+								:source-model="row.sourceModel"
+								:source="row.source"
+								:reveal-source="row.revealSource"
+								:value-state="row.valueState"
+								@addVariable="recreate(row, $event)"
+								@password-unreadable="markPasswordUnreadable"
+								@removeVariable="remove(row)"
+							/>
+						</q-intersection>
 					</q-intersection>
-				</q-intersection>
-				<div v-if="userCanModify">
-					<transition
-						enter-active-class="animated fadeIn"
-						leave-active-class="animated fadeOut"
-					>
-						<save-panel
-							v-if="!loading"
-							:blocked-text="blockedText"
-							:loading="saving"
-							:change-count="changeCount"
-							:save-enabled="isDifferent && !loading && !saving"
-							@saveClicked="
-								commentNeeded ? showCommentsDialog() : saveConfiguration()
-							"
-						/>
-					</transition>
+					<!-- Over the end of the list, which leaves room to scroll past it -->
+					<div v-if="userCanModify" class="tower-variables__save">
+						<transition
+							enter-active-class="animated fadeIn"
+							leave-active-class="animated fadeOut"
+						>
+							<save-panel
+								v-if="!loading"
+								:blocked-text="blockedText"
+								:loading="saving"
+								:change-count="changeCount"
+								:save-enabled="isDifferent && !loading && !saving"
+								@saveClicked="
+									commentNeeded ? showCommentsDialog() : saveConfiguration()
+								"
+							/>
+						</transition>
+					</div>
 				</div>
-			</div>
-		</q-card>
-		<history-panel
-			v-if="historyOpen"
-			v-model="version"
-			:can-modify="userCanModify"
-			:current-variables="configurationVariables?.variables ?? []"
-			:loading="historyLoading"
-			:error="historyError"
-			:restorable="differentThanShownVersion"
-			:show-promote="true"
-			:versions="configurationVariablesArchive"
-			class="tw:flex-none"
-			:context-label="contextLabel"
-			:unsaved="isDifferent"
-			@close="historyOpen = false"
-			@locate="locateVariable"
-			@retry="versionChanged(version)"
-			@promote="promoteConfiguration"
-			@restore="fullRevert"
-		/>
-		<deliveries-panel
-			v-if="deliveriesOpen"
-			:bases="deliveryBases"
-			:can-redeliver="userCanModify"
-			:version="versionSummary?.version"
-			class="tw:flex-none"
-			@close="deliveriesOpen = false"
-		/>
+			</q-card>
+			<history-panel
+				v-if="historyOpen"
+				ref="historyPanel"
+				v-model="version"
+				:can-modify="userCanModify"
+				:current-variables="configurationVariables?.variables ?? []"
+				:loading="historyLoading"
+				:error="historyError"
+				:restorable="differentThanShownVersion"
+				:show-promote="true"
+				:versions="configurationVariablesArchive"
+				class="tw:flex-none"
+				:context-label="contextLabel"
+				:unsaved="isDifferent"
+				@close="historyOpen = false"
+				@locate="locateVariable"
+				@retry="versionChanged(version)"
+				@promote="promoteConfiguration"
+				@restore="fullRevert"
+			/>
+			<deliveries-panel
+				v-if="deliveriesOpen"
+				ref="deliveriesPanel"
+				:bases="deliveryBases"
+				:can-redeliver="userCanModify"
+				:version="versionSummary?.version"
+				class="tw:flex-none"
+				@close="deliveriesOpen = false"
+			/>
+		</div>
 	</div>
 </template>
 
@@ -449,6 +541,7 @@ import {
 	passwordsBlockedText,
 	savedVariable,
 } from 'components/configuration/passwords';
+import { filterVariableRows } from 'components/configuration/filterVariableRows';
 import DeliveryNotice from 'components/configuration/deliveryNotice.vue';
 import { Delivery } from 'components/configuration/delivery';
 import ConflictNotice from 'components/configuration/conflictNotice.vue';
@@ -473,9 +566,21 @@ import {
 	valueConverter,
 } from 'components/constantVariables/constantVariable';
 import ConfigurationVariableRow from 'components/configuration/configurationVariableRow.vue';
-import NewConfigurationVariablePanel from 'components/configuration/newConfigurationVariablePanel.vue';
+import NewVariableDialog from 'components/configuration/newVariableDialog.vue';
+import { useVariableCreation } from 'components/configuration/useVariableCreation';
 import HistoryPanel from 'components/configuration/historyPanel.vue';
 import DeliveriesPanel from 'components/configuration/deliveriesPanel.vue';
+import VariableActions from 'components/variableActions/variableActions.vue';
+import { useVariableActions } from 'components/variableActions/useVariableActions';
+import {
+	describeVariable,
+	ruleApplies,
+} from 'components/variableActions/variableDetails';
+import VariableTreegrid from 'components/treegrid/variableTreegrid.vue';
+import TreegridName from 'components/treegrid/treegridName.vue';
+import TreegridNameHeader from 'components/treegrid/treegridNameHeader.vue';
+import { useVariableViews } from 'components/treegrid/useVariableViews';
+import { firstByName } from 'components/configuration/firstByName';
 import EmptyState from 'components/basic/emptyState.vue';
 import SavePanel from 'components/basic/savePanel.vue';
 import { Import } from 'components/models';
@@ -546,9 +651,6 @@ const promotionCandidatePreviewConfig: Ref<Configuration | null> = ref(null);
 
 const commentsDialog = ref(false);
 
-// The form adding a variable is open
-const adding = ref(false);
-
 // The history panel is open, and an earlier version is being loaded in it
 const historyOpen = ref(false);
 // The deliveries panel is open, in the place of the history
@@ -558,9 +660,6 @@ const historyError = ref(false);
 
 // The last attempt to load the configuration failed
 const loadError = ref(false);
-const newVariablePanel: Ref<InstanceType<
-	typeof NewConfigurationVariablePanel
-> | null> = ref(null);
 const comment = ref('');
 
 let currentConfigurationFilter: any = {};
@@ -739,27 +838,28 @@ const allRows = computed(() => {
 		array = [...configurationVariables.value.variables];
 	}
 
+	// By name, the first when there are several
+	const byName = firstByName(array);
+
 	if (constVariables.value.length > 0) {
 		constVariables.value.forEach((el) => {
-			const currentIndex = array.findIndex((current) => {
-				return current.name === el.name;
-			});
+			const current = byName.get(el.name);
 
-			if (currentIndex >= 0) {
-				if (el.forced && array[currentIndex]) {
-					array[currentIndex].constantVariable = true;
-					array[currentIndex].forced = true;
-					array[currentIndex].value = el.value;
-					array[currentIndex].valueKey = el.valueKey ?? '';
-					array[currentIndex].type = el.type;
+			if (current) {
+				if (el.forced) {
+					current.constantVariable = true;
+					current.forced = true;
+					current.value = el.value;
+					current.valueKey = el.valueKey ?? '';
+					current.type = el.type;
 					// Shows the password of the constant; its own is kept
-					array[currentIndex].revealSource = el.source;
-					array[currentIndex].sourceModel = el.sourceModel ?? '';
-					array[currentIndex].sourceBase = el.sourceBase ?? '';
+					current.revealSource = el.source;
+					current.sourceModel = el.sourceModel ?? '';
+					current.sourceBase = el.sourceBase ?? '';
 				}
 			} else {
 				if (el.addIfAbsent) {
-					array.push({
+					const added: ConfigurationVariableToDisplay = {
 						name: el.name ?? '',
 						type: el.type ?? ConfigurationVariableType.STRING,
 						value: el.value,
@@ -771,7 +871,9 @@ const allRows = computed(() => {
 						sourceModel: el.sourceModel ?? '',
 						revealSource: el.source,
 						valueState: el.valueState,
-					});
+					};
+					array.push(added);
+					byName.set(added.name, added);
 				}
 			}
 		});
@@ -780,19 +882,17 @@ const allRows = computed(() => {
 	if (configurationVariablesArchive.value[latestIndex.value]?.variables) {
 		configurationVariablesArchive.value[latestIndex.value]?.variables.forEach(
 			(archiveEl) => {
-				const exists = array.some((currentEl) => {
-					return archiveEl.name === currentEl.name;
-				});
-
-				if (!exists) {
-					array.push({
+				if (!byName.has(archiveEl.name)) {
+					const removed: ConfigurationVariableToDisplay = {
 						name: archiveEl.name,
 						type: archiveEl.type,
 						value: archiveEl.value,
 						valueKey: archiveEl.valueKey ?? '',
 						source: archiveEl.source,
 						deleted: true,
-					});
+					};
+					array.push(removed);
+					byName.set(removed.name, removed);
 				}
 			},
 		);
@@ -808,6 +908,15 @@ const allRows = computed(() => {
 });
 
 /**
+ * The variables of the latest saved version, by name
+ */
+const latestByName = computed(() =>
+	firstByName(
+		configurationVariablesArchive.value[latestIndex.value]?.variables ?? [],
+	),
+);
+
+/**
  * The rows matching the filter
  */
 const configurationWithCurrentArchive = computed(() => {
@@ -817,27 +926,7 @@ const configurationWithCurrentArchive = computed(() => {
 		array = array.filter((el) => !!el.error);
 	}
 
-	if (props.filter) {
-		const lowerFilter = props.filter.toLocaleLowerCase('en-US');
-
-		array = array.filter((el) => {
-			if (el.name.toLocaleLowerCase('en-US').includes(lowerFilter)) {
-				return true;
-			}
-
-			if (el.type === lowerFilter) {
-				return true;
-			}
-
-			let tempValue = valueAsString(el.value);
-			if (tempValue) {
-				tempValue = tempValue.toLocaleLowerCase('en-US');
-			}
-			return tempValue.includes(lowerFilter);
-		});
-	}
-
-	return array;
+	return filterVariableRows(array, props.filter);
 });
 
 /**
@@ -854,7 +943,7 @@ const configurationWithCurrentArchive = computed(() => {
  * @type {import('vue').ComputedRef<string[]>}
  */
 const configurationVariableNames = computed(() => {
-	const set = new Set();
+	const set = new Set<string>();
 
 	if (configurationVariables.value?.variables) {
 		configurationVariables.value.variables.forEach((el) => {
@@ -881,6 +970,15 @@ const configurationVariableNames = computed(() => {
 const isDifferent = computed(() => {
 	return isDifferentThan();
 });
+
+// As the save panel shows its bar: the list then leaves room to scroll its
+// end above it
+const saveBarShown = computed(
+	() =>
+		userCanModify.value &&
+		!loading.value &&
+		(saving.value || isDifferent.value),
+);
 
 /**
  * A computed property that evaluates whether the current version differs from the shown version.
@@ -977,7 +1075,7 @@ const previewLabel = computed(() => {
  * state variables have been updated. Handles errors internally and does not return any result or throw errors.
  */
 const getConfiguration = async () => {
-	adding.value = false;
+	creation.cancel();
 	loadError.value = false;
 	historyOpen.value = false;
 	deliveriesOpen.value = false;
@@ -1143,30 +1241,6 @@ const getConfiguration = async () => {
 };
 
 /**
- * Retrieves a configuration variable by its name from the archived configuration versions.
- *
- * This function searches for a specific variable within the archived configuration versions
- * based on the provided variable name. If the archive does not contain the desired configuration
- * version or the version is invalid, it will return `undefined`.
- *
- * @param {string} variableName - The name of the variable to be retrieved from the archive.
- * @returns {Object|undefined} The configuration variable object if found, otherwise `undefined`.
- */
-const configurationArchiveVersion = (
-	variableName: string,
-	index: number = version.value,
-) => {
-	if (index < 0 || !configurationVariablesArchive.value[index]) {
-		return undefined;
-	}
-
-	const variables = configurationVariablesArchive.value[index]?.variables;
-	return variables?.find((el) => {
-		return el.name === variableName;
-	});
-};
-
-/**
  * Adds a new variable to the configuration if it does not already exist.
  *
  * This function checks if the provided variable exists in the list of variables
@@ -1251,11 +1325,10 @@ const checkForErrors = (array: Array<ConfigurationVariableToDisplay>) => {
 			const messages: Array<string> = [];
 
 			configurationModelRules.value.forEach((rule) => {
-				const applies = rule.targetRegEx
-					? new RegExp(rule.targetValue).test(anyEl[rule.targetType])
-					: anyEl[rule.targetType] === rule.targetValue;
-
-				if (!applies || (savedPassword && rule.conditionType === 'value')) {
+				if (
+					!ruleApplies(rule, el) ||
+					(savedPassword && rule.conditionType === 'value')
+				) {
 					return;
 				}
 
@@ -1495,6 +1568,7 @@ const importConfiguration = (importDetails: Import) => {
 			}
 			configurationVariables.value.variables =
 				imported.variables as Array<ConfigurationVariable>;
+			grouping.redetect();
 
 			$q.notify({
 				color: 'positive',
@@ -1550,10 +1624,11 @@ const isDifferentThan = (versionToCheck?: number) => {
 			return true;
 		}
 
+		const localByName = firstByName(
+			configurationVariables.value?.variables ?? [],
+		);
 		const isDiff = currentVariables?.variables.some((el) => {
-			const local = configurationVariables.value?.variables.find((Var) => {
-				return Var.name === el.name;
-			});
+			const local = localByName.get(el.name);
 
 			if (!local) {
 				return true;
@@ -1623,6 +1698,7 @@ const fullRevert = () => {
 		);
 		if (variables) {
 			configurationVariables.value.variables = variables;
+			grouping.redetect();
 		}
 	}
 };
@@ -1735,6 +1811,7 @@ const promote = () => {
 
 		if (promoteFrom && configurationVariables.value) {
 			configurationVariables.value.variables = [];
+			grouping.redetect();
 			promoteFrom.variables.forEach((variable) => {
 				configurationVariables.value?.variables.push({
 					name: variable.name,
@@ -1946,14 +2023,24 @@ const isEmpty = computed(() => {
 	);
 });
 
+const historyPanel = ref<{ $el: HTMLElement } | null>(null);
+const deliveriesPanel = ref<{ $el: HTMLElement } | null>(null);
+
 /**
- * Opens the form adding a variable and moves the focus to it
+ * In a narrow frame History and Deliveries open above the variables, out of
+ * view when the page was scrolled: they are brought into it. Beside the
+ * variables they are in view already, and nothing moves.
  */
-const startAdding = () => {
-	adding.value = true;
-	nextTick(() => {
-		newVariablePanel.value?.focus();
-	});
+const reveal = async (panel: Ref<{ $el: HTMLElement } | null>) => {
+	await nextTick();
+	const el = panel.value?.$el;
+	if (!(el instanceof HTMLElement)) {
+		return;
+	}
+	const { top, bottom } = el.getBoundingClientRect();
+	if (top < 0 || bottom > window.innerHeight) {
+		el.scrollIntoView({ block: 'start' });
+	}
 };
 
 /**
@@ -1964,6 +2051,7 @@ const toggleHistory = () => {
 	if (historyOpen.value) {
 		deliveriesOpen.value = false;
 		version.value = latestIndex.value;
+		void reveal(historyPanel);
 	}
 };
 
@@ -1974,6 +2062,7 @@ const toggleDeliveries = () => {
 	deliveriesOpen.value = !deliveriesOpen.value;
 	if (deliveriesOpen.value) {
 		historyOpen.value = false;
+		void reveal(deliveriesPanel);
 	}
 };
 
@@ -2066,6 +2155,23 @@ const unreadablePasswords = computed(
 	() => configurationVariables.value?.variables.filter(needsNewValue) ?? [],
 );
 
+const markPasswordUnreadable = (
+	kind: 'configuration' | 'constant',
+	name: string,
+) => {
+	if (kind === 'constant') {
+		const variable = constVariables.value.find(
+			(candidate) => candidate.name === name,
+		);
+		if (variable) variable.valueState = 'unreadable';
+	} else {
+		const variable = configurationVariables.value?.variables.find(
+			(candidate) => candidate.name === name,
+		);
+		if (variable) variable.valueState = 'unreadable';
+	}
+};
+
 const errorCountText = computed(() => {
 	const count = invalidRows.value.length;
 	return `${count} validation ${count === 1 ? 'error' : 'errors'}`;
@@ -2109,6 +2215,10 @@ const goToError = async (position: number) => {
 
 	visitedError.value = name;
 	await locateVariable(name);
+	if (grouping.view.value === 'tree') {
+		await showInTree(name, 'edit');
+		return;
+	}
 	setTimeout(() => {
 		document
 			.querySelector<HTMLElement>(
@@ -2117,6 +2227,36 @@ const goToError = async (position: number) => {
 			?.focus({ preventScroll: true });
 	}, 350);
 };
+
+//====================================================
+// Tree of variables
+//====================================================
+const groupingTarget = computed(() => ({
+	kind: 'configuration' as const,
+	path: props.configModel.map((el) => ({ base: el.base, value: el.name })),
+}));
+
+const {
+	grouping,
+	tree,
+	treegrid,
+	treeRow,
+	idOf,
+	rowOf,
+	showInTree,
+	locate,
+	naming,
+	controls,
+} = useVariableViews({
+	target: () => groupingTarget.value,
+	rows: () => allRows.value,
+	matching: () => configurationWithCurrentArchive.value,
+	filter: () =>
+		props.filter || onlyInvalid.value
+			? `${onlyInvalid.value}:${props.filter ?? ''}`
+			: '',
+	loading: () => loading.value,
+});
 
 /**
  * The values chosen, as text
@@ -2140,25 +2280,68 @@ const locateVariable = async (name: string) => {
 		emit('clearFilter');
 		await nextTick();
 	}
-	await nextTick();
-
-	// The rows are drawn once the table is in view, a few frames after the
-	// variables load
-	let row: Element | null = null;
-	for (let frame = 0; frame < 60 && !row; frame++) {
-		row = document.querySelector(`[data-variable="${CSS.escape(name)}"]`);
-		if (!row) {
-			await new Promise((resolve) => requestAnimationFrame(resolve));
-		}
-	}
-	row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	const found = await locate(name);
 
 	highlighted.value = name;
 	clearTimeout(highlightTimer);
 	highlightTimer = setTimeout(() => {
 		highlighted.value = '';
 	}, 2500);
-	return !!row;
+	return found;
+};
+
+//====================================================
+// Adding a variable
+//====================================================
+const creation = useVariableCreation(
+	{ grouping, showInTree },
+	{
+		allowed: () =>
+			!!userCanModify.value &&
+			!loading.value &&
+			!loadError.value &&
+			grouping.ready.value,
+		add: (variable) => addNewVariable(variable as ConfigurationVariable),
+		isShown: (name) =>
+			configurationWithCurrentArchive.value.some((el) => el.name === name),
+		clearFilter: () => {
+			onlyInvalid.value = false;
+			emit('clearFilter');
+		},
+		locate: locateVariable,
+	},
+);
+
+//====================================================
+// Actions of the variables and their groups
+//====================================================
+const actions = useVariableActions(
+	{ grouping, tree, treegrid, naming },
+	{
+		locked: () => loading.value || saving.value,
+		canAdd: () => !!userCanModify.value,
+		addTo: (group) => creation.start(group),
+		row: rowOf,
+		describe: (row: ConfigurationVariableToDisplay, separator) =>
+			describeVariable(row, {
+				saved: latestByName.value.get(row.name),
+				separator,
+				rules: configurationModelRules.value,
+			}),
+	},
+);
+
+// These replace the button that was pressed, or its whole row
+const remove = (row: ConfigurationVariableToDisplay) => {
+	void actions.keepFocus(idOf(row));
+	removeVariable(row.name);
+};
+const recreate = (
+	row: ConfigurationVariableToDisplay,
+	variable: ConfigurationVariable,
+) => {
+	void actions.keepFocus(idOf(row));
+	addNewVariable(variable);
 };
 
 // Saving from the unsaved-changes dialog: not with errors, nor when a comment
@@ -2178,7 +2361,7 @@ defineExpose({
 	locateVariable,
 	save: () => saveConfiguration(),
 	canSaveNow,
-	startAdding,
+	startAdding: () => creation.start(),
 	variableCount,
 	loadError,
 	versionSummary,
@@ -2193,6 +2376,7 @@ defineExpose({
 	importEnabled,
 	userCanModify,
 	showPromotionCandidatesDialog,
+	...controls,
 });
 </script>
 

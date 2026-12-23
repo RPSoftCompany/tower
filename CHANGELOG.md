@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.1.0
+
+### Authentication and access
+
+- Manage Google, GitHub, Microsoft Entra ID and generic OpenID Connect registrations in **Settings → Users and permissions → Authentication**. Tower supports multiple registrations and tests proposed settings in a separate window before enabling a provider or changing its active authentication settings. Administrators manage providers from their current Tower session. The built-in local administrator remains available independently. LDAP stays under **Connections**.
+- Map verified external groups to Tower groups through OIDC claims, UserInfo or delegated Microsoft Graph membership checks. Combined mode adds external grants to manual groups. External-only mode uses external grants for that session. The **Users** page shows the provider, last resolved groups and effective permissions of open sessions. [External group membership](docs/administration/sign-in.md#external-group-membership)
+- Search for Microsoft Entra groups by name when adding an external group mapping. Tower saves the selected Object ID. Search uses the separate delegated Microsoft Graph `Group.ReadBasic.All` scope with tenant admin consent. Ordinary sign-in scopes stay the same.
+
+### Configuration editing and performance
+
+- **Configuration**, **Constants**, **Archive** and **Time Archive** offer a hierarchical Tree view beside the Table. Archive and Time Archive retain the selected configurations, versions and filter when switching views. A new variable can be added level by level or by its full name, and one menu for each variable holds its actions and **Details**.
+- **Find variable** filters matching definitions in MongoDB and renders large result sets incrementally. Configuration history renders only the visible rows while keeping every version available for selection, comparison and restoration. Ordinary editor filtering searches password names and skips their values, including drafts.
+- Reads decrypt passwords explicitly when an authorized operation needs the value. History, Archive and Time Archive keep passwords masked and show **Not compared** for passwords present in both versions. Added and removed passwords still have indicators. The API no longer returns the password `valueTag` field. Authorized password reveal and exact password search remain available.
+- `GET /configurations` streams the complete authorized JSON array with password masking. Clients should read the response to completion. The streamed response omits `Content-Length` and the automatic ETag. Review proxy buffering and compression if clients need incremental delivery. [Streaming behavior and measurements](docs/performance-4.1-phase6.md)
+
+### Upgrading from 4.0.4
+
+- **Plan a coordinated upgrade.** Stop legacy Tower writers and back up MongoDB, the matching `TOWER_MASTER_KEY` and the previous deployment configuration. Configure `TOWER_PUBLIC_URL` and review `TOWER_IDP_TRUST` for generic OIDC before first startup. Tower imports complete legacy provider settings once. Review ambiguous account associations and cut existing SSO technical integrations over to dedicated application accounts. [Sign-in migration and rollback](docs/administration/sign-in.md#upgrade-from-environment-settings)
+- Tower reconciles its dynamic hierarchy indexes before reporting readiness. It preserves administrator-created and unadopted legacy indexes. Use the read-only `tower-indexes inventory` and `--dry-run` before deciding whether to adopt a legacy index. If a base change saves but reconciliation fails, the UI refreshes the saved hierarchy and reports the incomplete index synchronization. Allow MongoDB CPU and disk headroom for index builds. [Index management and rollback](docs/operations/index-management.md)
+- The populated 4.0.4 upgrade and interrupted index-build recovery passed on disposable databases. In the paired synthetic 20,000-configuration workload, 4.1 completed three concurrent downloads at both tested resource profiles, 1 CPU with 512 MiB and 2 CPUs with 1 GiB. See the [release-readiness report](docs/performance-4.1-release-readiness-followup.md) for the comparison, workload contention and operational limits.
+
 ## 4.0.4
 
 ### Changed

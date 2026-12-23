@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpException,
   Inject,
@@ -161,7 +162,7 @@ export class MembersController {
   @ApiQuery({ name: 'userId', required: false })
   async getTechnicalUserToken(@Query('userId') userId?: string) {
     const user = await this.membersService.findOne(userId);
-    if (user && user.technicalUser) {
+    if (user && user.type !== 'openId' && user.technicalUser) {
       const token = await this.accessTokenService.find({
         where: {
           userId: new Types.ObjectId(userId),
@@ -207,6 +208,21 @@ export class MembersController {
       groups: (this.request.__userData as Member).groups,
       roles: (this.request.__userData as any).__roles,
     };
+  }
+
+  /**
+   * GET /members/:id/access
+   *
+   * @param id
+   */
+  @Get(':id/access')
+  @UseGuards(TowerAuthGuard)
+  @Roles(['admin'])
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth()
+  @ApiBasicAuth()
+  access(@Param('id') id: string) {
+    return this.membersService.access(id);
   }
 
   /**

@@ -21,7 +21,7 @@ import { useQuasar } from 'quasar';
 import { towerAxios } from 'boot/axios';
 import { withSecrets } from 'components/connections/credentials';
 import { basesStore } from 'stores/bases';
-import { navigationStore } from 'stores/navigation';
+import { navigationStore, UnsavedEditor } from 'stores/navigation';
 import { ConfigurationModel } from 'components/configurationModel/configurationModel';
 import {
 	Rule,
@@ -114,7 +114,10 @@ export const useRuleConnections = <T extends RuleConnection>(
 	const pendingId: Ref<string | null> = ref(null);
 	const formArea: Ref<HTMLElement | null> = ref(null);
 
-	const narrow = computed(() => $q.screen.width < 1100);
+	// Loaded once, so that a connection of the address can be found
+	const loaded = ref(false);
+	const canShow = (id: string) =>
+		id === 'new' || connections.value.some((el) => el._id === id);
 
 	const isNew = computed(() => selectedId.value === 'new');
 
@@ -244,6 +247,7 @@ export const useRuleConnections = <T extends RuleConnection>(
 				map.set(model.base, [...(map.get(model.base) ?? []), model.name]);
 			}
 			models.value = map;
+			loaded.value = true;
 		} catch (e) {
 			loadError.value = true;
 		}
@@ -402,6 +406,13 @@ export const useRuleConnections = <T extends RuleConnection>(
 		}
 	};
 
+	// The question of Tower can save the changes too
+	const editor: UnsavedEditor = {
+		label: () => options.title(draft.value) || 'this connection',
+		canSave: () => problems.value.length === 0,
+		save: () => save(),
+	};
+
 	onMounted(load);
 
 	watch(
@@ -434,7 +445,9 @@ export const useRuleConnections = <T extends RuleConnection>(
 		switchDialog,
 		deleteDialog,
 		formArea,
-		narrow,
+		loaded,
+		canShow,
+		editor,
 		isNew,
 		countText,
 		shownConnections,

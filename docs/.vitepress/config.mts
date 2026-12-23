@@ -215,6 +215,7 @@ const config = defineConfig({
           { text: 'Installing Tower', link: '/operations/installation' },
           { text: 'Running Tower on Kubernetes', link: '/kubernetes' },
           { text: 'Managing keys with tower-keys', link: '/tower-keys' },
+          { text: 'MongoDB index management', link: '/operations/index-management' },
           { text: 'Backups and restore', link: '/operations/backups' },
           { text: 'Troubleshooting', link: '/operations/troubleshooting' },
         ],

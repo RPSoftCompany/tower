@@ -94,12 +94,23 @@
 					{{ versions.length === 1 ? 'version' : 'versions' }}</span
 				>
 			</div>
-			<q-list aria-label="Versions" class="tower-history__list" role="listbox">
+			<q-virtual-scroll
+				ref="versionList"
+				:items="indexesNewestFirst"
+				:virtual-scroll-item-size="80"
+				aria-label="Versions"
+				class="tower-history__list"
+				role="listbox"
+				@keydown="onVersionKeydown"
+				v-slot="{ item: index }"
+			>
 				<q-item
-					v-for="index of indexesNewestFirst"
 					:key="index"
+					:aria-posinset="latest - index + 1"
 					:aria-selected="index === modelValue"
+					:aria-setsize="versions.length"
 					:class="{ 'tower-history__version--active': index === modelValue }"
+					:tabindex="index === modelValue ? 0 : -1"
 					clickable
 					role="option"
 					@click="emit('update:modelValue', index)"
@@ -131,7 +142,7 @@
 						</q-item-label>
 					</q-item-section>
 				</q-item>
-			</q-list>
+			</q-virtual-scroll>
 		</section>
 
 		<!-- The chosen version compared with the current values -->
@@ -139,30 +150,40 @@
 			aria-labelledby="tower-history-comparison"
 			class="tower-history__comparison"
 		>
-			<h3 id="tower-history-comparison" class="tower-history__heading">
-				Comparison
-			</h3>
+			<!-- Compact, so that the changes have the room: the heading with its
+			     switch, then the two versions on one line -->
+			<div class="tower-history__heading-row">
+				<h3 id="tower-history-comparison" class="tower-history__heading">
+					Comparison
+				</h3>
+				<q-toggle
+					v-if="selected && !loading && !error"
+					v-model="onlyDifferences"
+					dense
+					label="Only differences"
+				/>
+			</div>
 			<div class="tower-history__sides">
-				<div>
-					<div class="tower-history__side-label">
-						{{ modelValue === latest ? 'Latest saved' : 'Historical' }}
-					</div>
-					<div class="tw:font-semibold">Version #{{ modelValue + 1 }}</div>
-				</div>
+				<span class="tower-history__side">
+					<span class="tower-history__side-label">{{
+						modelValue === latest ? 'Latest saved' : 'Historical'
+					}}</span>
+					<span class="tw:font-semibold">Version #{{ modelValue + 1 }}</span>
+				</span>
 				<q-icon
 					aria-label="compared with"
 					name="sym_o_arrow_forward"
 					role="img"
 				/>
-				<div>
-					<div class="tower-history__side-label">Current</div>
-					<div class="tw:font-semibold">
-						{{ unsaved ? 'Current values' : `Version #${latest + 1}` }}
-					</div>
-					<div v-if="unsaved" class="tower-history__side-label">
-						Includes unsaved changes
-					</div>
-				</div>
+				<span class="tower-history__side">
+					<span class="tower-history__side-label">Current</span>
+					<span class="tw:font-semibold">{{
+						unsaved ? 'Current values' : `Version #${latest + 1}`
+					}}</span>
+				</span>
+				<span v-if="unsaved" class="tower-history__side-label tw:basis-full">
+					Includes unsaved changes
+				</span>
 			</div>
 
 			<div v-if="loading" class="tower-history__state" role="status">
@@ -189,19 +210,11 @@
 			</div>
 			<template v-else>
 				<div class="tower-history__summary">
-					<div class="tw:flex tw:items-center">
-						<span class="tw:font-semibold">
+					<div class="tower-history__counts">
+						<span class="tower-history__total">
 							{{ changes.differences }}
 							{{ changes.differences === 1 ? 'difference' : 'differences' }}
 						</span>
-						<q-toggle
-							v-model="onlyDifferences"
-							class="tw:ml-auto"
-							dense
-							label="Only differences"
-						/>
-					</div>
-					<div class="tower-history__counts">
 						<span :class="{ 'tower-history__count--added': changes.added > 0 }"
 							>{{ changes.added }} added</span
 						>
@@ -213,10 +226,16 @@
 							:class="{ 'tower-history__count--removed': changes.removed > 0 }"
 							>{{ changes.removed }} removed</span
 						>
+						<span v-if="changes.notCompared > 0"
+							>{{ changes.notCompared }} password values not compared</span
+						>
 					</div>
 				</div>
 
-				<div v-if="changes.differences === 0" class="tower-history__state">
+				<div
+					v-if="changes.differences === 0 && changes.notCompared === 0"
+					class="tower-history__state"
+				>
 					<q-icon
 						class="tw:text-positive"
 						name="sym_o_check_circle"
@@ -252,6 +271,13 @@
 							>
 						</div>
 						<div v-if="change.status === 'same'" class="tower-history__line">
+							<span aria-hidden="true" class="tower-history__sign"></span
+							><span class="tw:flex-1">{{ change.now }}</span>
+						</div>
+						<div
+							v-else-if="change.status === 'unknown'"
+							class="tower-history__line"
+						>
 							<span aria-hidden="true" class="tower-history__sign"></span
 							><span class="tw:flex-1">{{ change.now }}</span>
 						</div>
@@ -291,7 +317,7 @@
 					modelValue === latest ? 'Latest' : 'Earlier version'
 				}}</span>
 			</div>
-			<div class="tw:flex tw:gap-2">
+			<div class="tower-history__actions tw:flex tw:gap-2">
 				<q-btn
 					v-if="showPromote"
 					:disable="!!selected.promoted"
@@ -331,15 +357,12 @@
  * Side panel listing the versions of a configuration (or of constant
  * variables) and comparing the chosen one with the current values.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import {
 	ConfigurationVariableType,
 	valueAsString,
 } from 'components/constantVariables/constantVariable';
-import {
-	passwordCompareKey,
-	UNREADABLE,
-} from 'components/configuration/passwords';
+import { UNREADABLE } from 'components/configuration/passwords';
 
 interface HistoryVariable {
 	name: string;
@@ -347,7 +370,6 @@ interface HistoryVariable {
 	value?: unknown;
 	valueKey?: string | undefined;
 	valueState?: string | undefined;
-	valueTag?: string | undefined;
 }
 
 interface HistoryVersion {
@@ -411,11 +433,68 @@ const statusLabel: Record<string, string> = {
 	changed: 'Modified',
 	added: 'Added',
 	removed: 'Removed',
+	unknown: 'Not compared',
 };
 
 // Width, kept between visits
 const minWidth = 320;
 const width = ref(Number(localStorage.getItem('tower.history.width')) || 400);
+const versionList = ref<{ $el: HTMLElement } | null>(null);
+
+const focusVersion = async (index: number) => {
+	const target = Math.max(0, Math.min(latest.value, index));
+	emit('update:modelValue', target);
+	await nextTick();
+	// The virtual list is ordered newest first, while modelValue is the
+	// ascending history index. The estimate is corrected by Quasar as rows
+	// with comments are measured.
+	const list = versionList.value?.$el;
+	const position = latest.value - target;
+	list?.scrollTo({
+		top:
+			position === latest.value
+				? list.scrollHeight
+				: position === 0
+					? 0
+					: position * 80,
+	});
+	await nextTick();
+	const focusRenderedOption = (attempt = 0) => {
+		const option = list?.querySelector<HTMLElement>(
+			`[aria-posinset="${position + 1}"]`,
+		);
+		if (option) {
+			option.focus();
+			if (document.activeElement === option) return;
+		}
+		if (attempt < 20) {
+			requestAnimationFrame(() => focusRenderedOption(attempt + 1));
+		}
+	};
+	focusRenderedOption();
+};
+
+const onVersionKeydown = (event: KeyboardEvent) => {
+	let target: number | undefined;
+	switch (event.key) {
+		case 'ArrowDown':
+			target = props.modelValue - 1;
+			break;
+		case 'ArrowUp':
+			target = props.modelValue + 1;
+			break;
+		case 'Home':
+			target = latest.value;
+			break;
+		case 'End':
+			target = 0;
+			break;
+		default:
+			return;
+	}
+	event.preventDefault();
+	void focusVersion(target);
+};
 
 //====================================================
 // Computed
@@ -448,20 +527,26 @@ const changes = computed(() => {
 	let added = 0;
 	let changed = 0;
 	let removed = 0;
+	let notCompared = 0;
 	const list = names.map((name) => {
 		const before = then.get(name);
 		const after = now.get(name);
-		let status: 'same' | 'changed' | 'added' | 'removed' = 'same';
+		let status: 'same' | 'changed' | 'added' | 'removed' | 'unknown' = 'same';
 
 		if (!before) {
 			status = 'added';
 		} else if (!after) {
 			status = 'removed';
+		} else if (
+			before.type === ConfigurationVariableType.PASSWORD &&
+			after.type === ConfigurationVariableType.PASSWORD
+		) {
+			status = 'unknown';
 		} else if (compareKey(before) !== compareKey(after)) {
 			status = 'changed';
 		}
 
-		if (status !== 'same') {
+		if (status === 'added' || status === 'changed' || status === 'removed') {
 			differences++;
 		}
 		if (status === 'added') {
@@ -470,6 +555,8 @@ const changes = computed(() => {
 			changed++;
 		} else if (status === 'removed') {
 			removed++;
+		} else if (status === 'unknown') {
+			notCompared++;
 		}
 
 		// The type is shown only when it changed
@@ -483,7 +570,7 @@ const changes = computed(() => {
 		};
 	});
 
-	return { list, differences, added, changed, removed };
+	return { list, differences, added, changed, removed, notCompared };
 });
 
 const visibleChanges = computed(() => {
@@ -511,14 +598,14 @@ const describe = (version: HistoryVersion | undefined) => {
 };
 
 /**
- * Type, value and flags of a variable, used to find differences. Passwords
- * are compared by their tags (D-12)
+ * Type, value and flags of a variable, used to find differences. Password
+ * equality is intentionally not inferred from masked values.
  */
 const compareKey = (variable: HistoryVariable) => {
 	return JSON.stringify([
 		variable.type,
 		variable.type === ConfigurationVariableType.PASSWORD
-			? passwordCompareKey(variable)
+			? null
 			: valueAsString(variable.value),
 		variable.valueKey ?? '',
 		...props.flags.map(

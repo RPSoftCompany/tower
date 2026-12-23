@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
 
   tower:
-    image: rpsofttower/tower:4.0.0
+    image: rpsofttower/tower:4.0.4
     depends_on:
       mongo:
         condition: service_healthy

@@ -96,6 +96,20 @@ describe('Keyring', () => {
     expect(await connection.db.collection('keyring').countDocuments()).toBe(0);
   });
 
+  it.each(['authenticationProvider', 'systemSetting'])(
+    'does not bootstrap over existing %s data',
+    async (name) => {
+      const connection = await database();
+      await connection.db.collection(name).insertOne({ revision: 1 });
+      await expect(open(connection, randomBytes(32))).rejects.toThrow(
+        KeyringError,
+      );
+      expect(await connection.db.collection('keyring').countDocuments()).toBe(
+        0,
+      );
+    },
+  );
+
   it('is never replaced when it is incomplete or damaged', async () => {
     const connection = await database();
     const masterKey = randomBytes(32);

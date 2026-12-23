@@ -207,3 +207,42 @@ test('searches within a path', async ({ page }) => {
 		await remove();
 	}
 });
+
+test('an interrupted search shows a recoverable error state', async ({
+	page,
+}) => {
+	await loginAsAdmin(page);
+	await page.goto('/findVariable');
+	await page.route('**/configurations/findVariable**', (route) =>
+		route.abort(),
+	);
+	await search(page, 'network-failure');
+	await expect(
+		page.getByText('The search could not be completed'),
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('leaving Find variable cancels its request', async ({ page }) => {
+	await loginAsAdmin(page);
+	await page.goto('/findVariable');
+	let slowStarted;
+	const slowRequestStarted = new Promise((resolve) => (slowStarted = resolve));
+	const failed = page.waitForEvent('requestfailed', (request) =>
+		new URL(request.url()).pathname.endsWith('/configurations/findVariable'),
+	);
+	await page.route('**/configurations/findVariable**', async (route) => {
+		slowStarted();
+		await new Promise((resolve) => setTimeout(resolve, 2_000));
+		await route
+			.fulfill({ json: { variables: [], constantVariables: [] } })
+			.catch(() => {});
+	});
+	await search(page, 'left-page');
+	await slowRequestStarted;
+	await page.getByRole('link', { name: 'Time Archive' }).click();
+	await expect(
+		page.getByRole('heading', { name: 'Time Archive' }),
+	).toBeVisible();
+	await failed;
+});

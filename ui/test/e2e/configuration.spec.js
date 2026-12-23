@@ -1,15 +1,21 @@
 import { expect, test } from '@playwright/test';
-import { api, getAdminToken, login, loginAsAdmin } from './helpers.js';
+import {
+	addVariable,
+	api,
+	getAdminToken,
+	login,
+	loginAsAdmin,
+} from './helpers.js';
 
 test('saves the first version and serves it', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/configuration/TEST');
 
 	await expect(page.getByText('No variables yet')).toBeVisible();
-	await page.getByRole('button', { name: 'Add first variable' }).click();
-	await page.getByLabel('New variable name').fill('color');
-	await page.getByLabel('New variable value').fill('blue');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'color', {
+		value: 'blue',
+		opener: 'Add first variable',
+	});
 	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(page.getByText('Version #1')).toBeVisible();
 
@@ -24,10 +30,7 @@ test('warns about unsaved changes', async ({ page }) => {
 	await loginAsAdmin(page);
 	await page.goto('/configuration/PROD');
 
-	await page.getByRole('button', { name: 'Add variable' }).click();
-	await page.getByLabel('New variable name').fill('unsaved');
-	await page.getByLabel('New variable value').fill('value');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await addVariable(page, 'unsaved', { value: 'value' });
 	await page.locator('a[href="/settings"]').click();
 
 	await expect(
@@ -41,7 +44,7 @@ test('is read-only for users who can only view it', async ({ page }) => {
 	await expect(page).toHaveURL('/configuration');
 	await page.goto('/configuration/PROD');
 	await expect(page.getByText('greeting', { exact: true })).toBeVisible();
-	await expect(page.getByLabel('New variable name')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Add/ })).toHaveCount(0);
 });
 
 test('follows the deliveries saving started, and delivers again', async ({
@@ -85,10 +88,10 @@ test('follows the deliveries saving started, and delivers again', async ({
 	try {
 		await loginAsAdmin(page);
 		await page.goto('/configuration/QADELIVERY');
-		await page.getByRole('button', { name: 'Add first variable' }).click();
-		await page.getByLabel('New variable name').fill('color');
-		await page.getByLabel('New variable value').fill('blue');
-		await page.getByRole('button', { name: 'Add', exact: true }).click();
+		await addVariable(page, 'color', {
+			value: 'blue',
+			opener: 'Add first variable',
+		});
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
 		const notice = page.getByTestId('delivery-notice');
@@ -186,13 +189,6 @@ const conflictSetUp = async (name) => {
 	return { token, model, save };
 };
 
-const addVariable = async (page, name, value) => {
-	await page.getByRole('button', { name: 'Add variable' }).click();
-	await page.getByLabel('New variable name').fill(name);
-	await page.getByLabel('New variable value').fill(value);
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
-};
-
 test('keeps the draft when another version was saved, and saves it when asked', async ({
 	page,
 }) => {
@@ -201,7 +197,7 @@ test('keeps the draft when another version was saved, and saves it when asked', 
 		await loginAsAdmin(page);
 		await page.goto('/configuration/QACONFLICT');
 		await expect(page.getByText('Version #1')).toBeVisible();
-		await addVariable(page, 'mine', 'draft');
+		await addVariable(page, 'mine', { value: 'draft' });
 
 		// Saved by someone else meanwhile
 		await save(1, 'two', 'second-secret');
@@ -256,7 +252,7 @@ test('drops the draft when the newer version is chosen', async ({ page }) => {
 		await loginAsAdmin(page);
 		await page.goto('/configuration/QACONFLICTTWO');
 		await expect(page.getByText('Version #1')).toBeVisible();
-		await addVariable(page, 'mine', 'draft');
+		await addVariable(page, 'mine', { value: 'draft' });
 		await save(1, 'two', 'second-secret');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 

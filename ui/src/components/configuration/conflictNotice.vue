@@ -103,5 +103,6 @@ const KIND: Record<string, string> = {
 	added: 'Added',
 	removed: 'Removed',
 	changed: 'Changed',
+	unknown: 'Not compared',
 };
 </script>

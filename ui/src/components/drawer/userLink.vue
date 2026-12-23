@@ -52,8 +52,11 @@
 				</q-item>
 			</q-list>
 		</q-menu>
+		<q-tooltip v-if="collapsed" anchor="center right" self="center left">
+			Account {{ userSt.name }}
+		</q-tooltip>
 		<q-icon name="sym_o_account_circle" size="1.125rem" />
-		<div class="tw:hidden tw:xl:block tw:grow tw:truncate">
+		<div class="tower-nav-label tw:hidden tw:xl:block tw:grow tw:truncate">
 			{{ userSt.name }}
 		</div>
 		<q-icon class="tw:text-secondary" name="sym_o_chevron_right" size="1rem" />
@@ -69,6 +72,8 @@ import { basesStore } from 'stores/bases';
 import { configurationModelsStore } from 'stores/configurationModels';
 import { pathPreferencesStore } from 'stores/pathPreferences';
 import { useQuasar } from 'quasar';
+import { computed, inject } from 'vue';
+import { NAVIGATION_LABELS } from 'components/drawer/types';
 import { AxiosError } from 'axios';
 import { towerAxios } from 'boot/axios';
 
@@ -79,6 +84,8 @@ const baseSt = basesStore();
 const modelsSt = configurationModelsStore();
 const preferencesSt = pathPreferencesStore();
 const $q = useQuasar();
+const labels = inject(NAVIGATION_LABELS, false);
+const collapsed = computed(() => !labels && $q.screen.width < 1280);
 
 //====================================================
 // Methods
