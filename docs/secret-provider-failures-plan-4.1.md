@@ -17,9 +17,9 @@ The measurements are in the investigation, `docs/secret-provider-failures.md`.
   | Azure, getting a token | still waiting after 6 s, limit 1 s |
 
   So the limit has to go around the whole call, and STS needs one of its own.
-- **`warn` is not written by default** (`LOG_LEVEL` is `["log","error"]`).
+- **`warn` was not written by default** (`LOG_LEVEL` was `["log","error"]`).
   Failures are therefore logged as errors. Why a redirect of Vault was not
-  followed is still a warning, and needs the separate change that adds it.
+  followed is a warning, which a separate change now writes by default.
 - **`docker stop` waits 10 seconds** before it kills the container, less than a
   `SECRETS_TIMEOUT` an administrator may set.
 - **Vault answers 403, not 404, for a path outside the token's policy.** A

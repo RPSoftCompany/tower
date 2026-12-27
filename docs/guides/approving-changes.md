@@ -7,9 +7,9 @@ Acme Logistics requires a change ticket for every change of a production configu
 It receives a request for each save, and answers:
 
 - **2xx** to accept the save;
-- another status to refuse it, with a JSON body whose `message` says why, such as `{"message": "PROD changes need a ticket: start the comment with CHG-"}`.
+- another status to refuse it, such as 422.
 
-Users see the message: `Error executing Configuration beforeCreate hook: Rejected with 422: PROD changes need a ticket: start the comment with CHG-`.
+Users see that the Hook refused the save and the status, not why: `Error executing Configuration beforeCreate hook: Rejected with 422 (Unprocessable Entity)`. The text of the answer is never shown, because it could repeat values that were sent. Tell users the rule beforehand, such as "start the comment with CHG-", and write the reason to the service's own log.
 
 It must answer within 30 seconds; no answer refuses the save.
 

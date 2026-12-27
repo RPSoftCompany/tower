@@ -152,6 +152,9 @@ describe('Values of variables in errors of deliveries', () => {
     v1.constantVariablesService = { findByDate: async () => [] };
     v1.connectionsService = {
       checkReferences: async () => undefined,
+      withSecretsLimit: (read: (signal: AbortSignal) => Promise<unknown>) =>
+        read(new AbortController().signal),
+      getVaultConnection: async () => ({}),
       getVaultVariable: async () => VALUES.Vault.resolved,
       getAWSConnections: async () => [{}],
       getAWSSMVariable: async () => ({
@@ -435,10 +438,10 @@ describe('Values of variables in errors of deliveries', () => {
     aws.secretAccessKey = encryptCredential(aws, 'secretAccessKey', 'x');
 
     const error = await connections
-      .getAWSSMVariable([aws], {}, name, 'v')
+      .getAWSSMVariable([aws], {}, name, 'v', new AbortController().signal)
       .catch((e: any) => e);
     expect(error.message).toBe(
-      'AWS did not return the secret of the variable v (AccessDeniedException)',
+      'The AWS Secrets Manager secret of the variable v could not be read: access was denied',
     );
     expectNoValues(error.getResponse());
   });
