@@ -329,11 +329,14 @@ describe('Secrets a configuration refers to', () => {
   const serviceOf = ({ vault = null, aws = [], azure = [] }: any) => {
     const service: any = Object.create(ConnectionsService.prototype);
     service.connectionModel = { findOne: async () => vault };
+    service.openReads = new Set();
     service.getAWSConnections = async () => aws;
     service.getAzureConnections = async () => azure;
     service.logger = { warn: jest.fn(), error: jest.fn(), log: jest.fn() };
     return service;
   };
+
+  const { signal } = new AbortController();
 
   // As stored: tokens encrypted
   const vault: any = {
@@ -442,11 +445,23 @@ describe('Secrets a configuration refers to', () => {
     const service = serviceOf({ vault });
     service.requestVault = jest.fn(async () => 'secret-value');
     await expect(
-      service.getVaultVariable({ Environment: 'dev' }, 'prod/db'),
+      service.getVaultVariable(
+        vault,
+        { Environment: 'dev' },
+        'prod/db',
+        undefined,
+        signal,
+      ),
     ).rejects.toThrow('The secret is not among');
     expect(service.requestVault).not.toHaveBeenCalled();
     await expect(
-      service.getVaultVariable({ Environment: 'dev' }, 'dev/db'),
+      service.getVaultVariable(
+        vault,
+        { Environment: 'dev' },
+        'dev/db',
+        undefined,
+        signal,
+      ),
     ).resolves.toBe('secret-value');
 
     await expect(
@@ -454,6 +469,8 @@ describe('Secrets a configuration refers to', () => {
         [{ items: [{ Environment: null, __prefixes__: ['dev-'] }] }],
         { Environment: 'dev' },
         'prod-key',
+        undefined,
+        signal,
       ),
     ).rejects.toThrow('The secret is not among');
   });
@@ -524,7 +541,13 @@ describe('Secrets a configuration refers to', () => {
       ].map((el) => ({ ...el, token: encryptVaultToken(real, el) }));
       const service = serviceOf({ vault: real });
       const read = (value: string) =>
-        service.getVaultVariable({ Environment: 'dev' }, value, 'db');
+        service.getVaultVariable(
+          real,
+          { Environment: 'dev' },
+          value,
+          'db',
+          signal,
+        );
 
       await expect(read('dev/db')).resolves.toBe('dev-secret');
       await expect(read('dev/a b/db')).resolves.toBe('spaced');
@@ -541,19 +564,19 @@ describe('Secrets a configuration refers to', () => {
       expect(requests).toEqual([]);
 
       // A redirect to another secret is not followed
-      await expect(read('dev/moved/db')).resolves.toBe('');
+      await expect(read('dev/moved/db')).rejects.toThrow('is not available');
       expect(requests.map((el) => el.url)).toEqual(['/v1/dev/moved']);
 
       // Nor one to another server, for the same secret: it gets no token
       requests.length = 0;
-      await expect(read('dev/away/db')).resolves.toBe('');
+      await expect(read('dev/away/db')).rejects.toThrow('is not available');
       expect(requests).toEqual([{ url: '/v1/dev/away', token: 't1' }]);
       const warned = service.logger.warn.mock.calls.flat().join('\n');
       expect(warned).toContain(`redirected to http://localhost:${otherPort}`);
       expect(warned).not.toMatch(/t1|dev\/away/);
 
       // Not a value of the secret
-      await expect(read('dev/constructor')).resolves.toBe('');
+      await expect(read('dev/constructor')).rejects.toThrow('does not exist');
     } finally {
       await new Promise((resolve) => server.close(resolve));
       await new Promise((resolve) => other.close(resolve));
@@ -597,7 +620,13 @@ describe('Secrets a configuration refers to', () => {
       const bases = { Environment: 'dev' };
       for (const value of ['prod-key', '..', 'dev-key/../x?', 'dev-key%', '']) {
         await expect(
-          service.getAWSSMVariable([awsConnection], bases, value, 'key'),
+          service.getAWSSMVariable(
+            [awsConnection],
+            bases,
+            value,
+            'key',
+            signal,
+          ),
         ).rejects.toThrow('Variable key');
         await expect(
           service.getAzureKeyVaultVariable(
@@ -605,17 +634,26 @@ describe('Secrets a configuration refers to', () => {
             bases,
             value,
             'key',
+            signal,
           ),
         ).rejects.toThrow('Variable key');
       }
       expect(aws).not.toHaveBeenCalled();
       expect(azure).not.toHaveBeenCalled();
 
-      await service.getAWSSMVariable([awsConnection], bases, 'dev-key');
+      await service.getAWSSMVariable(
+        [awsConnection],
+        bases,
+        'dev-key',
+        undefined,
+        signal,
+      );
       await service.getAzureKeyVaultVariable(
         [azureConnection],
         bases,
         'dev-key',
+        undefined,
+        signal,
       );
       expect((aws.mock.calls[0][0] as any).input.SecretId).toBe('dev-key');
       expect(azure.mock.calls[0][0]).toBe('dev-key');

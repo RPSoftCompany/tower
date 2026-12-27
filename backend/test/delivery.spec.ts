@@ -166,7 +166,10 @@ describe('Delivery of configurations', () => {
     };
     v1.connectionsService = {
       checkReferences: async () => undefined,
-      getVaultVariable: async (_: any, path: string) => `vault:${path}`,
+      withSecretsLimit: (read: any) => read(new AbortController().signal),
+      getVaultConnection: async () => null,
+      getVaultVariable: async (_: any, __: any, path: string) =>
+        `vault:${path}`,
     };
 
     service = Object.create(ConnectionsService.prototype);

@@ -11,6 +11,22 @@
 
 - The reason of a failed delivery no longer has the text the destination answered. `Rejected with 422: <text>` is now `Rejected with 422 (Unprocessable Entity)`, and an SFTP server's own text is replaced with Tower's. The details are in the logs of the destination.
 - **A Hook called before saving can no longer explain its refusal to the user**: the user sees the status it answered with, not its message.
+### Fixed
+
+- **An outage of Vault no longer replaces secrets with empty values.** When Vault refused the token, was not available or did not have the secret, Tower served the configuration with an empty value, and deliveries wrote that empty value to Kubernetes and SCP and were recorded as succeeded. Such a configuration is now neither served nor delivered, as with AWS Secrets Manager and Azure Key Vault.
+- **Vault, AWS and Azure have a time limit**: 5 seconds for all secrets of a configuration, set with `SECRETS_TIMEOUT`. One that did not answer kept requests open, and Tower from stopping until its container was killed.
+- The values `0` and `false` of a Vault secret are served, and no longer empty.
+
+### Changed
+
+- Vault variables are read up to 10 at the same time, and no longer one after another.
+- Errors of AWS and Azure are answered with Tower's own text, which names the variable. The message of the provider, which could contain an account number and a user name, is no longer in answers, the server log or the records of deliveries.
+
+### Before you update
+
+- **A Vault variable whose secret, or value in it, does not exist fails the whole configuration, with 400.** Before, it was empty. Look for configurations and constant variables that rely on it, also through templates that test for an empty value: create the secret, with an empty value if that is what is meant, or remove the variable. Vault that is turned off, or has no token for the configuration, still gives an empty value.
+- **The status of `GET /v1` changes when a secret cannot be read**: 502 when Vault, AWS or Azure refuses access or is not available, and 504 when it does not answer in time. AWS and Azure answered 400, which now means that the secret does not exist or the reference is not valid. Adapt clients and monitoring that wait for 400.
+- If your providers need more than 5 seconds for a configuration, set `SECRETS_TIMEOUT`.
 
 ## 4.1.0
 

@@ -257,26 +257,6 @@ export const secretNotAllowed = (variable: string | undefined) =>
   );
 
 /**
- * AWS or Azure did not give a secret. Their messages repeat the reference;
- * their error codes, such as ResourceNotFoundException, say enough.
- */
-export const secretNotRead = (
-  provider: 'AWS' | 'Azure',
-  variable: string | undefined,
-  e: any,
-) => {
-  const code = [e?.code, e?.name].find(
-    (el) =>
-      typeof el === 'string' &&
-      el !== 'Error' &&
-      /^[A-Za-z][A-Za-z0-9_]{2,60}$/.test(el),
-  );
-  return new BadRequestException(
-    `${provider} did not return the secret${variable ? ` of the variable ${variable}` : ''}${code ? ` (${code})` : ''}`,
-  );
-};
-
-/**
  * The URL of a Vault secret, or null when the address of the server is not
  * usable. The address is used as saved, so that paths of proxies keep
  * working. Checked after the URL is parsed: what is sent is what was

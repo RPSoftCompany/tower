@@ -87,6 +87,8 @@ export const awsValueOf = (
     : undefined;
 };
 
+const VAULT_READS_AT_ONCE = 10;
+
 const renderLogger = new Logger('Templates');
 
 @Injectable()
@@ -271,15 +273,21 @@ export class V1Service {
       configuration.variables,
     );
 
-    const variables = await this.incorporateVaultVariables(
-      allBases,
-      configuration,
-    );
-
-    configuration.variables = [...variables];
-
-    await this.incorporateAWSSecretManagerVariables(allBases, configuration);
-    await this.incorporateAzureKeyVaultVariables(allBases, configuration);
+    // One limit for all of them. A secret that cannot be read fails the whole
+    // configuration: it is never served or delivered with an empty value
+    await this.connectionsService.withSecretsLimit(async (signal) => {
+      await this.incorporateVaultVariables(allBases, configuration, signal);
+      await this.incorporateAWSSecretManagerVariables(
+        allBases,
+        configuration,
+        signal,
+      );
+      await this.incorporateAzureKeyVaultVariables(
+        allBases,
+        configuration,
+        signal,
+      );
+    });
 
     return configuration;
   }
@@ -554,12 +562,20 @@ export class V1Service {
    *
    * @param {BaseConfiguration[]} allBases - An array of base configurations to check against the current configuration.
    * @param {Configuration} configuration - The main configuration object containing variables to be updated and their associated base configurations.
-   * @return {Variable[]} Returns an updated array of configuration variables with Vault variables resolved to their actual values.
+   * @param {AbortSignal} signal - Ends the reads.
    */
   private async incorporateVaultVariables(
     allBases: BaseConfiguration[],
     configuration: Configuration,
+    signal: AbortSignal,
   ) {
+    const variables = configuration.variables.filter(
+      (el) => el.type === 'Vault',
+    );
+    if (variables.length === 0) {
+      return;
+    }
+
     const configurationBases: any = {};
 
     for (const base of allBases) {
@@ -568,17 +584,23 @@ export class V1Service {
       }
     }
 
-    for (const variable of configuration.variables) {
-      if (variable.type === 'Vault') {
-        variable.value = await this.connectionsService.getVaultVariable(
-          configurationBases,
-          variable.value,
-          variable.name,
-        );
-      }
-    }
-
-    return configuration.variables;
+    const connection = await this.connectionsService.getVaultConnection();
+    // Some at a time: a large configuration must not reach a rate limit of
+    // Vault, which would fail it
+    const remaining = variables.values();
+    await Promise.all(
+      Array.from({ length: VAULT_READS_AT_ONCE }, async () => {
+        for (const variable of remaining) {
+          variable.value = await this.connectionsService.getVaultVariable(
+            connection,
+            configurationBases,
+            variable.value,
+            variable.name,
+            signal,
+          );
+        }
+      }),
+    );
   }
 
   /**
@@ -592,6 +614,7 @@ export class V1Service {
   private async incorporateAWSSecretManagerVariables(
     allBases: BaseConfiguration[],
     configuration: Configuration,
+    signal: AbortSignal,
   ) {
     // Every base, null without a value: rules match as deliveries do
     const configurationBases = configurationBasesOf(allBases, configuration);
@@ -620,6 +643,7 @@ export class V1Service {
             configurationBases,
             variable.value,
             variable.name,
+            signal,
           ),
         );
       }
@@ -653,6 +677,7 @@ export class V1Service {
   private async incorporateAzureKeyVaultVariables(
     allBases: BaseConfiguration[],
     configuration: Configuration,
+    signal: AbortSignal,
   ) {
     // Every base, null without a value: rules match as deliveries do
     const configurationBases = configurationBasesOf(allBases, configuration);
@@ -683,6 +708,7 @@ export class V1Service {
             configurationBases,
             variable.value,
             variable.name,
+            signal,
           ),
         );
       }

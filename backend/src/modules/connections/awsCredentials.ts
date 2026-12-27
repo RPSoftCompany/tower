@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { fromTokenFile } from '@aws-sdk/credential-provider-web-identity';
+import { secretsTimeout } from '../../helpers/settings';
 
 export interface AWSCredentialsSettings {
   region: string;
@@ -43,7 +44,15 @@ export const awsClientConfig = (
         roleArn: connection.roleArn,
         webIdentityTokenFile: connection.webIdentityTokenFile || undefined,
         roleSessionName: connection.roleSessionName || 'tower',
-        clientConfig: { region },
+        clientConfig: {
+          region,
+          // STS does not get the signal of a read: without this, its
+          // connection would stay open for as long as it does not answer
+          requestHandler: {
+            requestTimeout: secretsTimeout() * 1000,
+            throwOnRequestTimeout: true,
+          },
+        },
         roleAssumerWithWebIdentity: roleAssumer,
       }),
     };
@@ -88,4 +97,16 @@ export const awsClientOf = (connection: AWSCredentialsSettings) => {
     clients.set(key, client);
   }
   return client;
+};
+
+/**
+ * The next read of the connection gets a new client. Reads with the same
+ * client wait for the same sign-in: one that hangs would block them all.
+ */
+export const forgetAwsClient = (client: SecretsManagerClient) => {
+  for (const [key, value] of clients) {
+    if (value === client) {
+      clients.delete(key);
+    }
+  }
 };

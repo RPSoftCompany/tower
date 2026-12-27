@@ -44,25 +44,38 @@ path "secret/data/prod/*" {
 ## How it behaves
 
 - With per-base-value tokens, Tower tries the tokens of the configuration's values one after another, and uses the first that returns the value.
-- Vault variables are read one after another, before **AWS** and **Azure** variables.
+- Vault variables are read up to 10 at the same time, before **AWS** and **Azure** variables.
+- All secrets of a configuration together have 5 seconds, set with `SECRETS_TIMEOUT`.
 
 ## When it fails
 
-The variable gets an **empty value**, without an error, when:
+A secret that cannot be read fails the whole configuration: nothing is served, and nothing is delivered, so a destination keeps what it has. The answer names the variable, and the delivery records the same reason:
 
-- Vault is turned off, or no token applies to the configuration;
-- the server cannot be reached, or refuses the token;
-- the secret, or the value in it, does not exist.
+| Status | Reason |
+|---|---|
+| 400 | The secret, or the value in it, does not exist |
+| 502 | Vault refuses the token, or the token may not read the secret. Vault also answers this way for a path that no policy of the token covers, such as a mistyped one |
+| 502 | Vault is not available: no connection, a certificate that is not trusted, too many requests, a server error, or a sealed Vault |
+| 504 | Vault did not answer in time |
+
+With several tokens, this happens only when none of them returns the value. The server log has the connection and the reason, never the path.
+
+The variable gets an **empty value**, without an error, only when Vault is turned off, or no token applies to the configuration. A value that is empty in Vault is served as it is.
+
+Until 4.1.0, all of these gave an empty value.
 
 A reference outside the allowed paths is refused: saving the configuration answers 400 and names the variable, and reading it answers 400. So is a reference that is not valid. Nothing is requested from Vault then, for any variable of the configuration.
 
-Tower follows a redirect only to the same secret on the same server, or from `http` to `https` on the same host. A standby server of a cluster that redirects to the active one is not followed: use the address of a load balancer or of the active server, or Vault's request forwarding.
+Tower follows a redirect only to the same secret on the same server, or from `http` to `https` on the same host. A standby server of a cluster that redirects to the active one is not followed: use the address of a load balancer or of the active server, or Vault's request forwarding. Otherwise Vault is not available, with 502.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| The value is empty | The path includes `/data/` after the mount; the last part is the name of a value of the secret; the token's policy allows `read` on it |
+| The value is empty | Vault is turned on, and a token applies to the configuration; the value is not empty in Vault |
+| 400, the secret does not exist | The path includes `/data/` after the mount; the last part is the name of a value of the secret |
+| 502, access was denied | The token is valid; its policy allows `read` on the path |
+| 502, not available, or 504 | Tower reaches the server, and trusts its certificate; Vault is not sealed |
 | Only some configurations get it | A token exists for one of their values; with a shared token, that it is turned on |
 | Saving says a secret is not allowed | The path is one of the token's allowed secret paths, or below one |
 | Saving says a reference is not valid | The path is written as it is in Vault, with the name of the value at the end |
