@@ -20,7 +20,7 @@ For each setting: its value in the template, so in the Docker image, and what To
 | `MAX_REQUEST_SIZE`<br>Largest request. Largest body of a request, in MiB. A reverse proxy in front of Tower has a limit of its own | Not set | `10` MiB, enough to save a file of variables at the limit of an import (5 MiB). A larger request is refused with 413. Tower does not start if it is not a positive number. A configuration is a document of MongoDB, which can hold at most 16 MB. |
 | `CORS`<br>CORS. Enables or disables Cross-origin resource sharing (CORS) | `false` | Off, unless `NODE_ENV` is `development`. Only `true` turns it on. |
 | `ENABLE_SWAGGER`<br>Enable the API documentation (/explorer) in production | `false` | `false`. `/explorer` is also available whenever `NODE_ENV` is not `production`. |
-| `LOG_LEVEL`<br>Log level array. Available levels are log, error, warn, debug, verbose | `["log","error"]` | `["log","error"]` |
+| `LOG_LEVEL`<br>Log level array. Available levels are log, error, warn, debug, verbose | `["log","warn","error"]` | `["log","warn","error"]` |
 | `NODE_ENV`<br>Not in the template. `production` serves the web interface from `client/` and hides `/explorer` unless `ENABLE_SWAGGER` is `true`; `development` turns on CORS for the interface's development server. The Docker image sets `production`. | Not listed | `/explorer` is available, and the web interface is not served. |
 
 ## Database and keys

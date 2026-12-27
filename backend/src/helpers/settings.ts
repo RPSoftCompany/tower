@@ -1,3 +1,5 @@
+import type { LogLevel } from '@nestjs/common';
+
 /**
  * Settings read from the environment, with the defaults that
  * backend/.env_template describes when a setting is not set.
@@ -90,3 +92,14 @@ export const auditTtlDays = (): number | undefined => {
 
   return days;
 };
+
+/**
+ * Levels written to the log: LOG_LEVEL, a JSON array of levels. NestJS hides
+ * the levels that are not listed, so warnings have to be named.
+ */
+export const DEFAULT_LOG_LEVELS: LogLevel[] = ['log', 'warn', 'error'];
+
+export const logLevels = (): LogLevel[] =>
+  process.env.LOG_LEVEL
+    ? JSON.parse(process.env.LOG_LEVEL)
+    : DEFAULT_LOG_LEVELS;

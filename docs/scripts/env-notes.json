@@ -92,7 +92,7 @@
     "DATABASE_URL": "**Required.** Tower does not start. MongoDB must be a replica set.",
     "PORT": "`3000`",
     "HOST": "`::1`: only this computer. The template, so the Docker image, sets `0.0.0.0`: every network interface.",
-    "LOG_LEVEL": "`[\"log\",\"error\"]`",
+    "LOG_LEVEL": "`[\"log\",\"warn\",\"error\"]`",
     "TOWER_MASTER_KEY": "**Required.** Tower does not start. Exactly 32 bytes in standard Base64: 44 characters, ending with `=`.",
     "TTL": "`86400`, one day. Tokens of technical users never expire. Tower does not start if it is not a whole number of seconds.",
     "AUDIT_TTL": "Records are kept indefinitely. Removing it from an installation also removes the expiry of the records kept. Tower does not start if it is not a positive number.",

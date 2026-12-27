@@ -1,14 +1,25 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { parseEnv } from 'util';
 import {
   auditTtlDays,
+  DEFAULT_LOG_LEVELS,
   DEFAULT_MAX_REQUEST_SIZE,
   DEFAULT_TOKEN_TTL,
+  logLevels,
   maxRequestSize,
   tokenHeaders,
   tokenTtl,
 } from '../src/helpers/settings';
 
 describe('settings', () => {
-  const names = ['TTL', 'TOKEN_HEADERS', 'AUDIT_TTL', 'MAX_REQUEST_SIZE'];
+  const names = [
+    'TTL',
+    'TOKEN_HEADERS',
+    'AUDIT_TTL',
+    'MAX_REQUEST_SIZE',
+    'LOG_LEVEL',
+  ];
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(() => {
@@ -105,6 +116,27 @@ describe('settings', () => {
     it.each(['abc', '0', '-1', '10mb', 'Infinity'])('refuses %s', (value) => {
       process.env.MAX_REQUEST_SIZE = value;
       expect(() => maxRequestSize()).toThrow(/^MAX_REQUEST_SIZE must be/);
+    });
+  });
+
+  describe('LOG_LEVEL', () => {
+    it('includes warnings when not set or empty', () => {
+      expect(logLevels()).toEqual(['log', 'warn', 'error']);
+      process.env.LOG_LEVEL = '';
+      expect(logLevels()).toEqual(['log', 'warn', 'error']);
+    });
+
+    // The Docker image uses the template as its .env, over the default above
+    it('has the same default in .env_template', () => {
+      const template = parseEnv(
+        readFileSync(join(__dirname, '..', '.env_template'), 'utf8'),
+      );
+      expect(JSON.parse(template.LOG_LEVEL)).toEqual(DEFAULT_LOG_LEVELS);
+    });
+
+    it('is exactly the list set', () => {
+      process.env.LOG_LEVEL = '["log","error"]';
+      expect(logLevels()).toEqual(['log', 'error']);
     });
   });
 });

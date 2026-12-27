@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Warnings are written to the log by default.** The default of `LOG_LEVEL`, also in the Docker image, is now `["log","warn","error"]`. Before, it was `["log","error"]`, which hid warnings such as a refused login of a blocked user, or a template that cannot be rendered. Installations that set `LOG_LEVEL` are not affected: to keep the previous log, set it to `["log","error"]`.
+
 ## 4.1.0
 
 ### Authentication and access
