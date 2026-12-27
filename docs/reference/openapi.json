@@ -5565,7 +5565,7 @@
   "info": {
     "title": "Tower",
     "description": "The HTTP API of Tower",
-    "version": "4.1.0",
+    "version": "4.2.0",
     "contact": {}
   },
   "tags": [],
