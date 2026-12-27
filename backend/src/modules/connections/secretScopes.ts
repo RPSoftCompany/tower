@@ -247,18 +247,34 @@ export const prefixesOf = (type: SecretType, value: unknown, field: string) => {
 };
 
 /**
- * The refusal of a reference outside the prefixes: the reference is the
- * user's own input, the prefixes are not shown.
+ * The refusal of a reference outside the prefixes. Neither the reference,
+ * which is the value of the variable, nor the prefixes are shown: errors are
+ * logged and recorded.
  */
-export const secretNotAllowed = (
-  variable: string | undefined,
-  { reference }: SecretReference,
-) =>
+export const secretNotAllowed = (variable: string | undefined) =>
   new BadRequestException(
-    variable
-      ? `Variable ${variable} refers to "${reference}", which is not among the secrets allowed for this configuration`
-      : `The secret "${reference}" is not among the secrets allowed for this configuration`,
+    `${variable ? `Variable ${variable} refers to a secret that` : 'The secret'} is not among the secrets allowed for this configuration`,
   );
+
+/**
+ * AWS or Azure did not give a secret. Their messages repeat the reference;
+ * their error codes, such as ResourceNotFoundException, say enough.
+ */
+export const secretNotRead = (
+  provider: 'AWS' | 'Azure',
+  variable: string | undefined,
+  e: any,
+) => {
+  const code = [e?.code, e?.name].find(
+    (el) =>
+      typeof el === 'string' &&
+      el !== 'Error' &&
+      /^[A-Za-z][A-Za-z0-9_]{2,60}$/.test(el),
+  );
+  return new BadRequestException(
+    `${provider} did not return the secret${variable ? ` of the variable ${variable}` : ''}${code ? ` (${code})` : ''}`,
+  );
+};
 
 /**
  * The URL of a Vault secret, or null when the address of the server is not

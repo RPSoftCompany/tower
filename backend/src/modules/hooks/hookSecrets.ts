@@ -190,21 +190,6 @@ export const requestHeaders = (headers: any[], context: HookContext) => {
 };
 
 /**
- * Values of sensitive headers, to be removed from errors.
- */
-export const secretsOf = (headers: any[], context: HookContext) =>
-  (headers ?? [])
-    .filter((el) => el.sensitive !== false && el.value)
-    .map((el) => {
-      try {
-        return decryptHeader(context, el);
-      } catch {
-        return undefined;
-      }
-    })
-    .filter((el) => el);
-
-/**
  * The data a Hook's template is rendered with, by its payload policy.
  * Passwords have to be decrypted already.
  */

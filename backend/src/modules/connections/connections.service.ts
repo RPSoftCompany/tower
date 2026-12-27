@@ -73,6 +73,7 @@ import {
   DeliveryPlan,
   DeliveryResult,
   deliveryErrorOf,
+  sftpErrorOf,
   destinationKeyOf,
   isAmbiguousError,
   KUBERNETES_TIMEOUT_MS,
@@ -81,6 +82,7 @@ import {
   kubernetesSecretsUrl,
   matchesDefinition,
 } from './delivery';
+import { SafeError } from '../../helpers/safeError';
 import {
   allowsSecret,
   isSameVaultSecret,
@@ -88,6 +90,7 @@ import {
   parseSecretReference,
   prefixesOf,
   secretNotAllowed,
+  secretNotRead,
   vaultSecretUrl,
   VaultReference,
 } from './secretScopes';
@@ -678,7 +681,7 @@ export class ConnectionsService implements OnModuleInit {
       allowsSecret(el.prefixes, secret),
     );
     if (allowed.length === 0) {
-      throw secretNotAllowed(variable, secret);
+      throw secretNotAllowed(variable);
     }
 
     for (const credential of allowed) {
@@ -858,7 +861,7 @@ export class ConnectionsService implements OnModuleInit {
         variable.name,
       );
       if (!scopes.some((el) => allowsSecret(el, secret))) {
-        throw secretNotAllowed(variable.name, secret);
+        throw secretNotAllowed(variable.name);
       }
     }
   }
@@ -899,7 +902,7 @@ export class ConnectionsService implements OnModuleInit {
         if (matchesDefinition(item, configurationBases)) {
           const secret = parseSecretReference('AWS SM', value, variable);
           if (!allowsSecret(item.__prefixes__, secret)) {
-            throw secretNotAllowed(variable, secret);
+            throw secretNotAllowed(variable);
           }
 
           const client = awsClientOf({
@@ -915,7 +918,7 @@ export class ConnectionsService implements OnModuleInit {
 
             return await client.send(command);
           } catch (e) {
-            throw new BadRequestException(e.message);
+            throw secretNotRead('AWS', variable, e);
           }
         }
       }
@@ -965,7 +968,7 @@ export class ConnectionsService implements OnModuleInit {
             variable,
           );
           if (!allowsSecret(item.__prefixes__, secret)) {
-            throw secretNotAllowed(variable, secret);
+            throw secretNotAllowed(variable);
           }
 
           try {
@@ -981,7 +984,7 @@ export class ConnectionsService implements OnModuleInit {
 
             return await client.getSecret(secret.reference);
           } catch (e) {
-            throw new BadRequestException(e.message);
+            throw secretNotRead('Azure', variable, e);
           }
         }
       }
@@ -1153,9 +1156,7 @@ export class ConnectionsService implements OnModuleInit {
               const unreadable = e instanceof UnreadableSecretError;
               this.finish(
                 operation,
-                unreadable
-                  ? UNREADABLE_SECRET
-                  : deliveryErrorOf(e, operation.secrets ?? []),
+                unreadable ? UNREADABLE_SECRET : deliveryErrorOf(e),
                 isAmbiguousError(e),
                 unreadable,
               );
@@ -1227,12 +1228,12 @@ export class ConnectionsService implements OnModuleInit {
         fingerprint &&
         connection.hostKey !== fingerprint
       ) {
-        throw new Error(
+        throw new SafeError(
           `Identity of the server ${connection.host} is different than saved (${fingerprint})`,
         );
       }
 
-      throw e;
+      throw sftpErrorOf(e);
     }
 
     return fingerprint;
@@ -1244,7 +1245,7 @@ export class ConnectionsService implements OnModuleInit {
       item.template.id,
     );
     if (!template) {
-      throw new Error('The template of the upload no longer exists');
+      throw new SafeError('The template of the upload no longer exists');
     }
 
     const sftpConnection = new sftp();
@@ -1252,7 +1253,6 @@ export class ConnectionsService implements OnModuleInit {
     try {
       const password = decryptCredential(connection, 'password');
       const key = decryptCredential(connection, 'key');
-      operation.secrets = [password, key].filter((el) => el);
       const hostKey = await this.connectSftp(sftpConnection, {
         ...plainOf(connection),
         password,
@@ -1280,7 +1280,11 @@ export class ConnectionsService implements OnModuleInit {
       stream.push(rendered.template);
       stream.push(null);
 
-      await sftpConnection.put(stream, item.path);
+      try {
+        await sftpConnection.put(stream, item.path);
+      } catch (e) {
+        throw sftpErrorOf(e);
+      }
     } finally {
       await sftpConnection.end().catch(() => undefined);
     }
@@ -1289,7 +1293,6 @@ export class ConnectionsService implements OnModuleInit {
   async deliverKubernetes(operation: DeliveryOperation, effective: any) {
     const { connection, item, secretName } = operation;
     const token = decryptCredential(connection, 'token');
-    operation.secrets = [token].filter((el) => el);
     const headers = { Authorization: `Bearer ${token}` };
     const options = { headers, timeout: KUBERNETES_TIMEOUT_MS };
 
@@ -1304,7 +1307,7 @@ export class ConnectionsService implements OnModuleInit {
         _id: item.__template__,
       });
       if (!template) {
-        throw new Error('The template of the definition no longer exists');
+        throw new SafeError('The template of the definition no longer exists');
       }
 
       let rendered: string;
@@ -1313,7 +1316,9 @@ export class ConnectionsService implements OnModuleInit {
           await this.v1Service.renderConfiguration(effective, template)
         ).template;
       } catch (e) {
-        throw new Error(`The template could not be rendered: ${e.message}`);
+        throw new SafeError(
+          `The template could not be rendered: ${deliveryErrorOf(e)}`,
+        );
       }
       stringData = { [`${item.__variableName__}`]: rendered };
     }

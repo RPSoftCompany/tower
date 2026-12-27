@@ -1,3 +1,7 @@
+import { HttpException } from '@nestjs/common';
+import { STATUS_CODES } from 'http';
+import { UnreadableSecretError } from '../../crypto/secrets';
+import { SafeError } from '../../helpers/safeError';
 import { BaseConfiguration } from '../base-configurations/base-configurations.schema';
 
 /**
@@ -227,37 +231,102 @@ export const isAmbiguousError = (e: any) =>
 const MAX_ERROR = 300;
 
 /**
- * A message for an error of a delivery, which an administrator can act on.
- * Credentials and other secrets given are removed from it.
+ * Tower's own error behind another: axios and its redirects wrap what
+ * Tower's checks throw.
  */
-export const deliveryErrorOf = (e: any, secrets: unknown[] = []): string => {
+const ownErrorOf = (e: any): Error | undefined => {
+  for (let depth = 0; e && depth < 5; depth++, e = e.cause) {
+    if (
+      e instanceof SafeError ||
+      e instanceof UnreadableSecretError ||
+      e instanceof HttpException
+    ) {
+      return e;
+    }
+  }
+
+  return undefined;
+};
+
+/**
+ * A message for an error of a delivery, which an administrator can act on.
+ *
+ * It is logged, recorded and answered, so it has only Tower's own words, the
+ * status of the answer and codes of Node.js. The text of the answer, or of an
+ * error Tower did not write, is never repeated: a destination can send back
+ * what it was sent, and that cannot be found reliably by searching for the
+ * values (they may be encoded, escaped, cut or very short).
+ */
+export const deliveryErrorOf = (e: any): string => {
   const status = e?.response?.status;
-  const detail = e?.response?.data?.message;
+  const own = ownErrorOf(e);
   let message: string;
 
   if (status === 401) {
     message = 'The access token was not accepted (401 Unauthorized)';
   } else if (status === 403) {
-    message = `The access token is not allowed to do this (403 Forbidden)${detail ? `: ${detail}` : ''}`;
+    message = 'The access token is not allowed to do this (403 Forbidden)';
   } else if (status) {
-    message = `Rejected with ${status}${detail ? `: ${detail}` : ''}`;
+    const name = STATUS_CODES[status];
+    message = `Rejected with ${Number(status)}${name ? ` (${name})` : ''}`;
+  } else if (own) {
+    message = own.message;
   } else if (e?.code === 'ECONNABORTED' || e?.code === 'ETIMEDOUT') {
     message = 'No answer in time';
   } else if (['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(e?.code)) {
     message = `Could not connect (${e.code})`;
+  } else if (['ECONNRESET', 'EPIPE'].includes(e?.code)) {
+    message = `The connection was lost (${e.code})`;
+  } else if (/^[A-Z][A-Z0-9_]{2,60}$/.test(`${e?.code ?? ''}`)) {
+    // Such as CERT_HAS_EXPIRED
+    message = `The delivery failed (${e.code})`;
   } else {
-    message = `${e?.message ?? e ?? 'Unknown error'}`;
-  }
-
-  for (const secret of secrets) {
-    if (typeof secret === 'string' && secret.length >= 4) {
-      message = message.split(secret).join('***');
-    }
+    const type = e instanceof Error ? e.constructor.name : 'Error';
+    message = `The delivery failed for an unexpected reason${type === 'Error' ? '' : ` (${type})`}`;
   }
 
   return message.length > MAX_ERROR
     ? `${message.slice(0, MAX_ERROR - 1)}…`
     : message;
+};
+
+// https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-7
+const SFTP_STATUS: Record<number, string> = {
+  2: 'No such file or directory on the server',
+  3: 'Permission denied by the server',
+  4: 'The server could not write the file',
+  8: 'The server does not support the upload',
+};
+
+/**
+ * An error of an SFTP connection or upload in Tower's own words; the server
+ * writes the text of its errors. Errors with a code of Node.js stay as they
+ * are, for deliveryErrorOf and isAmbiguousError.
+ */
+export const sftpErrorOf = (e: any): Error => {
+  const message = `${e?.message ?? ''}`;
+
+  if (typeof e?.code === 'number') {
+    // Also the reason of a disconnection is a number, with another meaning
+    return new SafeError(
+      message.startsWith('_put: Write stream error')
+        ? (SFTP_STATUS[e.code] ?? 'The server refused the upload')
+        : 'The server closed the connection',
+    );
+  }
+  if (/All configured authentication methods failed/.test(message)) {
+    return new SafeError(
+      'The server did not accept the user name with this password or key',
+    );
+  }
+  if (/Timed out while waiting for handshake/.test(message)) {
+    return new SafeError('No answer in time');
+  }
+  if (/Cannot parse privateKey/.test(message)) {
+    return new SafeError('The private key of the connection cannot be read');
+  }
+
+  return e;
 };
 
 export interface DeliveryOperation {
@@ -266,8 +335,6 @@ export interface DeliveryOperation {
   item: any;
   // Kubernetes, when the name is valid
   secretName?: string;
-  // Credentials used, removed from errors
-  secrets?: string[];
 }
 
 export interface DeliveryPlan {

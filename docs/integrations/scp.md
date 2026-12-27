@@ -46,8 +46,8 @@ The save is kept; the delivery is **Failed**, with the reason. Typical reasons: 
 | Symptom | Check |
 |---|---|
 | Identity of the server is different than saved | The server's key changed. If that is expected, **Reset fingerprint** and save; otherwise, find out why |
-| `No such file` | The directory of the destination path exists |
-| `Permission denied` | The account can write the file and its directory |
+| `No such file or directory on the server` | The directory of the destination path exists |
+| `Permission denied by the server` | The account can write the file and its directory |
 | Several configurations write the same file | Narrow the scope of the upload to one configuration |
 
 ## Security

@@ -77,6 +77,7 @@ The save is kept; the delivery is **Failed**, with the reason, or **Unknown** wh
 | Symptom | Check |
 |---|---|
 | Nothing is delivered | The scope of a definition matches the configuration, including **Empty value only** for bases it has no value for |
+| Rejected with 422 or another status | The reason of the cluster is not shown, because it could repeat values: look in its audit log, or check the names of the variables (see above) and the size of the Secret, at most 1 MiB |
 | 403 | The Role allows `get`, `create`, `update` and `patch` on Secrets, in that namespace |
 | Not a valid Secret name | The name, or the value it is made of, has only lowercase letters, digits, `-` and `.` |
 | A certificate error | Tower trusts the cluster's certificate authority: for a private one, give it to Node.js with `NODE_EXTRA_CA_CERTS` |
