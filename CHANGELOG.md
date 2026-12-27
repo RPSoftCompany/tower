@@ -1,16 +1,13 @@
 # Changelog
 
-## Unreleased
+## 4.2.0
 
 ### Security
 
 - **Errors of deliveries could show values of variables, passwords included.** When a destination repeated, in its error, the data it was sent, that text was written to the server log and to the record of the delivery, which users who can see the configuration can read; a Hook called before saving showed it in the refusal of the save. A template that failed on a value while rendering could repeat it too, also in the answer of `/v1`. Versions 4.0.0 to 4.1.0 are affected. Errors now have only Tower's own words, the status of the answer and error codes. Records and logs written before the update keep their text: see [SECURITY.md](SECURITY.md#errors-of-deliveries-recorded-before-the-update).
 - Errors about a Vault, AWS or Azure variable name the variable, no longer the secret it refers to.
+- Errors of AWS and Azure are answered with Tower's own text, which names the variable. The message of the provider, which could contain an account number and a user name, is no longer in answers, the server log or the records of deliveries.
 
-### Changed
-
-- The reason of a failed delivery no longer has the text the destination answered. `Rejected with 422: <text>` is now `Rejected with 422 (Unprocessable Entity)`, and an SFTP server's own text is replaced with Tower's. The details are in the logs of the destination.
-- **A Hook called before saving can no longer explain its refusal to the user**: the user sees the status it answered with, not its message.
 ### Fixed
 
 - **An outage of Vault no longer replaces secrets with empty values.** When Vault refused the token, was not available or did not have the secret, Tower served the configuration with an empty value, and deliveries wrote that empty value to Kubernetes and SCP and were recorded as succeeded. Such a configuration is now neither served nor delivered, as with AWS Secrets Manager and Azure Key Vault.
@@ -19,10 +16,12 @@
 
 ### Changed
 
+- **Warnings are written to the log by default.** The default of `LOG_LEVEL`, also in the Docker image, is now `["log","warn","error"]`. Before, it was `["log","error"]`, which hid warnings such as a refused login of a blocked user, or a template that cannot be rendered. Installations that set `LOG_LEVEL` are not affected: to keep the previous log, set it to `["log","error"]`.
+- The reason of a failed delivery no longer has the text the destination answered. `Rejected with 422: <text>` is now `Rejected with 422 (Unprocessable Entity)`, and an SFTP server's own text is replaced with Tower's. The details are in the logs of the destination.
+- **A Hook called before saving can no longer explain its refusal to the user**: the user sees the status it answered with, not its message.
 - Vault variables are read up to 10 at the same time, and no longer one after another.
-- Errors of AWS and Azure are answered with Tower's own text, which names the variable. The message of the provider, which could contain an account number and a user name, is no longer in answers, the server log or the records of deliveries.
 
-### Before you update
+### Upgrading from 4.1.0
 
 - **A Vault variable whose secret, or value in it, does not exist fails the whole configuration, with 400.** Before, it was empty. Look for configurations and constant variables that rely on it, also through templates that test for an empty value: create the secret, with an empty value if that is what is meant, or remove the variable. Vault that is turned off, or has no token for the configuration, still gives an empty value.
 - **The status of `GET /v1` changes when a secret cannot be read**: 502 when Vault, AWS or Azure refuses access or is not available, and 504 when it does not answer in time. AWS and Azure answered 400, which now means that the secret does not exist or the reference is not valid. Adapt clients and monitoring that wait for 400.

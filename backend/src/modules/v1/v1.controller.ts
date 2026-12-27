@@ -30,7 +30,8 @@ export class V1Controller {
     @Inject(REQUEST) private readonly request: Request,
   ) {}
 
-  @Get('/*')
+  // The braces make the rest optional: /v1/ matches too, /v1 does not
+  @Get('/{*path}')
   @Roles(['configuration.view'])
   async v1(@Res() response: Response) {
     return CRUDExceptionWrapper(async () => {

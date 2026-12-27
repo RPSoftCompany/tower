@@ -1,6 +1,6 @@
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import mongoose from 'mongoose';
 import { join } from 'path';
@@ -19,6 +19,8 @@ const urlOf = (name: string) => {
 const start = (
   env: Record<string, string | undefined>,
   cwd = join(__dirname, '..'),
+  // Called once Tower runs, which is then stopped
+  whenRunning?: (url: string) => Promise<void>,
 ) =>
   new Promise<{ code: number; output: string }>((resolve) => {
     const child = spawn(
@@ -43,7 +45,19 @@ const start = (
       },
     );
     let output = '';
-    child.stdout.on('data', (data) => (output += data));
+    let running = false;
+    child.stdout.on('data', (data) => {
+      output += data;
+      const url = /Tower is running on: (http:\/\/[^\s\u001b]+)/.exec(
+        output,
+      )?.[1];
+      if (url && whenRunning && !running) {
+        running = true;
+        whenRunning(url)
+          .catch((e) => (output += `whenRunning failed: ${e}`))
+          .finally(() => child.kill());
+      }
+    });
     child.stderr.on('data', (data) => (output += data));
     const timer = setTimeout(() => child.kill(), 30000);
     child.on('exit', (code) => {
@@ -160,4 +174,57 @@ describe('Startup', () => {
       rmSync(folder, { recursive: true, force: true });
     }
   }, 40000);
+
+  // A login of a blocked user is refused with a warning
+  it.each([
+    ['by default', false, undefined, true],
+    ['with .env_template, as in the Docker image', true, undefined, true],
+    ['not when LOG_LEVEL leaves them out', true, '["log","error"]', false],
+  ])(
+    'shows warnings %s, and none at start',
+    async (_, template, level, shown) => {
+      const folder = mkdtempSync(join(tmpdir(), 'tower-env-'));
+      try {
+        if (template) {
+          copyFileSync(
+            join(__dirname, '..', '.env_template'),
+            join(folder, '.env'),
+          );
+        }
+        const statuses: number[] = [];
+        const { output } = await start(
+          {
+            DATABASE_URL: database(),
+            TOWER_MASTER_KEY: randomBytes(32).toString('base64'),
+            ADMIN_PASSWORD: randomBytes(12).toString('hex'),
+            BLOCK_USER_AFTER_INVALID_PASS: 'true',
+            BLOCK_USER_AFTER_INVALID_PASS_ATTEMPTS_COUNT: '1',
+            SECRET: undefined,
+            LOG_LEVEL: level,
+          },
+          folder,
+          async (url) => {
+            for (let i = 0; i < 3; i++) {
+              const response = await fetch(`${url}/members/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+              });
+              statuses.push(response.status);
+            }
+          },
+        );
+        expect(output).not.toContain('whenRunning failed');
+        expect(statuses).toEqual([401, 401, 401]);
+
+        const [atStart, later] = output.split('Tower is running on');
+        expect(atStart).not.toMatch(/warn/i);
+        expect(later).toBeDefined();
+        expect(later.includes('Login refused: member')).toBe(shown);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    },
+    40000,
+  );
 });

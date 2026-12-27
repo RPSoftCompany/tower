@@ -26,6 +26,7 @@ import { LoggedExceptionFilter } from './helpers/logged-exception.filter';
 import { errorForLog } from './helpers/errorForLog';
 import {
   auditTtlDays,
+  logLevels,
   maxRequestSize,
   secretsTimeout,
   tokenHeaders,
@@ -37,9 +38,7 @@ async function bootstrap() {
   const logger = new Logger('Tower');
 
   // Configure logging level from environment variable or use defaults
-  const logLevel = process.env.LOG_LEVEL
-    ? JSON.parse(process.env.LOG_LEVEL)
-    : ['log', 'error'];
+  const logLevel = logLevels();
 
   // Invalid settings stop Tower here, not at the first request that reads them
   try {
