@@ -1,9 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import {
-  encryptCredential,
-  encryptVariables,
-} from '../src/crypto/secrets';
+import { encryptCredential, encryptVariables } from '../src/crypto/secrets';
 import { useTestKeys } from './testKeys';
 import { ConnectionsService } from '../src/modules/connections/connections.service';
 import {
@@ -417,7 +414,7 @@ describe('Delivery of configurations', () => {
 
       expect(results.map((el) => el.outcome)).toEqual(['failed', 'failed']);
       expect(results[0].error).toBe(
-        'The access token is not allowed to do this (403 Forbidden): secrets is forbidden',
+        'The access token is not allowed to do this (403 Forbidden)',
       );
       expect(JSON.stringify(results)).not.toContain(TOKEN);
       expect(JSON.stringify(results)).not.toContain(DB_PASSWORD);
@@ -744,15 +741,15 @@ describe('Errors of deliveries', () => {
     [{ code: 'ECONNABORTED' }, 'No answer in time'],
     [
       { response: { status: 422, data: { message: 'invalid' } } },
-      'Rejected with 422: invalid',
+      'Rejected with 422 (Unprocessable Entity)',
     ],
   ])('%j', (error, message) => {
     expect(deliveryErrorOf(error)).toBe(message);
   });
 
-  it('removes the secrets given', () => {
-    expect(
-      deliveryErrorOf(new Error(`token ${TOKEN} refused`), [TOKEN, undefined]),
-    ).toBe('token *** refused');
+  it('never has the text of an error Tower did not write', () => {
+    expect(deliveryErrorOf(new Error(`token ${TOKEN} refused`))).toBe(
+      'The delivery failed for an unexpected reason',
+    );
   });
 });

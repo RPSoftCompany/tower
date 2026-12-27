@@ -4,6 +4,7 @@ import * as http from 'http';
 import * as https from 'https';
 import { BlockList, isIP } from 'net';
 import * as process from 'process';
+import { SafeError } from '../../helpers/safeError';
 
 const TIMEOUT_MS = 30000;
 
@@ -20,7 +21,7 @@ const checkAddress = (address: string) => {
     process.env.HOOKS_ALLOW_LINK_LOCAL !== 'true' &&
     blocked.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')
   ) {
-    throw new Error(`Hooks are not allowed to call ${address}`);
+    throw new SafeError(`Hooks are not allowed to call ${address}`);
   }
 };
 
@@ -32,7 +33,7 @@ const checkHost = (hostname: string) => {
     .filter((el) => el);
 
   if (allowed.length > 0 && !allowed.includes(host)) {
-    throw new Error(`Hooks are not allowed to call ${host}`);
+    throw new SafeError(`Hooks are not allowed to call ${host}`);
   }
 
   if (isIP(host)) {
@@ -76,7 +77,14 @@ export const hookRequest = async (config: AxiosRequestConfig) => {
     httpsAgent,
     timeout: TIMEOUT_MS,
     beforeRedirect: (options) => {
-      checkHost(options.hostname);
+      try {
+        checkHost(options.hostname);
+      } catch {
+        // Not named: it is part of the answer
+        throw new SafeError(
+          'The answer redirects to a host that Hooks are not allowed to call',
+        );
+      }
 
       // Headers of a Hook often hold credentials, which are for its server
       // only: axios removes Authorization, but no other

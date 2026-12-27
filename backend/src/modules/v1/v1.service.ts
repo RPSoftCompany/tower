@@ -24,6 +24,8 @@ import {
   ConfigurationVariable,
 } from '../configurations/configuration.schema';
 import { Liquid } from 'liquidjs';
+import { SafeError } from '../../helpers/safeError';
+import { renderLiquid } from '../../helpers/templates';
 import { escapeRegExp } from '../../helpers/regexHelper';
 import { ConstantVariablesService } from '../constant-variables/constant-variables.service';
 import { ConnectionsService } from '../connections/connections.service';
@@ -227,9 +229,8 @@ export class V1Service {
       );
     } catch (e) {
       // Saving refuses templates that cannot be parsed, but older ones, or
-      // errors while rendering, still say why: the first line of Liquid's
-      // message names the place in the template, not values
-      const reason = `${(e as Error)?.message}`.split('\n')[0];
+      // errors while rendering, still say why, without values
+      const reason = e instanceof SafeError ? e.message : 'an unexpected error';
       renderLogger.warn(`A template cannot be rendered: ${reason}`);
       throw new InternalServerErrorException(
         `The template of the endpoint cannot be rendered: ${reason}`,
@@ -456,7 +457,7 @@ export class V1Service {
       }
     }
 
-    return await engine.parseAndRender(template, clone);
+    return renderLiquid(engine, template, clone);
   }
 
   /**

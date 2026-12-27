@@ -486,4 +486,139 @@ describe('Deliveries of configurations (e2e)', () => {
       server.close();
     }
   });
+
+  it('never show values that a destination repeats in its error', async () => {
+    const values = ['leaked-text-5d2c', 'leaked-password-88e1', '740318265'];
+    const received: string[] = [];
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        if (req.method === 'GET') {
+          return res.end('{}');
+        }
+        received.push(body);
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ message: `invalid data: ${body}` }));
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const url = `http://127.0.0.1:${(server.address() as any).port}`;
+    const hooks = db.collection('hook');
+    const hook = {
+      _id: 'leaking-hook',
+      method: 'POST',
+      url: `${url}/hook`,
+      template: '{{ variables | json }}',
+      payload: 'all',
+      headers: [],
+    };
+    const event = (method: string) => ({ model: 'Configuration', method });
+    const cluster = {
+      _id: new Types.ObjectId(),
+      system: 'KubernetesConnection',
+      url,
+    };
+    const saveValues = async () => {
+      const latest = await db
+        .collection('maxConfiguration')
+        .findOne({ Project: 'shop', Environment: 'dev' });
+      return request('post', '/configurations', {
+        Project: 'shop',
+        Environment: 'dev',
+        basedOnVersion: latest?.version ?? 0,
+        variables: [
+          { name: 'text', value: values[0], type: 'string' },
+          { name: 'password', value: values[1], type: 'password' },
+          { name: 'number', value: Number(values[2]), type: 'number' },
+        ],
+      });
+    };
+    const expectNoValues = (data: unknown) => {
+      const text = JSON.stringify(data);
+      expect(values.filter((el) => text.includes(el))).toEqual([]);
+    };
+
+    try {
+      await db.collection('connection').insertOne({
+        ...cluster,
+        enabled: true,
+        namespace: 'leaks',
+        token: encryptCredential(cluster, 'token', 'test-cluster-token'),
+        items: [
+          {
+            Project: null,
+            Environment: 'dev',
+            __mode__: 'Full',
+            __secretName__: 'settings',
+          },
+        ],
+      });
+      await hooks.updateOne(event('afterCreate'), {
+        $push: { hooks: hook } as any,
+      });
+
+      const saved = await saveValues();
+      expect(saved.status).toBe(201);
+      await settled();
+
+      const { correlationId } = saved.data.__delivery[0];
+      const records = await db
+        .collection('execution')
+        .find({ correlationId, connectionId: { $ne: `${connectionId}` } })
+        .toArray();
+      expect(records.map((el) => el.integration).sort()).toEqual([
+        'Hook',
+        'KubernetesConnection',
+      ]);
+      for (const record of records) {
+        expect(record.outcome).toBe('failed');
+        expect(record.error).toBe('Rejected with 422 (Unprocessable Entity)');
+      }
+      expectNoValues(records);
+      // They were sent
+      for (const body of received) {
+        for (const value of values) {
+          expect(body).toContain(value);
+        }
+      }
+      expect(received).toHaveLength(2);
+
+      const list = await request(
+        'get',
+        `/executions?filter=${JSON.stringify({ where: { 'bases.Project': 'shop' } })}`,
+      );
+      expect(list.data.length).toBeGreaterThan(1);
+      expectNoValues(list.data);
+
+      // A Hook before saving refuses it, in the answer
+      await hooks.updateOne(event('beforeCreate'), {
+        $push: { hooks: hook } as any,
+      });
+      const refused = await saveValues();
+      expect(refused.status).toBe(400);
+      expect(refused.data.message).toBe(
+        'Error executing Configuration beforeCreate hook: Rejected with 422 (Unprocessable Entity)',
+      );
+      expectNoValues(refused.data);
+      // Not in the errors of the audit log either
+      expectNoValues(
+        await db
+          .collection('audit')
+          .find({ errorDescription: { $ne: null } })
+          .project({ errorDescription: 1 })
+          .toArray(),
+      );
+    } finally {
+      for (const method of ['afterCreate', 'beforeCreate']) {
+        await hooks.updateOne(event(method), {
+          $pull: { hooks: { _id: 'leaking-hook' } } as any,
+        });
+      }
+      await db.collection('connection').deleteOne({ _id: cluster._id });
+      server.close();
+    }
+  });
 });

@@ -96,6 +96,30 @@ Nothing saved is changed by the update. A configuration with a reference that is
 
 In AWS, a prefix of names no longer allows ARNs, and both AWS and Azure references may have only the characters of their names. Prefixes there are still the beginning of the text: end them with a separator.
 
+## Errors of deliveries
+
+Errors of deliveries, Hooks and templates are logged, recorded and answered, so they have only Tower's own words, the HTTP status and error codes. Text written by a destination, or by a library, is never repeated: it can contain the values that were sent, and searching it for them misses values that are encoded, escaped, cut or short. In code, only the message of a `SafeError` or of an HTTP exception of Tower is shown (`deliveryErrorOf`); never put the message of another error in one.
+
+### Errors of deliveries recorded before the update
+
+Versions 4.0.0 to 4.1.0 recorded the text destinations answered. The update changes nothing saved. Records are deleted after `EXECUTION_TTL` days (30 by default), but until then they can be read by users who can see the configuration. To remove the text now, once every instance of Tower is updated, set the time of the update and run in `mongosh`:
+
+```js
+const updated = ISODate('2026-01-31T12:00:00Z');
+const old = { error: { $type: 'string' }, createdAt: { $lt: updated } };
+
+// How many records have an error, and from where
+db.execution.aggregate([
+  { $match: old },
+  { $group: { _id: { integration: '$integration', outcome: '$outcome' }, count: { $sum: 1 } } },
+]);
+
+// Removes their errors; the outcomes stay
+db.execution.updateMany(old, { $set: { error: 'Removed after an update of Tower' } });
+```
+
+Server logs, wherever they are collected, and backups of the database keep the text. Rotate the passwords and secrets of configurations whose deliveries were rejected by a destination that repeats what it receives.
+
 ## Filters of requests
 
 A condition given by a user never reaches a record they may not see, and never runs code (`backend/src/helpers/filterTranslator.ts`). Three things make it so, each on its own:
@@ -168,7 +192,7 @@ These are deliberate, not defects:
 - **Server logs.** Failed requests are logged by the server with the message
   of their error. Credentials are removed by the rules of the audit log, which
   recognize their usual forms only: a message may still repeat other values
-  of the request. Protect the logs like the database.
+  of the request. Errors of deliveries, Hooks and templates do not. Protect the logs like the database.
 
 ### Retention
 

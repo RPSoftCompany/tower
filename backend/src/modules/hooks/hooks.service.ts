@@ -23,9 +23,9 @@ import {
   publicHook,
   publicHookObject,
   requestHeaders,
-  secretsOf,
 } from './hookSecrets';
-import { messageForLog } from '../../helpers/errorForLog';
+import { SafeError } from '../../helpers/safeError';
+import { renderLiquid } from '../../helpers/templates';
 
 @Injectable()
 export class HooksService implements OnModuleInit {
@@ -299,8 +299,8 @@ export class HooksService implements OnModuleInit {
   }
 
   /**
-   * Calls one Hook with the data of an event. Errors never contain the
-   * values of sensitive headers; `ambiguous` says the Hook may have got it.
+   * Calls one Hook with the data of an event. Errors never contain values
+   * of the data or of headers; `ambiguous` says the Hook may have got it.
    */
   async runHook(
     hookObject: HookObject & { hookId: string },
@@ -311,7 +311,7 @@ export class HooksService implements OnModuleInit {
       body = await this.bodyOf(hookObject, objectVariables);
     } catch (e) {
       throw new HookError(
-        `The request body could not be rendered: ${e.message}`,
+        `The request body could not be rendered: ${deliveryErrorOf(e)}`,
         false,
       );
     }
@@ -332,7 +332,8 @@ export class HooksService implements OnModuleInit {
         : objectVariables;
 
     // Sensitive values only for Hooks allowed to get them
-    return new Liquid().parseAndRender(
+    return renderLiquid(
+      new Liquid(),
       hookObject.template ?? '',
       payloadOf(data, hookObject.payload),
     );
@@ -343,7 +344,11 @@ export class HooksService implements OnModuleInit {
     try {
       headers = requestHeaders(hookObject.headers, context);
     } catch (e) {
-      throw new HookError(e.message, false, e instanceof UnreadableSecretError);
+      throw new HookError(
+        deliveryErrorOf(e),
+        false,
+        e instanceof UnreadableSecretError,
+      );
     }
     try {
       await hookRequest({
@@ -353,11 +358,7 @@ export class HooksService implements OnModuleInit {
         url: hookObject.url,
       });
     } catch (e) {
-      let message = deliveryErrorOf(e);
-      for (const secret of secretsOf(hookObject.headers, context)) {
-        message = message.split(secret).join('***');
-      }
-      throw new HookError(message, isAmbiguousError(e));
+      throw new HookError(deliveryErrorOf(e), isAmbiguousError(e));
     }
   }
 
@@ -387,7 +388,7 @@ export class HooksService implements OnModuleInit {
         body = await this.bodyOf(hookObject, data);
       } catch (e) {
         this.logger.error(
-          `Error parsing body for ${model} ${method} hook: ${messageForLog(e)}`,
+          `Error parsing body for ${model} ${method} hook: ${deliveryErrorOf(e)}`,
         );
       }
 
@@ -396,7 +397,7 @@ export class HooksService implements OnModuleInit {
       } catch (e) {
         if (method.startsWith('after')) {
           this.logger.error(
-            `Error executing ${model} ${method} hook: ${messageForLog(e)}`,
+            `Error executing ${model} ${method} hook: ${deliveryErrorOf(e)}`,
           );
         } else {
           throw new BadRequestException(
@@ -408,7 +409,7 @@ export class HooksService implements OnModuleInit {
   }
 }
 
-export class HookError extends Error {
+export class HookError extends SafeError {
   constructor(
     message: string,
     readonly ambiguous: boolean,

@@ -115,8 +115,9 @@ holds values of variables, payloads, credentials or Secret contents.
 | `refused` | the user who started it may no longer deliver the configuration |
 
 Error messages are classified where the answer says so (401, 403, other
-status, no connection, timeout, template not rendered) and credentials are
-removed from them. Records are kept `EXECUTION_TTL` days (30 by default).
+status, no connection, timeout, template not rendered). They have only Tower's
+own words, the status and error codes: the text a destination answers can
+repeat the values it was sent, so it is never logged, recorded or shown. Records are kept `EXECUTION_TTL` days (30 by default).
 
 **Order.** Deliveries to one destination run one after another, in the order
 they were started; different destinations run at the same time. A destination
@@ -309,8 +310,8 @@ with 400 until the value is entered again. Making a header ordinary without a
 value is refused. Authentication headers (`Authorization`,
 `Proxy-Authorization`, `Cookie`, `X-Api-Key`, `Api-Key`, `Apikey`,
 `X-Auth-Token`, `X-Access-Token`, `X-Amz-Security-Token`, `Private-Token`)
-are always sensitive. Errors have the values removed, and the audit log masks
-all headers. The Hooks page shows a saved value as hidden, with Replace. It
+are always sensitive. Errors never have the text of the answer, and the audit
+log masks all headers. The Hooks page shows a saved value as hidden, with Replace. It
 follows `credentials.ts` and `credential-field` but does not use them: a
 header is a row of a table, not a field of a form.
 

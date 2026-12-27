@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Errors of deliveries could show values of variables, passwords included.** When a destination repeated, in its error, the data it was sent, that text was written to the server log and to the record of the delivery, which users who can see the configuration can read; a Hook called before saving showed it in the refusal of the save. A template that failed on a value while rendering could repeat it too, also in the answer of `/v1`. Versions 4.0.0 to 4.1.0 are affected. Errors now have only Tower's own words, the status of the answer and error codes. Records and logs written before the update keep their text: see [SECURITY.md](SECURITY.md#errors-of-deliveries-recorded-before-the-update).
+- Errors about a Vault, AWS or Azure variable name the variable, no longer the secret it refers to.
+
+### Changed
+
+- The reason of a failed delivery no longer has the text the destination answered. `Rejected with 422: <text>` is now `Rejected with 422 (Unprocessable Entity)`, and an SFTP server's own text is replaced with Tower's. The details are in the logs of the destination.
+- **A Hook called before saving can no longer explain its refusal to the user**: the user sees the status it answered with, not its message.
+
 ## 4.1.0
 
 ### Authentication and access

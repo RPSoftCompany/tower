@@ -228,7 +228,7 @@ describe('Payloads of Hooks', () => {
     ]);
     // Errors never show the values of sensitive headers
     expect(service.logger.error).toHaveBeenCalledWith(
-      'Error executing Configuration afterCreate hook: refused for ***',
+      'Error executing Configuration afterCreate hook: The delivery failed for an unexpected reason',
     );
   });
 });

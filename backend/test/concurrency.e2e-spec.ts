@@ -341,7 +341,7 @@ describe('Revisions and access of saves (e2e)', () => {
       });
       expect(response.status).toBe(400);
       expect(response.data.message).toBe(
-        'Variable db refers to "prod/db", which is not among the secrets allowed for this configuration',
+        'Variable db refers to a secret that is not among the secrets allowed for this configuration',
       );
       expect(await latest('maxConfiguration', scope)).toBe(basedOnVersion);
 
@@ -366,7 +366,8 @@ describe('Revisions and access of saves (e2e)', () => {
         variables: secret('prod/db'),
       });
       expect(response.status).toBe(400);
-      expect(response.data.message).toContain('"prod/db"');
+      expect(response.data.message).toContain('Variable db refers to a secret');
+      expect(response.data.message).not.toContain('prod/db');
     });
   });
 });

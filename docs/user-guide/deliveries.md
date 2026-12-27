@@ -27,7 +27,7 @@ To deliver it again, without saving a new version, select **Deliver again to** a
 | Waiting | Waits for earlier deliveries to the same destination |
 | Sending | Being sent |
 | Delivered | The destination accepted it. It may have changed since, outside Tower |
-| Failed | Not delivered; the reason is shown |
+| Failed | Not delivered; the reason is shown, without the text the destination answered, which could repeat values |
 | Unknown | Sent, but no answer arrived. The destination may or may not have it |
 | Skipped | Not sent: the definition no longer applies, or its connection is disabled |
 | Refused | Not sent: the user who started it may no longer deliver this configuration |

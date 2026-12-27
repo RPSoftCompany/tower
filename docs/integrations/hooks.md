@@ -10,7 +10,7 @@
 | Configuration model (a value of a base) | before and after creating, before and after changing |
 | Constant variables | before saving, after saving |
 
-- A **before** Hook that fails, or answers with an error, **refuses the save**: users see the error. Use it for approvals.
+- A **before** Hook that fails, or answers with an error, **refuses the save**: users see that the Hook refused it and the status it answered with, not its message. Use it for approvals.
 - An **after** Hook runs once the save is done; its failure does not undo it. Hooks after saving a configuration are recorded as deliveries, to the destination **Hook**, like Kubernetes and SCP deliveries; also when constant variables are saved, for each configuration they apply to. Other after Hooks are only logged.
 
 ## Setting it up
@@ -45,7 +45,7 @@ Variables of type **Password**, **Vault**, **AWS** and **Azure** are left out of
 
 ## When it fails
 
-- A before Hook: the save is refused, with `Error executing … hook` and the reason.
+- A before Hook: the save is refused, with `Error executing … hook` and the status answered, such as `Rejected with 422 (Unprocessable Entity)`. The text of the answer is not shown: it could repeat values that were sent.
 - An after Hook of a configuration: the delivery is **Failed** or **Unknown**, with the reason, and can be sent again with **Deliver again**.
 - Other after Hooks: the error is written to the backend log.
 
@@ -54,7 +54,7 @@ Variables of type **Password**, **Vault**, **AWS** and **Azure** are left out of
 | Symptom | Check |
 |---|---|
 | Hooks are not allowed to call a host | `HOOKS_ALLOWED_HOSTS` lists it |
-| A save is refused by a Hook | The other system's answer, in the error; whether it is reachable |
+| A save is refused by a Hook | The status in the error, and the logs of the other system for its reason; whether it is reachable |
 | The body is empty | The method is POST, PUT or PATCH |
 | A variable is missing | **All variables**, if it is a password or a secret reference |
 

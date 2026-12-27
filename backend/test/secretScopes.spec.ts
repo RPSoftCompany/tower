@@ -360,7 +360,7 @@ describe('Secrets a configuration refers to', () => {
     await expect(
       check(service, dev, [{ name: 'db', type: 'Vault', value: 'prod/db' }]),
     ).rejects.toThrow(
-      'Variable db refers to "prod/db", which is not among the secrets allowed',
+      'Variable db refers to a secret that is not among the secrets allowed',
     );
     await expect(
       check(service, dev, [{ name: 'db', type: 'Vault', value: 'dev/db' }]),
@@ -408,7 +408,7 @@ describe('Secrets a configuration refers to', () => {
       check(service, dev, [
         { name: 'key', type: 'AWS SM', value: 'billing-prod-key' },
       ]),
-    ).rejects.toThrow('Variable key refers to "billing-prod-key"');
+    ).rejects.toThrow('Variable key refers to a secret that is not among');
     await expect(
       check(service, dev, [
         { name: 'key', type: 'AWS SM', value: 'billing-dev-key' },
@@ -443,7 +443,7 @@ describe('Secrets a configuration refers to', () => {
     service.requestVault = jest.fn(async () => 'secret-value');
     await expect(
       service.getVaultVariable({ Environment: 'dev' }, 'prod/db'),
-    ).rejects.toThrow('The secret "prod/db" is not among');
+    ).rejects.toThrow('The secret is not among');
     expect(service.requestVault).not.toHaveBeenCalled();
     await expect(
       service.getVaultVariable({ Environment: 'dev' }, 'dev/db'),
@@ -455,7 +455,7 @@ describe('Secrets a configuration refers to', () => {
         { Environment: 'dev' },
         'prod-key',
       ),
-    ).rejects.toThrow('The secret "prod-key" is not among');
+    ).rejects.toThrow('The secret is not among');
   });
 
   it('are refused when saved, if not valid, also without a credential', async () => {
