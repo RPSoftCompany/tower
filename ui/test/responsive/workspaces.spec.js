@@ -140,7 +140,7 @@ test('deliveries: each delivery is a card with every field, its error whole', as
 		}
 	}
 	const error = page.getByText(
-		'Cannot parse privateKey: Unsupported key format',
+		'The private key of the connection cannot be read',
 	);
 	await expect(error).toBeVisible();
 	await inside(error);
