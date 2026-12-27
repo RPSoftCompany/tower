@@ -1,14 +1,22 @@
 import {
   auditTtlDays,
   DEFAULT_MAX_REQUEST_SIZE,
+  DEFAULT_SECRETS_TIMEOUT,
   DEFAULT_TOKEN_TTL,
   maxRequestSize,
+  secretsTimeout,
   tokenHeaders,
   tokenTtl,
 } from '../src/helpers/settings';
 
 describe('settings', () => {
-  const names = ['TTL', 'TOKEN_HEADERS', 'AUDIT_TTL', 'MAX_REQUEST_SIZE'];
+  const names = [
+    'TTL',
+    'TOKEN_HEADERS',
+    'AUDIT_TTL',
+    'MAX_REQUEST_SIZE',
+    'SECRETS_TIMEOUT',
+  ];
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(() => {
@@ -43,6 +51,24 @@ describe('settings', () => {
     it.each(['abc', '0', '-5', '1.5', '1d'])('refuses %s', (value) => {
       process.env.TTL = value;
       expect(() => tokenTtl()).toThrow(/^TTL must be a whole number/);
+    });
+  });
+
+  describe('SECRETS_TIMEOUT', () => {
+    it('is 5 seconds when not set or empty', () => {
+      expect(secretsTimeout()).toBe(DEFAULT_SECRETS_TIMEOUT);
+      process.env.SECRETS_TIMEOUT = ' ';
+      expect(secretsTimeout()).toBe(5);
+    });
+
+    it('is the number of seconds set', () => {
+      process.env.SECRETS_TIMEOUT = '2.5';
+      expect(secretsTimeout()).toBe(2.5);
+    });
+
+    it.each(['abc', '0', '-5', '10s', '3601'])('refuses %s', (value) => {
+      process.env.SECRETS_TIMEOUT = value;
+      expect(() => secretsTimeout()).toThrow(/^SECRETS_TIMEOUT must be/);
     });
   });
 

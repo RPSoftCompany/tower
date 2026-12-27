@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  OnModuleDestroy,
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -49,7 +50,11 @@ import {
   BaseConfigurationDocument,
 } from '../base-configurations/base-configurations.schema';
 import { AWSConnection } from './AWSConnection.schema';
-import { awsClientConfig, awsClientOf } from './awsCredentials';
+import {
+  awsClientConfig,
+  awsClientOf,
+  forgetAwsClient,
+} from './awsCredentials';
 import {
   GetSecretValueCommand,
   SecretsManagerClient,
@@ -91,6 +96,15 @@ import {
   vaultSecretUrl,
   VaultReference,
 } from './secretScopes';
+import {
+  awsFailureOf,
+  azureFailureOf,
+  endedBy,
+  SecretFailure,
+  SecretReadError,
+  vaultFailureOf,
+} from './secretProviders';
+import { secretsTimeout } from '../../helpers/settings';
 
 // Fields of each connection, other than credentials, that a request changes
 const UPDATABLE_FIELDS: Record<string, string[]> = {
@@ -126,12 +140,27 @@ const ITEM_SYSTEMS = [
   KubernetesConnection.name,
 ];
 
+// Reads of secrets still open when Tower stops: less than the 10 seconds after
+// which Docker kills a container
+const STOPPING_LIMIT_MS = 3000;
+
+// Worst first: which one is reported when several Vault tokens fail
+const FAILURES: SecretFailure[] = [
+  'timeout',
+  'unavailable',
+  'denied',
+  'missing',
+];
+
 const plainOf = (doc: any) =>
   typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
 
 @Injectable()
-export class ConnectionsService implements OnModuleInit {
+export class ConnectionsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ConnectionsService.name);
+  // Reads of secrets in progress, and when they have to end if Tower stops
+  private readonly openReads = new Set<AbortController>();
+  private stopAt?: number;
 
   constructor(
     @InjectModel(Connection.name)
@@ -544,7 +573,9 @@ export class ConnectionsService implements OnModuleInit {
       }
 
       try {
-        const response = await axios.get(vaultConnection.url);
+        const response = await this.withSecretsLimit((signal) =>
+          endedBy(signal, () => axios.get(vaultConnection.url, { signal })),
+        );
         if (response.status === 200) {
           return;
         }
@@ -586,7 +617,9 @@ export class ConnectionsService implements OnModuleInit {
           VersionStage: 'AWSCURRENT',
         });
 
-        await client.send(command);
+        await this.withSecretsLimit((signal) =>
+          endedBy(signal, () => client.send(command, { abortSignal: signal })),
+        );
       } catch (e) {
         if (e.message !== "Secrets Manager can't find the specified secret.") {
           throw new ServiceUnavailableException(e.message);
@@ -612,7 +645,13 @@ export class ConnectionsService implements OnModuleInit {
         const client = new SecretClient(url, credentials);
 
         // Try random secret
-        await client.getSecret(`${(Math.random() * 1e32).toString(36)}`);
+        await this.withSecretsLimit((signal) =>
+          endedBy(signal, () =>
+            client.getSecret(`${(Math.random() * 1e32).toString(36)}`, {
+              abortSignal: signal,
+            }),
+          ),
+        );
       } catch (e) {
         if (e.details?.error?.code !== 'SecretNotFound') {
           throw new ServiceUnavailableException(e.message);
@@ -648,22 +687,73 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
+   * Called first when Tower stops: a provider that does not answer must not
+   * keep requests, and so Tower, open
+   */
+  onModuleDestroy() {
+    this.stopAt = Date.now() + STOPPING_LIMIT_MS;
+    setTimeout(() => {
+      for (const read of this.openReads) {
+        read.abort();
+      }
+    }, STOPPING_LIMIT_MS).unref();
+  }
+
+  /**
+   * Runs reads of secrets with one limit for all of them (SECRETS_TIMEOUT).
+   * They end when it is over, and when one of them fails.
+   */
+  async withSecretsLimit<T>(
+    read: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const controller = new AbortController();
+    const limit = Math.min(
+      secretsTimeout() * 1000,
+      this.stopAt === undefined ? Infinity : this.stopAt - Date.now(),
+    );
+    const timer = setTimeout(() => controller.abort(), Math.max(limit, 0));
+    this.openReads.add(controller);
+    try {
+      return await read(controller.signal);
+    } catch (e) {
+      if (e instanceof SecretReadError) {
+        this.logger.error(
+          `Secrets not read: ${e.provider}, connection ${e.connectionId}: ${e.failure}`,
+        );
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      this.openReads.delete(controller);
+      controller.abort();
+    }
+  }
+
+  /**
+   * The connection to Vault: there is one.
+   */
+  async getVaultConnection(): Promise<Vault | null> {
+    return this.connectionModel.findOne({ system: Vault.name });
+  }
+
+  /**
    * Retrieves a variable from a Vault system based on the provided configuration and variable name.
    *
+   * @param {Vault} connection The connection to Vault (getVaultConnection).
    * @param {any} configurationBases An object representing configuration bases and their associated values.
    * @param {unknown} value The value of the variable: the path of the secret and the name of the value in it.
    * @param {string} variable The name of the variable, for errors.
-   * @return {Promise<string>} A promise that resolves to the value of the requested Vault variable, or an empty string if not found or disabled.
+   * @param {AbortSignal} signal Ends the read (withSecretsLimit).
+   * @return {Promise<any>} The value of the requested Vault variable, or an empty string if Vault is disabled or has no token for the configuration.
+   * @throws {SecretReadError} If no token reads the value.
    */
   async getVaultVariable(
+    connection: Vault | null,
     configurationBases: any,
     value: unknown,
-    variable?: string,
+    variable: string | undefined,
+    signal: AbortSignal,
   ) {
-    const connection: Vault = await this.connectionModel.findOne({
-      system: Vault.name,
-    });
-
     const credentials = this.vaultCredentials(connection, configurationBases);
     if (credentials.length === 0) {
       return '';
@@ -681,20 +771,28 @@ export class ConnectionsService implements OnModuleInit {
       throw secretNotAllowed(variable, secret);
     }
 
+    const failures: SecretFailure[] = [];
     for (const credential of allowed) {
-      const found = await this.requestVault(
-        credential.token(),
-        connection.url,
-        secret,
-      );
-
-      // The shared token is the only one: its answer is used, as before
-      if (found || connection.useGlobalToken) {
-        return found;
+      const token = credential.token();
+      try {
+        const found = await endedBy(signal, () =>
+          this.requestVault(token, connection.url, secret, signal),
+        );
+        if (found !== undefined) {
+          return found;
+        }
+        failures.push('missing');
+      } catch (e) {
+        failures.push(vaultFailureOf(e));
       }
     }
 
-    return '';
+    throw new SecretReadError(
+      'Vault',
+      FAILURES.find((el) => failures.includes(el)),
+      `${(connection as any)._id}`,
+      variable,
+    );
   }
 
   /**
@@ -832,7 +930,7 @@ export class ConnectionsService implements OnModuleInit {
     const vaultBases = Object.fromEntries(
       Object.entries(bases).filter(([, value]) => value),
     );
-    const vault = await this.connectionModel.findOne({ system: Vault.name });
+    const vault = await this.getVaultConnection();
     const aws = this.secretRuleOf(await this.getAWSConnections(), bases);
     const azure = this.secretRuleOf(await this.getAzureConnections(), bases);
 
@@ -881,13 +979,16 @@ export class ConnectionsService implements OnModuleInit {
    * @param {Object} configurationBases - Key-value pairs used to filter the connections and match specific configuration criteria.
    * @param {unknown} value - The value of the variable: the name or the ARN of the secret.
    * @param {string} variable - The name of the variable, for errors.
-   * @return {Promise<any>} Resolves to the secret value retrieved from AWS Secrets Manager, or null if no valid connection is found. Throws an exception in case of an error.
+   * @param {AbortSignal} signal - Ends the read (withSecretsLimit).
+   * @return {Promise<any>} Resolves to the secret value retrieved from AWS Secrets Manager, or null if no valid connection is found.
+   * @throws {SecretReadError} If AWS does not return the secret.
    */
   async getAWSSMVariable(
     connections: AWSConnection[],
     configurationBases: any,
     value: unknown,
-    variable?: string,
+    variable: string | undefined,
+    signal: AbortSignal,
   ) {
     for (const connection of connections) {
       // Only an explicit false: connections saved without the flag stay active
@@ -913,9 +1014,20 @@ export class ConnectionsService implements OnModuleInit {
               VersionStage: 'AWSCURRENT',
             });
 
-            return await client.send(command);
+            return await endedBy(signal, () =>
+              client.send(command, { abortSignal: signal }),
+            );
           } catch (e) {
-            throw new BadRequestException(e.message);
+            const failure = awsFailureOf(e);
+            if (failure === 'timeout') {
+              forgetAwsClient(client);
+            }
+            throw new SecretReadError(
+              'AWS Secrets Manager',
+              failure,
+              `${(connection as any)._id}`,
+              variable,
+            );
           }
         }
       }
@@ -942,14 +1054,16 @@ export class ConnectionsService implements OnModuleInit {
    * @param {Object} configurationBases - A set of key-value pairs used to validate which connection item matches the desired configuration.
    * @param {unknown} value - The value of the variable: the name of the secret.
    * @param {string} variable - The name of the variable, for errors.
-   * @return {Promise<Secret>} A promise that resolves to the requested secret from Azure Key Vault or null if no valid connection is found or the variable is not retrieved.
-   * @throws {BadRequestException} If an error occurs while connecting to Azure Key Vault or retrieving the secret.
+   * @param {AbortSignal} signal - Ends the read (withSecretsLimit).
+   * @return {Promise<Secret>} A promise that resolves to the requested secret from Azure Key Vault or null if no valid connection is found.
+   * @throws {SecretReadError} If Azure does not return the secret.
    */
   async getAzureKeyVaultVariable(
     connections: AzureConnection[],
     configurationBases: any,
     value: unknown,
-    variable?: string,
+    variable: string | undefined,
+    signal: AbortSignal,
   ) {
     for (const connection of connections) {
       // Only an explicit false: connections saved without the flag stay active
@@ -968,20 +1082,29 @@ export class ConnectionsService implements OnModuleInit {
             throw secretNotAllowed(variable, secret);
           }
 
+          const clientSecret = decryptCredential(connection, 'clientSecret');
+
           try {
             const credentials = new ClientSecretCredential(
               connection.tenantId,
               connection.clientId,
-              decryptCredential(connection, 'clientSecret'),
+              clientSecret,
             );
 
             const url = connection.url;
 
             const client = new SecretClient(url, credentials);
 
-            return await client.getSecret(secret.reference);
+            return await endedBy(signal, () =>
+              client.getSecret(secret.reference, { abortSignal: signal }),
+            );
           } catch (e) {
-            throw new BadRequestException(e.message);
+            throw new SecretReadError(
+              'Azure Key Vault',
+              azureFailureOf(e),
+              `${(connection as any)._id}`,
+              variable,
+            );
           }
         }
       }
@@ -1374,8 +1497,8 @@ export class ConnectionsService implements OnModuleInit {
   }
 
   /**
-   * Reads a value of a secret from Vault. An empty string when Vault cannot
-   * be reached, refuses the token, or does not have it.
+   * Reads a value of a secret from Vault, undefined when the secret does not
+   * have it. Throws the error of axios when Vault does not return the secret.
    *
    * @param secret - Parsed and authorized: the only source of the path.
    */
@@ -1383,10 +1506,11 @@ export class ConnectionsService implements OnModuleInit {
     token: string,
     server: string,
     secret: VaultReference,
+    signal: AbortSignal,
   ): Promise<any> {
     const url = vaultSecretUrl(server, secret);
     if (!url) {
-      return '';
+      throw new Error('The address of Vault is not valid');
     }
 
     let vaultResponse = null;
@@ -1398,6 +1522,7 @@ export class ConnectionsService implements OnModuleInit {
         headers: {
           'X-Vault-Token': token,
         },
+        signal,
         maxRedirects: 3,
         beforeRedirect: (options: Record<string, any>) => {
           if (!isSameVaultSecret(url, options.href, secret)) {
@@ -1406,25 +1531,25 @@ export class ConnectionsService implements OnModuleInit {
           }
         },
       });
-    } catch {
+    } catch (e) {
       // Addresses only: the path can be confidential, the token is
       if (refused) {
         this.logger.warn(
           `Vault at ${new URL(url).origin} redirected to ${refused}, another secret or server: not followed, and the token was not sent`,
         );
       }
+      throw e;
     }
 
-    const data =
-      vaultResponse?.status === 200 && vaultResponse.data?.data?.data;
+    const data = vaultResponse.data?.data?.data;
     if (
       data &&
       typeof data === 'object' &&
       Object.prototype.hasOwnProperty.call(data, secret.key)
     ) {
-      return data[secret.key] || '';
+      return data[secret.key] ?? '';
     }
 
-    return '';
+    return undefined;
   }
 }

@@ -49,22 +49,27 @@ Secrets encrypted with a customer managed KMS key also need `kms:Decrypt` on tha
 
 - Tower uses the first connection, in the list's order, with a rule that matches the configuration, and does not try the others.
 - **AWS** variables are read at the same time, with the version `AWSCURRENT`.
+- All secrets of a configuration together have 5 seconds, set with `SECRETS_TIMEOUT`.
 
 ## When it fails
 
 - No connection matches the configuration: the variable keeps its value, the **name of the secret**.
-- AWS refuses or cannot be reached: reading the configuration answers 400 with AWS's message, and deliveries fail.
+- The secret does not exist, or is scheduled for deletion: reading the configuration answers 400, and deliveries fail.
+- AWS refuses the credentials or the access, or is not available: reading the configuration answers 502, and deliveries fail.
+- AWS, or its sign-in (STS), does not answer in time: reading the configuration answers 504, and deliveries fail.
 - The secret is not JSON: reading the configuration answers 400, naming the variable.
 - The key is not in the secret: the variable has no value.
 - A reference outside the allowed prefixes: saving answers 400, naming the variable.
+
+These answers name the variable, and do not repeat AWS's message, which can contain accounts and users: the exact reason is in AWS CloudTrail. The server log has the connection and the kind of failure.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
 | The application gets the secret's name | A rule of an enabled connection matches the configuration |
-| `AccessDeniedException` | The policy allows `GetSecretValue` on the secret, and `kms:Decrypt` on its key |
-| `ResourceNotFoundException` | The name, and the region of the connection |
+| 502, access was denied | The credentials are valid; the policy allows `GetSecretValue` on the secret, and `kms:Decrypt` on its key |
+| 400, the secret does not exist | The name, and the region of the connection |
 | The value is missing | The key of the variable is a key of the secret's JSON |
 
 ## Security

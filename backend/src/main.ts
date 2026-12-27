@@ -27,6 +27,7 @@ import { errorForLog } from './helpers/errorForLog';
 import {
   auditTtlDays,
   maxRequestSize,
+  secretsTimeout,
   tokenHeaders,
   tokenTtl,
 } from './helpers/settings';
@@ -46,6 +47,7 @@ async function bootstrap() {
     tokenHeaders();
     auditTtlDays();
     maxRequestSize();
+    secretsTimeout();
   } catch (e) {
     logger.error((e as Error).message);
     process.exit(1);

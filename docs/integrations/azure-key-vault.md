@@ -33,20 +33,25 @@ Give the application only reading secrets, on this Key Vault:
 
 - Tower uses the first connection, in the list's order, with a rule that matches the configuration, and does not try the others.
 - **Azure** variables are read at the same time, after Vault variables.
+- All secrets of a configuration together have 5 seconds, set with `SECRETS_TIMEOUT`. Retries for an Azure that is busy or failing can take longer: the answer is then 504.
 
 ## When it fails
 
 - No connection matches the configuration: the variable keeps its value, the **name of the secret**.
-- Azure refuses or cannot be reached, or the secret does not exist: reading the configuration answers 400 with Azure's message, and deliveries fail.
+- The secret does not exist: reading the configuration answers 400, and deliveries fail.
+- Azure refuses the application or the access, or is not available: reading the configuration answers 502, and deliveries fail.
+- Azure, or the sign-in of Microsoft Entra, does not answer in time: reading the configuration answers 504, and deliveries fail.
 - A reference outside the allowed prefixes: saving answers 400, naming the variable.
+
+These answers name the variable, and do not repeat Azure's message. The server log has the connection and the kind of failure.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
 | The application gets the secret's name | A rule of an enabled connection matches the configuration |
-| `Forbidden` | The application's role or access policy on this Key Vault |
-| `SecretNotFound` | The name of the secret, and the Key Vault of the connection |
+| 502, access was denied | The client secret is valid and has not expired; the application's role or access policy on this Key Vault |
+| 400, the secret does not exist | The name of the secret, and the Key Vault of the connection |
 | The test fails at sign-in | The tenant, the client ID, and that the secret is its value and has not expired |
 
 ## Security

@@ -72,6 +72,29 @@ export const maxRequestSize = (): number => {
 };
 
 /**
+ * Seconds to read all secrets of a configuration from Vault, AWS and Azure:
+ * SECRETS_TIMEOUT, 5 when not set
+ */
+export const DEFAULT_SECRETS_TIMEOUT = 5;
+
+export const secretsTimeout = (): number => {
+  const text = process.env.SECRETS_TIMEOUT?.trim();
+  if (!text) {
+    return DEFAULT_SECRETS_TIMEOUT;
+  }
+
+  const seconds = Number(text);
+  // At most an hour: a timer of Node cannot be longer than 24 days
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) {
+    throw new Error(
+      `SECRETS_TIMEOUT must be a positive number of seconds, at most 3600, not "${text}"`,
+    );
+  }
+
+  return seconds;
+};
+
+/**
  * Days audit records are kept: AUDIT_TTL, undefined (kept indefinitely)
  * when not set
  */
